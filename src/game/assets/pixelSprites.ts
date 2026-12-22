@@ -1,0 +1,1660 @@
+import type { SpriteId, StageThemeId } from '../types';
+
+/**
+ * 精致 16-bit 色相偏移调色板（每组材质含高光、中间调、阴影与深紫黑描边）
+ */
+const PALETTE: Record<string, string> = {
+  '.': 'transparent',
+  '#': '#110c1e', // 像素深紫黑外描边
+  k: '#241b38', // 内层暗阴影 / 头盔缝隙
+  W: '#ffffff', // 纯白高光点
+  I: '#e8f1ff', // 银白冷光
+  S: '#aab8d4', // 精钢中间调
+  D: '#636c8c', // 精钢阴影
+  d: '#393f59', // 重甲暗部
+  F: '#ffd3b6', // 肤色亮面
+  f: '#d99375', // 肤色暗面
+  Y: '#ffe066', // 亮金高光
+  y: '#e39a24', // 金色中间调
+  u: '#995515', // 古铜金暗部
+  R: '#ff4769', // 绯红亮面
+  r: '#c9184a', // 绯红中间调
+  a: '#780e2e', // 绯红暗部
+  O: '#ff9e2c', // 烈焰橙亮面
+  o: '#d65715', // 暗橙/皮革亮
+  T: '#8a5036', // 皮革/木色中间调
+  t: '#522c1f', // 深棕暗部
+  G: '#44f5ad', // 翡翠/史莱姆高光
+  g: '#12b87c', // 翠绿中间调
+  v: '#0b6e4e', // 深绿阴影
+  C: '#7bf5ff', // 秘法冰青高光
+  c: '#1fb7cf', // 冰青中间调
+  B: '#4d88ff', // 宝石蓝亮面
+  b: '#2342a6', // 深蓝阴影
+  P: '#dc8cff', // 秘法紫高光
+  p: '#8c3dd9', // 秘法紫中间调
+  m: '#4a1b82', // 暗紫阴影
+  n: '#290e4d', // 深渊暗紫
+  L: '#d4c3b0', // 狸花猫浅银棕毛
+  l: '#9c8876', // 狸花猫灰棕毛
+  z: '#4a3d36', // 狸花猫深虎斑纹
+  E: '#9ee356', // 橄榄绿猫眼
+  N: '#ff94ad'  // 粉嫩猫鼻/内耳
+};
+
+interface SpriteMatrix {
+  rows: string[];
+}
+
+/**
+ * 高细节 16-bit 点阵精灵定义
+ * 角色 20x22，怪物 18x16 ~ 24x24，Boss 30x30
+ */
+const SPRITE_MATRICES: Record<SpriteId, SpriteMatrix> = {
+  // === 英雄1：星辉骑士 · 艾伦 (20x22, 3/4灵动侧身 + 大头Q版比例) ===
+  hero_knight_0: {
+    rows: [
+      '.....####...........',
+      '...##RRRR###........',
+      '..#rRRRRRRaa#.......',
+      '....##RRRRaa#.......',
+      '.....#IIIIII##......',
+      '....#IIWWISSSD#.....',
+      '...#IISSSSSSSSD#....',
+      '...#IS#kkkkkkSD#....',
+      '...#ISkCCkkCCkD#....',
+      '...#ISkWWkkWWkD#....',
+      '...#IS#kkkkkkSD#....',
+      '....#DDYYYYYYD#.....',
+      '....##ISSSSSSD#.....',
+      '...#IIS#SYYSS#S#....',
+      '...#SSD#YYYY#SD#....',
+      '....###SSSSSS##.....',
+      '.....#DD#..#SD#.....',
+      '.....#SS#...#DD#....',
+      '....#DD#....#SS#....',
+      '....###......###....',
+      '....................',
+      '....................'
+    ]
+  },
+  hero_knight_1: {
+    rows: [
+      '....................',
+      '....####............',
+      '..##RRRR###.........',
+      '.#rRRRRRRaa#........',
+      '...###IIIIII##......',
+      '....#IIWWISSSD#.....',
+      '...#IISSSSSSSSD#....',
+      '...#IS#kkkkkkSD#....',
+      '...#ISkCCkkCCkD#....',
+      '...#ISkWWkkWWkD#....',
+      '...#IS#kkkkkkSD#....',
+      '....#DDYYYYYYD#.....',
+      '....##ISSSSSSD#.....',
+      '...#IIS#SYYSS#S#....',
+      '...#SSD#YYYY#SD#....',
+      '....###SSSSSS##.....',
+      '......#DD##SD#......',
+      '......#SS##DD#......',
+      '......#DD##SS#......',
+      '......###..###......',
+      '....................',
+      '....................'
+    ]
+  },
+
+  // === 英雄2：暗影游侠 · 琳 (20x22, 3/4灵动侧身 + 尖兜帽围巾) ===
+  hero_ranger_0: {
+    rows: [
+      '....###.............',
+      '..##GGG###..........',
+      '.#vGGGGGGg##........',
+      '...#GGgggggg#.......',
+      '...#GGgGGGGvg#......',
+      '...#Ggkkkkkkvg#.....',
+      '...#gkF#Yk#YFk#.....',
+      '...#gkF#Wk#WFk#.....',
+      '...#g#FFFFFFF#......',
+      '....#yYYYYYYy#......',
+      '...#yYYYYYYYYy#.....',
+      '....#g#TTTT#g#......',
+      '...#gg#ToYYT#v#.....',
+      '...#vv#gTTTTg#......',
+      '....###vvvvvv#......',
+      '.....#t#...#T#......',
+      '.....#T#...#t#......',
+      '....#tt#...#TT#.....',
+      '....#TT#...###......',
+      '....###.............',
+      '....................',
+      '....................'
+    ]
+  },
+  hero_ranger_1: {
+    rows: [
+      '....................',
+      '...###..............',
+      '.##GGG###...........',
+      '#vGGGGGGg###........',
+      '...#GGgggggg#.......',
+      '...#GGgGGGGvg#......',
+      '...#Ggkkkkkkvg#.....',
+      '...#gkF#Yk#YFk#.....',
+      '...#gkF#Wk#WFk#.....',
+      '...#g#FFFFFFF#......',
+      '....#yYYYYYYy#......',
+      '...#yYYYYYYYYy#.....',
+      '....#g#TTTT#g#......',
+      '...#gg#ToYYT#v#.....',
+      '...#vv#gTTTTg#......',
+      '....###vvvvvv#......',
+      '......#t##T#........',
+      '......#T##t#........',
+      '......#TT#TT#.......',
+      '......###.###.......',
+      '....................',
+      '....................'
+    ]
+  },
+
+  // === 英雄3：秘法贤者 · 索菲亚 (20x22, 3/4俏皮宽檐帽 + 星纹法袍) ===
+  hero_mage_0: {
+    rows: [
+      '.....###............',
+      '...##PPP##..........',
+      '..#mmPPPPp#.........',
+      '....#PPPpp#.........',
+      '....#pYYYYp#........',
+      '.####YYYYYY#####....',
+      '#PPPPpppppppmmmm#...',
+      '.####P#FFFF#P###....',
+      '...#pP#FCkCF#p#.....',
+      '...#pm#FWkWF#m#.....',
+      '...#mm#FFFFF#m#.....',
+      '....#pYYYYYYp#......',
+      '....#p#PPPP#p#......',
+      '...#pp#pCCp#pp#.....',
+      '...#mm#pYYp#mm#.....',
+      '....#ppPPPPpp#......',
+      '....#pmmmmmmp#......',
+      '...#mm#....#mm#.....',
+      '...#nn#....#nn#.....',
+      '...###......###.....',
+      '....................',
+      '....................'
+    ]
+  },
+  hero_mage_1: {
+    rows: [
+      '....................',
+      '....###.............',
+      '..##PPP##...........',
+      '.#mmPPPPp#..........',
+      '...#PPPpp#..........',
+      '....#pYYYYp#........',
+      '.####YYYYYY#####....',
+      '#PPPPpppppppmmmm#...',
+      '.####P#FFFF#P###....',
+      '...#pP#FCkCF#p#.....',
+      '...#pm#FWkWF#m#.....',
+      '...#mm#FFFFF#m#.....',
+      '....#pYYYYYYp#......',
+      '....#p#PPPP#p#......',
+      '...#pp#pCCp#pp#.....',
+      '...#mm#pYYp#mm#.....',
+      '....#ppPPPPpp#......',
+      '....#pmmmmmmp#......',
+      '.....#nn##nn#.......',
+      '.....###..###.......',
+      '....................',
+      '....................'
+    ]
+  },
+
+  // === 怪物1：毒液史莱姆 (18x16) ===
+  slime_0: {
+    rows: [
+      '..................',
+      '.....########.....',
+      '...##GGGGGGGG##...',
+      '..#GGWWGGGGgggg#..',
+      '.#GGWWGGGGgggggg#.',
+      '.#GGGGGGgCCggggv#.',
+      '#GGG#kGGGG#kGGGGv#',
+      '#GGG#WGGGG#WGGGGv#',
+      '#GGGGGGGGggggggvv#',
+      '#GGGGggggggggvvvv#',
+      '#gggggvvvvvvvvvvv#',
+      '.#vvvvvvvvvvvvvv#.',
+      '..##############..',
+      '..................',
+      '..................',
+      '..................'
+    ]
+  },
+  slime_1: {
+    rows: [
+      '..................',
+      '..................',
+      '..................',
+      '....##########....',
+      '..##GGGGGGGGGG##..',
+      '.#GGWWGGGGgggggg#.',
+      '#GGWWGGGGCCgggggv#',
+      '#GG#kGGGG#kGGGGvv#',
+      '#GG#WGGGG#WGGGGvv#',
+      '#GGGGggggggggvvvv#',
+      '#ggggvvvvvvvvvvvv#',
+      '#vvvvvvvvvvvvvvvv#',
+      '.################.',
+      '..................',
+      '..................',
+      '..................'
+    ]
+  },
+
+  // === 怪物2：暗夜血蝠 (22x16) ===
+  bat_0: {
+    rows: [
+      '.##................##.',
+      '#PP##............##PP#',
+      '#PppP##..####..##PppP#',
+      '#PppmPP##PppP##PPmppP#',
+      '.#pmmPPppPppPppPPmmp#.',
+      '.#m##mmPPRkkRPPmm##m#.',
+      '..#...#ppPWWPpp#...#..',
+      '......#ppWWWWpp#......',
+      '.......#ppmmpp#.......',
+      '........######........',
+      '......................',
+      '......................',
+      '......................',
+      '......................',
+      '......................',
+      '......................'
+    ]
+  },
+  bat_1: {
+    rows: [
+      '......................',
+      '......................',
+      '........######........',
+      '.......#PppppP#.......',
+      '......#PPRkkRPP#......',
+      '.....##ppPWWPpp##.....',
+      '...##PPppWWWWppPP##...',
+      '.##Pppmm#pppp#mmppP##.',
+      '#Ppmm###.####.###mmpP#',
+      '#Pm##............##mP#',
+      '.##................##.',
+      '......................',
+      '......................',
+      '......................',
+      '......................',
+      '......................'
+    ]
+  },
+
+  // === 怪物3：骸骨士兵 (18x22) ===
+  skeleton_0: {
+    rows: [
+      '.....########.....',
+      '....#IIIIIIII#....',
+      '...#IIWWWWSSSD#...',
+      '...#ISkkkkSSkD#...',
+      '...#ISkGGkSSkD#...',
+      '...#ISkkkkSSSD#...',
+      '....#IISSSSSD#....',
+      '.....#I#I#I#D#....',
+      '....##########....',
+      '...#r#II#DD#S##...',
+      '..#ra#SS#II#SS#I#.',
+      '..#a.#II#SS#DD#I#.',
+      '.....#DD#II#..#S#.',
+      '......######..#S#.',
+      '......#I##I#..#y#.',
+      '......#S##S#...#..',
+      '......#D##D#......',
+      '.....#II##II#.....',
+      '.....#DD##DD#.....',
+      '.....###..###.....',
+      '..................',
+      '..................'
+    ]
+  },
+  skeleton_1: {
+    rows: [
+      '.....########.....',
+      '....#IIIIIIII#....',
+      '...#IIWWWWSSSD#...',
+      '...#ISkkkkSSkD#...',
+      '...#ISkGGkSSkD#...',
+      '...#ISkkkkSSSD#...',
+      '....#IISSSSSD#....',
+      '.....#I#I#I#D#....',
+      '....##########....',
+      '...#r#II#DD#S##...',
+      '..#ra#SS#II#SS#I#.',
+      '.....#II#SS#DD#I#.',
+      '.....#DD#II#..#S#.',
+      '......######..#S#.',
+      '.....#I#..#I#.#y#.',
+      '.....#S#..#S#..#..',
+      '....#DD#..#DD#....',
+      '....#II#..#II#....',
+      '....###....###....',
+      '..................',
+      '..................',
+      '..................'
+    ]
+  },
+
+  // === 怪物5：执灯侍僧 (18x22，兜帽下绿灯眼，手持不灭绿灯) ===
+  acolyte_0: {
+    rows: [
+      '......######......',
+      '....##pppppp##....',
+      '...#pppppppppp#...',
+      '..#ppppmmmmpppp#..',
+      '..#ppm#....#mpp#..',
+      '..#ppm#.EE.#mpp#..',
+      '..#pppm#..#mpp#...',
+      '...#ppmmmmmmpp#...',
+      '..#pppppppppppp#..',
+      '..#pppppppppp#G#..',
+      '..#ppppppppp#GGg#.',
+      '..#ppppppppp#Gg#..',
+      '..#pppppppppp#y#..',
+      '..#pppppppppppp#..',
+      '..#pmppppppppmp#..',
+      '...#pppppppppp#...',
+      '...#pppppppppp#...',
+      '...#pppppppppp#...',
+      '..#pppppppppppp#..',
+      '..#mmmmmmmmmmmm#..',
+      '..##############..',
+      '..................'
+    ]
+  },
+  acolyte_1: {
+    rows: [
+      '......######......',
+      '....##pppppp##....',
+      '...#pppppppppp#...',
+      '..#ppppmmmmpppp#..',
+      '..#ppm#....#mpp#..',
+      '..#ppm#.EE.#mpp#..',
+      '..#pppm#..#mpp#...',
+      '...#ppmmmmmmpp#...',
+      '..#pppppppppppp#..',
+      '..#pppppppppp#W#..',
+      '..#ppppppppp#WWg#.',
+      '..#ppppppppp#Gg#..',
+      '..#pppppppppp#y#..',
+      '..#pppppppppppp#..',
+      '..#pmppppppppmp#..',
+      '..#pppppppppppp#..',
+      '...#pppppppppp#...',
+      '..#pppppppppppp#..',
+      '..#pppppppppppp#..',
+      '..#mmmmmmmmmmmm#..',
+      '..##############..',
+      '..................'
+    ]
+  },
+
+  // === 怪物4：黑铁重骑 (24x24) ===
+  knight_0: {
+    rows: [
+      '....##............##....',
+      '...#II#..######..#II#...',
+      '...#SS#.#DDDDDD#.#SS#...',
+      '....#S##DDSSSSDD##S#....',
+      '.....#DDSSSSSSSSDD#.....',
+      '.....#D#kkkkkkkk#D#.....',
+      '.....#DkRRkWWkRRkD#.....',
+      '.....#D#kkkkkkkk#D#.....',
+      '......##DDSSSSDD##......',
+      '..######YYYYYYYY######..',
+      '.#SSDDSS#DDDDDD#SSDDSS#.',
+      '.#SDddSS#DrYYrD#SSddDS#.',
+      '.#DDddDD#DrrrrD#DDddDD#.',
+      '.#d#DD#d#DaaaaD#d#DD#d#.',
+      '.#d#YY#d#DDDDDD#d#YY#d#.',
+      '.#d#SS#d#dddddd#d#SS#d#.',
+      '..#####.#DD##DD#.#####..',
+      '........#SS##SS#........',
+      '........#DD##DD#........',
+      '........#dd##dd#........',
+      '.......#DDD##DDD#.......',
+      '.......####..####.......',
+      '........................',
+      '........................'
+    ]
+  },
+  knight_1: {
+    rows: [
+      '....##............##....',
+      '...#II#..######..#II#...',
+      '...#SS#.#DDDDDD#.#SS#...',
+      '....#S##DDSSSSDD##S#....',
+      '.....#DDSSSSSSSSDD#.....',
+      '.....#D#kkkkkkkk#D#.....',
+      '.....#DkRRkWWkRRkD#.....',
+      '.....#D#kkkkkkkk#D#.....',
+      '......##DDSSSSDD##......',
+      '..######YYYYYYYY######..',
+      '.#SSDDSS#DDDDDD#SSDDSS#.',
+      '.#SDddSS#DrYYrD#SSddDS#.',
+      '.#DDddDD#DrrrrD#DDddDD#.',
+      '.#d#DD#d#DaaaaD#d#DD#d#.',
+      '.#d#YY#d#DDDDDD#d#YY#d#.',
+      '..#####.#dddddd#.#####..',
+      '........#DD##DD#........',
+      '.......#SS#..#SS#.......',
+      '.......#DD#..#DD#.......',
+      '......#dd#....#dd#......',
+      '......#DD#....#DD#......',
+      '......###......###......',
+      '........................',
+      '........................'
+    ]
+  },
+
+  // === Boss：深渊死神 · 卡尔萨斯 (28x28) ===
+  boss_reaper_0: {
+    rows: [
+      '...........######...........',
+      '.........##PPPPPP##.........',
+      '........#PPppppppmm#........',
+      '.......#Ppp######ppm#.......',
+      '......#Pp#IIIIIIII#pm#......',
+      '......#p#IIkkkkkkII#m#......',
+      '......#p#IkPPkkPPkI#m#......',
+      '......#p#IkRWkkWRkI#m#......',
+      '......#m#IIkkkkkkII#n#......',
+      '.......##m#IIIIII#m##.......',
+      '....#####m##SSSS##m#####....',
+      '..##WWWWII#ppCCpp#mmpppp##..',
+      '.#WWIIIIII#pCWWCp#mppppmmm#.',
+      '#WIISSS###p#pCCp#m#mmnnnnnn#',
+      '#IS##....#p#mmmm#m#.#nnnnn#.',
+      '##.......#p#mmmm#m#..#nnnn#.',
+      '.........#p#mmmm#m#...####..',
+      '........#pp#nnnn#mm#........',
+      '........#p#nnnnnn#m#........',
+      '.......#pp#nnnnnn#mm#.......',
+      '.......#p#nn#nn#nn#m#.......',
+      '......#pp#n#....#n#mm#......',
+      '......#m#n#......#n#m#......',
+      '.....#mm##........##mm#.....',
+      '.....###............###.....',
+      '............................',
+      '............................',
+      '............................'
+    ]
+  },
+  // === Boss 1：司钟修道士 · 莫尔斯 (28x28，黑袍司钟人 + 背负古铜破钟 + 燃蜡提灯) ===
+  boss_bell_0: {
+    rows: [
+      '..........########..........',
+      '........##YYYYyyyy##........',
+      '.......#YYWWWWYYYYuu#.......',
+      '......#YYyyYYYYyyYYuu#......',
+      '......#Yy###dddd###uu#......',
+      '.....#YY#ddkIIIIkdd#uu#.....',
+      '.....#y#d#kCCkkCCk#d#u#.....',
+      '.....#y#d#kWWkkWWk#d#u#.....',
+      '.....#u#d##kkkkkk##d#u#.....',
+      '....##u#dd#YYYYYY#dd#u##....',
+      '...#YY#ddd#yrrrrry#ddd#u#...',
+      '..#YY#dddd#yaaaaay#ddd#OO#..',
+      '.#yy#ddkk#d#rrrrr#d#kk#YYO#.',
+      '.#u#ddkkk#d#YYYYY#d#kk#WYO#.',
+      '.###dkkk#dd#rrrrr#dd#k#ooo#.',
+      '....#kk#dd##aaaaa##dd#..#...',
+      '....#dd#d#..#####..#d#......',
+      '....#dd#d#..#yyy#..#d#......',
+      '...#ddd#d#..#YYY#..#d#......',
+      '...#dd#dd#..#uuu#..#dd#.....',
+      '...#kk#dd#...###...#dd#.....',
+      '...#dd#k#..........#k#......',
+      '..#ddd#d#..........#d#......',
+      '..#kkkk#............##......',
+      '..######....................',
+      '............................',
+      '............................',
+      '............................'
+    ]
+  },
+  boss_bell_1: {
+    rows: [
+      '............................',
+      '..........########..........',
+      '........##YYYYyyyy##........',
+      '.......#YYWWWWYYYYuu#.......',
+      '......#YYyyYYYYyyYYuu#......',
+      '......#Yy###dddd###uu#......',
+      '.....#YY#ddkIIIIkdd#uu#.....',
+      '.....#y#d#kCCkkCCk#d#u#.....',
+      '.....#y#d#kWWkkWWk#d#u#.....',
+      '.....#u#d##kkkkkk##d#u#.....',
+      '....##u#dd#YYYYYY#dd#u##....',
+      '...#YY#ddd#yrrrrry#ddd#OO#..',
+      '..#YY#dddd#yaaaaay#ddd#WYO#.',
+      '.#yy#ddkk#d#rrrrr#d#kk#YYO#.',
+      '.#u#ddkkk#d#YYYYY#d#kk#ooo#.',
+      '.###dkkk#dd#rrrrr#dd#k..#...',
+      '....#kk#dd##aaaaa##dd#......',
+      '....#dd#d#..#####..#d#......',
+      '....#dd#d#..#yyy#..#d#......',
+      '...#ddd#d#..#YYY#..#d#......',
+      '...#dd#dd#..#uuu#..#dd#.....',
+      '...#kk#dd#...###...#dd#.....',
+      '...#dd#k#..........#k#......',
+      '..#ddd#d#..........#d#......',
+      '..#kkkk#............##......',
+      '..######....................',
+      '............................',
+      '............................'
+    ]
+  },
+
+  // === Boss 2：寒霜圣骸大领主 · 维克托 (28x28，冰蓝王冠 + 霜白披风 + 寒晶巨盾) ===
+  boss_warden_0: {
+    rows: [
+      '......##...####...##........',
+      '.....#CC###CCCC###CC#.......',
+      '......#CWWCCCCCCWWC#........',
+      '......#cCCIIIIIIICc#........',
+      '......#IIISSSSSSSSD#........',
+      '.....#IIS#kkkkkkkkSD#.......',
+      '.....#IS#kCCkkkkCCkD#.......',
+      '.....#IS#kWWkkkkWWkD#.......',
+      '.....#ID#kCCkkkkCCkD#.......',
+      '....##DD##kkkkkkkk##DD##....',
+      '..##CCCC#ISSSSSSSSI#WWWW##..',
+      '.#CCWWWW#IS#BBBB#SI#WIIIIW#.',
+      '.#cCBBBC#SD#BWWB#SD#ISSSSD#.',
+      '#CCBBBCC#SD#BWWB#SD#IDDDDD#.',
+      '#cBWWBBc#DD#BBBB#DD#ISSSSD#.',
+      '#cBWWBBc##d#IIII#d##IDDDDD#.',
+      '.#cBBBc#..#d#CC#d#..#DDDD#..',
+      '.#ccbcc#..#d#cc#d#..#SSSS#..',
+      '..#bbb#...#d#CC#d#...####...',
+      '..#bbb#..#dd#..#dd#.........',
+      '...###...#SS#..#SS#.........',
+      '.........#DD#..#DD#.........',
+      '........#DDD#..#DDD#........',
+      '........####....####........',
+      '............................',
+      '............................',
+      '............................',
+      '............................'
+    ]
+  },
+  boss_warden_1: {
+    rows: [
+      '............................',
+      '......##...####...##........',
+      '.....#CC###CCCC###CC#.......',
+      '......#CWWCCCCCCWWC#........',
+      '......#cCCIIIIIIICc#........',
+      '......#IIISSSSSSSSD#........',
+      '.....#IIS#kkkkkkkkSD#.......',
+      '.....#IS#kCCkkkkCCkD#.......',
+      '.....#IS#kWWkkkkWWkD#.......',
+      '.....#ID#kCCkkkkCCkD#.......',
+      '....##DD##kkkkkkkk##DD##....',
+      '..##CCCC#ISSSSSSSSI#WWWW##..',
+      '.#CCWWWW#IS#BBBB#SI#WIIIIW#.',
+      '.#cCBBBC#SD#BWWB#SD#ISSSSD#.',
+      '#CCBBBCC#SD#BWWB#SD#IDDDDD#.',
+      '#cBWWBBc#DD#BBBB#DD#ISSSSD#.',
+      '#cBWWBBc##d#IIII#d##IDDDDD#.',
+      '.#cBBBc#..#d#CC#d#..#DDDD#..',
+      '.#ccbcc#..#d#cc#d#..#SSSS#..',
+      '..#bbb#...#d#CC#d#...####...',
+      '..#bbb#...#dd##dd#..........',
+      '...###....#SS##SS#..........',
+      '..........#DD##DD#..........',
+      '..........####.###..........',
+      '............................',
+      '............................',
+      '............................',
+      '............................'
+    ]
+  },
+
+  // === Boss 4（无尽终局）：尤格之瞳 · 投影 (28x28，巨大悬浮紫红古神巨眼 + 金纹触须) ===
+  boss_eye_0: {
+    rows: [
+      '.....###....####....###.....',
+      '....#pm#..##PPPP##..#mp#....',
+      '...#p#..##PPWWWWPP##..#p#...',
+      '..#m#.##PPIIIIIIIIPP##.#m#..',
+      '..##.#PPIIWWPPPPWWIIPP#.##..',
+      '....#PIWIIP#YYYY#PIIWIP#....',
+      '...#PIWWIP#yYRRyy#PIWWIP#...',
+      '...#PIIIP#YYRWWYY#PIIIP#....',
+      '..#PPIIIP#YRWkkWRY#PIIIPP#..',
+      '..#PpIIIP#YRWkkWRY#PIIIpP#..',
+      '..#PpIIIP#YYRWWYY#PIIIpP#...',
+      '...#PpIIIP#yYRRyy#PIIIpP#...',
+      '...#mmPIIIP#YYYY#PIIIPmm#...',
+      '....#mmPPIIIPPPPIIIPPmm#....',
+      '.....##mmPPPPPPPPPPmm##.....',
+      '....#p#nn##mmmmmm##nn#p#....',
+      '...#pm#n#.#p#nn#p#.#n#mp#...',
+      '..#mm#n#..#m#..#m#..#n#mm#..',
+      '..#n#.#...#n#..#n#...#.#n#..',
+      '.#nn#.....##....##.....#nn#.',
+      '.###....................###.',
+      '............................',
+      '............................',
+      '............................',
+      '............................',
+      '............................',
+      '............................',
+      '............................'
+    ]
+  },
+  boss_eye_1: {
+    rows: [
+      '............................',
+      '.....###....####....###.....',
+      '....#pm#..##PPPP##..#mp#....',
+      '...#p#..##PPWWWWPP##..#p#...',
+      '..#m#.##PPIIIIIIIIPP##.#m#..',
+      '..##.#PPIIWWPPPPWWIIPP#.##..',
+      '....#PIWIIP#YYYY#PIIWIP#....',
+      '...#PIWWIP#yYRRyy#PIWWIP#...',
+      '...#PIIIP#YYRWWYY#PIIIP#....',
+      '..#PPIIIP#YRWkkWRY#PIIIPP#..',
+      '..#PpIIIP#YRWkkWRY#PIIIpP#..',
+      '..#PpIIIP#YYRWWYY#PIIIpP#...',
+      '...#PpIIIP#yYRRyy#PIIIpP#...',
+      '...#mmPIIIP#YYYY#PIIIPmm#...',
+      '....#mmPPIIIPPPPIIIPPmm#....',
+      '.....##mmPPPPPPPPPPmm##.....',
+      '...#p#nn##mmmmmm##nn#p#.....',
+      '..#pm#n#..#p#nn#p#..#n#mp#..',
+      '.#mm#n#...#m#..#m#...#n#mm#.',
+      '.#n#.#....#n#..#n#....#.#n#.',
+      '.###......##....##......###.',
+      '............................',
+      '............................',
+      '............................',
+      '............................',
+      '............................',
+      '............................',
+      '............................'
+    ]
+  },
+
+  boss_reaper_1: {
+    rows: [
+      '...........######...........',
+      '.........##PPPPPP##.........',
+      '........#PPppppppmm#........',
+      '.......#Ppp######ppm#.......',
+      '......#Pp#IIIIIIII#pm#......',
+      '......#p#IIkkkkkkII#m#......',
+      '......#p#IkPPkkPPkI#m#......',
+      '......#p#IkRWkkWRkI#m#......',
+      '......#m#IIkkkkkkII#n#......',
+      '.......##m#IIIIII#m##.......',
+      '....#####m##SSSS##m#####....',
+      '..##WWWWII#ppCCpp#mmpppp##..',
+      '.#WWIIIIII#pCWWCp#mppppmmm#.',
+      '#WIISSS###p#pCCp#m#mmnnnnnn#',
+      '#IS##....#p#mmmm#m#.#nnnnn#.',
+      '##.......#p#mmmm#m#..#nnnn#.',
+      '........#pp#mmmm#mm#..####..',
+      '........#p#nnnnnn#m#........',
+      '.......#pp#nnnnnn#mm#.......',
+      '.......#p#nn#nn#nn#m#.......',
+      '......#pp#n#....#n#mm#......',
+      '......#m#n#......#n#m#......',
+      '.....#mm##........##mm#.....',
+      '.....###............###.....',
+      '............................',
+      '............................',
+      '............................',
+      '............................'
+    ]
+  },
+
+  // === 武器实体投射物 ===
+  proj_dagger: {
+    rows: [
+      '......##......',
+      '.#y#.#WW#.....',
+      '#YY##IWWW##...',
+      '#y#Y#ICCCWW##.',
+      '#YY##ISSSCCWW#',
+      '.#y#.#DDDDD##.',
+      '......#####...'
+    ]
+  },
+  proj_sword: {
+    rows: [
+      '.....#.....',
+      '....#W#....',
+      '...#WCW#...',
+      '...#WCW#...',
+      '...#ICW#...',
+      '...#ICW#...',
+      '...#ICI#...',
+      '...#ICI#...',
+      '...#ICI#...',
+      '...#ICI#...',
+      '...#SCI#...',
+      '...#SCI#...',
+      '..#YSSSY#..',
+      '.#YYWWWYY#.',
+      '..#uYYYu#..',
+      '....#T#....',
+      '....#T#....',
+      '...#YYY#...',
+      '....###....'
+    ]
+  },
+  proj_tear: {
+    rows: [
+      '...####...',
+      '..#CCCC#..',
+      '.#CCWWcc#.',
+      '.#CWccBB#.',
+      '.#CcBBBB#.',
+      '..#BBBB#..',
+      '..#bbbb#..',
+      '...####...'
+    ]
+  },
+  proj_tear_homing: {
+    rows: [
+      '...####...',
+      '..#PPPP#..',
+      '.#PPWWpp#.',
+      '.#PWppmm#.',
+      '.#Ppmmmm#.',
+      '..#mmmm#..',
+      '..#nnnn#..',
+      '...####...'
+    ]
+  },
+  proj_tear_fire: {
+    rows: [
+      '...####...',
+      '..#YYYY#..',
+      '.#YYWWOO#.',
+      '.#YWOOoo#.',
+      '.#YOooRR#.',
+      '..#oRRR#..',
+      '..#aaaa#..',
+      '...####...'
+    ]
+  },
+  proj_cat_paw: {
+    rows: [
+      '.##..##.',
+      '#YY##YY#',
+      '.##YY##.',
+      '#YYNNYY#',
+      '.#YNNY#.',
+      '.#YYYY#.',
+      '..####..'
+    ]
+  },
+
+  // === 狸花猫伙伴 (18x18，不含静态尾——由引擎实时绘制动态摇摆长尾) ===
+  cat_tabby_0: {
+    rows: [
+      '..................',
+      '...###......###...',
+      '..#zLz#....#zLz#..',
+      '..#zNz######zNz#..',
+      '.#LLzLzLLLLzLzLL#.',
+      '.#LzLLzLLLLzLLzL#.',
+      '.#L#E#LLLLLL#E#L#.',
+      '.#L#W#LWNNWL#W#L#.',
+      '..#LLWWWWWWWWLL#..',
+      '...#zWWWWWWWWz#...',
+      '...#lWWLLLLWWl#...',
+      '...#zLLLLLLLLz#...',
+      '...#lLLzLLzLLl#...',
+      '....#zllzzllz#....',
+      '....#WW#..#WW#....',
+      '....###....###....',
+      '..................',
+      '..................'
+    ]
+  },
+  cat_tabby_1: {
+    rows: [
+      '..................',
+      '..................',
+      '...###......###...',
+      '..#zLz#....#zLz#..',
+      '..#zNz######zNz#..',
+      '.#LLzLzLLLLzLzLL#.',
+      '.#LzLLzLLLLzLLzL#.',
+      '.#L#E#LLLLLL#E#L#.',
+      '.#L#W#LWNNWL#W#L#.',
+      '..#LLWWWWWWWWLL#..',
+      '...#zWWWWWWWWz#...',
+      '...#lWWLLLLWWl#...',
+      '...#zLLLLLLLLz#...',
+      '...#lLLzLLzLLl#...',
+      '...#zllz##zllz#...',
+      '...#WW#....#WW#...',
+      '...###......###...',
+      '..................'
+    ]
+  },
+
+  // === 橘纹狸花伙伴（大橘）(18x18，不含静态尾——由引擎实时绘制动态摇摆长尾) ===
+  cat_orange_0: {
+    rows: [
+      '..................',
+      '...###......###...',
+      '..#oOo#....#oOo#..',
+      '..#oNo######oNo#..',
+      '.#OOoOoOOOOoOoOO#.',
+      '.#OoOOoOOOOoOOoO#.',
+      '.#O#E#OOOOOO#E#O#.',
+      '.#O#W#OWNNWO#W#O#.',
+      '..#OOWWWWWWWWOO#..',
+      '...#oWWWWWWWWo#...',
+      '...#uWWOOOOOWu#...',
+      '...#oOOOOOOOOo#...',
+      '...#uOOoOOoOOu#...',
+      '....#ouuooouo#....',
+      '....#WW#..#WW#....',
+      '....###....###....',
+      '..................',
+      '..................'
+    ]
+  },
+  cat_orange_1: {
+    rows: [
+      '..................',
+      '..................',
+      '...###......###...',
+      '..#oOo#....#oOo#..',
+      '..#oNo######oNo#..',
+      '.#OOoOoOOOOoOoOO#.',
+      '.#OoOOoOOOOoOOoO#.',
+      '.#O#E#OOOOOO#E#O#.',
+      '.#O#W#OWNNWO#W#O#.',
+      '..#OOWWWWWWWWOO#..',
+      '...#oWWWWWWWWo#...',
+      '...#uWWOOOOOWu#...',
+      '...#oOOOOOOOOo#...',
+      '...#uOOoOOoOOu#...',
+      '...#ouuo##ouuo#...',
+      '...#WW#....#WW#...',
+      '...###......###...',
+      '..................'
+    ]
+  },
+
+  // === 掉落拾取物 ===
+  xp_small: {
+    rows: [
+      '....##....',
+      '...#CC#...',
+      '..#CWWc#..',
+      '.#CCWWcc#.',
+      '.#CcCCcb#.',
+      '..#ccbb#..',
+      '...#bb#...',
+      '....##....'
+    ]
+  },
+  xp_medium: {
+    rows: [
+      '....##....',
+      '...#GG#...',
+      '..#GWWg#..',
+      '.#GGWWgg#.',
+      '.#GgGGgv#.',
+      '..#ggvv#..',
+      '...#vv#...',
+      '....##....'
+    ]
+  },
+  xp_large: {
+    rows: [
+      '.....##.....',
+      '....#RR#....',
+      '...#RWWY#...',
+      '..#RRWWYY#..',
+      '.#RRRrrraY#.',
+      '.#Rrrraaaa#.',
+      '..#rraaaa#..',
+      '...#aaaa#...',
+      '....####....'
+    ]
+  },
+  meat: {
+    rows: [
+      '....#####...',
+      '..##OOOOO#..',
+      '.#OOWWOOoT#.',
+      '.#OOTTOOTt#.',
+      '..#TTTTTT##.',
+      '...######WI#',
+      '.......#IWI#',
+      '........###.'
+    ]
+  },
+  magnet_orb: {
+    rows: [
+      '..######..',
+      '.#RR##BB#.',
+      '#RW#..#BW#',
+      '#Rr#..#Bb#',
+      '#SS#..#SS#',
+      '#II#..#II#',
+      '.##....##.'
+    ]
+  },
+  gold: {
+    rows: [
+      '...#####..',
+      '..#yYYYy#.',
+      '.#yYYYYYy#',
+      '.#YYWWYYY#',
+      '.#YWWYYYY#',
+      '.#YYYYYYy#',
+      '.#yYYYYyu#',
+      '..######..'
+    ]
+  },
+  key: {
+    rows: [
+      '.####.....',
+      '.#..#.....',
+      '.#..######',
+      '.#..#SSSS#',
+      '.####..#.#',
+      '.....###.#',
+      '........##',
+      '..........'
+    ]
+  },
+  chest: {
+    rows: [
+      '..########..',
+      '.#YYYYYYYY#.',
+      '#YooooooooY#',
+      '#Y########Y#',
+      '#y#YYWWYY#y#',
+      '#y#YYYYYY#y#',
+      '#u########u#',
+      '#uTTTTTTTTu#',
+      '.##########.'
+    ]
+  },
+
+  // === 武器与被动图标 (10x10) ===
+  icon_dagger: {
+    rows: [
+      '.......###',
+      '......#WW#',
+      '.....#CW#.',
+      '....#IC#..',
+      '...#SI#...',
+      '.##SS#....',
+      '#YY##.....',
+      '#Y#.......',
+      '##........',
+      '..........'
+    ]
+  },
+  icon_orbit_blade: {
+    rows: [
+      '...####...',
+      '.##CCCC##.',
+      '#CW#..#WC#',
+      '#C#.##.#C#',
+      '#C.#YY#.C#',
+      '#C.#YY#.C#',
+      '#C#.##.#C#',
+      '#CW#..#WC#',
+      '.##CCCC##.',
+      '...####...'
+    ]
+  },
+  icon_lightning: {
+    rows: [
+      '.....####.',
+      '....#YYW#.',
+      '...#YYW#..',
+      '..#YYYY#..',
+      '.#YYYYYY#.',
+      '....#YYW#.',
+      '...#YYW#..',
+      '..#YYW#...',
+      '.#YY#.....',
+      '.###......'
+    ]
+  },
+  icon_ember_nova: {
+    rows: [
+      '....##....',
+      '..##OO##..',
+      '.#OOWWOO#.',
+      '#OOYYYYOO#',
+      '#OYWWWWYO#',
+      '#OOYYYYOO#',
+      '.#OORROO#.',
+      '..##RR##..',
+      '....##....',
+      '..........'
+    ]
+  },
+  icon_might: {
+    rows: [
+      '....##....',
+      '...#RR#...',
+      '..#RWW#...',
+      '.#RRRRR#..',
+      '#RROORRR#.',
+      '#RRRRRRR#.',
+      '.#RRRRR#..',
+      '..#rrr#...',
+      '...###....',
+      '..........'
+    ]
+  },
+  icon_haste: {
+    rows: [
+      '...####...',
+      '..#SSSS#..',
+      '.#SWWWWS#.',
+      '#SW#WW#WS#',
+      '#SW#WWWWW#',
+      '#SWWWWWWS#',
+      '.#SSSSSS#.',
+      '..#DDDD#..',
+      '...####...',
+      '..........'
+    ]
+  },
+  icon_magnet: {
+    rows: [
+      '..######..',
+      '.#RR##BB#.',
+      '#RR#..#BB#',
+      '#RR#..#BB#',
+      '#RR#..#BB#',
+      '#SS#..#SS#',
+      '#II#..#II#',
+      '.##....##.',
+      '..........',
+      '..........'
+    ]
+  },
+  icon_swiftness: {
+    rows: [
+      '.....###..',
+      '....#CCW#.',
+      '...#CCW#..',
+      '.##CCW#...',
+      '#CCWW#....',
+      '#CCCCC##..',
+      '.#CCCCCC#.',
+      '..######..',
+      '..........',
+      '..........'
+    ]
+  },
+  icon_vitality: {
+    rows: [
+      '.###..###.',
+      '#RRR##RRR#',
+      '#RWRRRRRR#',
+      '#RRRRRRRR#',
+      '#RRRRRRRR#',
+      '.#RRRRRR#.',
+      '..#RRRR#..',
+      '...#RR#...',
+      '....##....',
+      '..........'
+    ]
+  },
+  icon_multishot: {
+    rows: [
+      '..#....#..',
+      '.#W#..#W#.',
+      '#YY#.#YY#.',
+      '#Y#.#Y#.#.',
+      '.#..#..#..',
+      '...#W#....',
+      '..#YY#....',
+      '..#Y#.....',
+      '...#......',
+      '..........'
+    ]
+  },
+  icon_homing: {
+    rows: [
+      '..######..',
+      '.#PPPPPP#.',
+      '#PPWWWWPP#',
+      '#PW#kk#WP#',
+      '#PWkPPkWP#',
+      '#PP#kk#PP#',
+      '.#PPppPP#.',
+      '..#mmmm#..',
+      '...####...',
+      '..........'
+    ]
+  },
+  icon_ricochet: {
+    rows: [
+      '........##',
+      '...##..#C#',
+      '..#CC##W#.',
+      '.#CWCCW#..',
+      '#C#..#C#..',
+      '.#....#...',
+      '..#WW#....',
+      '.#CWWC#...',
+      '.#CC#.....',
+      '..##......'
+    ]
+  },
+  icon_cat: {
+    rows: [
+      '.##....##.',
+      '#zL#..#Lz#',
+      '#zN####Nz#',
+      '#LLzLLzLL#',
+      '#LE#LL#EL#',
+      '#LLWWWWLL#',
+      '.#lWNNWl#.',
+      '..#WWWW#..',
+      '...####...',
+      '..........'
+    ]
+  },
+  icon_boomerang: {
+    rows: [
+      '..######..',
+      '.#CCWWCC#.',
+      '#C#....#C#',
+      '.##...#CW#',
+      '......#C#.',
+      '.....#CW#.',
+      '....#CC#..',
+      '..##CW#...',
+      '.#CC##....',
+      '..##......'
+    ]
+  },
+  icon_shield: {
+    rows: [
+      '.########.',
+      '#IIWWWWII#',
+      '#IBBBBBBI#',
+      '#IBBWWBBI#',
+      '#IBCCCCBI#',
+      '.#IBBBBI#.',
+      '.#bBBBBb#.',
+      '..#bBBb#..',
+      '...#bb#...',
+      '....##....'
+    ]
+  },
+  icon_glass_cannon: {
+    rows: [
+      '...####...',
+      '..#CCWC#..',
+      '.#CW##WC#.',
+      '.#C#RR#C#.',
+      '#CCRWWRC##',
+      '#C#RRRR#W#',
+      '.#CCRRCC#.',
+      '..#a##a#..',
+      '...####...',
+      '..........'
+    ]
+  },
+  icon_blood_pact: {
+    rows: [
+      '....##....',
+      '...#RR#...',
+      '..#RWRR#..',
+      '.#RRWWRR#.',
+      '#RRRRrRR#.',
+      '#RRrrrRR#.',
+      '#rRRRRrr#.',
+      '.#rraar#..',
+      '..#aaa#...',
+      '...###....'
+    ]
+  },
+  icon_heavy: {
+    rows: [
+      '...####...',
+      '.##SSSS##.',
+      '#SSWWWWDD#',
+      '#SWSSSSDD#',
+      '#SSSSSSdd#',
+      '#SDDDDDdd#',
+      '#SDDDDDdd#',
+      '.##dddd##.',
+      '...####...',
+      '..........'
+    ]
+  },
+  icon_greed: {
+    rows: [
+      '...####...',
+      '..#YYYY#..',
+      '.#YYWWYY#.',
+      '#YY#YY#YY#',
+      '#YY#PP#YY#',
+      '#yY#pp#Yy#',
+      '.#yyYYyy#.',
+      '..#yyyy#..',
+      '...####...',
+      '..........'
+    ]
+  },
+  icon_cat_eye: {
+    rows: [
+      '..........',
+      '..######..',
+      '.#EEEEEE#.',
+      '#EE#kk#EE#',
+      '#EW#kk#EE#',
+      '#EE#kk#EE#',
+      '#vv#kk#vv#',
+      '.#vvvvvv#.',
+      '..######..',
+      '..........'
+    ]
+  },
+  icon_cat_collar: {
+    rows: [
+      '..######..',
+      '.#rRRRRr#.',
+      '..#YYYY#..',
+      '.#YYWWYY#.',
+      '.#Y#YY#Y#.',
+      '.#y#kk#y#.',
+      '..#yyyy#..',
+      '..##..##..',
+      '...#..#...',
+      '..........'
+    ]
+  },
+  icon_moon_seal: {
+    rows: [
+      '..######..',
+      '.#mmmmmm#.',
+      '#mmmIIIIm#',
+      '#mmIIIIIm#',
+      '#mmIIIImm#',
+      '#mmIIIIIm#',
+      '#mmmIIIIm#',
+      '.#mmmmmm#.',
+      '..######..',
+      '..........'
+    ]
+  },
+  icon_bell: {
+    rows: [
+      '....##....',
+      '...#yy#...',
+      '..#yYYy#..',
+      '..#YYYY#..',
+      '.#yYYYYy#.',
+      '.#YYYYYY#.',
+      '.#YYYYYY#.',
+      '#yYYYYYYy#',
+      '##########',
+      '....##....'
+    ]
+  },
+  icon_greedy_paw: {
+    rows: [
+      '.##....##.',
+      '#NN#..#NN#',
+      '#NN#..#NN#',
+      '.##....##.',
+      '...####...',
+      '..#LLLL#..',
+      '.#LLLLLL#.',
+      '.#LLYYLL#.',
+      '.#LYWWYL#.',
+      '..######..'
+    ]
+  }
+};
+
+interface CachedSprite {
+  normal: HTMLCanvasElement;
+  flash: HTMLCanvasElement;
+  width: number;
+  height: number;
+}
+
+const spriteCache = new Map<SpriteId, CachedSprite>();
+
+/**
+ * 构建单个精灵的离屏 Canvas 缓存（常规帧 + 受击纯白帧）
+ */
+function buildSprite(id: SpriteId): CachedSprite {
+  const cached = spriteCache.get(id);
+  if (cached) return cached;
+
+  const matrix = SPRITE_MATRICES[id];
+  const height = matrix.rows.length;
+  const width = matrix.rows[0].length;
+
+  const normal = document.createElement('canvas');
+  normal.width = width;
+  normal.height = height;
+  const nCtx = normal.getContext('2d')!;
+
+  const flash = document.createElement('canvas');
+  flash.width = width;
+  flash.height = height;
+  const fCtx = flash.getContext('2d')!;
+
+  for (let y = 0; y < height; y++) {
+    const row = matrix.rows[y];
+    for (let x = 0; x < width; x++) {
+      const ch = row[x];
+      if (ch === '.' || !PALETTE[ch]) continue;
+      nCtx.fillStyle = PALETTE[ch];
+      nCtx.fillRect(x, y, 1, 1);
+
+      fCtx.fillStyle = '#ffffff';
+      fCtx.fillRect(x, y, 1, 1);
+    }
+  }
+
+  const result = { normal, flash, width, height };
+  spriteCache.set(id, result);
+  return result;
+}
+
+/**
+ * 在主画布绘制指定点阵精灵（支持翻转、受击闪白、旋转与挤压拉伸形变）
+ */
+export function drawPixelSprite(
+  ctx: CanvasRenderingContext2D,
+  id: SpriteId,
+  x: number,
+  y: number,
+  scale: number,
+  flipX = false,
+  flashWhite = false,
+  rotation = 0,
+  squashX = 1,
+  squashY = 1
+): void {
+  const sprite = buildSprite(id);
+  const drawW = sprite.width * scale;
+  const drawH = sprite.height * scale;
+
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(y));
+  if (rotation !== 0) {
+    ctx.rotate(rotation);
+  }
+  ctx.scale((flipX ? -1 : 1) * squashX, squashY);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(
+    flashWhite ? sprite.flash : sprite.normal,
+    -drawW / 2,
+    -drawH / 2,
+    drawW,
+    drawH
+  );
+  ctx.restore();
+}
+
+/**
+ * 生成用于 DOM UI 展示的小图标 Canvas
+ */
+export function createSpriteIconCanvas(id: SpriteId, scale = 3): HTMLCanvasElement {
+  const sprite = buildSprite(id);
+  const canvas = document.createElement('canvas');
+  canvas.width = sprite.width * scale;
+  canvas.height = sprite.height * scale;
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(sprite.normal, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+const groundPatternCache = new Map<StageThemeId, HTMLCanvasElement>();
+
+export interface ThemeWallPalette {
+  voidBg: string;
+  wallTop: string;
+  wallTopHi: string;
+  wallFace: string;
+  wallFaceLo: string;
+  wallBorder: string;
+  mortar: string;
+  accentGlow: string;
+  torchFlame: 'fire' | 'soul';
+}
+
+export const THEME_WALL_PALETTES: Record<StageThemeId, ThemeWallPalette> = {
+  crypt: {
+    voidBg: '#0a0812',
+    wallTop: '#3e3857',
+    wallTopHi: '#564f75',
+    wallFace: '#272338',
+    wallFaceLo: '#191626',
+    wallBorder: '#5d5580',
+    mortar: '#14111f',
+    accentGlow: '#7bf5ff',
+    torchFlame: 'fire'
+  },
+  ossuary: {
+    voidBg: '#081018',
+    wallTop: '#344f69',
+    wallTopHi: '#4f7396',
+    wallFace: '#203245',
+    wallFaceLo: '#121e2b',
+    wallBorder: '#5d84ab',
+    mortar: '#0d1621',
+    accentGlow: '#7bf5ff',
+    torchFlame: 'soul'
+  },
+  abyss: {
+    voidBg: '#10060a',
+    wallTop: '#592b39',
+    wallTopHi: '#7a3c4e',
+    wallFace: '#361823',
+    wallFaceLo: '#1f0d14',
+    wallBorder: '#96455a',
+    mortar: '#17090f',
+    accentGlow: '#ff9e2c',
+    torchFlame: 'fire'
+  },
+  rift: {
+    voidBg: '#090514',
+    wallTop: '#3e245c',
+    wallTopHi: '#623a8f',
+    wallFace: '#231336',
+    wallFaceLo: '#13091f',
+    wallBorder: '#9c66d6',
+    mortar: '#0d0717',
+    accentGlow: '#dc8cff',
+    torchFlame: 'soul'
+  }
+};
+
+/**
+ * 根据关卡主题创建高质感复古 16-bit 128x128 石砖平铺纹理
+ * （含不规则砖面色调差、内倒角高光、颗粒抖动、细碎裂纹与主题专属苔藓/霜晶/余烬）
+ */
+export function getGroundTileCanvas(theme: StageThemeId = 'crypt'): HTMLCanvasElement {
+  const cached = groundPatternCache.get(theme);
+  if (cached) return cached;
+
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  const palettes: Record<
+    StageThemeId,
+    {
+      mortar: string;
+      stones: string[];
+      hi: string;
+      lo: string;
+      speck1: string;
+      speck2: string;
+      accent1: string;
+      accent2: string;
+      accent3: string;
+    }
+  > = {
+    crypt: {
+      mortar: '#161324',
+      stones: ['#2c2740', '#27233b', '#302b47', '#252136'],
+      hi: '#423b5e',
+      lo: '#1c182c',
+      speck1: '#373152',
+      speck2: '#201c30',
+      accent1: '#214d43',
+      accent2: '#327565',
+      accent3: '#4da88e'
+    },
+    ossuary: {
+      mortar: '#101a26',
+      stones: ['#223347', '#1e2d3f', '#273a50', '#1b2838'],
+      hi: '#395573',
+      lo: '#141f2e',
+      speck1: '#2f465e',
+      speck2: '#172330',
+      accent1: '#2a5870',
+      accent2: '#5596b8',
+      accent3: '#9bd8f5'
+    },
+    abyss: {
+      mortar: '#140a10',
+      stones: ['#301d28', '#291822', '#36202d', '#24151e'],
+      hi: '#4d2e40',
+      lo: '#1c0f17',
+      speck1: '#402635',
+      speck2: '#1d1018',
+      accent1: '#6e1d1b',
+      accent2: '#b84218',
+      accent3: '#ff9e2c'
+    },
+    rift: {
+      mortar: '#0c0717',
+      stones: ['#211538', '#1b112e', '#281a42', '#170e26'],
+      hi: '#462c6e',
+      lo: '#120a21',
+      speck1: '#352254',
+      speck2: '#150d24',
+      accent1: '#3c1e70',
+      accent2: '#8c3dd9',
+      accent3: '#7bf5ff'
+    }
+  };
+
+  const p = palettes[theme];
+  ctx.fillStyle = p.mortar;
+  ctx.fillRect(0, 0, size, size);
+
+  // 交错不规则石板（兼顾 32/64 宽，视觉更像手工铺设的古老石地）
+  const bricks = [
+    { x: 0, y: 0, w: 64, h: 32, c: 0 },
+    { x: 64, y: 0, w: 32, h: 32, c: 1 },
+    { x: 96, y: 0, w: 32, h: 32, c: 2 },
+    { x: -16, y: 32, w: 48, h: 32, c: 3 },
+    { x: 32, y: 32, w: 64, h: 32, c: 0 },
+    { x: 96, y: 32, w: 48, h: 32, c: 1 },
+    { x: 0, y: 64, w: 32, h: 32, c: 2 },
+    { x: 32, y: 64, w: 32, h: 32, c: 3 },
+    { x: 64, y: 64, w: 64, h: 32, c: 0 },
+    { x: -16, y: 96, w: 64, h: 32, c: 1 },
+    { x: 48, y: 96, w: 48, h: 32, c: 2 },
+    { x: 96, y: 96, w: 48, h: 32, c: 3 }
+  ];
+
+  for (const b of bricks) {
+    // 主石面（留出 2px 砖缝，四角削圆 2px）
+    ctx.fillStyle = p.stones[b.c];
+    ctx.fillRect(b.x + 2, b.y + 1, b.w - 4, b.h - 2);
+    ctx.fillRect(b.x + 1, b.y + 2, b.w - 2, b.h - 4);
+
+    // 顶/左内倒角高光
+    ctx.fillStyle = p.hi;
+    ctx.fillRect(b.x + 3, b.y + 2, b.w - 6, 2);
+    ctx.fillRect(b.x + 2, b.y + 3, 2, b.h - 6);
+    // 亮角点
+    ctx.fillStyle = p.speck1;
+    ctx.fillRect(b.x + 4, b.y + 4, 2, 2);
+
+    // 底/右厚重阴影棱
+    ctx.fillStyle = p.lo;
+    ctx.fillRect(b.x + 2, b.y + b.h - 3, b.w - 4, 2);
+    ctx.fillRect(b.x + b.w - 3, b.y + 2, 2, b.h - 4);
+
+    // 表面复古像素颗粒（轻微磨损感）
+    const seed = Math.abs(b.x * 31 + b.y * 17);
+    for (let k = 0; k < 5; k++) {
+      const gx = b.x + 6 + ((seed + k * 19) % Math.max(8, b.w - 12));
+      const gy = b.y + 6 + ((seed + k * 13) % Math.max(6, b.h - 12));
+      ctx.fillStyle = k % 2 === 0 ? p.speck1 : p.speck2;
+      ctx.fillRect(gx, gy, 2, 2);
+    }
+  }
+
+  // 细微石砖裂纹
+  ctx.fillStyle = p.mortar;
+  ctx.fillRect(18, 12, 6, 2);
+  ctx.fillRect(24, 14, 4, 2);
+  ctx.fillRect(28, 16, 2, 4);
+  ctx.fillRect(88, 74, 8, 2);
+  ctx.fillRect(92, 76, 2, 4);
+  ctx.fillRect(58, 44, 4, 2);
+  ctx.fillRect(60, 46, 2, 6);
+
+  // 主题细节（砖缝苔藓 / 寒霜晶簇 / 深渊余烬）
+  const patches = [
+    { x: 46, y: 27, w: 10 },
+    { x: 104, y: 92, w: 12 },
+    { x: 24, y: 61, w: 8 }
+  ];
+  for (const pt of patches) {
+    ctx.fillStyle = p.accent1;
+    ctx.fillRect(pt.x, pt.y, pt.w, 4);
+    ctx.fillRect(pt.x + 2, pt.y - 2, pt.w - 4, 2);
+    ctx.fillStyle = p.accent2;
+    ctx.fillRect(pt.x + 2, pt.y, pt.w - 5, 2);
+    ctx.fillStyle = p.accent3;
+    ctx.fillRect(pt.x + 3, pt.y - 1, 2, 2);
+  }
+
+  // 微弱星尘石屑
+  ctx.fillStyle = p.hi;
+  ctx.fillRect(14, 8, 2, 2);
+  ctx.fillRect(74, 42, 2, 2);
+  ctx.fillRect(42, 108, 2, 2);
+  ctx.fillRect(114, 18, 2, 2);
+
+  groundPatternCache.set(theme, canvas);
+  return canvas;
+}

@@ -1,0 +1,17 @@
+{
+  "name": "ember-survivors",
+  "version": "0.1.0",
+  "private": true,
+  "description": "精致像素风网页肉鸽割草小游戏 (TypeScript + HTML5 Canvas)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "build:single": "tsc && node scripts/build-single.mjs",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5"
+  }
+}

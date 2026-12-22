@@ -1,0 +1,276 @@
+import type { EnemyConfig, EnemyId } from '../types';
+
+/**
+ * 怪物数值配置表
+ */
+export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
+  slime: {
+    id: 'slime',
+    name: '毒液史莱姆',
+    spriteFrames: ['slime_0', 'slime_1'],
+    baseHp: 28,
+    speed: 68,
+    damage: 10,
+    radius: 15,
+    scale: 2.3,
+    xpValue: 6,
+    knockbackResist: 0.1
+  },
+  bat: {
+    id: 'bat',
+    name: '暗夜血蝠',
+    spriteFrames: ['bat_0', 'bat_1'],
+    baseHp: 24,
+    speed: 108,
+    damage: 10,
+    radius: 14,
+    scale: 2.2,
+    xpValue: 8,
+    knockbackResist: 0.08
+  },
+  skeleton: {
+    id: 'skeleton',
+    name: '骸骨射手',
+    spriteFrames: ['skeleton_0', 'skeleton_1'],
+    baseHp: 48,
+    speed: 82,
+    damage: 12,
+    radius: 15,
+    scale: 2.3,
+    xpValue: 13,
+    knockbackResist: 0.28
+  },
+  knight: {
+    id: 'knight',
+    name: '黑铁盾骑',
+    spriteFrames: ['knight_0', 'knight_1'],
+    baseHp: 145,
+    speed: 74,
+    damage: 18,
+    radius: 20,
+    scale: 2.5,
+    xpValue: 28,
+    knockbackResist: 0.72
+  },
+  // [PLACEHOLDER · 待试玩] 辅助怪：不主动进攻，靠光环减伤与周期治疗逼迫玩家优先处理
+  acolyte: {
+    id: 'acolyte',
+    name: '执灯侍僧',
+    spriteFrames: ['acolyte_0', 'acolyte_1'],
+    baseHp: 40,
+    speed: 96,
+    damage: 8,
+    radius: 14,
+    scale: 2.3,
+    xpValue: 16,
+    knockbackResist: 0.05
+  },
+  boss_bell: {
+    id: 'boss_bell',
+    name: '司钟修道士 · 莫尔斯',
+    spriteFrames: ['boss_bell_0', 'boss_bell_1'],
+    baseHp: 1150,
+    speed: 78,
+    damage: 18,
+    radius: 30,
+    scale: 3.3,
+    xpValue: 180,
+    knockbackResist: 0.88,
+    isBoss: true
+  },
+  boss_warden: {
+    id: 'boss_warden',
+    name: '寒霜圣骸领主 · 维克托',
+    spriteFrames: ['boss_warden_0', 'boss_warden_1'],
+    baseHp: 2100,
+    speed: 88,
+    damage: 21,
+    radius: 32,
+    scale: 3.45,
+    xpValue: 220,
+    knockbackResist: 0.92,
+    isBoss: true
+  },
+  boss_reaper: {
+    id: 'boss_reaper',
+    name: '深渊死神 · 卡尔萨斯',
+    spriteFrames: ['boss_reaper_0', 'boss_reaper_1'],
+    baseHp: 3600,
+    speed: 100,
+    damage: 24,
+    radius: 34,
+    scale: 3.6,
+    xpValue: 260,
+    knockbackResist: 0.94,
+    isBoss: true
+  },
+  boss_eye: {
+    id: 'boss_eye',
+    name: '尤格之瞳 · 裂隙投影',
+    spriteFrames: ['boss_eye_0', 'boss_eye_1'],
+    baseHp: 4800,
+    speed: 108,
+    damage: 28,
+    radius: 36,
+    scale: 3.7,
+    xpValue: 360,
+    knockbackResist: 0.96,
+    isBoss: true
+  }
+};
+
+export interface StageEncounterConfig {
+  enemyCountMin: number;
+  enemyCountMax: number;
+  hpMultiplier: number;
+  pool: Array<{ id: EnemyId; weight: number }>;
+  bossConfig: {
+    id: EnemyId;
+    name: string;
+    hp: number;
+    scale: number;
+    radius: number;
+    adds: EnemyId[];
+  };
+}
+
+/**
+ * 按地牢层数动态生成战斗房怪物池与关底 Boss 配置
+ */
+export function getStageEncounterConfig(stageNumber: number): StageEncounterConfig {
+  const scaleFactor = 1 + (stageNumber - 1) * 0.45;
+
+  if (stageNumber === 1) {
+    return {
+      enemyCountMin: 6,
+      enemyCountMax: 10,
+      hpMultiplier: 1.08,
+      pool: [
+        { id: 'slime', weight: 5 },
+        { id: 'bat', weight: 4 },
+        { id: 'skeleton', weight: 3 }
+      ],
+      bossConfig: {
+        id: 'boss_bell',
+        name: '司钟修道士 · 莫尔斯',
+        hp: 1150,
+        scale: 3.3,
+        radius: 30,
+        adds: ['slime', 'bat']
+      }
+    };
+  }
+
+  if (stageNumber === 2) {
+    return {
+      enemyCountMin: 8,
+      enemyCountMax: 13,
+      hpMultiplier: 1.58,
+      pool: [
+        { id: 'bat', weight: 4 },
+        { id: 'skeleton', weight: 5 },
+        { id: 'knight', weight: 3 },
+        { id: 'acolyte', weight: 1 }
+      ],
+      bossConfig: {
+        id: 'boss_warden',
+        name: '寒霜圣骸领主 · 维克托',
+        hp: 2100,
+        scale: 3.45,
+        radius: 32,
+        adds: ['skeleton', 'bat']
+      }
+    };
+  }
+
+  if (stageNumber === 3) {
+    return {
+      enemyCountMin: 11,
+      enemyCountMax: 16,
+      hpMultiplier: scaleFactor * 1.15,
+    pool: [
+      { id: 'bat', weight: 3 },
+      { id: 'skeleton', weight: 5 },
+      { id: 'knight', weight: 4 },
+      { id: 'acolyte', weight: 1 }
+    ],
+    bossConfig: {
+      id: 'boss_reaper',
+        name: '深渊死神 · 卡尔萨斯',
+        hp: 3600,
+        scale: 3.6,
+        radius: 34,
+        adds: ['skeleton', 'knight']
+      }
+    };
+  }
+
+  return {
+    enemyCountMin: Math.min(18, 9 + stageNumber),
+    enemyCountMax: Math.min(24, 14 + stageNumber),
+    hpMultiplier: scaleFactor * 1.22,
+    pool: [
+      { id: 'bat', weight: 3 },
+      { id: 'skeleton', weight: 5 },
+      { id: 'knight', weight: 4 },
+      { id: 'acolyte', weight: 1 }
+    ],
+    bossConfig: {
+      id: 'boss_eye',
+      name: stageNumber === 4 ? '尤格之瞳 · 裂隙投影' : `尤格之瞳 · 深潮显形 (${stageNumber}层)`,
+      hp: Math.round(4800 + (stageNumber - 4) * 1650),
+      scale: 3.7,
+      radius: 36,
+      adds: ['skeleton', 'knight']
+    }
+  };
+}
+
+/**
+ * 战斗房怪物组合的站位方式
+ * cover：躲在石柱/木箱后面（射手巢）；edge：贴墙远端；flank：左右两翼；scatter：随机散布
+ */
+export type PlacementKind = 'cover' | 'edge' | 'flank' | 'scatter';
+
+export interface EncounterGroup {
+  id: EnemyId;
+  count: number;
+  placement: PlacementKind;
+}
+
+export interface EncounterRecipe {
+  id: string;
+  minStage: number;
+  groups: EncounterGroup[];
+}
+
+/**
+ * 手写的怪物组合（替代纯随机抽怪），让每种掩体布局都有针对性的站位压力
+ * 数量为 [PLACEHOLDER · 待试玩]，假设：单间房 15~35 秒清完
+ */
+export const ENCOUNTER_RECIPES: EncounterRecipe[] = [
+  { id: 'sniper_nest', minStage: 1, groups: [{ id: 'skeleton', count: 2, placement: 'cover' }, { id: 'slime', count: 4, placement: 'scatter' }] },
+  { id: 'bat_swarm', minStage: 1, groups: [{ id: 'bat', count: 5, placement: 'edge' }, { id: 'slime', count: 2, placement: 'scatter' }] },
+  { id: 'wax_tide', minStage: 1, groups: [{ id: 'slime', count: 6, placement: 'edge' }, { id: 'bat', count: 2, placement: 'flank' }] },
+  // 第 1 层就让玩家见到「执灯侍僧」，尽早建立「先打辅助」的目标优先级
+  { id: 'novice_rite', minStage: 1, groups: [{ id: 'acolyte', count: 1, placement: 'cover' }, { id: 'skeleton', count: 1, placement: 'cover' }, { id: 'slime', count: 3, placement: 'scatter' }] },
+  { id: 'shield_line', minStage: 2, groups: [{ id: 'knight', count: 2, placement: 'flank' }, { id: 'skeleton', count: 2, placement: 'cover' }, { id: 'bat', count: 2, placement: 'edge' }] },
+  { id: 'lantern_rite', minStage: 2, groups: [{ id: 'acolyte', count: 1, placement: 'cover' }, { id: 'knight', count: 1, placement: 'flank' }, { id: 'skeleton', count: 2, placement: 'cover' }] },
+  { id: 'mixed_hunt', minStage: 3, groups: [{ id: 'acolyte', count: 1, placement: 'cover' }, { id: 'skeleton', count: 3, placement: 'cover' }, { id: 'knight', count: 2, placement: 'flank' }, { id: 'bat', count: 2, placement: 'edge' }] }
+];
+
+export interface StageModifier {
+  id: string;
+  name: string;
+  desc: string;
+}
+
+/**
+ * 无尽模式挑战规则：首次通关后，第 4 层起每层随机生效一条
+ */
+export const ENDLESS_MODIFIERS: StageModifier[] = [
+  { id: 'elite_surge', name: '精英横行', desc: '出现精英守卫的概率翻倍' },
+  { id: 'frenzy', name: '狂潮', desc: '魔物移动速度 +15%' },
+  { id: 'no_mercy', name: '无情', desc: '魔物伤害 +25%' },
+  { id: 'ironhide', name: '铁壁', desc: '魔物生命 +25%' }
+];

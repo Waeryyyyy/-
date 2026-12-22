@@ -1,0 +1,376 @@
+import type {
+  Direction,
+  ObstacleBox,
+  RoomData,
+  RoomObjective,
+  RoomType,
+  StageData,
+  StageThemeId,
+  TrapTile
+} from '../types';
+
+export function roomKey(gx: number, gy: number): string {
+  return `${gx},${gy}`;
+}
+
+const DIR_OFFSETS: Array<{ dir: Direction; opp: Direction; dx: number; dy: number }> = [
+  { dir: 'up', opp: 'down', dx: 0, dy: -1 },
+  { dir: 'down', opp: 'up', dx: 0, dy: 1 },
+  { dir: 'left', opp: 'right', dx: -1, dy: 0 },
+  { dir: 'right', opp: 'left', dx: 1, dy: 0 }
+];
+
+const STAGE_THEMES: Array<{ id: StageThemeId; title: string }> = [
+  { id: 'crypt', title: '幽暗石窟' },
+  { id: 'ossuary', title: '寒霜骨牢' },
+  { id: 'abyss', title: '深渊魔殿' },
+  { id: 'rift', title: '群星裂隙' }
+];
+
+function makeCrate(x: number, y: number, w = 36, h = 36): ObstacleBox {
+  return { x, y, w, h, kind: 'crate', hp: 28, maxHp: 28, hitFlashTimer: 0 };
+}
+
+/**
+ * 为不同类型房间生成随机战术掩体、可破坏木箱与火盆布局
+ */
+function generateObstaclesForRoom(type: RoomType, w: number, h: number): ObstacleBox[] {
+  if (type === 'start') {
+    return [
+      { x: -w * 0.34, y: -h * 0.32, w: 36, h: 36, kind: 'brazier' },
+      { x: w * 0.34, y: -h * 0.32, w: 36, h: 36, kind: 'brazier' },
+      { x: -w * 0.34, y: h * 0.32, w: 36, h: 36, kind: 'brazier' },
+      { x: w * 0.34, y: h * 0.32, w: 36, h: 36, kind: 'brazier' },
+      makeCrate(-w * 0.24, -h * 0.3),
+      makeCrate(w * 0.24, h * 0.3)
+    ];
+  }
+
+  if (type === 'treasure' || type === 'shrine') {
+    return [
+      { x: -w * 0.3, y: -h * 0.28, w: 38, h: 38, kind: 'brazier' },
+      { x: w * 0.3, y: -h * 0.28, w: 38, h: 38, kind: 'brazier' },
+      { x: -w * 0.3, y: h * 0.28, w: 38, h: 38, kind: 'brazier' },
+      { x: w * 0.3, y: h * 0.28, w: 38, h: 38, kind: 'brazier' },
+      makeCrate(-w * 0.18, -h * 0.24),
+      makeCrate(w * 0.18, -h * 0.24),
+      makeCrate(-w * 0.18, h * 0.24),
+      makeCrate(w * 0.18, h * 0.24)
+    ];
+  }
+
+  if (type === 'altar' || type === 'cat_den' || type === 'shop' || type === 'secret' || type === 'cursed') {
+    return [
+      { x: -w * 0.28, y: -h * 0.26, w: 38, h: 38, kind: 'brazier' },
+      { x: w * 0.28, y: -h * 0.26, w: 38, h: 38, kind: 'brazier' },
+      { x: -w * 0.28, y: h * 0.26, w: 38, h: 38, kind: 'brazier' },
+      { x: w * 0.28, y: h * 0.26, w: 38, h: 38, kind: 'brazier' },
+      makeCrate(-w * 0.34, 0),
+      makeCrate(w * 0.34, 0)
+    ];
+  }
+
+  if (type === 'boss') {
+    return [
+      { x: -w * 0.25, y: -h * 0.23, w: 54, h: 54, kind: 'pillar' },
+      { x: w * 0.25, y: -h * 0.23, w: 54, h: 54, kind: 'pillar' },
+      { x: -w * 0.25, y: h * 0.23, w: 54, h: 54, kind: 'pillar' },
+      { x: w * 0.25, y: h * 0.23, w: 54, h: 54, kind: 'pillar' },
+      makeCrate(-w * 0.36, -h * 0.32),
+      makeCrate(w * 0.36, h * 0.32)
+    ];
+  }
+
+  // combat 房随机抽取 6 种战术掩体 + 可破坏木箱组合
+  const pattern = Math.floor(Math.random() * 6);
+  switch (pattern) {
+    case 0: // 四角石柱 + 散落补给箱
+      return [
+        { x: -w * 0.24, y: -h * 0.22, w: 48, h: 48, kind: 'pillar' },
+        { x: w * 0.24, y: -h * 0.22, w: 48, h: 48, kind: 'pillar' },
+        { x: -w * 0.24, y: h * 0.22, w: 48, h: 48, kind: 'pillar' },
+        { x: w * 0.24, y: h * 0.22, w: 48, h: 48, kind: 'pillar' },
+        makeCrate(-w * 0.36, -h * 0.3),
+        makeCrate(w * 0.36, h * 0.3)
+      ];
+    case 1: // 左右对称掩体墙 + 中央木箱
+      return [
+        { x: -w * 0.22, y: 0, w: 46, h: 126, kind: 'pillar' },
+        { x: w * 0.22, y: 0, w: 46, h: 126, kind: 'pillar' },
+        makeCrate(0, -h * 0.24),
+        makeCrate(0, h * 0.24)
+      ];
+    case 2: // 中央石柱 + 边角火盆木箱
+      return [
+        { x: 0, y: 0, w: 58, h: 58, kind: 'pillar' },
+        { x: -w * 0.28, y: -h * 0.25, w: 40, h: 40, kind: 'brazier' },
+        { x: w * 0.28, y: h * 0.25, w: 40, h: 40, kind: 'brazier' },
+        makeCrate(w * 0.28, -h * 0.25),
+        makeCrate(-w * 0.28, h * 0.25)
+      ];
+    case 3: // 对角石柱 + 多木箱仓库风
+      return [
+        { x: -w * 0.22, y: -h * 0.2, w: 52, h: 52, kind: 'pillar' },
+        { x: w * 0.22, y: h * 0.2, w: 52, h: 52, kind: 'pillar' },
+        makeCrate(-w * 0.3, h * 0.22),
+        makeCrate(-w * 0.24, h * 0.22),
+        makeCrate(w * 0.3, -h * 0.22),
+        makeCrate(w * 0.24, -h * 0.22)
+      ];
+    case 4: // 四方木箱掩体阵
+      return [
+        makeCrate(-w * 0.16, -h * 0.18, 42, 42),
+        makeCrate(w * 0.16, -h * 0.18, 42, 42),
+        makeCrate(-w * 0.16, h * 0.18, 42, 42),
+        makeCrate(w * 0.16, h * 0.18, 42, 42)
+      ];
+    default: // 火盆大厅 + 角落木箱
+      return [
+        { x: -w * 0.28, y: -h * 0.26, w: 38, h: 38, kind: 'brazier' },
+        { x: w * 0.28, y: h * 0.26, w: 38, h: 38, kind: 'brazier' },
+        makeCrate(-w * 0.35, h * 0.3),
+        makeCrate(w * 0.35, -h * 0.3)
+      ];
+  }
+}
+
+/**
+ * 为部分战斗房随机生成周期性伸缩尖刺陷阱（远离门口与出生点）
+ */
+function generateTrapsForRoom(type: RoomType, w: number, h: number, objective?: RoomObjective | null): TrapTile[] {
+  // 守护圣烛的房间中央要留给圣烛，不放陷阱
+  if (type !== 'combat' || objective?.kind === 'guard' || Math.random() > 0.55) return [];
+
+  const pattern = Math.floor(Math.random() * 3);
+  if (pattern === 0) {
+    return [
+      { x: -w * 0.14, y: 0, w: 46, h: 46, kind: 'spikes', phaseOffset: 0 },
+      { x: w * 0.14, y: 0, w: 46, h: 46, kind: 'spikes', phaseOffset: 0 }
+    ];
+  }
+  if (pattern === 1) {
+    return [
+      { x: 0, y: -h * 0.16, w: 46, h: 46, kind: 'spikes', phaseOffset: 0 },
+      { x: 0, y: h * 0.16, w: 46, h: 46, kind: 'spikes', phaseOffset: 2.2 }
+    ];
+  }
+  return [
+    { x: -w * 0.18, y: -h * 0.14, w: 42, h: 42, kind: 'spikes', phaseOffset: 0 },
+    { x: w * 0.18, y: h * 0.14, w: 42, h: 42, kind: 'spikes', phaseOffset: 1.5 }
+  ];
+}
+
+/**
+ * 生成一整层随机地牢关卡地图（起始房、宝箱房、神龛房、暗影祭坛房、神秘猫窝房与 Boss 房）
+ */
+export function generateStage(stageNumber: number): StageData {
+  const themeDef = STAGE_THEMES[(stageNumber - 1) % STAGE_THEMES.length];
+  const targetRoomCount = Math.min(15, 9 + stageNumber * 2);
+
+  const coords = new Map<string, { gx: number; gy: number }>();
+  coords.set(roomKey(0, 0), { gx: 0, gy: 0 });
+  const queue: Array<{ gx: number; gy: number }> = [{ gx: 0, gy: 0 }];
+
+  let guard = 0;
+  while (coords.size < targetRoomCount && guard < 220) {
+    guard++;
+    const base =
+      queue.length > 0
+        ? queue[Math.floor(Math.random() * queue.length)]
+        : Array.from(coords.values())[Math.floor(Math.random() * coords.size)];
+
+    const shuffledDirs = [...DIR_OFFSETS].sort(() => Math.random() - 0.5);
+    let expanded = false;
+
+    for (const d of shuffledDirs) {
+      if (coords.size >= targetRoomCount) break;
+      const nx = base.gx + d.dx;
+      const ny = base.gy + d.dy;
+      const key = roomKey(nx, ny);
+      if (coords.has(key)) continue;
+
+      let adjCount = 0;
+      for (const check of DIR_OFFSETS) {
+        if (coords.has(roomKey(nx + check.dx, ny + check.dy))) adjCount++;
+      }
+      if (adjCount > 1 && Math.random() < 0.8) continue;
+
+      const node = { gx: nx, gy: ny };
+      coords.set(key, node);
+      queue.push(node);
+      expanded = true;
+      if (Math.random() < 0.65) break;
+    }
+
+    if (!expanded && queue.length > 1) {
+      const idx = queue.indexOf(base);
+      if (idx !== -1) queue.splice(idx, 1);
+    }
+  }
+
+  const allOther = Array.from(coords.values())
+    .filter((c) => !(c.gx === 0 && c.gy === 0))
+    .map((c) => {
+      let neighbors = 0;
+      for (const d of DIR_OFFSETS) {
+        if (coords.has(roomKey(c.gx + d.dx, c.gy + d.dy))) neighbors++;
+      }
+      return {
+        ...c,
+        key: roomKey(c.gx, c.gy),
+        dist: Math.abs(c.gx) + Math.abs(c.gy),
+        neighbors
+      };
+    });
+
+  // Boss 房：最远末端房
+  const sortedForBoss = [...allOther].sort((a, b) => {
+    if (a.neighbors === 1 && b.neighbors !== 1) return -1;
+    if (b.neighbors === 1 && a.neighbors !== 1) return 1;
+    return b.dist - a.dist;
+  });
+  const bossKey = sortedForBoss[0]?.key ?? roomKey(0, 0);
+
+  // 宝箱房：优先第二末端房
+  const treasureCandidates = allOther
+    .filter((c) => c.key !== bossKey)
+    .sort((a, b) => a.neighbors - b.neighbors || b.dist - a.dist);
+  const treasureKey = treasureCandidates[0]?.key ?? '';
+
+  // 其余房间按概率分配给 亵渎祭坛(altar) / 幻梦猫窝(cat_den) / 赎罪黑市(shop) / 渎神密室(cursed) / 隐秘暗室(secret) / 补给神龛(shrine)
+  // 概率为 [PLACEHOLDER · 待试玩]：让每层的房间构成都不同，探索路线需要取舍
+  const poolSpecial = allOther
+    .filter((c) => c.key !== bossKey && c.key !== treasureKey)
+    .sort(() => Math.random() - 0.5);
+
+  let specialIdx = 0;
+  const takeSpecial = (): string => (poolSpecial.length > specialIdx ? poolSpecial[specialIdx++].key : '');
+  const altarKey = Math.random() < 0.8 ? takeSpecial() : '';
+  const catDenKey = Math.random() < 0.8 ? takeSpecial() : '';
+  const shopKey = Math.random() < 0.75 ? takeSpecial() : '';
+  const cursedKey = Math.random() < 0.6 ? takeSpecial() : '';
+  const secretKey = takeSpecial();
+  const shrineKey = takeSpecial();
+
+  const rooms: Record<string, RoomData> = {};
+  for (const [key, pos] of coords.entries()) {
+    let type: RoomType = 'combat';
+    if (key === roomKey(0, 0)) type = 'start';
+    else if (key === bossKey) type = 'boss';
+    else if (key === treasureKey) type = 'treasure';
+    else if (key === altarKey) type = 'altar';
+    else if (key === catDenKey) type = 'cat_den';
+    else if (key === shopKey) type = 'shop';
+    else if (key === secretKey) type = 'secret';
+    else if (key === shrineKey) type = 'shrine';
+    else if (key === cursedKey) type = 'cursed';
+
+    let width = 880;
+    let height = 600;
+    if (type === 'start') {
+      width = 760;
+      height = 540;
+    } else if (
+      type === 'treasure' ||
+      type === 'shrine' ||
+      type === 'altar' ||
+      type === 'cat_den' ||
+      type === 'shop' ||
+      type === 'secret' ||
+      type === 'cursed'
+    ) {
+      width = 680;
+      height = 500;
+    } else if (type === 'boss') {
+      width = 1040;
+      height = 680;
+    } else {
+      const sizes = [
+        [860, 580],
+        [960, 620],
+        [780, 640]
+      ];
+      const pick = sizes[Math.floor(Math.random() * sizes.length)];
+      width = pick[0];
+      height = pick[1];
+    }
+
+    const doors: Record<Direction, boolean> = {
+      up: coords.has(roomKey(pos.gx, pos.gy - 1)),
+      down: coords.has(roomKey(pos.gx, pos.gy + 1)),
+      left: coords.has(roomKey(pos.gx - 1, pos.gy)),
+      right: coords.has(roomKey(pos.gx + 1, pos.gy))
+    };
+
+    const savedPickups: RoomData['savedPickups'] = [];
+    if (type === 'treasure') {
+      savedPickups.push({ kind: 'chest', x: 0, y: 0, value: 1 });
+    } else if (type === 'shrine') {
+      savedPickups.push({ kind: 'meat', x: -42, y: 0, value: 45 });
+      savedPickups.push({ kind: 'xp_large', x: 42, y: 0, value: 30 });
+    } else if (type === 'secret') {
+      savedPickups.push({ kind: 'chest', x: -34, y: 0, value: 1 });
+      savedPickups.push({ kind: 'meat', x: 38, y: 0, value: 40 });
+      savedPickups.push({ kind: 'xp_large', x: 0, y: 42, value: 45 });
+      savedPickups.push({ kind: 'key', x: 0, y: -38, value: 1 });
+    } else if (type === 'cursed') {
+      // 渎神密室：进门扣血换取更丰厚的战利品
+      savedPickups.push({ kind: 'chest', x: -34, y: 0, value: 1 });
+      savedPickups.push({ kind: 'gold', x: 34, y: -22, value: 12 });
+      savedPickups.push({ kind: 'gold', x: 34, y: 22, value: 12 });
+      savedPickups.push({ kind: 'xp_large', x: 0, y: 44, value: 40 });
+    }
+
+    // 战斗房额外目标：无伤 / 限时 / 守护圣烛（概率为 [PLACEHOLDER · 待试玩]）
+    let objective: RoomObjective | null = null;
+    if (type === 'combat') {
+      const roll = Math.random();
+      if (roll < 0.2) objective = { kind: 'flawless' };
+      else if (roll < 0.38) objective = { kind: 'timed', timeLimit: 35 };
+      else if (roll < 0.55) objective = { kind: 'guard' };
+    }
+
+    let obstacles = generateObstaclesForRoom(type, width, height);
+    if (objective?.kind === 'guard') {
+      // 圣烛立于房间中央，清掉会压住它的掩体
+      obstacles = obstacles.filter((b) => Math.hypot(b.x, b.y) > 72 + Math.max(b.w, b.h) / 2);
+    }
+
+    const isSafeSpecial =
+      type === 'start' ||
+      type === 'treasure' ||
+      type === 'shrine' ||
+      type === 'altar' ||
+      type === 'cat_den' ||
+      type === 'shop' ||
+      type === 'secret' ||
+      type === 'cursed';
+
+    rooms[key] = {
+      gx: pos.gx,
+      gy: pos.gy,
+      key,
+      type,
+      width,
+      height,
+      doors,
+      cleared: isSafeSpecial,
+      visited: type === 'start',
+      obstacles,
+      traps: generateTrapsForRoom(type, width, height, objective),
+      eventUsed: false,
+      hasPortal: false,
+      savedPickups,
+      locked: type === 'treasure',
+      objective
+    };
+  }
+
+  return {
+    stageNumber,
+    theme: themeDef.id,
+    stageName: `第 ${stageNumber} 层 · ${themeDef.title}`,
+    currentRoomKey: roomKey(0, 0),
+    rooms
+  };
+}

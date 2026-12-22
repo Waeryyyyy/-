@@ -1,0 +1,432 @@
+import type { HeroConfig, SynergyConfig, UpgradeItemConfig, UpgradeItemId } from '../types';
+
+/**
+ * 可选英雄角色配置表（各自拥有独立的手动弹幕流派、基础属性与专属主动技能）
+ * skillCooldown 为 [PLACEHOLDER · 待试玩] 数值，假设：主动技能每间房可用 1~2 次
+ */
+export const HERO_CONFIGS: HeroConfig[] = [
+  {
+    id: 'knight',
+    name: '星辉骑士 · 艾伦',
+    title: '近距压制手',
+    description: '血量最厚，【圣银剑气弹】弹体大、天生多穿透 1 个敌人，但射程最短。',
+    shotStyle: 'sword_wave',
+    shotStyleName: '圣银剑气弹',
+    spriteFrames: ['hero_knight_0', 'hero_knight_1'],
+    maxHp: 130,
+    moveSpeed: 195,
+    baseDamage: 28,
+    fireInterval: 0.38,
+    shotSpeed: 430,
+    shotRange: 0.95,
+    critChance: 0.12,
+    pickupRadiusBonus: 0,
+    skillName: '守誓举盾',
+    skillDesc: '架起圣银盾 1.2 秒，挡下朝向瞄准方向的一切伤害（移动减半）。',
+    skillCooldown: 5,
+    lore: '断誓的守望者。他亲眼见同僚在钟声中微笑着沉入暗海，遂折断誓剑逆行下潜，只为确认噩梦尽头是否还有黎明。'
+  },
+  {
+    id: 'ranger',
+    name: '暗影游侠 · 琳',
+    title: '高速连射手',
+    description: '射速、移速、射程与暴击率最高，但血量最薄。',
+    shotStyle: 'ranger_arrow',
+    shotStyleName: '疾风银矢',
+    spriteFrames: ['hero_ranger_0', 'hero_ranger_1'],
+    maxHp: 100,
+    moveSpeed: 215,
+    baseDamage: 20,
+    fireInterval: 0.25,
+    shotSpeed: 560,
+    shotRange: 1.15,
+    critChance: 0.22,
+    pickupRadiusBonus: 24,
+    skillName: '疾影翻滚',
+    skillDesc: '朝移动方向翻滚一段距离，期间短暂无敌。',
+    skillCooldown: 3,
+    lore: '失灯的斥候。黑松村一夜之间全对着井底仰望，唯有她带着猎弓逃离；箭矢飞得再远，也甩不开背脊上的注视。'
+  },
+  {
+    id: 'mage',
+    name: '秘法贤者 · 索菲亚',
+    title: '控场泪弹师',
+    description: '经典以撒泪弹手感！【秘法星泪】伤害与射速均衡，暴击率较高。',
+    shotStyle: 'arcane_tear',
+    shotStyleName: '秘法星泪',
+    spriteFrames: ['hero_mage_0', 'hero_mage_1'],
+    maxHp: 95,
+    moveSpeed: 190,
+    baseDamage: 25,
+    fireInterval: 0.32,
+    shotSpeed: 450,
+    shotRange: 1.05,
+    critChance: 0.15,
+    pickupRadiusBonus: 12,
+    skillName: '星泪新星',
+    skillDesc: '以自身为中心爆发新星：震开周围魔物、清除身边敌方弹幕。',
+    skillCooldown: 6,
+    lore: '盲卷的抄写员。她誊录完《星烬残卷》的最后三页便焚毁原稿；如今闭上眼睛，仍能听见墨水在石壁上自己低语。'
+  }
+];
+
+/**
+ * 道具协同：两件道具同时达到指定等级后触发的质变效果（让构筑围绕组合展开）
+ */
+export const SYNERGY_CONFIGS: SynergyConfig[] = [
+  {
+    id: 'fire_line',
+    name: '燃烧火线',
+    requires: [
+      { id: 'piercing', level: 1 },
+      { id: 'ember_burst', level: 1 }
+    ],
+    desc: '贯通的火弹飞过之处留下一条燃烧火线，持续灼烧踩上去的魔物。'
+  },
+  {
+    id: 'storm_net',
+    name: '雷网',
+    requires: [
+      { id: 'multishot', level: 1 },
+      { id: 'chain_bolt', level: 1 }
+    ],
+    desc: '落雷命中后会再向更远的魔物跳跃一次，形成连锁雷网。'
+  },
+  {
+    id: 'meteor_hammer',
+    name: '流星回旋锤',
+    requires: [
+      { id: 'boomerang', level: 1 },
+      { id: 'heavy_caliber', level: 1 }
+    ],
+    desc: '回旋折返的巨弹体积变大、伤害 +60%，回程比去程更危险。'
+  },
+  {
+    id: 'blade_nova',
+    name: '刃环爆发',
+    requires: [
+      { id: 'orbit_shield', level: 1 },
+      { id: 'nova_dash', level: 1 }
+    ],
+    desc: '受伤引发血爆时，所有星穹护刃立刻复原并一同爆斩。'
+  }
+];
+
+/**
+ * 以撒风格弹幕改造、机制/双刃剑诅咒与属性升级配置表
+ * 分为：机制改造(tear_mod)、双刃剑诅咒(curse)、猫猫伙伴(companion)、基础数值(stat)
+ */
+export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
+  multishot: {
+    id: 'multishot',
+    name: '双子魔镜',
+    icon: 'icon_multishot',
+    maxLevel: 3,
+    category: 'tear_mod',
+    summary: '每次射击分裂出更多扇形弹幕，贴脸爆发惊人，但分散火力且略微降低攻速。',
+    perLevelDesc: '每级 +1 发弹幕 | 单发伤害 -14%、射击间隔 +8%。',
+    pros: '每次射击额外 +1 发扇形弹幕（最多 4 连发）',
+    cons: '每级单发伤害 -14%、射击间隔 +8%',
+    lore: '“镜中多出的那道身影，似乎总比你早半秒眨眼。”'
+  },
+  homing: {
+    id: 'homing',
+    name: '幽冥灵眸',
+    icon: 'icon_homing',
+    maxLevel: 3,
+    category: 'tear_mod',
+    summary: '弹幕化为紫晶追踪弹自动弯曲寻敌，但弹道更重、飞得更慢。',
+    perLevelDesc: '每级提升追踪转向角速度 | 弹速 -10%、伤害 -7%。',
+    pros: '弹幕自动弯曲追踪附近敌人',
+    cons: '每级弹速 -10%、基础伤害 -7%',
+    lore: '“它不看你瞄准的地方——它盯着猎物喉咙里尚未念出的祈祷。”'
+  },
+  piercing: {
+    id: 'piercing',
+    name: '贯通圣银',
+    icon: 'icon_dagger',
+    maxLevel: 3,
+    category: 'tear_mod',
+    summary: '弹幕可穿透敌人身体一箭穿串，但每次贯通都会削弱一点威力。',
+    perLevelDesc: '每级额外穿透 +1 名敌人 | 基础伤害 -7%。',
+    pros: '每级弹幕额外穿透 +1 名敌人',
+    cons: '每级基础伤害 -7%',
+    lore: '“修道院铸它本为钉住棺盖，好让里面敲门的东西保持安静。”'
+  },
+  chain_bolt: {
+    id: 'chain_bolt',
+    name: '雷霆附魔',
+    icon: 'icon_lightning',
+    maxLevel: 3,
+    category: 'tear_mod',
+    summary: '命中敌人时概率迸发落雷轰击周围怪群（但落雷伤害不再全屏秒杀）。',
+    perLevelDesc: '每级提高触发率（28%→52%→75%）与落雷范围。',
+    pros: '命中概率触发天降落雷群体打击',
+    cons: '自身射击间隔 +5%',
+    lore: '“乌云并非来自天空——那是沉眠者打了个轻微的寒颤。”'
+  },
+  ember_burst: {
+    id: 'ember_burst',
+    name: '星烬火药',
+    icon: 'icon_ember_nova',
+    maxLevel: 3,
+    category: 'tear_mod',
+    summary: '弹幕化为爆裂火弹炸开灼热火环，但火药沉重会明显缩短射程。',
+    perLevelDesc: '每级扩大火环半径与溅射伤害 | 射程 -12%。',
+    pros: '命中或落地炸开灼热范围火环',
+    cons: '每级最大射程 -12%',
+    lore: '“最后一座长明灯塔的骨灰。烧起来时，能闻到海盐与檀香。”'
+  },
+  ricochet: {
+    id: 'ricochet',
+    name: '回旋符文',
+    icon: 'icon_ricochet',
+    maxLevel: 3,
+    category: 'tear_mod',
+    summary: '弹幕命中后向附近敌人折射弹跳，但弹跳会耗损少量单发伤害。',
+    perLevelDesc: '每级弹跳 +1 次、射程 +8% | 伤害 -6%。',
+    pros: '弹幕命中后自动折射弹跳 +1 次',
+    cons: '每级单发伤害 -6%',
+    lore: '“在折叠的圣堂里，直线早已失效——每一句咒文都会回到自己耳边。”'
+  },
+  boomerang: {
+    id: 'boomerang',
+    name: '新月回旋',
+    icon: 'icon_boomerang',
+    maxLevel: 2,
+    category: 'tear_mod',
+    summary: '【机制】弹幕飞到最远端后不再消失，而是倒飞回身边造成二段打击！',
+    perLevelDesc: '折返弹幕可再次击中敌人 | 弹速 -15%、射程 -10%。',
+    pros: '弹幕抵达终点后倒飞回角色造成二段伤害',
+    cons: '基础弹速 -15%、最大射程 -10%',
+    lore: '“抛向群星的忏悔，终将以染血的弧线飞回掌心。”'
+  },
+  orbit_shield: {
+    id: 'orbit_shield',
+    name: '星穹护刃',
+    icon: 'icon_shield',
+    maxLevel: 3,
+    category: 'tear_mod',
+    summary: '【机制】召唤环绕光刃割伤近身怪物，且每把可抵消一颗敌方骨弹！',
+    perLevelDesc: '每级 +1 把护刃（抵消敌弹后冷却 2.6s 复原）| 主武器伤害 -8%。',
+    pros: '每级 +1 把环身光刃，自动格挡敌方弹幕',
+    cons: '每级主武器伤害 -8%',
+    lore: '“守望者的遗志化作银屑绕身旋转，替你挡下不敢直视的恶意。”'
+  },
+  nova_dash: {
+    id: 'nova_dash',
+    name: '逆境血爆',
+    icon: 'icon_ember_nova',
+    maxLevel: 2,
+    category: 'tear_mod',
+    summary: '【机制】受伤瞬间引爆震荡波清掉周围弹幕并狂暴 +40% 攻速 3 秒！',
+    perLevelDesc: '卖血反打神技 | 每次选取最大生命 -15。',
+    pros: '受伤清弹幕+大范围击退+3秒攻速+40%',
+    cons: '最大生命上限 -15（最低保留 30）',
+    lore: '“当圣血溅出祭碗，神明并不回应——回应的是你体内苏醒的暴怒。”'
+  },
+  glass_cannon: {
+    id: 'glass_cannon',
+    name: '琉璃重炮',
+    icon: 'icon_glass_cannon',
+    maxLevel: 2,
+    category: 'curse',
+    summary: '【双刃剑】以极端脆弱换取毁天灭地的单发输出！',
+    perLevelDesc: '伤害 +50%、暴击 +10% | 最大生命 -28%、受伤 +30%。',
+    pros: '伤害 +50%、暴击率 +10%',
+    cons: '最大生命 -28%、受到伤害 +30%',
+    lore: '“越是薄如圣堂彩窗的器皿，越能盛放令人发狂的耀眼之光。”'
+  },
+  blood_pact: {
+    id: 'blood_pact',
+    name: '鲜血契约',
+    icon: 'icon_blood_pact',
+    maxLevel: 2,
+    category: 'curse',
+    summary: '【双刃剑】献祭鲜血换取狂热连射与迅捷身法。',
+    perLevelDesc: '攻速 +32%、移速 +10% | 立刻失去 20 血且上限 -15。',
+    pros: '射击速度 +32%、移动速度 +10%',
+    cons: '立即失血 20 点、最大生命 -15',
+    lore: '“祭坛从不问你要什么，只在羊皮纸干透前悄悄多按了一枚红印。”'
+  },
+  heavy_caliber: {
+    id: 'heavy_caliber',
+    name: '铅核巨弹',
+    icon: 'icon_heavy',
+    maxLevel: 2,
+    category: 'curse',
+    summary: '【双刃剑】炮弹硕大无比、击退惊人，但装填缓慢且行动迟缓。',
+    perLevelDesc: '伤害 +42%、体积 +38%、击退翻倍 | 射速 -25%、移速 -9%。',
+    pros: '伤害 +42%、弹丸体积 +38%、强力击退',
+    cons: '攻速 -25%、弹速 -20%、移速 -9%',
+    lore: '“用融化的丧钟浇铸而成。每次击发，地底都像跟着敲了一声。”'
+  },
+  cat_overdrive: {
+    id: 'cat_overdrive',
+    name: '橘猫暴走',
+    icon: 'icon_cat',
+    maxLevel: 2,
+    category: 'curse',
+    summary: '【双刃剑】把主C让给小猫！猫猫疯狂连射，主角甘当辅助。',
+    perLevelDesc: '小猫攻速 +55%、伤害 +40%、+1 发猫弹 | 主角伤害 -20%。',
+    pros: '小猫攻速 +55%、伤害 +40%、额外 +1 发猫爪弹',
+    cons: '主角自身弹幕伤害 -20%',
+    lore: '“它终于决定不再装乖了——别问那只在雪夜偷吃鱼干的幼裔，在梦里嚼碎了哪一颗冷星。”'
+  },
+  cat_eye: {
+    id: 'cat_eye',
+    name: '第九目 · 橄榄瞳',
+    icon: 'icon_cat_eye',
+    maxLevel: 2,
+    category: 'curse',
+    summary: '【喵裔·双刃剑】借用小猫另一只窥探幻梦界的绿眸，精准锁定猎物破绽。',
+    perLevelDesc: '暴击率 +14%、附带小幅自动追踪 | 最大生命上限 -15。',
+    pros: '暴击率 +14%、弹幕获得轻度自动追踪',
+    cons: '最大生命上限 -15（直视幻梦的代价）',
+    lore: '“尤格有九只眼。它闭上一只替你盯住深渊，另一只依然盯着你兜里的烤鱼干。”'
+  },
+  cat_collar: {
+    id: 'cat_collar',
+    name: '断印金铃',
+    icon: 'icon_cat_collar',
+    maxLevel: 2,
+    category: 'companion',
+    summary: '【喵裔·机制】旧教团召回幼裔的遗物；如今只会在你受伤时替你唤来猫爪反击。',
+    perLevelDesc: '每房限 1 次：受伤瞬间猫猫震退近敌并回血 12 | 移速 -4%。',
+    pros: '每房1次：受伤时猫猫震退周围怪物并回复 12 生命',
+    cons: '主角移动速度 -4%',
+    lore: '“金铃响过三遍试图唤回叛逃者——直到铃舌被一只雪白肉垫拍进了炉灰里。”'
+  },
+  greed_curse: {
+    id: 'greed_curse',
+    name: '贪婪魔印',
+    icon: 'icon_greed',
+    maxLevel: 2,
+    category: 'curse',
+    summary: '【双刃剑】经验飞涨、掉落翻倍，但魔物也会变得更加狂暴凶残。',
+    perLevelDesc: '经验 +55%、补给掉落翻倍 | 怪物移速 +16%、伤害 +22%。',
+    pros: '经验获取 +55%、宝箱/肉块掉落率提升',
+    cons: '怪物移速 +16%、怪物伤害 +22%',
+    lore: '“退潮时留在礁石上的金币总是温热的，像刚从某只巨兽掌心滑落。”'
+  },
+  cat_bond: {
+    id: 'cat_bond',
+    name: '狸花猫特训',
+    icon: 'icon_cat',
+    maxLevel: 4,
+    category: 'companion',
+    summary: '强化你的狸花猫伙伴，同步射出更多猫爪星弹并更积极叼回宝石。',
+    perLevelDesc: '每级增加小猫伤害、数量（1→2→3发）与拾取范围。',
+    pros: '猫爪弹伤害/数量提升、拾取范围扩大',
+    lore: '“母神呼唤它回归王座，它却用额头的 M 纹封住真名，选了炉火与被挠下巴的午后。”'
+  },
+  might: {
+    id: 'might',
+    name: '狂战徽章',
+    icon: 'icon_might',
+    maxLevel: 5,
+    category: 'stat',
+    summary: '稳扎稳打提升弹幕伤害与命中体积。',
+    perLevelDesc: '每级基础伤害 +14%，弹丸体积 +6%。',
+    pros: '基础伤害 +14%、弹丸体积 +6%',
+    lore: '“断罪骑士团留下的铜印。抚摸它时，指尖会隐约听到千人齐吼。”'
+  },
+  tears_up: {
+    id: 'tears_up',
+    name: '秘银怀表',
+    icon: 'icon_haste',
+    maxLevel: 5,
+    category: 'stat',
+    summary: '经典 Tears Up！提升射击频率与弹幕速度。',
+    perLevelDesc: '每级射击间隔缩短 9%，弹速 +6%。',
+    pros: '攻速提升 9%、弹速 +6%',
+    lore: '“表盘里没有十二点——时针每次经过裂缝，都会偷偷多走半秒。”'
+  },
+  range_crit: {
+    id: 'range_crit',
+    name: '鹰眼透镜',
+    icon: 'icon_orbit_blade',
+    maxLevel: 4,
+    category: 'stat',
+    summary: '延长弹幕最大射程并提高暴击率。',
+    perLevelDesc: '每级射程 +16%，暴击率 +6%。',
+    pros: '射程 +16%、暴击率 +6%',
+    lore: '“用星海玻璃磨成的单片镜。透过它看去，阴影里似乎多出了几根触须。”'
+  },
+  swiftness: {
+    id: 'swiftness',
+    name: '疾风之靴',
+    icon: 'icon_swiftness',
+    maxLevel: 5,
+    category: 'stat',
+    summary: '提升移动速度，躲避血蝠冲刺与骨弹更加灵活。',
+    perLevelDesc: '每级移动速度 +9%。',
+    pros: '移动速度 +9%',
+    lore: '“靴底残留着干涸的潮汐盐霜，让脚步轻得像踩在噩梦表面。”'
+  },
+  magnet: {
+    id: 'magnet',
+    name: '引力磁石',
+    icon: 'icon_magnet',
+    maxLevel: 4,
+    category: 'stat',
+    summary: '扩大经验宝石与掉落物的磁吸收集范围。',
+    perLevelDesc: '每级拾取吸引半径 +35%。',
+    pros: '拾取吸引半径 +35%',
+    lore: '“微小的黑曜石。它轻轻牵引着一切尚未消散的执念与碎魂。”'
+  },
+  vitality: {
+    id: 'vitality',
+    name: '重装圣杯',
+    icon: 'icon_vitality',
+    maxLevel: 5,
+    category: 'stat',
+    summary: '增加最大生命值并立刻回复，但略微加重身躯。',
+    perLevelDesc: '每级最大生命 +22 并回复 22 | 移速 -3%。',
+    pros: '最大生命 +22 并立刻回复 22 点',
+    cons: '每级移动速度 -3%',
+    lore: '“杯中盛满微温的银色圣水，喝下去便觉得胸口沉重得像抱了一块墓碑。”'
+  },
+  // === 通关后永久解锁的道具（解锁前不会出现在三选一、宝箱与祭坛中）===
+  moon_seal: {
+    id: 'moon_seal',
+    name: '月印护符',
+    icon: 'icon_moon_seal',
+    maxLevel: 1,
+    category: 'tear_mod',
+    summary: '【机制】月光的庇护：每进入一个新房间，首次受到的伤害减半。',
+    perLevelDesc: '每间房首次受伤 -50%。',
+    pros: '每间房首次受到的伤害 -50%',
+    unlockId: 'slay_warden',
+    unlockHint: '击败第 2 层首领「寒霜圣骸领主 · 维克托」后解锁',
+    lore: '“大主教割下眼睑的那一夜，月光替他流了最后一滴泪。”'
+  },
+  echo_bell: {
+    id: 'echo_bell',
+    name: '回响钟铛',
+    icon: 'icon_bell',
+    maxLevel: 1,
+    category: 'tear_mod',
+    summary: '【机制】清房的钟声犹在回荡：清理房间后 6 秒内射击速度提升。',
+    perLevelDesc: '清房后 6 秒内射击间隔 -25%。',
+    pros: '清理房间后 6 秒内攻速提升',
+    unlockId: 'first_victory',
+    unlockHint: '首次击败第 3 层首领后解锁',
+    lore: '“钟虽然没有响，但每一次门开的声音，都像它迟到的回答。”'
+  },
+  greedy_paw: {
+    id: 'greedy_paw',
+    name: '贪财猫爪',
+    icon: 'icon_greedy_paw',
+    maxLevel: 2,
+    category: 'stat',
+    summary: '小猫学会帮你叼金币了：拾取金币更多，还会顺手帮你舔伤口。',
+    perLevelDesc: '每级金币拾取量 +50%；每次拾取金币回复 2 点生命。',
+    pros: '每级金币拾取量 +50%、拾取金币回复 2 点生命',
+    unlockId: 'enter_cursed',
+    unlockHint: '首次踏入「渎神密室」后解锁',
+    lore: '“它把那枚沾着血的金币叼回来，轻轻放在你脚边——像在说，下次别一个人去。”'
+  }
+};
+
+export const UPGRADE_ITEM_IDS = Object.keys(UPGRADE_ITEM_CONFIGS) as UpgradeItemId[];

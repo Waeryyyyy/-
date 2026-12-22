@@ -1,0 +1,606 @@
+/**
+ * 游戏核心数据类型定义（以撒式地牢关卡闯关 + 随机房间 + 狸花猫伙伴版）
+ */
+
+export type GamePhase = 'lobby' | 'playing' | 'levelup' | 'event' | 'paused' | 'gameover' | 'victory';
+
+export type LobbySpotId =
+  | 'hero_knight'
+  | 'hero_ranger'
+  | 'hero_mage'
+  | 'cat_nest'
+  | 'altar'
+  | 'archive'
+  | 'portal_new'
+  | 'portal_resume';
+
+export interface LobbyInteractPrompt {
+  spotId: LobbySpotId;
+  label: string;
+  actionText: string;
+  accentColor: string;
+}
+
+/**
+ * 英雄基础弹幕流派 ID
+ */
+export type ShotStyleId = 'sword_wave' | 'ranger_arrow' | 'arcane_tear';
+
+/**
+ * 弹幕改造与属性升级 ID
+ */
+export type UpgradeItemId =
+  | 'multishot'
+  | 'piercing'
+  | 'homing'
+  | 'chain_bolt'
+  | 'ember_burst'
+  | 'ricochet'
+  | 'boomerang'
+  | 'orbit_shield'
+  | 'nova_dash'
+  | 'glass_cannon'
+  | 'blood_pact'
+  | 'heavy_caliber'
+  | 'cat_overdrive'
+  | 'cat_eye'
+  | 'cat_collar'
+  | 'greed_curse'
+  | 'cat_bond'
+  | 'might'
+  | 'tears_up'
+  | 'range_crit'
+  | 'swiftness'
+  | 'magnet'
+  | 'vitality'
+  | 'moon_seal'
+  | 'echo_bell'
+  | 'greedy_paw';
+
+export type CatVariant = 'classic_tabby' | 'orange_tabby';
+
+export type EnemyId =
+  | 'slime'
+  | 'bat'
+  | 'skeleton'
+  | 'knight'
+  | 'acolyte'
+  | 'boss_bell'
+  | 'boss_warden'
+  | 'boss_reaper'
+  | 'boss_eye';
+
+export type BossEchoId = 'bell_echo' | 'warden_frost';
+
+export type PickupKind = 'xp_small' | 'xp_medium' | 'xp_large' | 'meat' | 'magnet_orb' | 'chest' | 'gold' | 'key';
+
+export type Direction = 'up' | 'down' | 'left' | 'right';
+
+export type RoomType = 'start' | 'combat' | 'treasure' | 'shrine' | 'altar' | 'cat_den' | 'shop' | 'secret' | 'boss' | 'cursed';
+
+/**
+ * 战斗房额外目标（完成后给额外奖励，失败不影响开门）
+ */
+export type RoomObjectiveKind = 'flawless' | 'timed' | 'guard';
+
+export interface RoomObjective {
+  kind: RoomObjectiveKind;
+  /** 限时目标的时间上限（秒） */
+  timeLimit?: number;
+}
+
+export type StageThemeId = 'crypt' | 'ossuary' | 'abyss' | 'rift';
+
+export interface ObstacleBox {
+  x: number; // 相对房间中心坐标
+  y: number;
+  w: number;
+  h: number;
+  kind: 'pillar' | 'brazier' | 'crate';
+  hp?: number;
+  maxHp?: number;
+  hitFlashTimer?: number;
+}
+
+export interface TrapTile {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  kind: 'spikes';
+  phaseOffset: number;
+}
+
+export interface RoomEventChoice {
+  id: string;
+  title: string;
+  badge: string;
+  badgeColor: string;
+  description: string;
+  disabled?: boolean;
+}
+
+export interface RoomEventModalData {
+  roomType: 'altar' | 'cat_den' | 'shop';
+  title: string;
+  subtitle: string;
+  choices: RoomEventChoice[];
+}
+
+export interface RoomData {
+  gx: number;
+  gy: number;
+  key: string;
+  type: RoomType;
+  width: number;
+  height: number;
+  doors: Record<Direction, boolean>;
+  cleared: boolean;
+  visited: boolean;
+  obstacles: ObstacleBox[];
+  traps: TrapTile[];
+  eventUsed: boolean;
+  hasPortal: boolean;
+  savedPickups: Array<{ kind: PickupKind; x: number; y: number; value: number }>;
+  /** 首次进入需要 1 把钥匙 */
+  locked?: boolean;
+  /** 战斗房额外目标 */
+  objective?: RoomObjective | null;
+}
+
+export interface StageData {
+  stageNumber: number;
+  theme: StageThemeId;
+  stageName: string;
+  currentRoomKey: string;
+  rooms: Record<string, RoomData>;
+}
+
+export interface MinimapRoomInfo {
+  gx: number;
+  gy: number;
+  type: RoomType;
+  visited: boolean;
+  cleared: boolean;
+  isCurrent: boolean;
+  doors: Record<Direction, boolean>;
+  /** 未探索且房型被隐藏（显示 ?） */
+  hiddenType?: boolean;
+  locked?: boolean;
+}
+
+export type SpriteId =
+  | 'hero_knight_0'
+  | 'hero_knight_1'
+  | 'hero_mage_0'
+  | 'hero_mage_1'
+  | 'hero_ranger_0'
+  | 'hero_ranger_1'
+  | 'cat_tabby_0'
+  | 'cat_tabby_1'
+  | 'cat_orange_0'
+  | 'cat_orange_1'
+  | 'slime_0'
+  | 'slime_1'
+  | 'bat_0'
+  | 'bat_1'
+  | 'skeleton_0'
+  | 'skeleton_1'
+  | 'knight_0'
+  | 'knight_1'
+  | 'acolyte_0'
+  | 'acolyte_1'
+  | 'boss_bell_0'
+  | 'boss_bell_1'
+  | 'boss_warden_0'
+  | 'boss_warden_1'
+  | 'boss_reaper_0'
+  | 'boss_reaper_1'
+  | 'boss_eye_0'
+  | 'boss_eye_1'
+  | 'xp_small'
+  | 'xp_medium'
+  | 'xp_large'
+  | 'meat'
+  | 'magnet_orb'
+  | 'chest'
+  | 'gold'
+  | 'key'
+  | 'proj_dagger'
+  | 'proj_sword'
+  | 'proj_tear'
+  | 'proj_tear_homing'
+  | 'proj_tear_fire'
+  | 'proj_cat_paw'
+  | 'icon_dagger'
+  | 'icon_orbit_blade'
+  | 'icon_lightning'
+  | 'icon_ember_nova'
+  | 'icon_might'
+  | 'icon_haste'
+  | 'icon_magnet'
+  | 'icon_swiftness'
+  | 'icon_vitality'
+  | 'icon_multishot'
+  | 'icon_homing'
+  | 'icon_ricochet'
+  | 'icon_cat'
+  | 'icon_boomerang'
+  | 'icon_shield'
+  | 'icon_glass_cannon'
+  | 'icon_blood_pact'
+  | 'icon_heavy'
+  | 'icon_greed'
+  | 'icon_cat_eye'
+  | 'icon_cat_collar'
+  | 'icon_moon_seal'
+  | 'icon_bell'
+  | 'icon_greedy_paw';
+
+export interface HeroConfig {
+  id: string;
+  name: string;
+  title: string;
+  description: string;
+  shotStyle: ShotStyleId;
+  shotStyleName: string;
+  spriteFrames: [SpriteId, SpriteId];
+  maxHp: number;
+  moveSpeed: number;
+  baseDamage: number;
+  fireInterval: number;
+  shotSpeed: number;
+  shotRange: number;
+  critChance: number;
+  pickupRadiusBonus: number;
+  lore?: string;
+  /** 专属主动技能（Shift 或鼠标右键触发） */
+  skillName: string;
+  skillDesc: string;
+  /** [PLACEHOLDER · 待试玩] 技能冷却（秒） */
+  skillCooldown: number;
+}
+
+/**
+ * 道具协同：两件道具同时达到等级后触发质变效果
+ */
+export interface SynergyConfig {
+  id: string;
+  name: string;
+  requires: Array<{ id: UpgradeItemId; level: number }>;
+  desc: string;
+}
+
+export interface UpgradeItemConfig {
+  id: UpgradeItemId;
+  name: string;
+  icon: SpriteId;
+  maxLevel: number;
+  category: 'tear_mod' | 'curse' | 'stat' | 'companion';
+  summary: string;
+  perLevelDesc: string;
+  pros?: string;
+  cons?: string;
+  lore?: string;
+  /** 需要的永久解锁（缺省表示默认可用） */
+  unlockId?: string;
+  unlockHint?: string;
+}
+
+export interface EnemyConfig {
+  id: EnemyId;
+  name: string;
+  spriteFrames: [SpriteId, SpriteId];
+  baseHp: number;
+  speed: number;
+  damage: number;
+  radius: number;
+  scale: number;
+  xpValue: number;
+  knockbackResist: number;
+  isBoss?: boolean;
+}
+
+export interface PlayerState {
+  heroId: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: 1 | -1;
+  aimAngle: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  xp: number;
+  xpToNext: number;
+  level: number;
+  baseMoveSpeed: number;
+  basePickupRadius: number;
+  invulnTimer: number;
+  hitFlashTimer: number;
+  animTimer: number;
+  fireCooldown: number;
+  catFireCooldown: number;
+  hurtRageTimer?: number;
+  upgrades: Record<UpgradeItemId, number>;
+  kills: number;
+  totalDamageDealt: number;
+  /** 局内货币：金币（黑市消费） */
+  gold?: number;
+  /** 局内消耗品：钥匙（开启上锁的门） */
+  keys?: number;
+  /** 已获得但尚未结算的升级次数（清房后统一三选一） */
+  pendingLevelUps?: number;
+  /** 英雄主动技能剩余冷却（秒） */
+  skillCooldown?: number;
+  /** 猫扑技能剩余冷却（秒） */
+  catSkillCooldown?: number;
+}
+
+export interface CatCompanionState {
+  variant: CatVariant;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: 1 | -1;
+  animTimer: number;
+  pounceTimer: number;
+  speechText: string | null;
+  speechTimer: number;
+}
+
+export interface EnemyInstance {
+  uid: number;
+  configId: EnemyId;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: 1 | -1;
+  hp: number;
+  maxHp: number;
+  speed: number;
+  damage: number;
+  radius: number;
+  scale: number;
+  xpValue: number;
+  knockbackResist: number;
+  hitFlashTimer: number;
+  animOffset: number;
+  isBoss: boolean;
+  isElite: boolean;
+  aiState?: 'chase' | 'windup' | 'dash' | 'recover' | 'shoot_windup';
+  aiTimer?: number;
+  aiCooldown?: number;
+  aimDirX?: number;
+  aimDirY?: number;
+  isMini?: boolean;
+  shieldAngle?: number;
+  bossPatternIdx?: number;
+  /** 冲锋撞上石柱后的长时间眩晕（受到的伤害提高） */
+  stunned?: boolean;
+}
+
+export interface EnemyProjectile {
+  uid: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  damage: number;
+  life: number;
+  maxLife: number;
+  style: 'bone' | 'orb' | 'frost' | 'scythe';
+  angle: number;
+  blockedByCover?: boolean;
+}
+
+export interface TelegraphHazard {
+  uid: number;
+  kind: 'poison_pool' | 'doom_blast' | 'shock_ring' | 'ember_trail';
+  x: number;
+  y: number;
+  radius: number;
+  damage: number;
+  timer: number;
+  maxTimer: number;
+  triggered?: boolean;
+  tickCooldown?: number;
+  /** 友方地面效果（燃烧火线），只伤怪不伤玩家 */
+  friendly?: boolean;
+}
+
+export interface OrbitBladeState {
+  angle: number;
+  cooldowns: number[];
+}
+
+export interface ProjectileInstance {
+  uid: number;
+  fromCat: boolean;
+  spriteId: SpriteId;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  damage: number;
+  isCrit: boolean;
+  pierceLeft: number;
+  bounceLeft: number;
+  homingStrength: number;
+  chainLevel: number;
+  emberLevel: number;
+  life: number;
+  maxLife: number;
+  hitEnemyIds: Set<number>;
+  trailColor: string;
+  angle: number;
+  scale: number;
+  isBoomerang?: boolean;
+  returning?: boolean;
+}
+
+export interface LightningBoltEffect {
+  x: number;
+  y: number;
+  radius: number;
+  timer: number;
+  maxTimer: number;
+  segments: Array<{ x: number; y: number }>;
+}
+
+export interface NovaEffect {
+  x: number;
+  y: number;
+  maxRadius: number;
+  timer: number;
+  maxTimer: number;
+  color: string;
+}
+
+export interface PickupInstance {
+  uid: number;
+  kind: PickupKind;
+  x: number;
+  y: number;
+  value: number;
+  magnetized: boolean;
+  bobOffset: number;
+}
+
+export interface ParticleInstance {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+export interface FloatingText {
+  x: number;
+  y: number;
+  vy: number;
+  text: string;
+  color: string;
+  scale: number;
+  life: number;
+  maxLife: number;
+}
+
+export interface UpgradeOption {
+  id: string;
+  kind: 'item' | 'heal';
+  itemId?: UpgradeItemId;
+  title: string;
+  icon: SpriteId;
+  categoryLabel: string;
+  category?: 'tear_mod' | 'curse' | 'stat' | 'companion';
+  isCurse?: boolean;
+  currentLevel: number;
+  nextLevel: number;
+  isNew: boolean;
+  description: string;
+  pros?: string;
+  cons?: string;
+  lore?: string;
+}
+
+export interface HudSnapshot {
+  phase: GamePhase;
+  elapsedSeconds: number;
+  stageNumber: number;
+  stageName: string;
+  roomType: RoomType;
+  roomCleared: boolean;
+  clearedCount: number;
+  totalCombatAndBossRooms: number;
+  minimapRooms: MinimapRoomInfo[];
+  hp: number;
+  maxHp: number;
+  xp: number;
+  xpToNext: number;
+  level: number;
+  kills: number;
+  totalDamage: number;
+  upgrades: Array<{ id: UpgradeItemId; name: string; icon: SpriteId; level: number }>;
+  bossAlert: string | null;
+  activeBoss: { name: string; hp: number; maxHp: number } | null;
+  lobbyHeroId?: string;
+  lobbyCatVariant?: CatVariant;
+  lobbyPrompt?: LobbyInteractPrompt | null;
+  catResonanceActive?: boolean;
+  curseCount?: number;
+  bossEchoes?: BossEchoId[];
+  gold?: number;
+  keys?: number;
+  pendingLevelUps?: number;
+  /** 英雄主动技能状态（名称 / 剩余冷却 / 冷却上限） */
+  skill?: { name: string; cooldown: number; maxCooldown: number };
+  /** 猫扑技能状态 */
+  catSkill?: { name: string; cooldown: number; maxCooldown: number };
+  /** 当前战斗房的额外目标与进度文本 */
+  roomObjective?: string | null;
+  /** 已激活的道具协同名称 */
+  synergies?: string[];
+  /** 当前层生效的无尽挑战规则名称 */
+  stageModifier?: string | null;
+}
+
+export type MetaTalentId = 'meta_hp' | 'meta_might' | 'meta_speed' | 'meta_xp' | 'meta_cat';
+
+export interface MetaSaveData {
+  version: number;
+  shards: number;
+  totalKills: number;
+  bestTimeSeconds: number;
+  bestLevel: number;
+  bestStage: number;
+  victories: number;
+  runsPlayed: number;
+  talents: Record<MetaTalentId, number>;
+  discoveredItems?: UpgradeItemId[];
+  discoveredPages?: string[];
+  /** 永久解锁（新道具 / 无尽挑战规则） */
+  unlocks?: string[];
+}
+
+export interface RunSaveData {
+  version: number;
+  savedAt: number;
+  heroId: string;
+  catVariant: CatVariant;
+  elapsedSeconds: number;
+  endlessMode: boolean;
+  bossEchoes?: BossEchoId[];
+  stage: StageData;
+  player: PlayerState;
+  cat: CatCompanionState;
+  enemies: Array<{
+    configId: EnemyId;
+    x: number;
+    y: number;
+    hp: number;
+    maxHp: number;
+    speed: number;
+    damage: number;
+    radius: number;
+    scale: number;
+    xpValue: number;
+    knockbackResist: number;
+    isBoss: boolean;
+    isElite: boolean;
+  }>;
+  pickups: Array<{
+    kind: PickupKind;
+    x: number;
+    y: number;
+    value: number;
+  }>;
+}
