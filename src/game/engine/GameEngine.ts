@@ -1112,7 +1112,6 @@ export class GameEngine {
   private updateWorldScale(): void {
     const isShortLandscape = this.viewH <= 520 && this.viewW > this.viewH;
     const isNarrowPortrait = this.viewW <= 600;
-    const isCompact = isShortLandscape || isNarrowPortrait;
 
     let sceneW = 920 + WALL_THICKNESS * 2 + 24;
     let sceneH = 600 + WALL_THICKNESS * 2 + 24;
@@ -1122,16 +1121,27 @@ export class GameEngine {
       sceneH = room.height + WALL_THICKNESS * 2 + 24;
     }
 
-    const topPad = isShortLandscape ? 48 : isNarrowPortrait ? 92 : 68;
-    const bottomPad = isShortLandscape ? 14 : isNarrowPortrait ? 128 : 14;
+    if (isShortLandscape) {
+      // 手机横屏（常为超宽带鱼屏/地址栏占高）：按横向铺满视野，告别左右大黑边与蚂蚁小字；
+      // 垂直方向由相机平滑跟随玩家移动，体验接近《元气骑士》横屏视角
+      const fillWidthScale = this.viewW / sceneW;
+      this.worldScale = Math.max(0.68, Math.min(1.05, fillWidthScale));
+      this.camOffsetY = 0;
+      return;
+    }
+
+    const topPad = isNarrowPortrait ? 92 : 68;
+    const bottomPad = isNarrowPortrait ? 128 : 14;
     const sidePad = isNarrowPortrait ? 12 : 24;
 
     const availW = Math.max(200, this.viewW - sidePad * 2);
     const availH = Math.max(180, this.viewH - topPad - bottomPad);
     const fitScale = Math.min(availW / sceneW, availH / sceneH);
 
-    // 移动端/短高度横屏允许充分缩小以完整展示整间房与营地，桌面保持舒适倍率
-    this.worldScale = isCompact ? Math.max(0.32, Math.min(1.05, fitScale)) : Math.max(0.72, Math.min(1.12, fitScale));
+    // 竖屏完整装下左右城墙，桌面宽屏完整居中展示整个房间
+    this.worldScale = isNarrowPortrait
+      ? Math.max(0.32, Math.min(1.05, fitScale))
+      : Math.max(0.72, Math.min(1.12, fitScale));
     this.camOffsetY = Math.round((topPad - bottomPad) * 0.5);
   }
 

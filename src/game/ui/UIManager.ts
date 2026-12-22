@@ -115,6 +115,7 @@ export class UIManager {
           <button class="icon-btn" id="lobby-btn-heroes">👥 换角色</button>
           <button class="icon-btn" id="lobby-btn-altar" style="border-color:#c77dff; color:#e0aaff;">🔮 祭坛</button>
           <button class="icon-btn" id="lobby-btn-archive" style="border-color:#7bf5ff; color:#7bf5ff;">📜 圣卷/存档</button>
+          <button class="icon-btn" id="lobby-btn-fullscreen" title="全屏横屏游玩">⛶</button>
           <button class="icon-btn" id="lobby-btn-mute" title="切换音效">🔊</button>
         </div>
       </div>
@@ -165,6 +166,7 @@ export class UIManager {
           <div class="stat-pill" id="hud-keys" style="display:none; border-color:#e39a24; color:#ffe066;">🔑 <span id="hud-keys-num">0</span></div>
           <div class="stat-pill" id="hud-pending" style="display:none; border-color:#06d6a0; color:#06d6a0;" title="清理完当前房间后统一结算">✨ <span class="btn-text">待升级 </span><span id="hud-pending-num">0</span></div>
           <button class="icon-btn" id="btn-save" title="立即保存战局进度">💾<span class="btn-text"> 存档</span></button>
+          <button class="icon-btn" id="btn-fullscreen" title="全屏游玩">⛶</button>
           <button class="icon-btn" id="btn-mute" title="切换音效">🔊</button>
           <button class="icon-btn" id="btn-pause" title="暂停 (ESC)">⏸<span class="btn-text"> 暂停</span></button>
         </div>
@@ -250,6 +252,15 @@ export class UIManager {
       this.openLobbyModal('archive');
     });
     this.lobbyMuteBtn.addEventListener('click', () => this.toggleMute());
+    const lobbyFsBtn = this.lobbyHudContainer.querySelector('#lobby-btn-fullscreen') as HTMLButtonElement;
+    const hudFsBtn = this.hudContainer.querySelector('#btn-fullscreen') as HTMLButtonElement;
+    if (!document.documentElement.requestFullscreen) {
+      lobbyFsBtn.style.display = 'none';
+      hudFsBtn.style.display = 'none';
+    } else {
+      lobbyFsBtn.addEventListener('click', () => this.toggleFullscreen());
+      hudFsBtn.addEventListener('click', () => this.toggleFullscreen());
+    }
     this.lobbyPromptBtn.addEventListener('click', () => {
       if (this.activeLobbySpotId) {
         this.engine.activateLobbySpot(this.activeLobbySpotId);
@@ -287,6 +298,21 @@ export class UIManager {
     const label = nextMuted ? '🔇' : '🔊';
     this.muteBtn.textContent = label;
     this.lobbyMuteBtn.textContent = label;
+  }
+
+  private toggleFullscreen(): void {
+    const doc = document as Document & { exitFullscreen?: () => Promise<void> };
+    const el = document.documentElement as HTMLElement & { requestFullscreen?: () => Promise<void> };
+    if (!doc.fullscreenElement) {
+      el.requestFullscreen?.()
+        .then(() => {
+          const orient = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+          orient?.lock?.('landscape').catch(() => {});
+        })
+        .catch(() => {});
+    } else {
+      doc.exitFullscreen?.().catch(() => {});
+    }
   }
 
   private bindHotkeys(): void {
