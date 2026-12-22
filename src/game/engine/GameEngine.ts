@@ -109,6 +109,7 @@ export class GameEngine {
   private viewW = 1280;
   private viewH = 720;
   private worldScale = 1;
+  private camOffsetY = 0;
   private camX = 0;
   private camY = 0;
   private shakeTimer = 0;
@@ -689,6 +690,8 @@ export class GameEngine {
   public destroy(): void {
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('orientationchange', this.onResize);
+    window.visualViewport?.removeEventListener('resize', this.onResize);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
   }
@@ -1091,6 +1094,7 @@ export class GameEngine {
       this.aimStick = null;
       this.mouseFiring = false;
     }
+    this.updateWorldScale();
     this.callbacks.onPhaseChange(phase);
     this.emitHud();
   }
@@ -1100,12 +1104,43 @@ export class GameEngine {
     this.handleResize();
   };
 
+  private isTouchOrCompactViewport(): boolean {
+    const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    return this.isTouchMode || coarse || this.viewW <= 720 || this.viewH <= 520;
+  }
+
+  private updateWorldScale(): void {
+    const isShortLandscape = this.viewH <= 520 && this.viewW > this.viewH;
+    const isNarrowPortrait = this.viewW <= 600;
+    const isCompact = isShortLandscape || isNarrowPortrait;
+
+    let sceneW = 920 + WALL_THICKNESS * 2 + 24;
+    let sceneH = 600 + WALL_THICKNESS * 2 + 24;
+    if (this.phase !== 'lobby' && this.stage) {
+      const room = this.getCurrentRoom();
+      sceneW = room.width + WALL_THICKNESS * 2 + 24;
+      sceneH = room.height + WALL_THICKNESS * 2 + 24;
+    }
+
+    const topPad = isShortLandscape ? 48 : isNarrowPortrait ? 92 : 68;
+    const bottomPad = isShortLandscape ? 14 : isNarrowPortrait ? 128 : 14;
+    const sidePad = isNarrowPortrait ? 12 : 24;
+
+    const availW = Math.max(200, this.viewW - sidePad * 2);
+    const availH = Math.max(180, this.viewH - topPad - bottomPad);
+    const fitScale = Math.min(availW / sceneW, availH / sceneH);
+
+    // 移动端/短高度横屏允许充分缩小以完整展示整间房与营地，桌面保持舒适倍率
+    this.worldScale = isCompact ? Math.max(0.32, Math.min(1.05, fitScale)) : Math.max(0.72, Math.min(1.12, fitScale));
+    this.camOffsetY = Math.round((topPad - bottomPad) * 0.5);
+  }
+
   private handleResize(): void {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.viewW = window.innerWidth;
-    this.viewH = window.innerHeight;
-    const minDim = Math.min(this.viewW, this.viewH);
-    this.worldScale = minDim < 480 ? 0.74 : minDim < 700 ? 0.86 : 1.0;
+    const vv = window.visualViewport;
+    this.viewW = Math.round(vv?.width || window.innerWidth);
+    this.viewH = Math.round(vv?.height || window.innerHeight);
+    this.updateWorldScale();
 
     this.canvas.width = Math.floor(this.viewW * dpr);
     this.canvas.height = Math.floor(this.viewH * dpr);
@@ -1169,6 +1204,8 @@ export class GameEngine {
 
   private bindInputs(): void {
     window.addEventListener('resize', this.onResize);
+    window.addEventListener('orientationchange', this.onResize);
+    window.visualViewport?.addEventListener('resize', this.onResize);
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
 
@@ -2022,6 +2059,7 @@ export class GameEngine {
       this.populateRoomEnemies(nextRoom);
     }
 
+    this.updateWorldScale();
     this.saveCurrentRun();
     this.emitHud();
     // 攒着的升级在安全换房时结算（新房间未清理时不会打断战斗）
@@ -2652,7 +2690,7 @@ export class GameEngine {
       }
     } else if (this.mouseFiring) {
       const worldMouseX = this.camX + (this.mouseScreenX - this.viewW / 2) / this.worldScale;
-      const worldMouseY = this.camY + (this.mouseScreenY - this.viewH / 2) / this.worldScale;
+      const worldMouseY = this.camY + (this.mouseScreenY - this.viewH / 2 - this.camOffsetY) / this.worldScale;
       const dx = worldMouseX - this.player.x;
       const dy = worldMouseY - this.player.y;
       if (Math.hypot(dx, dy) > 4) {
@@ -2665,7 +2703,7 @@ export class GameEngine {
       // 未开火时，桌面端若移动过鼠标则让手持武器与朝向自然追踪光标
       if (!this.isTouchMode && this.mouseInside && this.mouseAimActive) {
         const worldMouseX = this.camX + (this.mouseScreenX - this.viewW / 2) / this.worldScale;
-        const worldMouseY = this.camY + (this.mouseScreenY - this.viewH / 2) / this.worldScale;
+        const worldMouseY = this.camY + (this.mouseScreenY - this.viewH / 2 - this.camOffsetY) / this.worldScale;
         const dx = worldMouseX - this.player.x;
         const dy = worldMouseY - this.player.y;
         if (Math.hypot(dx, dy) > 8) {
@@ -4627,7 +4665,7 @@ export class GameEngine {
     const shakeY = this.shakeTimer > 0 ? (Math.random() - 0.5) * this.shakeIntensity * 2 : 0;
 
     ctx.save();
-    ctx.translate(this.viewW / 2, this.viewH / 2);
+    ctx.translate(this.viewW / 2, this.viewH / 2 + this.camOffsetY);
     ctx.scale(this.worldScale, this.worldScale);
     ctx.translate(Math.round(-this.camX + shakeX), Math.round(-this.camY + shakeY));
 
@@ -4656,8 +4694,8 @@ export class GameEngine {
     const nowSec = performance.now() / 1000;
     this.renderRoomFloorDecals(ctx, room, wallPal);
 
-    // 2. 起点房操作指引符文
-    if (room.type === 'start') {
+    // 2. 起点房操作指引符文（移动端触屏隐藏桌面键盘提示）
+    if (room.type === 'start' && !this.isTouchOrCompactViewport()) {
       ctx.save();
       ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
       ctx.font = '700 13px "Noto Sans SC", sans-serif';
@@ -5192,13 +5230,16 @@ export class GameEngine {
       ctx.restore();
     }
 
-    // 17. 移动端双虚拟摇杆（仅触屏激活或窄屏手机时显示）
-    if (this.phase === 'playing' && (this.isTouchMode || this.viewW <= 720)) {
+    // 17. 移动端双虚拟摇杆（触屏设备、窄屏竖屏或短高度横屏时显示）
+    if (this.phase === 'playing' && this.isTouchOrCompactViewport()) {
+      const isShort = this.viewH <= 520;
+      const stickX = isShort ? 62 : 64;
+      const stickY = this.viewH - (isShort ? 56 : 70);
       this.renderVirtualStick(
         ctx,
         this.moveStick,
-        66,
-        this.viewH - 76,
+        stickX,
+        stickY,
         '移动',
         'rgba(123, 245, 255, 0.75)',
         'rgba(123, 245, 255, 0.25)'
@@ -5206,8 +5247,8 @@ export class GameEngine {
       this.renderVirtualStick(
         ctx,
         this.aimStick,
-        this.viewW - 66,
-        this.viewH - 76,
+        this.viewW - stickX,
+        stickY,
         '射击',
         'rgba(255, 209, 102, 0.85)',
         'rgba(255, 110, 102, 0.28)'
@@ -6113,7 +6154,8 @@ export class GameEngine {
   ): void {
     const cx = stick ? stick.startX : defaultX;
     const cy = stick ? stick.startY : defaultY;
-    const baseRadius = 42;
+    const baseRadius = this.viewH <= 520 ? 36 : 42;
+    const knobRadius = this.viewH <= 520 ? 14 : 16;
 
     ctx.save();
     ctx.globalAlpha = stick ? 0.92 : 0.45;
@@ -6140,7 +6182,7 @@ export class GameEngine {
 
     ctx.fillStyle = knobColor;
     ctx.beginPath();
-    ctx.arc(kx, ky, 16, 0, Math.PI * 2);
+    ctx.arc(kx, ky, knobRadius, 0, Math.PI * 2);
     ctx.fill();
 
     if (!stick) {
@@ -6630,7 +6672,7 @@ export class GameEngine {
     const hh = lobbyH / 2;
 
     ctx.save();
-    ctx.translate(this.viewW / 2, this.viewH / 2);
+    ctx.translate(this.viewW / 2, this.viewH / 2 + this.camOffsetY);
     ctx.scale(this.worldScale, this.worldScale);
     ctx.translate(Math.round(-this.camX), Math.round(-this.camY));
 
@@ -7506,12 +7548,15 @@ export class GameEngine {
       ctx.restore();
     }
 
-    if (!this.lobbyModalOpen && (this.isTouchMode || this.viewW <= 720)) {
+    if (!this.lobbyModalOpen && this.isTouchOrCompactViewport()) {
+      const isShort = this.viewH <= 520;
+      const stickX = isShort ? 62 : 64;
+      const stickY = this.viewH - (isShort ? 56 : 70);
       this.renderVirtualStick(
         ctx,
         this.moveStick,
-        66,
-        this.viewH - 76,
+        stickX,
+        stickY,
         '移动',
         'rgba(123, 245, 255, 0.75)',
         'rgba(123, 245, 255, 0.25)'
@@ -7519,8 +7564,8 @@ export class GameEngine {
       this.renderVirtualStick(
         ctx,
         this.aimStick,
-        this.viewW - 66,
-        this.viewH - 76,
+        this.viewW - stickX,
+        stickY,
         '射击',
         'rgba(255, 209, 102, 0.85)',
         'rgba(255, 110, 102, 0.28)'

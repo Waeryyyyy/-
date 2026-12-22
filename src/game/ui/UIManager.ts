@@ -104,28 +104,27 @@ export class UIManager {
 
     // === 1. 营地大厅轻量顶部/底部操作栏（不遮挡营地场景，玩家可自由漫游试射）===
     this.lobbyHudContainer = document.createElement('div');
-    this.lobbyHudContainer.style.cssText =
-      'position:absolute; inset:0; pointer-events:none; display:flex; flex-direction:column; justify-content:space-between; padding:12px 16px;';
+    this.lobbyHudContainer.className = 'lobby-hud';
     this.lobbyHudContainer.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
-        <div style="pointer-events:auto; background:rgba(20,16,31,0.9); border:2px solid #4e426b; padding:7px 14px; box-shadow:0 3px 0 #09070e;">
-          <div style="font-size:15px; font-weight:900; color:#ffd166;">⚔ 暗夜星烬 · 星烬营地</div>
-          <div id="lobby-loadout" style="font-size:12px; color:#d6cfe8; margin-top:2px;">出战：星辉骑士 · 经典狸花猫 · 💎 0</div>
+      <div class="lobby-top">
+        <div class="lobby-title-card">
+          <div class="lobby-title">⚔ 暗夜星烬 · 星烬营地</div>
+          <div id="lobby-loadout" class="lobby-loadout">出战：星辉骑士 · 经典狸花猫 · 💎 0</div>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; position:relative; z-index:20; pointer-events:auto;">
+        <div class="lobby-actions">
           <button class="icon-btn" id="lobby-btn-heroes">👥 换角色</button>
           <button class="icon-btn" id="lobby-btn-altar" style="border-color:#c77dff; color:#e0aaff;">🔮 祭坛</button>
           <button class="icon-btn" id="lobby-btn-archive" style="border-color:#7bf5ff; color:#7bf5ff;">📜 圣卷/存档</button>
           <button class="icon-btn" id="lobby-btn-mute" title="切换音效">🔊</button>
         </div>
       </div>
-      <div style="display:flex; flex-direction:column; align-items:center; gap:8px; margin-bottom:4px;">
-        <button id="lobby-prompt-btn" style="display:none; pointer-events:auto; cursor:pointer; background:rgba(20,16,31,0.95); color:#fff; border:2px solid #ffd166; padding:7px 16px; font-size:13px; font-weight:900; box-shadow:0 4px 0 #09070e;"></button>
-        <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center;">
-          <button class="primary-btn" id="lobby-btn-resume" style="display:none; pointer-events:auto; padding:9px 20px; font-size:14px; background:linear-gradient(180deg, #06d6a0 0%, #059669 100%);">▶ 继续上次冒险</button>
-          <button class="primary-btn" id="lobby-btn-enter" style="pointer-events:auto; padding:9px 22px; font-size:14px;">🌀 进入地牢（第1层）</button>
+      <div class="lobby-bottom">
+        <button id="lobby-prompt-btn" class="lobby-prompt-btn" style="display:none;"></button>
+        <div class="lobby-cta-row">
+          <button class="primary-btn lobby-cta-btn lobby-cta-resume" id="lobby-btn-resume" style="display:none;">▶ 继续上次冒险</button>
+          <button class="primary-btn lobby-cta-btn" id="lobby-btn-enter">🌀 进入地牢（第1层）</button>
         </div>
-        <div style="font-size:11px; color:rgba(244,241,234,0.72); background:rgba(15,13,22,0.72); padding:3px 10px; border:1px solid #3c3254;">
+        <div class="lobby-hint">
           营地内可用 WASD 自由走动、方向键/鼠标打木桩试射，走近设施按 [E] 或直接点击上方按钮交互。地牢内 Shift=英雄技、空格=猫扑
         </div>
       </div>
@@ -152,10 +151,10 @@ export class UIManager {
           <div class="wave-text" id="hud-wave">第 1 层 · 幽暗石窟</div>
           <div class="objective-text" id="hud-objective" style="display:none;"></div>
           <div class="synergy-text" id="hud-synergy" style="display:none;"></div>
-          <div id="hud-boss-wrap" style="display:none; width: 260px; margin-top: 6px; background: #14101f; border: 2px solid #ffd166; padding: 3px;">
-            <div id="hud-boss-name" style="font-size: 11px; text-align:center; font-weight:900; color:#ffd166; margin-bottom:2px;"></div>
-            <div style="width:100%; height:10px; background:#2b121b;">
-              <div id="hud-boss-hp" style="height:100%; width:100%; background:#ef476f;"></div>
+          <div id="hud-boss-wrap" class="boss-hp-wrap" style="display:none;">
+            <div id="hud-boss-name" class="boss-hp-name"></div>
+            <div class="boss-hp-track">
+              <div id="hud-boss-hp" class="boss-hp-fill"></div>
             </div>
           </div>
         </div>
@@ -164,10 +163,10 @@ export class UIManager {
           <div class="stat-pill">💀 <span id="hud-kills">0</span></div>
           <div class="stat-pill" id="hud-gold" style="display:none; border-color:#e39a24; color:#ffe066;">🪙 <span id="hud-gold-num">0</span></div>
           <div class="stat-pill" id="hud-keys" style="display:none; border-color:#e39a24; color:#ffe066;">🔑 <span id="hud-keys-num">0</span></div>
-          <div class="stat-pill" id="hud-pending" style="display:none; border-color:#06d6a0; color:#06d6a0;" title="清理完当前房间后统一结算">✨ 待升级 <span id="hud-pending-num">0</span></div>
-          <button class="icon-btn" id="btn-save" title="立即保存战局进度">💾 存档</button>
+          <div class="stat-pill" id="hud-pending" style="display:none; border-color:#06d6a0; color:#06d6a0;" title="清理完当前房间后统一结算">✨ <span class="btn-text">待升级 </span><span id="hud-pending-num">0</span></div>
+          <button class="icon-btn" id="btn-save" title="立即保存战局进度">💾<span class="btn-text"> 存档</span></button>
           <button class="icon-btn" id="btn-mute" title="切换音效">🔊</button>
-          <button class="icon-btn" id="btn-pause" title="暂停 (ESC)">⏸ 暂停</button>
+          <button class="icon-btn" id="btn-pause" title="暂停 (ESC)">⏸<span class="btn-text"> 暂停</span></button>
         </div>
       </div>
     `;
@@ -177,8 +176,7 @@ export class UIManager {
     this.alertEl.style.display = 'none';
 
     this.toastContainer = document.createElement('div');
-    this.toastContainer.style.cssText =
-      'position:absolute; bottom:24px; left:50%; transform:translateX(-50%); display:flex; flex-direction:column; gap:6px; align-items:center; pointer-events:none; z-index:30;';
+    this.toastContainer.className = 'toast-stack';
 
     this.modalContainer = document.createElement('div');
     this.modalContainer.className = 'modal-overlay';
