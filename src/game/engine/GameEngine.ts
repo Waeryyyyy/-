@@ -1,3 +1,4 @@
+import { drawCatAtlasFrame, preloadCatAtlases } from '../assets/catAtlases';
 import {
   drawPixelSprite,
   getGroundTileCanvas,
@@ -244,6 +245,7 @@ export class GameEngine {
     }
     this.ctx = ctx;
     this.callbacks = callbacks;
+    preloadCatAtlases();
 
     this.sound.setMuted(this.settings.muted);
     this.sound.setVolume(this.settings.volume);
@@ -6877,73 +6879,68 @@ export class GameEngine {
     }
   ): void {
     const scaleRatio = opts.scale / 2.15;
-    const catFrame = ((Math.floor(opts.animTimer) % 2) + 2) % 2;
-    const catSprite: SpriteId =
-      opts.variant === 'orange_tabby'
-        ? catFrame === 0
-          ? 'cat_orange_0'
-          : 'cat_orange_1'
-        : catFrame === 0
-        ? 'cat_tabby_0'
-        : 'cat_tabby_1';
     const catMoving = Math.hypot(opts.vx, opts.vy) > 15;
+    // 4 帧精灵状态机：0=待机 | 1/2=小跑交替 | 3=飞扑攻击
+    const frameIndex: 0 | 1 | 2 | 3 = opts.pouncing
+      ? 3
+      : catMoving
+      ? (Math.floor(opts.animTimer * 1.45) % 2 === 0 ? 1 : 2)
+      : 0;
     const catBob = catMoving
-      ? -Math.abs(Math.sin(opts.animTimer * 2.1)) * 3.5 * scaleRatio
-      : Math.sin(opts.nowSec * 3.8 + (opts.blinkPhase ?? 0)) * 1.1 * scaleRatio;
-    const catTilt = catMoving ? Math.max(-0.1, Math.min(0.1, opts.vx / 1500)) : 0;
-    const squashX = opts.pouncing ? 1.16 : 1 + (catMoving ? Math.sin(opts.animTimer * 4.2) * 0.04 : 0);
-    const squashY = opts.pouncing ? 0.88 : 1 - (catMoving ? Math.sin(opts.animTimer * 4.2) * 0.04 : 0);
+      ? -Math.abs(Math.sin(opts.animTimer * 2.1)) * 2.6 * scaleRatio
+      : Math.sin(opts.nowSec * 3.2 + (opts.blinkPhase ?? 0)) * 0.9 * scaleRatio;
+    const catTilt = opts.pouncing
+      ? opts.facing * 0.08
+      : catMoving
+      ? Math.max(-0.08, Math.min(0.08, opts.vx / 1800))
+      : 0;
+    const squashX = opts.pouncing ? 1.12 : 1 + (catMoving ? Math.sin(opts.animTimer * 4.2) * 0.035 : 0);
+    const squashY = opts.pouncing ? 0.92 : 1 - (catMoving ? Math.sin(opts.animTimer * 4.2) * 0.035 : 0);
     const drawY = opts.y + catBob;
 
-    const shadowScale = catMoving ? Math.max(0.8, 1 - Math.abs(catBob) * 0.04) : 1;
+    const shadowScale = catMoving ? Math.max(0.82, 1 - Math.abs(catBob) * 0.04) : 1;
     // 觉醒「叛逆喵裔之眷」共鸣时脚底绽放金色神印光环
     if (this.phase === 'playing' && this.isCatResonanceActive()) {
       ctx.save();
       ctx.strokeStyle = `rgba(255, 224, 102, ${0.62 + Math.sin(opts.nowSec * 6) * 0.2})`;
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.ellipse(opts.x, opts.y + 15 * scaleRatio, 17 * scaleRatio, 8 * scaleRatio, 0, 0, Math.PI * 2);
+      ctx.ellipse(opts.x, opts.y + 15 * scaleRatio, 20 * scaleRatio, 9 * scaleRatio, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
-    ctx.fillStyle = 'rgba(10, 8, 18, 0.45)';
+    ctx.fillStyle = 'rgba(10, 8, 18, 0.42)';
     ctx.beginPath();
-    ctx.ellipse(opts.x, opts.y + 15 * scaleRatio, 12 * scaleRatio * shadowScale, 5 * scaleRatio * shadowScale, 0, 0, Math.PI * 2);
+    ctx.ellipse(opts.x, opts.y + 15 * scaleRatio, 15 * scaleRatio * shadowScale, 5.5 * scaleRatio * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 1) 身后动态摇摆虎斑长尾
-    this.renderCatTail(ctx, opts.x, drawY, opts.facing, opts.variant, catMoving, opts.nowSec, opts.animTimer, scaleRatio);
-
-    // 2) 猫猫本体精灵
-    drawPixelSprite(
+    // 优先使用 48x48 真 4 帧像素精灵图集（自带生动尾巴与清晰虎斑/M 纹）
+    const atlasDrawn = drawCatAtlasFrame(
       ctx,
-      catSprite,
+      opts.variant,
+      frameIndex,
       opts.x,
       drawY,
-      opts.scale,
+      Math.round(52 * scaleRatio),
       opts.facing < 0,
-      false,
       catTilt,
       squashX,
       squashY
     );
 
-    // 3) 偶尔自然闭眼眨眼（每 4.2 秒眨一次 0.14 秒）
-    const blinkCycle = (opts.nowSec + (opts.blinkPhase ?? 0)) % 4.2;
-    if (blinkCycle > 4.06 && !opts.pouncing) {
-      const furColor = opts.variant === 'orange_tabby' ? '#ff9e2c' : '#d4c3b0';
-      const eyeYOffset = (catFrame === 0 ? -2.0 : -1.0) * opts.scale;
-      const eyeXOffset = 4.5 * opts.scale;
-      ctx.save();
-      ctx.translate(opts.x, drawY);
-      ctx.rotate(catTilt);
-      ctx.fillStyle = furColor;
-      ctx.fillRect(-eyeXOffset - 1.5 * opts.scale, eyeYOffset - 1.1 * opts.scale, 3 * opts.scale, 2.4 * opts.scale);
-      ctx.fillRect(eyeXOffset - 1.5 * opts.scale, eyeYOffset - 1.1 * opts.scale, 3 * opts.scale, 2.4 * opts.scale);
-      ctx.fillStyle = '#110c1e';
-      ctx.fillRect(-eyeXOffset - 1.1 * opts.scale, eyeYOffset + 0.1 * opts.scale, 2.2 * opts.scale, 0.75 * opts.scale);
-      ctx.fillRect(eyeXOffset - 1.1 * opts.scale, eyeYOffset + 0.1 * opts.scale, 2.2 * opts.scale, 0.75 * opts.scale);
-      ctx.restore();
+    if (!atlasDrawn) {
+      // 图集首帧尚未解码完成时的兜底旧像素精灵
+      const catFrame = ((Math.floor(opts.animTimer) % 2) + 2) % 2;
+      const catSprite: SpriteId =
+        opts.variant === 'orange_tabby'
+          ? catFrame === 0
+            ? 'cat_orange_0'
+            : 'cat_orange_1'
+          : catFrame === 0
+          ? 'cat_tabby_0'
+          : 'cat_tabby_1';
+      this.renderCatTail(ctx, opts.x, drawY, opts.facing, opts.variant, catMoving, opts.nowSec, opts.animTimer, scaleRatio);
+      drawPixelSprite(ctx, catSprite, opts.x, drawY, opts.scale, opts.facing < 0, false, catTilt, squashX, squashY);
     }
 
     if (opts.speechText) {
