@@ -15,7 +15,7 @@ export const HERO_CONFIGS: HeroConfig[] = [
     spriteFrames: ['hero_knight_0', 'hero_knight_1'],
     maxHp: 130,
     moveSpeed: 195,
-    baseDamage: 28,
+    baseDamage: 29,
     fireInterval: 0.38,
     shotSpeed: 430,
     shotRange: 0.95,
@@ -34,13 +34,13 @@ export const HERO_CONFIGS: HeroConfig[] = [
     shotStyle: 'ranger_arrow',
     shotStyleName: '疾风银矢',
     spriteFrames: ['hero_ranger_0', 'hero_ranger_1'],
-    maxHp: 100,
+    maxHp: 92,
     moveSpeed: 215,
     baseDamage: 20,
     fireInterval: 0.25,
     shotSpeed: 560,
     shotRange: 1.15,
-    critChance: 0.22,
+    critChance: 0.2,
     pickupRadiusBonus: 24,
     skillName: '疾影翻滚',
     skillDesc: '朝移动方向翻滚一段距离，期间短暂无敌。',
@@ -55,17 +55,17 @@ export const HERO_CONFIGS: HeroConfig[] = [
     shotStyle: 'arcane_tear',
     shotStyleName: '秘法星泪',
     spriteFrames: ['hero_mage_0', 'hero_mage_1'],
-    maxHp: 95,
-    moveSpeed: 190,
-    baseDamage: 25,
+    maxHp: 108,
+    moveSpeed: 198,
+    baseDamage: 26,
     fireInterval: 0.32,
     shotSpeed: 450,
     shotRange: 1.05,
-    critChance: 0.15,
+    critChance: 0.16,
     pickupRadiusBonus: 12,
     skillName: '星泪新星',
     skillDesc: '以自身为中心爆发新星：震开周围魔物、清除身边敌方弹幕。',
-    skillCooldown: 6,
+    skillCooldown: 5,
     lore: '盲卷的抄写员。她誊录完《星烬残卷》的最后三页便焚毁原稿；如今闭上眼睛，仍能听见墨水在石壁上自己低语。'
   }
 ];
@@ -109,6 +109,42 @@ export const SYNERGY_CONFIGS: SynergyConfig[] = [
       { id: 'nova_dash', level: 1 }
     ],
     desc: '受伤引发血爆时，所有星穹护刃立刻复原并一同爆斩。'
+  },
+  {
+    id: 'dream_pack',
+    name: '喵裔共鸣',
+    requires: [
+      { id: 'cat_bond', level: 1 },
+      { id: 'cat_overdrive', level: 1 }
+    ],
+    desc: '小猫再 +1 发猫爪弹，暴击率大幅提升并必带幻梦追踪。'
+  },
+  {
+    id: 'phantom_eye',
+    name: '幻梦追猎',
+    requires: [
+      { id: 'homing', level: 1 },
+      { id: 'range_crit', level: 1 }
+    ],
+    desc: '暴击率额外 +10%，暴击时向附近敌人溅射 1 道星屑追击弹。'
+  },
+  {
+    id: 'crimson_rush',
+    name: '血契狂潮',
+    requires: [
+      { id: 'blood_pact', level: 1 },
+      { id: 'greed_curse', level: 1 }
+    ],
+    desc: '每次击杀魔物汲取 3 点鲜血生命，形成高风险贪婪续航。'
+  },
+  {
+    id: 'thunder_bounce',
+    name: '折跃雷弧',
+    requires: [
+      { id: 'ricochet', level: 1 },
+      { id: 'chain_bolt', level: 1 }
+    ],
+    desc: '弹幕折射弹跳后触发落雷的概率翻倍（最高 95%）。'
   }
 ];
 
@@ -124,9 +160,9 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     maxLevel: 3,
     category: 'tear_mod',
     summary: '每次射击分裂出更多扇形弹幕，贴脸爆发惊人，但分散火力且略微降低攻速。',
-    perLevelDesc: '每级 +1 发弹幕 | 单发伤害 -14%、射击间隔 +8%。',
+    perLevelDesc: '每级 +1 发弹幕 | 单发伤害 -18%、射击间隔 +10%。',
     pros: '每次射击额外 +1 发扇形弹幕（最多 4 连发）',
-    cons: '每级单发伤害 -14%、射击间隔 +8%',
+    cons: '每级单发伤害 -18%、射击间隔 +10%',
     lore: '“镜中多出的那道身影，似乎总比你早半秒眨眼。”'
   },
   homing: {
@@ -256,9 +292,9 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     maxLevel: 2,
     category: 'curse',
     summary: '【双刃剑】炮弹硕大无比、击退惊人，但装填缓慢且行动迟缓。',
-    perLevelDesc: '伤害 +42%、体积 +38%、击退翻倍 | 射速 -25%、移速 -9%。',
-    pros: '伤害 +42%、弹丸体积 +38%、强力击退',
-    cons: '攻速 -25%、弹速 -20%、移速 -9%',
+    perLevelDesc: '伤害 +62%、体积 +38%、击退翻倍 | 射速 -18%、移速 -9%。',
+    pros: '伤害 +62%、弹丸体积 +38%、强力击退',
+    cons: '攻速 -18%、弹速 -12%、移速 -9%',
     lore: '“用融化的丧钟浇铸而成。每次击发，地底都像跟着敲了一声。”'
   },
   cat_overdrive: {
@@ -338,8 +374,8 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     maxLevel: 5,
     category: 'stat',
     summary: '经典 Tears Up！提升射击频率与弹幕速度。',
-    perLevelDesc: '每级射击间隔缩短 9%，弹速 +6%。',
-    pros: '攻速提升 9%、弹速 +6%',
+    perLevelDesc: '每级射击间隔缩短 11%，弹速 +6%。',
+    pros: '攻速提升 11%、弹速 +6%',
     lore: '“表盘里没有十二点——时针每次经过裂缝，都会偷偷多走半秒。”'
   },
   range_crit: {

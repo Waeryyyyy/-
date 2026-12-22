@@ -69,7 +69,7 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     id: 'boss_bell',
     name: '司钟修道士 · 莫尔斯',
     spriteFrames: ['boss_bell_0', 'boss_bell_1'],
-    baseHp: 1150,
+    baseHp: 1450,
     speed: 78,
     damage: 18,
     radius: 30,
@@ -82,7 +82,7 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     id: 'boss_warden',
     name: '寒霜圣骸领主 · 维克托',
     spriteFrames: ['boss_warden_0', 'boss_warden_1'],
-    baseHp: 2100,
+    baseHp: 2450,
     speed: 88,
     damage: 21,
     radius: 32,
@@ -95,7 +95,7 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     id: 'boss_reaper',
     name: '深渊死神 · 卡尔萨斯',
     spriteFrames: ['boss_reaper_0', 'boss_reaper_1'],
-    baseHp: 3600,
+    baseHp: 3950,
     speed: 100,
     damage: 24,
     radius: 34,
@@ -153,7 +153,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       bossConfig: {
         id: 'boss_bell',
         name: '司钟修道士 · 莫尔斯',
-        hp: 1150,
+        hp: 1450,
         scale: 3.3,
         radius: 30,
         adds: ['slime', 'bat']
@@ -175,7 +175,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       bossConfig: {
         id: 'boss_warden',
         name: '寒霜圣骸领主 · 维克托',
-        hp: 2100,
+        hp: 2450,
         scale: 3.45,
         radius: 32,
         adds: ['skeleton', 'bat']
@@ -197,7 +197,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
     bossConfig: {
       id: 'boss_reaper',
         name: '深渊死神 · 卡尔萨斯',
-        hp: 3600,
+        hp: 3950,
         scale: 3.6,
         radius: 34,
         adds: ['skeleton', 'knight']

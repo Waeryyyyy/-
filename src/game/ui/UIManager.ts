@@ -1142,9 +1142,34 @@ export class UIManager {
       list.appendChild(card);
     });
 
+    const utilRow = document.createElement('div');
+    utilRow.style.cssText = 'display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:4px;';
+    const rerollCost = this.engine.getLevelUpRerollCost();
+    const gold = this.engine.getPlayerGold();
+    const rerollBtn = document.createElement('button');
+    rerollBtn.className = 'icon-btn';
+    rerollBtn.style.cssText = 'padding:8px 14px; font-size:12px;';
+    rerollBtn.disabled = gold < rerollCost;
+    rerollBtn.textContent = `↻ 重随选项（${rerollCost} 金币 · 当前 ${gold}）`;
+    if (gold < rerollCost) rerollBtn.style.opacity = '0.5';
+    rerollBtn.addEventListener('click', () => {
+      this.engine.rerollLevelUpChoices();
+    });
+    const skipBtn = document.createElement('button');
+    skipBtn.className = 'icon-btn btn-parchment';
+    skipBtn.style.cssText = 'padding:8px 14px; font-size:12px;';
+    skipBtn.textContent = '跳过（+18 生命 / +10 金币）';
+    skipBtn.addEventListener('click', () => {
+      this.currentChoices = [];
+      this.engine.skipLevelUpChoice();
+    });
+    utilRow.appendChild(rerollBtn);
+    utilRow.appendChild(skipBtn);
+
     panel.appendChild(title);
     panel.appendChild(sub);
     panel.appendChild(list);
+    panel.appendChild(utilRow);
     this.modalContainer.appendChild(panel);
   }
 

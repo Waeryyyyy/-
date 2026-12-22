@@ -129,6 +129,9 @@ export class GameEngine {
   private hitStopUntilMs = 0;
   private runSeed = generateRunSeed();
   private isDailyRun = false;
+  // 本局重随计数与 Boss 破防转阶段进度（60% / 30%）
+  private levelRerollCount = 0;
+  private bossPhaseMap = new Map<number, number>();
 
   // 输入状态（WASD 移动 + 方向键/鼠标左键射击 + 移动端双虚拟摇杆）
   private keys = new Set<string>();
@@ -906,6 +909,7 @@ export class GameEngine {
     this.roomTimer = 0;
     this.moonSealUsed = false;
     this.echoBellTimer = 0;
+    this.bossPhaseMap.clear();
     this.victoryAfterLevelUps = false;
     this.stageModifier = null;
     if (this.endlessMode) this.rollStageModifier();
@@ -1028,6 +1032,52 @@ export class GameEngine {
       this.saveCurrentRun();
     }
     this.enterLobby();
+  }
+
+  public getLevelUpRerollCost(): number {
+    return 12 + this.levelRerollCount * 6;
+  }
+
+  public getPlayerGold(): number {
+    return this.player?.gold ?? 0;
+  }
+
+  public rerollLevelUpChoices(): boolean {
+    const cost = this.getLevelUpRerollCost();
+    const gold = this.player.gold ?? 0;
+    if (this.phase !== 'levelup' || gold < cost) return false;
+    this.player.gold = gold - cost;
+    this.levelRerollCount += 1;
+    this.sound.playUiClick();
+    const fresh = this.generateUpgradeOptions();
+    this.callbacks.onLevelUpChoices(fresh);
+    this.emitHud();
+    return true;
+  }
+
+  public skipLevelUpChoice(): void {
+    if (this.phase !== 'levelup') return;
+    this.sound.playCoin();
+    const heal = 18;
+    this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
+    this.player.gold = (this.player.gold ?? 0) + 10;
+    this.spawnFloatingText(this.player.x, this.player.y - 26, `+${heal} 生命 / +10 金币`, '#e6c67c', 1.15);
+    this.setPhase('playing');
+    if ((this.player.pendingLevelUps ?? 0) > 0 && this.victoryAfterLevelUps) {
+      this.tryOpenPendingLevelUps();
+      if (this.phase === 'levelup') {
+        this.saveCurrentRun();
+        this.emitHud();
+        return;
+      }
+    }
+    if (this.victoryAfterLevelUps) {
+      this.finishVictory();
+      return;
+    }
+    this.tryOpenPendingLevelUps();
+    this.saveCurrentRun();
+    this.emitHud();
   }
 
   public applyUpgradeChoice(option: UpgradeOption): void {
@@ -1161,8 +1211,11 @@ export class GameEngine {
     this.catSkillCd = 0;
     this.moonSealUsed = false;
     this.echoBellTimer = 0;
+    this.bossPhaseMap.clear();
     this.stageModifier = null;
     this.victoryAfterLevelUps = false;
+    this.levelRerollCount = 0;
+    this.bossPhaseMap.clear();
     this.unlockLorePage('page_1');
 
     this.cat = {
@@ -1473,9 +1526,9 @@ export class GameEngine {
       metaBonus +
       (u.might ?? 0) * 0.14 +
       (u.glass_cannon ?? 0) * 0.5 +
-      (u.heavy_caliber ?? 0) * 0.42;
+      (u.heavy_caliber ?? 0) * 0.62;
     const penalty =
-      (u.multishot ?? 0) * 0.14 +
+      (u.multishot ?? 0) * 0.18 +
       (u.homing ?? 0) * 0.07 +
       (u.piercing ?? 0) * 0.07 +
       (u.ricochet ?? 0) * 0.06 +
@@ -1487,14 +1540,14 @@ export class GameEngine {
   private getFireInterval(): number {
     const hero = this.getHeroConfig();
     const u = this.player.upgrades;
-    let mult = Math.pow(0.91, u.tears_up ?? 0);
+    let mult = Math.pow(0.89, u.tears_up ?? 0);
     mult *= Math.pow(0.75, u.blood_pact ?? 0);
     if ((this.player.hurtRageTimer ?? 0) > 0) {
       mult *= 0.68;
     }
-    mult *= Math.pow(1.08, u.multishot ?? 0);
+    mult *= Math.pow(1.1, u.multishot ?? 0);
     mult *= Math.pow(1.05, u.chain_bolt ?? 0);
-    mult *= Math.pow(1.32, u.heavy_caliber ?? 0);
+    mult *= Math.pow(1.18, u.heavy_caliber ?? 0);
     if (this.isCatResonanceActive()) {
       mult *= 0.8;
     }
@@ -1513,7 +1566,7 @@ export class GameEngine {
       (u.tears_up ?? 0) * 0.06 -
       (u.homing ?? 0) * 0.1 -
       (u.boomerang ?? 0) * 0.15 -
-      (u.heavy_caliber ?? 0) * 0.2;
+      (u.heavy_caliber ?? 0) * 0.12;
     return hero.shotSpeed * Math.max(0.45, mult);
   }
 
@@ -1532,7 +1585,15 @@ export class GameEngine {
   private getCritChance(): number {
     const hero = this.getHeroConfig();
     const u = this.player.upgrades;
-    return Math.min(0.85, hero.critChance + (u.range_crit ?? 0) * 0.06 + (u.glass_cannon ?? 0) * 0.1 + (u.cat_eye ?? 0) * 0.14);
+    const synergyBonus = this.hasSynergy('phantom_eye') ? 0.1 : 0;
+    return Math.min(
+      0.85,
+      hero.critChance +
+        (u.range_crit ?? 0) * 0.06 +
+        (u.glass_cannon ?? 0) * 0.1 +
+        (u.cat_eye ?? 0) * 0.14 +
+        synergyBonus
+    );
   }
 
   private getMoveSpeed(): number {
@@ -2782,6 +2843,7 @@ export class GameEngine {
     this.roomCandle = null;
     this.moonSealUsed = false;
     this.echoBellTimer = 0;
+    this.bossPhaseMap.clear();
 
     this.sound.playLevelUp();
     if (this.endlessMode && nextNum >= 4) {
@@ -2962,7 +3024,9 @@ export class GameEngine {
     const catLv = this.player.upgrades.cat_bond;
     const u = this.player.upgrades;
     const overdriveLv = u.cat_overdrive;
-    const count = 1 + Math.floor(catLv / 2) + overdriveLv + (this.isCatResonanceActive() ? 1 : 0);
+    const dreamPack = this.hasSynergy('dream_pack');
+    const count =
+      1 + Math.floor(catLv / 2) + overdriveLv + (this.isCatResonanceActive() ? 1 : 0) + (dreamPack ? 1 : 0);
     const metaCatMult = 1 + (this.metaSave.talents.meta_cat ?? 0) * 0.2;
     // 平衡猫系输出占比：未选「橘猫暴走」时小猫作为强力副C并部分同步主角的诅咒代价
     const catDmgBase = 9 + catLv * 4.5;
@@ -2992,10 +3056,10 @@ export class GameEngine {
         vy: Math.sin(angle) * speed + this.player.vy * 0.15,
         radius: 8,
         damage,
-        isCrit: Math.random() < 0.15,
+        isCrit: Math.random() < (dreamPack ? 0.38 : 0.15),
         pierceLeft: 1,
         bounceLeft: u.ricochet > 0 ? 1 : 0,
-        homingStrength: Math.max(u.homing * 3.5, catLv >= 1 ? 2.6 : 0),
+        homingStrength: dreamPack ? Math.max(u.homing * 3.5, 4.2) : Math.max(u.homing * 3.5, catLv >= 1 ? 2.6 : 0),
         chainLevel: 0,
         emberLevel: 0,
         life: maxLife,
@@ -3241,9 +3305,44 @@ export class GameEngine {
           this.spawnParticles(p.x, p.y, p.trailColor, 4, 90);
 
           if (p.chainLevel > 0) {
-            const chance = p.chainLevel === 1 ? 0.28 : p.chainLevel === 2 ? 0.52 : 0.75;
+            let chance = p.chainLevel === 1 ? 0.28 : p.chainLevel === 2 ? 0.52 : 0.75;
+            // 协同「折跃雷弧」：弹幕曾发生折射弹跳后，触发落雷概率翻倍（最高 95%）
+            if (this.hasSynergy('thunder_bounce') && p.hitEnemyIds.size > 1) {
+              chance = Math.min(0.95, chance * 2);
+            }
             if (Math.random() < chance) {
               this.triggerChainLightning(enemy.x, enemy.y, p.damage * (0.36 + p.chainLevel * 0.12), enemy.uid);
+            }
+          }
+
+          // 协同「幻梦追猎」：暴击命中时向附近另一名敌人溅射 1 道星屑追击弹
+          if (p.isCrit && !p.fromCat && this.hasSynergy('phantom_eye') && this.projectiles.length < 380) {
+            const sub = this.findBounceTarget(enemy.x, enemy.y, new Set([enemy.uid]));
+            if (sub) {
+              const ang = Math.atan2(sub.y - enemy.y, sub.x - enemy.x);
+              this.projectiles.push({
+                uid: this.uidCounter++,
+                fromCat: true,
+                spriteId: 'proj_tear_homing',
+                x: enemy.x,
+                y: enemy.y,
+                vx: Math.cos(ang) * 460,
+                vy: Math.sin(ang) * 460,
+                radius: 6,
+                damage: Math.max(8, Math.round(p.damage * 0.55)),
+                isCrit: false,
+                pierceLeft: 1,
+                bounceLeft: 0,
+                homingStrength: 5.0,
+                chainLevel: 0,
+                emberLevel: 0,
+                life: 0.7,
+                maxLife: 0.7,
+                hitEnemyIds: new Set([enemy.uid]),
+                trailColor: '#8fe6e8',
+                angle: ang,
+                scale: 1.5
+              });
             }
           }
 
@@ -4082,16 +4181,47 @@ export class GameEngine {
     );
 
     if (enemy.hp <= 0) {
+      this.bossPhaseMap.delete(enemy.uid);
       const idx = this.enemies.indexOf(enemy);
       if (idx !== -1) {
         this.enemies.splice(idx, 1);
       }
       this.onEnemyKilled(enemy);
+    } else if (enemy.isBoss && enemy.maxHp > 0) {
+      // Boss 破防转阶段：血量首次跌破 60% / 30% 时进入 2.2s 硬直易伤并清近身弹幕 + 爆补给
+      const ratio = enemy.hp / enemy.maxHp;
+      const stageDone = this.bossPhaseMap.get(enemy.uid) ?? 0;
+      if ((stageDone === 0 && ratio <= 0.6) || (stageDone === 1 && ratio <= 0.3)) {
+        const nextStage = stageDone + 1;
+        this.bossPhaseMap.set(enemy.uid, nextStage);
+        enemy.aiState = 'recover';
+        enemy.aiTimer = 2.2;
+        enemy.stunned = true;
+        this.enemyProjectiles = this.enemyProjectiles.filter(
+          (ep) => Math.hypot(ep.x - enemy.x, ep.y - enemy.y) > 150
+        );
+        this.feedback('large', enemy.x, enemy.y, '#e6c67c');
+        this.sound.playNova();
+        this.novas.push({
+          x: enemy.x,
+          y: enemy.y,
+          maxRadius: 150,
+          timer: 0.42,
+          maxTimer: 0.42,
+          color: '#e6c67c'
+        });
+        this.spawnFloatingText(enemy.x, enemy.y - enemy.radius - 16, '破防虚弱！伤害×1.5', '#ffd166', 1.3);
+        this.spawnPickup(nextStage === 1 ? 'meat' : 'gold', enemy.x + 28, enemy.y + 18, nextStage === 1 ? 26 : 16);
+      }
     }
   }
 
   private onEnemyKilled(enemy: EnemyInstance): void {
     this.player.kills += 1;
+    // 协同「血契狂潮」：每次击杀魔物汲取 3 点生命
+    if (this.hasSynergy('crimson_rush') && !enemy.isMini && this.player.hp > 0) {
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + 3);
+    }
     this.sound.playKill(enemy.isBoss || enemy.isElite);
     if (enemy.isBoss) {
       this.feedback('large', enemy.x, enemy.y, '#c77dff');
