@@ -2,10 +2,16 @@ import { createSpriteIconCanvas } from '../assets/pixelSprites';
 import { HERO_CONFIGS, SYNERGY_CONFIGS, UPGRADE_ITEM_CONFIGS, UPGRADE_ITEM_IDS } from '../config/weapons';
 import { BESTIARY_LORE, getEndingEpitaph, LORE_PAGES, WORLD_CHRONICLES } from '../config/lore';
 import type { GameEngine } from '../engine/GameEngine';
-import { getTalentUpgradeCost, META_TALENT_CONFIGS } from '../storage/saveManager';
+import {
+  exportSaveBundle,
+  getTalentUpgradeCost,
+  importSaveBundle,
+  META_TALENT_CONFIGS
+} from '../storage/saveManager';
 import type {
   CatVariant,
   GamePhase,
+  GameSettings,
   HudSnapshot,
   LobbySpotId,
   MinimapRoomInfo,
@@ -51,6 +57,11 @@ export class UIManager {
   private archiveTab: 'lore' | 'codex' | 'save' = 'lore';
   private codexFilter: 'all' | 'tear_mod' | 'curse' | 'other' = 'all';
   private activeLobbySpotId: LobbySpotId | null = null;
+  private settingsOpen = false;
+  private settingsTab: 'display' | 'controls' | 'audio' = 'display';
+  private settingsResumePlaying = false;
+  private settingsFromLobby = false;
+  private slotsExpanded = false;
 
   private lobbyHudContainer!: HTMLElement;
   private lobbyLoadoutTextEl!: HTMLElement;
@@ -68,6 +79,8 @@ export class UIManager {
   private killsEl!: HTMLElement;
   private hpTextEl!: HTMLElement;
   private slotsEl!: HTMLElement;
+  private slotsToggleBtn!: HTMLButtonElement;
+  private slotsCountEl!: HTMLElement;
   private minimapCanvas!: HTMLCanvasElement;
   private minimapCtx!: CanvasRenderingContext2D;
   private bossBarWrapEl!: HTMLElement;
@@ -96,6 +109,7 @@ export class UIManager {
     this.root = root;
     this.engine = engine;
     this.buildBaseLayout();
+    this.applyVisualSettings(this.engine.getSettings());
     this.bindHotkeys();
   }
 
@@ -115,6 +129,7 @@ export class UIManager {
           <button class="icon-btn" id="lobby-btn-heroes">👥 换角色</button>
           <button class="icon-btn" id="lobby-btn-altar" style="border-color:#c77dff; color:#e0aaff;">🔮 祭坛</button>
           <button class="icon-btn" id="lobby-btn-archive" style="border-color:#7bf5ff; color:#7bf5ff;">📜 圣卷/存档</button>
+          <button class="icon-btn" id="lobby-btn-settings" title="设置">⚙</button>
           <button class="icon-btn" id="lobby-btn-fullscreen" title="全屏横屏游玩">⛶</button>
           <button class="icon-btn" id="lobby-btn-mute" title="切换音效">🔊</button>
         </div>
@@ -145,7 +160,10 @@ export class UIManager {
           <div class="minimap-box" title="地牢小地图（蓝框=当前 / ?=未探索 / 金边=上锁 / 红=Boss / 紫=渎神密室）">
             <canvas class="minimap-canvas" id="hud-minimap" width="112" height="78"></canvas>
           </div>
-          <div class="slot-strip" id="hud-slots"></div>
+          <div class="slots-wrap">
+            <button class="icon-btn slots-toggle-btn" id="btn-slots-toggle" title="展开/收起道具栏" style="display:none;">🎒 <span id="slots-count">0</span></button>
+            <div class="slot-strip" id="hud-slots"></div>
+          </div>
         </div>
         <div class="hud-center">
           <div class="timer-text pixel-font" id="hud-timer">00:00</div>
@@ -166,6 +184,7 @@ export class UIManager {
           <div class="stat-pill" id="hud-keys" style="display:none; border-color:#e39a24; color:#ffe066;">🔑 <span id="hud-keys-num">0</span></div>
           <div class="stat-pill" id="hud-pending" style="display:none; border-color:#06d6a0; color:#06d6a0;" title="清理完当前房间后统一结算">✨ <span class="btn-text">待升级 </span><span id="hud-pending-num">0</span></div>
           <button class="icon-btn" id="btn-save" title="立即保存战局进度">💾<span class="btn-text"> 存档</span></button>
+          <button class="icon-btn" id="btn-settings" title="设置（缩放 / 摇杆 / 音量）">⚙</button>
           <button class="icon-btn" id="btn-fullscreen" title="全屏游玩">⛶</button>
           <button class="icon-btn" id="btn-mute" title="切换音效">🔊</button>
           <button class="icon-btn" id="btn-pause" title="暂停 (ESC)">⏸<span class="btn-text"> 暂停</span></button>
@@ -224,6 +243,8 @@ export class UIManager {
     this.killsEl = this.hudContainer.querySelector('#hud-kills')!;
     this.hpTextEl = this.hudContainer.querySelector('#hud-hp')!;
     this.slotsEl = this.hudContainer.querySelector('#hud-slots')!;
+    this.slotsToggleBtn = this.hudContainer.querySelector('#btn-slots-toggle')!;
+    this.slotsCountEl = this.hudContainer.querySelector('#slots-count')!;
     this.minimapCanvas = this.hudContainer.querySelector('#hud-minimap')!;
     this.minimapCtx = this.minimapCanvas.getContext('2d')!;
     this.bossBarWrapEl = this.hudContainer.querySelector('#hud-boss-wrap')!;
@@ -250,6 +271,9 @@ export class UIManager {
     });
     this.lobbyHudContainer.querySelector('#lobby-btn-archive')!.addEventListener('click', () => {
       this.openLobbyModal('archive');
+    });
+    this.lobbyHudContainer.querySelector('#lobby-btn-settings')!.addEventListener('click', () => {
+      this.openSettingsModal('controls', true);
     });
     this.lobbyMuteBtn.addEventListener('click', () => this.toggleMute());
     const lobbyFsBtn = this.lobbyHudContainer.querySelector('#lobby-btn-fullscreen') as HTMLButtonElement;
@@ -281,6 +305,13 @@ export class UIManager {
         this.showToast('💾 战局进度已保存！（切换房间或每10秒会自动存档）');
       }
     });
+    this.hudContainer.querySelector('#btn-settings')!.addEventListener('click', () => {
+      this.openSettingsModal('controls', false);
+    });
+    this.slotsToggleBtn.addEventListener('click', () => {
+      this.slotsExpanded = !this.slotsExpanded;
+      this.applySlotsVisibility();
+    });
     this.muteBtn.addEventListener('click', () => this.toggleMute());
     this.hudContainer.querySelector('#btn-pause')!.addEventListener('click', () => {
       this.engine.togglePause();
@@ -294,10 +325,52 @@ export class UIManager {
 
   private toggleMute(): void {
     const nextMuted = !this.engine.sound.isMuted();
-    this.engine.sound.setMuted(nextMuted);
-    const label = nextMuted ? '🔇' : '🔊';
+    const s = this.engine.updateSettings({ muted: nextMuted });
+    this.applyVisualSettings(s);
+  }
+
+  private applyVisualSettings(s: GameSettings): void {
+    const label = s.muted ? '🔇' : '🔊';
     this.muteBtn.textContent = label;
     this.lobbyMuteBtn.textContent = label;
+
+    this.root.style.setProperty('--hud-opacity', `${s.hudOpacity}`);
+    this.root.style.setProperty('--skill-offset-x', `${s.skillOffsetX}px`);
+    this.root.style.setProperty('--skill-offset-y', `${s.skillOffsetY}px`);
+    this.root.style.setProperty('--skill-scale', `${s.skillScale}`);
+    this.applySlotsVisibility();
+  }
+
+  private applySlotsVisibility(): void {
+    const mode = this.engine.getSettings().slotsMode;
+    const count = this.slotsEl.children.length;
+    const isShortLandscape = window.innerHeight <= 520 && window.innerWidth > window.innerHeight;
+    this.slotsCountEl.textContent = `${count}`;
+
+    if (mode === 'hidden' || count === 0) {
+      this.slotsToggleBtn.style.display = 'none';
+      this.slotsEl.classList.add('is-hidden');
+      this.slotsEl.classList.remove('is-popover');
+      return;
+    }
+
+    this.slotsEl.classList.remove('is-hidden');
+    if (mode === 'expanded') {
+      this.slotsToggleBtn.style.display = 'none';
+      this.slotsEl.classList.remove('is-popover');
+      return;
+    }
+
+    // auto 模式：短高度横屏收起为小背包按钮，点击浮层查看全部道具，避免 20 件道具遮挡画面与标题
+    if (isShortLandscape) {
+      this.slotsToggleBtn.style.display = 'inline-flex';
+      this.slotsToggleBtn.classList.toggle('is-active', this.slotsExpanded);
+      this.slotsEl.classList.toggle('is-hidden', !this.slotsExpanded);
+      this.slotsEl.classList.toggle('is-popover', this.slotsExpanded);
+    } else {
+      this.slotsToggleBtn.style.display = 'none';
+      this.slotsEl.classList.remove('is-popover');
+    }
   }
 
   private toggleFullscreen(): void {
@@ -349,7 +422,8 @@ export class UIManager {
 
     this.lobbyHudContainer.style.display = 'none';
     this.hudContainer.style.display = 'flex';
-    this.skillBarEl.style.display = s.phase === 'playing' ? 'flex' : 'none';
+    const previewSkills = this.settingsOpen && this.settingsTab === 'controls';
+    this.skillBarEl.style.display = s.phase === 'playing' || previewSkills ? 'flex' : 'none';
 
     const xpPct = Math.min(100, (s.xp / Math.max(1, s.xpToNext)) * 100);
     this.xpFillEl.style.width = `${xpPct}%`;
@@ -442,6 +516,7 @@ export class UIManager {
         box.appendChild(lv);
         this.slotsEl.appendChild(box);
       }
+      this.applySlotsVisibility();
     }
   }
 
@@ -556,14 +631,17 @@ export class UIManager {
   }
 
   public showPhaseModal(phase: GamePhase, latestHud?: HudSnapshot): void {
+    if (this.settingsOpen) return;
     if (phase === 'playing') {
       this.activeLobbyModal = null;
+      this.modalContainer.classList.remove('is-preview');
       this.modalContainer.style.display = 'none';
       this.skillBarEl.style.display = 'flex';
       return;
     }
 
     this.skillBarEl.style.display = 'none';
+    this.modalContainer.classList.remove('is-preview');
     if (phase === 'lobby') {
       this.confirmResetPending = false;
       this.activeLobbyModal = null;
@@ -1134,12 +1212,16 @@ export class UIManager {
       ${KEY_HELP_HTML}
       <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
         <button class="primary-btn" id="btn-resume">▶ 继续冒险</button>
+        <button class="icon-btn" id="btn-pause-settings" style="padding:12px 18px; font-size:15px; border-color:#7bf5ff; color:#7bf5ff;">⚙ 设置</button>
         <button class="icon-btn" id="btn-pause-save" style="padding:12px 18px; font-size:15px; border-color:#06d6a0; color:#06d6a0;">💾 立即存档</button>
         <button class="icon-btn" id="btn-restart" style="padding:12px 18px; font-size:15px;">🏕 保存回营地</button>
       </div>
     `;
 
     panel.querySelector('#btn-resume')!.addEventListener('click', () => this.engine.togglePause());
+    panel.querySelector('#btn-pause-settings')!.addEventListener('click', () => {
+      this.openSettingsModal('display', false, true);
+    });
     panel.querySelector('#btn-pause-save')!.addEventListener('click', () => {
       if (this.engine.saveCurrentRun()) {
         this.showToast('💾 战局进度已保存！');
@@ -1148,6 +1230,289 @@ export class UIManager {
     panel.querySelector('#btn-restart')!.addEventListener('click', () => {
       this.engine.returnToMenu();
     });
+    this.modalContainer.appendChild(panel);
+  }
+
+  // === 设置中心（画面缩放 / 摇杆与技能自定义 / 音频与存档迁移）===
+  public openSettingsModal(
+    initialTab: 'display' | 'controls' | 'audio' = 'display',
+    fromLobby = false,
+    fromPause = false
+  ): void {
+    this.settingsTab = initialTab;
+    this.settingsFromLobby = fromLobby;
+    if (!this.settingsOpen) {
+      this.settingsResumePlaying = !fromLobby && !fromPause && this.hudContainer.style.display !== 'none';
+    }
+    this.settingsOpen = true;
+
+    if (fromLobby) {
+      this.engine.setLobbyModalOpen(true);
+    } else if (this.settingsResumePlaying) {
+      this.engine.togglePause();
+    }
+
+    this.engine.setSettingsPreview(initialTab === 'display' || initialTab === 'controls');
+    this.skillBarEl.style.display = initialTab === 'controls' ? 'flex' : 'none';
+    this.modalContainer.style.display = 'flex';
+    this.renderSettingsModal();
+  }
+
+  private closeSettingsModal(): void {
+    const fromLobby = this.settingsFromLobby;
+    const resumePlaying = this.settingsResumePlaying;
+    this.settingsOpen = false;
+    this.settingsResumePlaying = false;
+    this.engine.setSettingsPreview(false);
+    this.modalContainer.classList.remove('is-preview');
+
+    if (fromLobby) {
+      this.engine.setLobbyModalOpen(false);
+      this.modalContainer.style.display = 'none';
+      this.skillBarEl.style.display = 'none';
+    } else if (resumePlaying) {
+      this.modalContainer.style.display = 'none';
+      this.engine.togglePause();
+    } else {
+      this.modalContainer.style.display = 'flex';
+      this.renderPauseMenu();
+    }
+  }
+
+  private renderSettingsModal(): void {
+    const s = this.engine.getSettings();
+    const isPreview = this.settingsTab === 'display' || this.settingsTab === 'controls';
+    this.modalContainer.classList.toggle('is-preview', isPreview);
+    this.engine.setSettingsPreview(isPreview);
+    this.skillBarEl.style.display = this.settingsTab === 'controls' ? 'flex' : 'none';
+
+    this.modalContainer.innerHTML = '';
+    const panel = document.createElement('div');
+    panel.className = 'pixel-panel settings-panel';
+
+    const tabBtn = (id: 'display' | 'controls' | 'audio', label: string) =>
+      `<button class="archive-tab ${this.settingsTab === id ? 'active' : ''}" data-stab="${id}">${label}</button>`;
+
+    const seg = (name: string, options: Array<{ value: string; label: string }>, current: string) =>
+      `<div class="seg-group">${options
+        .map(
+          (o) =>
+            `<button class="seg-btn ${current === o.value ? 'active' : ''}" data-seg="${name}" data-val="${o.value}">${o.label}</button>`
+        )
+        .join('')}</div>`;
+
+    let bodyHtml = '';
+    if (this.settingsTab === 'display') {
+      bodyHtml = `
+        <div class="settings-grid">
+          <div class="setting-row setting-span2">
+            <div class="setting-label">画面缩放 <b id="val-zoom">${Math.round(s.zoomMultiplier * 100)}%</b></div>
+            <div class="setting-control">
+              <input class="setting-slider" id="set-zoom" type="range" min="50" max="135" step="5" value="${Math.round(s.zoomMultiplier * 100)}" />
+              <div class="seg-group">
+                <button class="seg-btn" data-zoom="75">全景</button>
+                <button class="seg-btn" data-zoom="100">标准</button>
+                <button class="seg-btn" data-zoom="120">放大</button>
+              </div>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">屏幕震动</div>
+            ${seg('screenShake', [{ value: '0', label: '关' }, { value: '0.5', label: '弱' }, { value: '1', label: '标准' }], String(s.screenShake))}
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">伤害数字飘字</div>
+            ${seg('showDamageNumbers', [{ value: 'true', label: '开启' }, { value: 'false', label: '隐藏' }], String(s.showDamageNumbers))}
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">战斗中道具栏</div>
+            ${seg('slotsMode', [{ value: 'auto', label: '横屏折叠' }, { value: 'expanded', label: '始终展开' }, { value: 'hidden', label: '隐藏' }], s.slotsMode)}
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">界面透明度 <b id="val-hud-op">${Math.round(s.hudOpacity * 100)}%</b></div>
+            <input class="setting-slider" id="set-hud-op" type="range" min="50" max="100" step="5" value="${Math.round(s.hudOpacity * 100)}" />
+          </div>
+        </div>
+      `;
+    } else if (this.settingsTab === 'controls') {
+      bodyHtml = `
+        <div class="settings-grid">
+          <div class="setting-row">
+            <div class="setting-label">虚拟摇杆显示</div>
+            ${seg('stickMode', [{ value: 'auto', label: '自动' }, { value: 'always', label: '常显' }, { value: 'hidden', label: '隐藏' }], s.stickMode)}
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">摇杆操控方式</div>
+            ${seg('stickBehavior', [{ value: 'follow', label: '跟随落点' }, { value: 'fixed', label: '固定位置' }], s.stickBehavior)}
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">左右手互换</div>
+            ${seg('swapSticks', [{ value: 'false', label: '左移右射' }, { value: 'true', label: '左射右移' }], String(s.swapSticks))}
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">触控震动反馈</div>
+            ${seg('haptics', [{ value: 'true', label: '开启' }, { value: 'false', label: '关闭' }], String(s.haptics))}
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">摇杆左右边距 <b id="val-sx">${s.stickMarginX}px</b></div>
+            <input class="setting-slider" id="set-sx" type="range" min="38" max="160" step="2" value="${s.stickMarginX}" />
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">摇杆距底高度 <b id="val-sy">${s.stickMarginY}px</b></div>
+            <input class="setting-slider" id="set-sy" type="range" min="38" max="170" step="2" value="${s.stickMarginY}" />
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">摇杆大小 <b id="val-ss">${Math.round(s.stickScale * 100)}%</b></div>
+            <input class="setting-slider" id="set-ss" type="range" min="75" max="135" step="5" value="${Math.round(s.stickScale * 100)}" />
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">摇杆透明度 <b id="val-so">${Math.round(s.stickOpacity * 100)}%</b></div>
+            <input class="setting-slider" id="set-so" type="range" min="20" max="95" step="5" value="${Math.round(s.stickOpacity * 100)}" />
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">技能左移 <b id="val-kx">${s.skillOffsetX}px</b></div>
+            <input class="setting-slider" id="set-kx" type="range" min="0" max="280" step="4" value="${s.skillOffsetX}" />
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">技能上移 <b id="val-ky">${s.skillOffsetY}px</b></div>
+            <input class="setting-slider" id="set-ky" type="range" min="0" max="200" step="4" value="${s.skillOffsetY}" />
+          </div>
+          <div class="setting-row setting-span2">
+            <div class="setting-label">技能按钮大小 <b id="val-ks">${Math.round(s.skillScale * 100)}%</b></div>
+            <input class="setting-slider" id="set-ks" type="range" min="80" max="125" step="5" value="${Math.round(s.skillScale * 100)}" />
+          </div>
+        </div>
+      `;
+    } else {
+      bodyHtml = `
+        <div class="settings-grid">
+          <div class="setting-row">
+            <div class="setting-label">音效开关</div>
+            ${seg('muted', [{ value: 'false', label: '开启' }, { value: 'true', label: '静音' }], String(s.muted))}
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">主音量 <b id="val-vol">${Math.round(s.volume * 100)}%</b></div>
+            <input class="setting-slider" id="set-vol" type="range" min="0" max="100" step="5" value="${Math.round(s.volume * 100)}" />
+          </div>
+          <div class="setting-row setting-span2">
+            <div class="setting-label">存档导出 / 导入（换设备或跨网址迁移进度）</div>
+            <textarea id="settings-io-text" class="settings-io-box" placeholder="点「导出存档」生成备份文本，或粘贴备份文本后点「导入存档」"></textarea>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="icon-btn" id="btn-export-save" style="border-color:#ffd166; color:#ffd166;">📤 导出存档</button>
+              <button class="icon-btn" id="btn-import-save" style="border-color:#06d6a0; color:#06d6a0;">📥 导入存档</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    panel.innerHTML = `
+      <div class="settings-head">
+        <div class="panel-title" style="text-align:left; font-size:17px;">⚙ 游戏设置</div>
+        <div style="display:flex; gap:6px;">
+          <button class="icon-btn" id="btn-settings-reset" title="恢复全部默认设置">↺ 默认</button>
+          <button class="primary-btn" id="btn-settings-close" style="padding:5px 14px; font-size:13px;">✓ 完成</button>
+        </div>
+      </div>
+      <div class="archive-tabs settings-tabs">
+        ${tabBtn('display', '🖥 画面')}
+        ${tabBtn('controls', '🎮 摇杆与技能')}
+        ${tabBtn('audio', '🔊 音频与存档')}
+      </div>
+      <div class="settings-body">${bodyHtml}</div>
+    `;
+
+    panel.querySelector('#btn-settings-close')!.addEventListener('click', () => this.closeSettingsModal());
+    panel.querySelector('#btn-settings-reset')!.addEventListener('click', () => {
+      const next = this.engine.resetSettings();
+      this.applyVisualSettings(next);
+      this.showToast('↺ 已恢复默认设置');
+      this.renderSettingsModal();
+    });
+
+    panel.querySelectorAll('[data-stab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.settingsTab = (btn as HTMLElement).dataset.stab as 'display' | 'controls' | 'audio';
+        this.renderSettingsModal();
+      });
+    });
+
+    const patchAndApply = (patch: Partial<GameSettings>) => {
+      const next = this.engine.updateSettings(patch);
+      this.applyVisualSettings(next);
+    };
+
+    const bindRange = (id: string, valId: string, fmt: (n: number) => string, onVal: (n: number) => void) => {
+      const el = panel.querySelector(`#${id}`) as HTMLInputElement | null;
+      const valEl = panel.querySelector(`#${valId}`);
+      el?.addEventListener('input', () => {
+        const n = Number(el.value);
+        if (valEl) valEl.textContent = fmt(n);
+        onVal(n);
+      });
+    };
+
+    bindRange('set-zoom', 'val-zoom', (n) => `${n}%`, (n) => patchAndApply({ zoomMultiplier: n / 100 }));
+    bindRange('set-hud-op', 'val-hud-op', (n) => `${n}%`, (n) => patchAndApply({ hudOpacity: n / 100 }));
+    bindRange('set-sx', 'val-sx', (n) => `${n}px`, (n) => patchAndApply({ stickMarginX: n }));
+    bindRange('set-sy', 'val-sy', (n) => `${n}px`, (n) => patchAndApply({ stickMarginY: n }));
+    bindRange('set-ss', 'val-ss', (n) => `${n}%`, (n) => patchAndApply({ stickScale: n / 100 }));
+    bindRange('set-so', 'val-so', (n) => `${n}%`, (n) => patchAndApply({ stickOpacity: n / 100 }));
+    bindRange('set-kx', 'val-kx', (n) => `${n}px`, (n) => patchAndApply({ skillOffsetX: n }));
+    bindRange('set-ky', 'val-ky', (n) => `${n}px`, (n) => patchAndApply({ skillOffsetY: n }));
+    bindRange('set-ks', 'val-ks', (n) => `${n}%`, (n) => patchAndApply({ skillScale: n / 100 }));
+    bindRange('set-vol', 'val-vol', (n) => `${n}%`, (n) => {
+      patchAndApply({ volume: n / 100 });
+      this.engine.sound.playHit();
+    });
+
+    panel.querySelectorAll('[data-zoom]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const z = Number((btn as HTMLElement).dataset.zoom);
+        patchAndApply({ zoomMultiplier: z / 100 });
+        this.renderSettingsModal();
+      });
+    });
+
+    panel.querySelectorAll('[data-seg]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const el = btn as HTMLElement;
+        const name = el.dataset.seg!;
+        const val = el.dataset.val!;
+        if (name === 'screenShake') patchAndApply({ screenShake: Number(val) });
+        else if (name === 'showDamageNumbers') patchAndApply({ showDamageNumbers: val === 'true' });
+        else if (name === 'slotsMode') patchAndApply({ slotsMode: val as GameSettings['slotsMode'] });
+        else if (name === 'stickMode') patchAndApply({ stickMode: val as GameSettings['stickMode'] });
+        else if (name === 'stickBehavior') patchAndApply({ stickBehavior: val as GameSettings['stickBehavior'] });
+        else if (name === 'swapSticks') patchAndApply({ swapSticks: val === 'true' });
+        else if (name === 'haptics') patchAndApply({ haptics: val === 'true' });
+        else if (name === 'muted') patchAndApply({ muted: val === 'true' });
+        this.renderSettingsModal();
+      });
+    });
+
+    panel.querySelector('#btn-export-save')?.addEventListener('click', () => {
+      const box = panel.querySelector('#settings-io-text') as HTMLTextAreaElement;
+      const text = exportSaveBundle();
+      box.value = text;
+      box.select();
+      navigator.clipboard?.writeText(text).then(
+        () => this.showToast('📤 已导出并复制到剪贴板！'),
+        () => this.showToast('📤 已生成存档文本，请长按全选复制')
+      );
+    });
+
+    panel.querySelector('#btn-import-save')?.addEventListener('click', () => {
+      const box = panel.querySelector('#settings-io-text') as HTMLTextAreaElement;
+      const res = importSaveBundle(box.value);
+      this.showToast(res.message);
+      if (res.ok) {
+        this.engine.reloadSettingsAndMeta();
+        this.applyVisualSettings(this.engine.getSettings());
+        this.renderSettingsModal();
+      }
+    });
+
     this.modalContainer.appendChild(panel);
   }
 

@@ -1,7 +1,8 @@
-import type { MetaSaveData, MetaTalentId, RunSaveData } from '../types';
+import type { GameSettings, MetaSaveData, MetaTalentId, RunSaveData } from '../types';
 
 const META_STORAGE_KEY = 'ember_survivors_meta_v1';
 const RUN_STORAGE_KEY = 'ember_survivors_run_v1';
+const SETTINGS_STORAGE_KEY = 'ember_survivors_settings_v1';
 
 export interface MetaTalentConfig {
   id: MetaTalentId;
@@ -168,5 +169,111 @@ export function clearAllSaves(): void {
     localStorage.removeItem(RUN_STORAGE_KEY);
   } catch {
     // 忽略存储异常
+  }
+}
+
+export function getDefaultSettings(): GameSettings {
+  return {
+    version: 1,
+    zoomMultiplier: 1.0,
+    screenShake: 1.0,
+    showDamageNumbers: true,
+    slotsMode: 'auto',
+    hudOpacity: 0.96,
+    stickMode: 'auto',
+    stickBehavior: 'follow',
+    swapSticks: false,
+    stickMarginX: 64,
+    stickMarginY: 62,
+    stickScale: 1.0,
+    stickOpacity: 0.48,
+    skillOffsetX: 0,
+    skillOffsetY: 0,
+    skillScale: 1.0,
+    haptics: true,
+    muted: false,
+    volume: 1.0
+  };
+}
+
+function clampNum(v: unknown, min: number, max: number, fallback: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
+}
+
+/** 读取玩家自定义设置（带安全范围钳制） */
+export function loadSettings(): GameSettings {
+  const def = getDefaultSettings();
+  try {
+    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return def;
+    const p = JSON.parse(raw) as Partial<GameSettings>;
+    return {
+      version: 1,
+      zoomMultiplier: clampNum(p.zoomMultiplier, 0.5, 1.35, def.zoomMultiplier),
+      screenShake: clampNum(p.screenShake, 0, 1.2, def.screenShake),
+      showDamageNumbers: typeof p.showDamageNumbers === 'boolean' ? p.showDamageNumbers : def.showDamageNumbers,
+      slotsMode: p.slotsMode === 'expanded' || p.slotsMode === 'hidden' || p.slotsMode === 'auto' ? p.slotsMode : def.slotsMode,
+      hudOpacity: clampNum(p.hudOpacity, 0.5, 1.0, def.hudOpacity),
+      stickMode: p.stickMode === 'always' || p.stickMode === 'hidden' || p.stickMode === 'auto' ? p.stickMode : def.stickMode,
+      stickBehavior: p.stickBehavior === 'fixed' || p.stickBehavior === 'follow' ? p.stickBehavior : def.stickBehavior,
+      swapSticks: typeof p.swapSticks === 'boolean' ? p.swapSticks : def.swapSticks,
+      stickMarginX: clampNum(p.stickMarginX, 38, 160, def.stickMarginX),
+      stickMarginY: clampNum(p.stickMarginY, 38, 170, def.stickMarginY),
+      stickScale: clampNum(p.stickScale, 0.75, 1.35, def.stickScale),
+      stickOpacity: clampNum(p.stickOpacity, 0.2, 0.95, def.stickOpacity),
+      skillOffsetX: clampNum(p.skillOffsetX, 0, 280, def.skillOffsetX),
+      skillOffsetY: clampNum(p.skillOffsetY, 0, 200, def.skillOffsetY),
+      skillScale: clampNum(p.skillScale, 0.8, 1.25, def.skillScale),
+      haptics: typeof p.haptics === 'boolean' ? p.haptics : def.haptics,
+      muted: typeof p.muted === 'boolean' ? p.muted : def.muted,
+      volume: clampNum(p.volume, 0, 1, def.volume)
+    };
+  } catch {
+    return def;
+  }
+}
+
+export function saveSettings(settings: GameSettings): void {
+  try {
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // 忽略存储异常
+  }
+}
+
+/** 导出全部存档（永久档案 + 当前战局 + 设置）为 JSON 文本 */
+export function exportSaveBundle(): string {
+  const payload = {
+    app: 'ember-survivors',
+    exportedAt: new Date().toISOString(),
+    meta: loadMetaSave(),
+    run: loadRunData(),
+    settings: loadSettings()
+  };
+  return JSON.stringify(payload);
+}
+
+/** 导入 JSON 存档包并写入 localStorage */
+export function importSaveBundle(jsonText: string): { ok: boolean; message: string } {
+  try {
+    const parsed = JSON.parse(jsonText.trim()) as {
+      app?: string;
+      meta?: MetaSaveData;
+      run?: RunSaveData | null;
+      settings?: GameSettings;
+    };
+    if (!parsed || parsed.app !== 'ember-survivors' || !parsed.meta) {
+      return { ok: false, message: '存档格式无效：请粘贴从本游戏导出的完整存档文本。' };
+    }
+    saveMetaData(parsed.meta);
+    if (parsed.run && parsed.run.version === 1 && parsed.run.player && parsed.run.stage) {
+      saveRunData(parsed.run);
+    }
+    if (parsed.settings && parsed.settings.version === 1) {
+      saveSettings(parsed.settings);
+    }
+    return { ok: true, message: '✅ 存档已导入！刷新或重开界面后立即生效。' };
+  } catch {
+    return { ok: false, message: '解析失败：存档文本可能被截断或格式损坏。' };
   }
 }

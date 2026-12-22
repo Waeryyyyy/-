@@ -4,6 +4,7 @@
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private volume = 1;
   private lastPlayTimes = new Map<string, number>();
 
   private ensureContext(): AudioContext | null {
@@ -37,6 +38,14 @@ export class SoundEngine {
     return this.muted;
   }
 
+  public setVolume(volume: number): void {
+    this.volume = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 1));
+  }
+
+  public getVolume(): number {
+    return this.volume;
+  }
+
   private canPlay(key: string, minIntervalMs: number): boolean {
     const now = performance.now();
     const last = this.lastPlayTimes.get(key) ?? 0;
@@ -68,7 +77,9 @@ export class SoundEngine {
         osc.frequency.exponentialRampToValueAtTime(safeEnd, now + duration);
       }
 
-      gain.gain.setValueAtTime(Math.max(0.001, volume), now);
+      const effectiveVol = volume * this.volume;
+      if (effectiveVol <= 0.0005) return;
+      gain.gain.setValueAtTime(Math.max(0.001, effectiveVol), now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
       osc.connect(gain);

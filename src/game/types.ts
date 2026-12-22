@@ -604,3 +604,48 @@ export interface RunSaveData {
     value: number;
   }>;
 }
+
+/** 玩家自定义设置（持久化到 localStorage） */
+export type StickVisibilityMode = 'auto' | 'always' | 'hidden';
+export type StickBehaviorMode = 'follow' | 'fixed';
+export type SlotsDisplayMode = 'auto' | 'expanded' | 'hidden';
+
+export interface GameSettings {
+  version: number;
+  /** 画面缩放百分比倍率（0.5 ~ 1.3，1.0 为自动适配基线） */
+  zoomMultiplier: number;
+  /** 屏幕震动强度（0 = 关, 0.5 = 弱, 1 = 标准） */
+  screenShake: number;
+  /** 是否显示伤害与状态飘字 */
+  showDamageNumbers: boolean;
+  /** 战斗中道具栏显示方式（auto=横屏自动折叠为按钮） */
+  slotsMode: SlotsDisplayMode;
+  /** HUD 不透明度（0.5 ~ 1.0） */
+  hudOpacity: number;
+  /** 是否显示虚拟摇杆 */
+  stickMode: StickVisibilityMode;
+  /** 摇杆行为：follow=跟随手指落点, fixed=固定位置 */
+  stickBehavior: StickBehaviorMode;
+  /** 是否左右手互换（左射击右移动） */
+  swapSticks: boolean;
+  /** 摇杆中心距左右边缘距离（px: 38 ~ 150） */
+  stickMarginX: number;
+  /** 摇杆中心距底边距离（px: 38 ~ 160） */
+  stickMarginY: number;
+  /** 摇杆尺寸倍率（0.75 ~ 1.35） */
+  stickScale: number;
+  /** 摇杆待机不透明度（0.2 ~ 0.95） */
+  stickOpacity: number;
+  /** 技能栏额外向左偏移（px: 0 ~ 280，横屏调整位置） */
+  skillOffsetX: number;
+  /** 技能栏额外向上偏移（px: 0 ~ 200） */
+  skillOffsetY: number;
+  /** 技能按钮尺寸倍率（0.8 ~ 1.25） */
+  skillScale: number;
+  /** 是否开启触控震动反馈 */
+  haptics: boolean;
+  /** 是否静音 */
+  muted: boolean;
+  /** 主音量（0 ~ 1） */
+  volume: number;
+}

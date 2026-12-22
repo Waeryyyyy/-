@@ -19,17 +19,21 @@ import { generateStage, roomKey } from '../dungeon/dungeonGenerator';
 import {
   clearAllSaves,
   clearRunData,
+  getDefaultSettings,
   getTalentUpgradeCost,
   loadMetaSave,
   loadRunData,
+  loadSettings,
   META_TALENT_CONFIGS,
   saveMetaData,
-  saveRunData
+  saveRunData,
+  saveSettings
 } from '../storage/saveManager';
 import type {
   BossEchoId,
   CatCompanionState,
   CatVariant,
+  GameSettings,
   Direction,
   EnemyId,
   EnemyInstance,
@@ -110,6 +114,8 @@ export class GameEngine {
   private viewH = 720;
   private worldScale = 1;
   private camOffsetY = 0;
+  private settings: GameSettings = loadSettings();
+  private settingsPreviewActive = false;
   private camX = 0;
   private camY = 0;
   private shakeTimer = 0;
@@ -219,10 +225,56 @@ export class GameEngine {
     this.ctx = ctx;
     this.callbacks = callbacks;
 
+    this.sound.setMuted(this.settings.muted);
+    this.sound.setVolume(this.settings.volume);
     this.handleResize();
     this.bindInputs();
     this.initNewRun(HERO_CONFIGS[0], this.selectedCatVariant);
     this.enterLobby();
+  }
+
+  public getSettings(): GameSettings {
+    return { ...this.settings };
+  }
+
+  public updateSettings(patch: Partial<GameSettings>): GameSettings {
+    this.settings = { ...this.settings, ...patch, version: 1 };
+    saveSettings(this.settings);
+    this.sound.setMuted(this.settings.muted);
+    this.sound.setVolume(this.settings.volume);
+    this.updateWorldScale();
+    return this.getSettings();
+  }
+
+  public resetSettings(): GameSettings {
+    this.settings = getDefaultSettings();
+    saveSettings(this.settings);
+    this.sound.setMuted(this.settings.muted);
+    this.sound.setVolume(this.settings.volume);
+    this.updateWorldScale();
+    return this.getSettings();
+  }
+
+  public reloadSettingsAndMeta(): void {
+    this.settings = loadSettings();
+    this.metaSave = loadMetaSave();
+    this.sound.setMuted(this.settings.muted);
+    this.sound.setVolume(this.settings.volume);
+    this.updateWorldScale();
+    this.emitHud();
+  }
+
+  public setSettingsPreview(active: boolean): void {
+    this.settingsPreviewActive = active;
+  }
+
+  private vibrate(ms: number): void {
+    if (!this.settings.haptics) return;
+    try {
+      navigator.vibrate?.(ms);
+    } catch {
+      // 忽略不支持震动的设备
+    }
   }
 
   public startLoop(): void {
@@ -438,6 +490,7 @@ export class GameEngine {
     const hero = this.getHeroConfig();
     this.heroSkillCd = hero.skillCooldown;
     this.player.skillCooldown = hero.skillCooldown;
+    this.vibrate(18);
 
     if (hero.id === 'knight') {
       this.heroGuardTimer = 1.2;
@@ -493,6 +546,7 @@ export class GameEngine {
     if (this.phase !== 'playing' || this.catSkillCd > 0) return;
     this.catSkillCd = GameEngine.CAT_SKILL_COOLDOWN;
     this.player.catSkillCooldown = this.catSkillCd;
+    this.vibrate(16);
 
     const room = this.getCurrentRoom();
     const jumpDist = 170;
@@ -1109,9 +1163,28 @@ export class GameEngine {
     return this.isTouchMode || coarse || this.viewW <= 720 || this.viewH <= 520;
   }
 
+  private shouldShowSticks(): boolean {
+    if (this.settings.stickMode === 'hidden') return false;
+    if (this.settings.stickMode === 'always' || this.settingsPreviewActive) return true;
+    return this.isTouchOrCompactViewport();
+  }
+
+  private getStickAnchors(): { moveX: number; moveY: number; aimX: number; aimY: number } {
+    const marginX = Math.max(38, Math.min(this.viewW * 0.35, this.settings.stickMarginX));
+    const marginY = Math.max(38, Math.min(this.viewH * 0.45, this.settings.stickMarginY));
+    const leftX = marginX;
+    const rightX = this.viewW - marginX;
+    const y = this.viewH - marginY;
+    if (this.settings.swapSticks) {
+      return { moveX: rightX, moveY: y, aimX: leftX, aimY: y };
+    }
+    return { moveX: leftX, moveY: y, aimX: rightX, aimY: y };
+  }
+
   private updateWorldScale(): void {
     const isShortLandscape = this.viewH <= 520 && this.viewW > this.viewH;
     const isNarrowPortrait = this.viewW <= 600;
+    const zoom = Math.max(0.5, Math.min(1.35, this.settings.zoomMultiplier));
 
     let sceneW = 920 + WALL_THICKNESS * 2 + 24;
     let sceneH = 600 + WALL_THICKNESS * 2 + 24;
@@ -1122,10 +1195,10 @@ export class GameEngine {
     }
 
     if (isShortLandscape) {
-      // 手机横屏（常为超宽带鱼屏/地址栏占高）：按横向铺满视野，告别左右大黑边与蚂蚁小字；
-      // 垂直方向由相机平滑跟随玩家移动，体验接近《元气骑士》横屏视角
+      // 手机横屏按横向铺满视野为基线，叠加玩家自定义缩放倍率
       const fillWidthScale = this.viewW / sceneW;
-      this.worldScale = Math.max(0.68, Math.min(1.05, fillWidthScale));
+      const base = Math.max(0.68, Math.min(1.05, fillWidthScale));
+      this.worldScale = Math.max(0.38, Math.min(1.4, base * zoom));
       this.camOffsetY = 0;
       return;
     }
@@ -1138,10 +1211,10 @@ export class GameEngine {
     const availH = Math.max(180, this.viewH - topPad - bottomPad);
     const fitScale = Math.min(availW / sceneW, availH / sceneH);
 
-    // 竖屏完整装下左右城墙，桌面宽屏完整居中展示整个房间
-    this.worldScale = isNarrowPortrait
+    const base = isNarrowPortrait
       ? Math.max(0.32, Math.min(1.05, fitScale))
       : Math.max(0.72, Math.min(1.12, fitScale));
+    this.worldScale = Math.max(0.3, Math.min(1.45, base * zoom));
     this.camOffsetY = Math.round((topPad - bottomPad) * 0.5);
   }
 
@@ -1274,20 +1347,25 @@ export class GameEngine {
         this.mouseInside = false;
         this.mouseAimActive = false;
 
+        const anchors = this.getStickAnchors();
+        const isFixed = this.settings.stickBehavior === 'fixed';
         for (const touch of Array.from(e.changedTouches)) {
-          if (touch.clientX < this.viewW * 0.5 && !this.moveStick) {
+          const isMoveSide = this.settings.swapSticks
+            ? touch.clientX >= this.viewW * 0.5
+            : touch.clientX < this.viewW * 0.5;
+          if (isMoveSide && !this.moveStick) {
             this.moveStick = {
               touchId: touch.identifier,
-              startX: touch.clientX,
-              startY: touch.clientY,
+              startX: isFixed ? anchors.moveX : touch.clientX,
+              startY: isFixed ? anchors.moveY : touch.clientY,
               currX: touch.clientX,
               currY: touch.clientY
             };
-          } else if (touch.clientX >= this.viewW * 0.5 && !this.aimStick) {
+          } else if (!isMoveSide && !this.aimStick) {
             this.aimStick = {
               touchId: touch.identifier,
-              startX: touch.clientX,
-              startY: touch.clientY,
+              startX: isFixed ? anchors.aimX : touch.clientX,
+              startY: isFixed ? anchors.aimY : touch.clientY,
               currX: touch.clientX,
               currY: touch.clientY
             };
@@ -4181,6 +4259,7 @@ export class GameEngine {
     this.player.invulnTimer = 0.52;
     this.player.hitFlashTimer = 0.16;
     this.sound.playPlayerHurt();
+    this.vibrate(40);
     this.addShake(0.18, 6);
     this.spawnFloatingText(this.player.x, this.player.y - 24, `-${finalAmount}`, '#ef476f', 1.2);
     this.sayCat('喵呜!!');
@@ -4514,6 +4593,10 @@ export class GameEngine {
   }
 
   private spawnFloatingText(x: number, y: number, text: string, color: string, scale = 1): void {
+    // 玩家关闭伤害数字时，仅保留中文状态提示（如 格挡! / 眩晕!），隐藏纯数字跳字
+    if (!this.settings.showDamageNumbers && /^[+\-]?\d+$/.test(text.trim())) {
+      return;
+    }
     if (this.floatingTexts.length > 90) {
       this.floatingTexts.shift();
     }
@@ -4530,8 +4613,9 @@ export class GameEngine {
   }
 
   private addShake(duration: number, intensity: number): void {
+    if (this.settings.screenShake <= 0) return;
     this.shakeTimer = Math.max(this.shakeTimer, duration);
-    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+    this.shakeIntensity = Math.max(this.shakeIntensity, intensity * this.settings.screenShake);
   }
 
   // === HUD 状态广播 ===
@@ -5240,27 +5324,25 @@ export class GameEngine {
       ctx.restore();
     }
 
-    // 17. 移动端双虚拟摇杆（触屏设备、窄屏竖屏或短高度横屏时显示）
-    if (this.phase === 'playing' && this.isTouchOrCompactViewport()) {
-      const isShort = this.viewH <= 520;
-      const stickX = isShort ? 62 : 64;
-      const stickY = this.viewH - (isShort ? 56 : 70);
+    // 17. 移动端双虚拟摇杆（遵循设置中的显示模式、位置偏移、大小、透明度与左右手互换）
+    if ((this.phase === 'playing' || this.settingsPreviewActive) && this.shouldShowSticks()) {
+      const a = this.getStickAnchors();
       this.renderVirtualStick(
         ctx,
         this.moveStick,
-        stickX,
-        stickY,
+        a.moveX,
+        a.moveY,
         '移动',
-        'rgba(123, 245, 255, 0.75)',
+        'rgba(123, 245, 255, 0.8)',
         'rgba(123, 245, 255, 0.25)'
       );
       this.renderVirtualStick(
         ctx,
         this.aimStick,
-        this.viewW - stickX,
-        stickY,
+        a.aimX,
+        a.aimY,
         '射击',
-        'rgba(255, 209, 102, 0.85)',
+        'rgba(255, 209, 102, 0.88)',
         'rgba(255, 110, 102, 0.28)'
       );
     }
@@ -6164,11 +6246,12 @@ export class GameEngine {
   ): void {
     const cx = stick ? stick.startX : defaultX;
     const cy = stick ? stick.startY : defaultY;
-    const baseRadius = this.viewH <= 520 ? 36 : 42;
-    const knobRadius = this.viewH <= 520 ? 14 : 16;
+    const s = Math.max(0.75, Math.min(1.35, this.settings.stickScale));
+    const baseRadius = (this.viewH <= 520 ? 36 : 42) * s;
+    const knobRadius = (this.viewH <= 520 ? 14 : 16) * s;
 
     ctx.save();
-    ctx.globalAlpha = stick ? 0.92 : 0.45;
+    ctx.globalAlpha = stick ? Math.min(1, this.settings.stickOpacity + 0.45) : this.settings.stickOpacity;
     ctx.fillStyle = ringFill;
     ctx.strokeStyle = knobColor;
     ctx.lineWidth = 2;
@@ -7558,26 +7641,24 @@ export class GameEngine {
       ctx.restore();
     }
 
-    if (!this.lobbyModalOpen && this.isTouchOrCompactViewport()) {
-      const isShort = this.viewH <= 520;
-      const stickX = isShort ? 62 : 64;
-      const stickY = this.viewH - (isShort ? 56 : 70);
+    if ((!this.lobbyModalOpen || this.settingsPreviewActive) && this.shouldShowSticks()) {
+      const a = this.getStickAnchors();
       this.renderVirtualStick(
         ctx,
         this.moveStick,
-        stickX,
-        stickY,
+        a.moveX,
+        a.moveY,
         '移动',
-        'rgba(123, 245, 255, 0.75)',
+        'rgba(123, 245, 255, 0.8)',
         'rgba(123, 245, 255, 0.25)'
       );
       this.renderVirtualStick(
         ctx,
         this.aimStick,
-        this.viewW - stickX,
-        stickY,
+        a.aimX,
+        a.aimY,
         '射击',
-        'rgba(255, 209, 102, 0.85)',
+        'rgba(255, 209, 102, 0.88)',
         'rgba(255, 110, 102, 0.28)'
       );
     }
