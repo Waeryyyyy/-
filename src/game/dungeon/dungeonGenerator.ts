@@ -8,6 +8,7 @@ import type {
   StageThemeId,
   TrapTile
 } from '../types';
+import { createSeededRng, generateRunSeed, type SeededRng } from '../utils/seededRng';
 
 export function roomKey(gx: number, gy: number): string {
   return `${gx},${gy}`;
@@ -34,7 +35,7 @@ function makeCrate(x: number, y: number, w = 36, h = 36): ObstacleBox {
 /**
  * 为不同类型房间生成随机战术掩体、可破坏木箱与火盆布局
  */
-function generateObstaclesForRoom(type: RoomType, w: number, h: number): ObstacleBox[] {
+function generateObstaclesForRoom(type: RoomType, w: number, h: number, rng: SeededRng): ObstacleBox[] {
   if (type === 'start') {
     return [
       { x: -w * 0.34, y: -h * 0.32, w: 36, h: 36, kind: 'brazier' },
@@ -82,7 +83,7 @@ function generateObstaclesForRoom(type: RoomType, w: number, h: number): Obstacl
   }
 
   // combat 房随机抽取 6 种战术掩体 + 可破坏木箱组合
-  const pattern = Math.floor(Math.random() * 6);
+  const pattern = Math.floor(rng.next() * 6);
   switch (pattern) {
     case 0: // 四角石柱 + 散落补给箱
       return [
@@ -137,11 +138,17 @@ function generateObstaclesForRoom(type: RoomType, w: number, h: number): Obstacl
 /**
  * 为部分战斗房随机生成周期性伸缩尖刺陷阱（远离门口与出生点）
  */
-function generateTrapsForRoom(type: RoomType, w: number, h: number, objective?: RoomObjective | null): TrapTile[] {
+function generateTrapsForRoom(
+  type: RoomType,
+  w: number,
+  h: number,
+  rng: SeededRng,
+  objective?: RoomObjective | null
+): TrapTile[] {
   // 守护圣烛的房间中央要留给圣烛，不放陷阱
-  if (type !== 'combat' || objective?.kind === 'guard' || Math.random() > 0.55) return [];
+  if (type !== 'combat' || objective?.kind === 'guard' || rng.next() > 0.55) return [];
 
-  const pattern = Math.floor(Math.random() * 3);
+  const pattern = Math.floor(rng.next() * 3);
   if (pattern === 0) {
     return [
       { x: -w * 0.14, y: 0, w: 46, h: 46, kind: 'spikes', phaseOffset: 0 },
@@ -161,9 +168,12 @@ function generateTrapsForRoom(type: RoomType, w: number, h: number, objective?: 
 }
 
 /**
- * 生成一整层随机地牢关卡地图（起始房、宝箱房、神龛房、暗影祭坛房、神秘猫窝房与 Boss 房）
+ * 生成一整层确定性随机地牢关卡地图（起始房、宝箱房、神龛房、暗影祭坛房、神秘猫窝房与 Boss 房）
+ * 传入相同的 runSeed + stageNumber 可 100% 复现同一层地牢结构
  */
-export function generateStage(stageNumber: number): StageData {
+export function generateStage(stageNumber: number, runSeed?: string): StageData {
+  const effectiveSeed = runSeed && runSeed.trim() ? runSeed.trim().toUpperCase() : generateRunSeed();
+  const stageRng = createSeededRng(`${effectiveSeed}:stage:${stageNumber}`);
   const themeDef = STAGE_THEMES[(stageNumber - 1) % STAGE_THEMES.length];
   const targetRoomCount = Math.min(15, 9 + stageNumber * 2);
 
@@ -176,10 +186,10 @@ export function generateStage(stageNumber: number): StageData {
     guard++;
     const base =
       queue.length > 0
-        ? queue[Math.floor(Math.random() * queue.length)]
-        : Array.from(coords.values())[Math.floor(Math.random() * coords.size)];
+        ? queue[Math.floor(stageRng.next() * queue.length)]
+        : Array.from(coords.values())[Math.floor(stageRng.next() * coords.size)];
 
-    const shuffledDirs = [...DIR_OFFSETS].sort(() => Math.random() - 0.5);
+    const shuffledDirs = stageRng.shuffle(DIR_OFFSETS);
     let expanded = false;
 
     for (const d of shuffledDirs) {
@@ -193,13 +203,13 @@ export function generateStage(stageNumber: number): StageData {
       for (const check of DIR_OFFSETS) {
         if (coords.has(roomKey(nx + check.dx, ny + check.dy))) adjCount++;
       }
-      if (adjCount > 1 && Math.random() < 0.8) continue;
+      if (adjCount > 1 && stageRng.next() < 0.8) continue;
 
       const node = { gx: nx, gy: ny };
       coords.set(key, node);
       queue.push(node);
       expanded = true;
-      if (Math.random() < 0.65) break;
+      if (stageRng.next() < 0.65) break;
     }
 
     if (!expanded && queue.length > 1) {
@@ -239,21 +249,22 @@ export function generateStage(stageNumber: number): StageData {
 
   // 其余房间按概率分配给 亵渎祭坛(altar) / 幻梦猫窝(cat_den) / 赎罪黑市(shop) / 渎神密室(cursed) / 隐秘暗室(secret) / 补给神龛(shrine)
   // 概率为 [PLACEHOLDER · 待试玩]：让每层的房间构成都不同，探索路线需要取舍
-  const poolSpecial = allOther
-    .filter((c) => c.key !== bossKey && c.key !== treasureKey)
-    .sort(() => Math.random() - 0.5);
+  const poolSpecial = stageRng.shuffle(
+    allOther.filter((c) => c.key !== bossKey && c.key !== treasureKey)
+  );
 
   let specialIdx = 0;
   const takeSpecial = (): string => (poolSpecial.length > specialIdx ? poolSpecial[specialIdx++].key : '');
-  const altarKey = Math.random() < 0.8 ? takeSpecial() : '';
-  const catDenKey = Math.random() < 0.8 ? takeSpecial() : '';
-  const shopKey = Math.random() < 0.75 ? takeSpecial() : '';
-  const cursedKey = Math.random() < 0.6 ? takeSpecial() : '';
+  const altarKey = stageRng.next() < 0.8 ? takeSpecial() : '';
+  const catDenKey = stageRng.next() < 0.8 ? takeSpecial() : '';
+  const shopKey = stageRng.next() < 0.75 ? takeSpecial() : '';
+  const cursedKey = stageRng.next() < 0.6 ? takeSpecial() : '';
   const secretKey = takeSpecial();
   const shrineKey = takeSpecial();
 
   const rooms: Record<string, RoomData> = {};
   for (const [key, pos] of coords.entries()) {
+    const roomRng = stageRng.fork(`room:${key}`);
     let type: RoomType = 'combat';
     if (key === roomKey(0, 0)) type = 'start';
     else if (key === bossKey) type = 'boss';
@@ -290,7 +301,7 @@ export function generateStage(stageNumber: number): StageData {
         [960, 620],
         [780, 640]
       ];
-      const pick = sizes[Math.floor(Math.random() * sizes.length)];
+      const pick = sizes[Math.floor(roomRng.next() * sizes.length)];
       width = pick[0];
       height = pick[1];
     }
@@ -324,13 +335,13 @@ export function generateStage(stageNumber: number): StageData {
     // 战斗房额外目标：无伤 / 限时 / 守护圣烛（概率为 [PLACEHOLDER · 待试玩]）
     let objective: RoomObjective | null = null;
     if (type === 'combat') {
-      const roll = Math.random();
+      const roll = roomRng.next();
       if (roll < 0.2) objective = { kind: 'flawless' };
       else if (roll < 0.38) objective = { kind: 'timed', timeLimit: 35 };
       else if (roll < 0.55) objective = { kind: 'guard' };
     }
 
-    let obstacles = generateObstaclesForRoom(type, width, height);
+    let obstacles = generateObstaclesForRoom(type, width, height, roomRng.fork('obs'));
     if (objective?.kind === 'guard') {
       // 圣烛立于房间中央，清掉会压住它的掩体
       obstacles = obstacles.filter((b) => Math.hypot(b.x, b.y) > 72 + Math.max(b.w, b.h) / 2);
@@ -357,7 +368,7 @@ export function generateStage(stageNumber: number): StageData {
       cleared: isSafeSpecial,
       visited: type === 'start',
       obstacles,
-      traps: generateTrapsForRoom(type, width, height, objective),
+      traps: generateTrapsForRoom(type, width, height, roomRng.fork('traps'), objective),
       eventUsed: false,
       hasPortal: false,
       savedPickups,
@@ -371,6 +382,7 @@ export function generateStage(stageNumber: number): StageData {
     theme: themeDef.id,
     stageName: `第 ${stageNumber} 层 · ${themeDef.title}`,
     currentRoomKey: roomKey(0, 0),
+    seed: effectiveSeed,
     rooms
   };
 }

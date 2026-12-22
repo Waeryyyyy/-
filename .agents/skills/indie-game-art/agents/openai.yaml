@@ -1,0 +1,4 @@
+interface:
+  display_name: "Indie Game Art"
+  short_description: "Shape indie game art, visual identity and atmosphere"
+  default_prompt: "Use $indie-game-art to art-direct this scene and carry its mood through the interface and motion."

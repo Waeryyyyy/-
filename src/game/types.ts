@@ -153,6 +153,7 @@ export interface StageData {
   theme: StageThemeId;
   stageName: string;
   currentRoomKey: string;
+  seed?: string;
   rooms: Record<string, RoomData>;
 }
 
@@ -551,6 +552,10 @@ export interface HudSnapshot {
   synergies?: string[];
   /** 当前层生效的无尽挑战规则名称 */
   stageModifier?: string | null;
+  /** 本局确定性随机种子码（可复现/分享） */
+  runSeed?: string;
+  /** 是否为今日挑战模式 */
+  isDailyRun?: boolean;
 }
 
 export type MetaTalentId = 'meta_hp' | 'meta_might' | 'meta_speed' | 'meta_xp' | 'meta_cat';
@@ -578,6 +583,8 @@ export interface RunSaveData {
   catVariant: CatVariant;
   elapsedSeconds: number;
   endlessMode: boolean;
+  runSeed?: string;
+  isDailyRun?: boolean;
   bossEchoes?: BossEchoId[];
   stage: StageData;
   player: PlayerState;

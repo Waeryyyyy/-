@@ -157,6 +157,7 @@ export class UIManager {
         <div class="lobby-cta-row">
           <button class="primary-btn lobby-cta-btn lobby-cta-resume" id="lobby-btn-resume" style="display:none;">${UI_SVG.resume}<span>继续上次冒险</span></button>
           <button class="primary-btn lobby-cta-btn" id="lobby-btn-enter">${UI_SVG.portal}<span>进入地牢（第1层）</span></button>
+          <button class="icon-btn" id="lobby-btn-daily" title="今日挑战（全球同日同种子地牢）" style="padding:10px 14px; font-weight:800;">✦ 今日种子</button>
         </div>
         <div class="lobby-hint">
           营地内可用 WASD 自由走动、方向键/鼠标打木桩试射，走近设施按 [E] 或直接点击上方按钮交互。地牢内 Shift=英雄技、空格=猫扑
@@ -315,6 +316,9 @@ export class UIManager {
     });
     this.lobbyHudContainer.querySelector('#lobby-btn-enter')!.addEventListener('click', () => {
       this.engine.startNewGame();
+    });
+    this.lobbyHudContainer.querySelector('#lobby-btn-daily')!.addEventListener('click', () => {
+      this.engine.startDailyChallenge();
     });
 
     // 地牢 HUD 交互绑定
@@ -1542,6 +1546,8 @@ export class UIManager {
 
     const meta = this.engine.getMetaSave();
     const ending = isVictory ? getEndingEpitaph(hud) : null;
+    const runSeed = hud?.runSeed || this.engine.getRunSeed();
+    const dailyTag = (hud?.isDailyRun ?? this.engine.getIsDailyRun()) ? ' · 今日挑战' : '';
 
     panel.innerHTML = `
       <div class="panel-title" style="color:${isVictory ? '#06d6a0' : '#ef476f'}">
@@ -1561,6 +1567,11 @@ export class UIManager {
         <div class="summary-item"><span>击杀魔物</span><span class="summary-value">${hud?.kills ?? 0}</span></div>
         <div class="summary-item"><span>当前魂晶</span><span class="summary-value">💎 ${meta.shards}</span></div>
       </div>
+      <div style="display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; background:#141a21; border:1px solid #4a535e; padding:7px 12px; font-size:12px; color:#b8c0cc;">
+        <span>本局种子${dailyTag}：<strong style="color:#e6c67c; letter-spacing:1px;">${runSeed}</strong></span>
+        <button class="icon-btn" id="btn-copy-seed" style="padding:3px 9px; font-size:11px;">复制</button>
+        <button class="icon-btn" id="btn-replay-seed" style="padding:3px 9px; font-size:11px;">同种子重开</button>
+      </div>
       <div style="display:flex; gap:14px; justify-content:center; flex-wrap:wrap;">
         ${isVictory ? '<button class="primary-btn" id="btn-endless" style="background:linear-gradient(180deg, #06d6a0 0%, #059669 100%);">🔥 开启第 4 层传送门</button>' : ''}
         <button class="primary-btn" id="btn-retry">↻ 再来一局</button>
@@ -1570,6 +1581,17 @@ export class UIManager {
 
     panel.querySelector('#btn-retry')!.addEventListener('click', () => {
       this.engine.startNewGame();
+    });
+    panel.querySelector('#btn-replay-seed')!.addEventListener('click', () => {
+      this.engine.startNewGame(undefined, undefined, runSeed, Boolean(hud?.isDailyRun));
+    });
+    panel.querySelector('#btn-copy-seed')!.addEventListener('click', () => {
+      try {
+        void navigator.clipboard?.writeText(runSeed);
+        this.showToast(`已复制种子码：${runSeed}`);
+      } catch {
+        this.showToast(`种子码：${runSeed}`);
+      }
     });
     panel.querySelector('#btn-menu')!.addEventListener('click', () => {
       this.engine.returnToMenu();
