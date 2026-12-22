@@ -2,7 +2,7 @@
  * 复古 16-bit Web Audio 音效与氛围音引擎（零外部音频依赖）
  * 架构：SFX / UI / Ambience 分总线 -> MasterGain (dB 平方曲线) -> DynamicsCompressor 防削波 -> 输出
  */
-export type AudioScene = 'lobby' | 'dungeon' | 'boss' | 'paused';
+export type AudioScene = 'lobby' | 'dungeon' | 'boss' | 'paused' | 'cat_den';
 
 export class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -145,6 +145,12 @@ export class SoundEngine {
       this.droneOscB.frequency.linearRampToValueAtTime(82.41, t);
       this.droneFilter.frequency.linearRampToValueAtTime(175, t);
       this.ambienceGain.gain.linearRampToValueAtTime(0.042, t);
+    } else if (scene === 'cat_den') {
+      // 幻梦猫窝：温柔大调暖音（八音盒般的轻柔呼噜感）
+      this.droneOscA.frequency.linearRampToValueAtTime(130.81, t); // C3
+      this.droneOscB.frequency.linearRampToValueAtTime(196.0, t); // G3
+      this.droneFilter.frequency.linearRampToValueAtTime(340, t);
+      this.ambienceGain.gain.linearRampToValueAtTime(0.032, t);
     } else if (scene === 'paused') {
       this.droneFilter.frequency.linearRampToValueAtTime(100, t);
       this.ambienceGain.gain.linearRampToValueAtTime(0.015, t);

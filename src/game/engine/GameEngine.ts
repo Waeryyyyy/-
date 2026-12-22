@@ -17,7 +17,15 @@ import { HERO_CONFIGS, SYNERGY_CONFIGS, UPGRADE_ITEM_CONFIGS, UPGRADE_ITEM_IDS }
 import { getStageEpitaph, LORE_PAGES } from '../config/lore';
 import { generateStage, roomKey } from '../dungeon/dungeonGenerator';
 import { drawAmbientVignette, drawSteppedLightPool } from '../render/lighting';
-import { renderCampLobby, renderCatNestProp as drawCampCatNest } from '../render/campRenderer';
+import { renderCampLobby } from '../render/campRenderer';
+import {
+  CAT_DEN_VOID_BG,
+  renderCatDenAmbientParticles,
+  renderCatDenCenterNest,
+  renderCatDenFloorAndProps,
+  renderCatDenObstacle,
+  renderCatDenWallsAndStringLights
+} from '../render/catDenRenderer';
 import { generateRunSeed, getDailySeed, normalizeSeedInput } from '../utils/seededRng';
 import {
   clearAllSaves,
@@ -1252,7 +1260,9 @@ export class GameEngine {
     else if (phase === 'paused' || phase === 'levelup' || phase === 'event') this.sound.setScene('paused');
     else if (phase === 'playing') {
       const room = this.getCurrentRoom();
-      this.sound.setScene(room.type === 'boss' && !room.cleared ? 'boss' : 'dungeon');
+      this.sound.setScene(
+        room.type === 'boss' && !room.cleared ? 'boss' : room.type === 'cat_den' ? 'cat_den' : 'dungeon'
+      );
     } else {
       this.sound.setScene('paused');
     }
@@ -2195,6 +2205,9 @@ export class GameEngine {
     this.roomTransitionGrace = 0.35;
 
     // 恢复房间地面道具
+    this.sound.setScene(
+      nextRoom.type === 'boss' && !nextRoom.cleared ? 'boss' : nextRoom.type === 'cat_den' ? 'cat_den' : 'dungeon'
+    );
     this.pickups = nextRoom.savedPickups.map((p) => ({
       uid: this.uidCounter++,
       kind: p.kind,
@@ -2215,8 +2228,8 @@ export class GameEngine {
       this.triggerAlert('🕯️ 发现神秘暗影祭坛！走近可缔结契约');
       this.sayCat('喵...有点神秘!');
     } else if (nextRoom.type === 'cat_den' && firstVisit) {
-      this.triggerAlert('🐾 发现幻梦猫窝！走近守夜猫灵打招呼吧');
-      this.sayCat('喵呜~找到猫窝了!');
+      this.triggerAlert('🌸 发现幻梦猫窝！这里满是粉色棉花糖和打盹的小猫~');
+      this.sayCat('喵呜~回家啦!');
     } else if (nextRoom.type === 'shop' && firstVisit) {
       this.triggerAlert('🪙 发现赎罪黑市！可用金币交换补给、钥匙或净化');
       this.sayCat('喵~有亮晶晶的摊位!');
@@ -4989,8 +5002,8 @@ export class GameEngine {
     const wallPal = THEME_WALL_PALETTES[theme];
     const room = this.getCurrentRoom();
 
-    // 房间外虚空背景
-    ctx.fillStyle = wallPal.voidBg;
+    // 房间外虚空背景（猫猫房切换柔和莓紫梦境背景）
+    ctx.fillStyle = room.type === 'cat_den' ? CAT_DEN_VOID_BG : wallPal.voidBg;
     ctx.fillRect(0, 0, this.viewW, this.viewH);
 
     const traumaPower = this.trauma * this.trauma * Math.max(0, this.settings.screenShake);
@@ -5016,18 +5029,22 @@ export class GameEngine {
 
     const halfW = room.width / 2;
     const halfH = room.height / 2;
-
-    if (pattern) {
-      ctx.fillStyle = pattern;
-      ctx.fillRect(-halfW, -halfH, room.width, room.height);
-    } else {
-      ctx.fillStyle = '#252136';
-      ctx.fillRect(-halfW, -halfH, room.width, room.height);
-    }
-
-    // 1.5 房间内墙 AO 柔和阴影与复古装饰贴花（碎砖、小骨、苔藓、符文圆阵）
     const nowSec = performance.now() / 1000;
-    this.renderRoomFloorDecals(ctx, room, wallPal);
+    const isCatDen = room.type === 'cat_den';
+
+    if (isCatDen) {
+      renderCatDenFloorAndProps(ctx, room, nowSec);
+    } else {
+      if (pattern) {
+        ctx.fillStyle = pattern;
+        ctx.fillRect(-halfW, -halfH, room.width, room.height);
+      } else {
+        ctx.fillStyle = '#252136';
+        ctx.fillRect(-halfW, -halfH, room.width, room.height);
+      }
+      // 1.5 房间内墙 AO 柔和阴影与复古装饰贴花（碎砖、小骨、苔藓、符文圆阵）
+      this.renderRoomFloorDecals(ctx, room, wallPal);
+    }
 
     // 2. 起点房操作指引符文（移动端触屏隐藏桌面键盘提示）
     if (room.type === 'start' && !this.isTouchOrCompactViewport()) {
@@ -5542,39 +5559,53 @@ export class GameEngine {
     ctx.scale(this.worldScale, this.worldScale);
     ctx.translate(Math.round(-this.camX + shakeX), Math.round(-this.camY + shakeY));
     const lanternFlicker = 1 + Math.sin(nowSec * 9.5) * 0.04;
-    drawSteppedLightPool(
-      ctx,
-      this.player.x,
-      this.player.y - 2,
-      102 * lanternFlicker,
-      theme === 'ossuary' ? '143, 230, 232' : '230, 188, 106',
-      0.16,
-      { steps: 3, softRimAlpha: 0.05 }
-    );
+    if (isCatDen) {
+      drawSteppedLightPool(ctx, this.player.x, this.player.y - 2, 108 * lanternFlicker, '255, 198, 220', 0.22, {
+        steps: 3,
+        softRimAlpha: 0.08
+      });
+      renderCatDenAmbientParticles(ctx, room, nowSec);
+    } else {
+      drawSteppedLightPool(
+        ctx,
+        this.player.x,
+        this.player.y - 2,
+        102 * lanternFlicker,
+        theme === 'ossuary' ? '143, 230, 232' : '230, 188, 106',
+        0.16,
+        { steps: 3, softRimAlpha: 0.05 }
+      );
 
-    const ambientColor =
-      theme === 'ossuary'
-        ? '#b8e8f2'
-        : theme === 'abyss'
-        ? '#e88b45'
-        : theme === 'rift'
-        ? '#8fe6e8'
-        : '#e6bc6a';
-    const rHalfW = room.width / 2;
-    const rHalfH = room.height / 2;
-    for (let i = 0; i < 16; i++) {
-      const px = -rHalfW + ((i * 97 + nowSec * (6 + (i % 4) * 2.5)) % room.width);
-      const driftY = theme === 'ossuary' ? nowSec * (10 + (i % 3) * 4) : -nowSec * (7 + (i % 3) * 3);
-      const py = -rHalfH + ((((i * 61 + driftY) % room.height) + room.height) % room.height);
-      const alpha = 0.16 + Math.sin(nowSec * 2.6 + i * 1.4) * 0.12;
-      ctx.globalAlpha = Math.max(0.05, alpha);
-      ctx.fillStyle = ambientColor;
-      ctx.fillRect(Math.round(px), Math.round(py), i % 3 === 0 ? 3 : 2, i % 3 === 0 ? 3 : 2);
+      const ambientColor =
+        theme === 'ossuary'
+          ? '#b8e8f2'
+          : theme === 'abyss'
+          ? '#e88b45'
+          : theme === 'rift'
+          ? '#8fe6e8'
+          : '#e6bc6a';
+      const rHalfW = room.width / 2;
+      const rHalfH = room.height / 2;
+      for (let i = 0; i < 16; i++) {
+        const px = -rHalfW + ((i * 97 + nowSec * (6 + (i % 4) * 2.5)) % room.width);
+        const driftY = theme === 'ossuary' ? nowSec * (10 + (i % 3) * 4) : -nowSec * (7 + (i % 3) * 3);
+        const py = -rHalfH + ((((i * 61 + driftY) % room.height) + room.height) % room.height);
+        const alpha = 0.16 + Math.sin(nowSec * 2.6 + i * 1.4) * 0.12;
+        ctx.globalAlpha = Math.max(0.05, alpha);
+        ctx.fillStyle = ambientColor;
+        ctx.fillRect(Math.round(px), Math.round(py), i % 3 === 0 ? 3 : 2, i % 3 === 0 ? 3 : 2);
+      }
     }
     ctx.restore();
 
-    // 15. 冷峻板岩柔和暗角
-    drawAmbientVignette(ctx, this.viewW, this.viewH, '8, 12, 17', 0.42);
+    // 15. 冷峻板岩暗角（猫猫房改用温柔莓粉暮雾暗角）
+    drawAmbientVignette(
+      ctx,
+      this.viewW,
+      this.viewH,
+      isCatDen ? '148, 66, 104' : '8, 12, 17',
+      isCatDen ? 0.28 : 0.42
+    );
 
     // 16. 桌面鼠标准星
     if (this.phase === 'playing' && this.mouseInside && !this.isTouchMode) {
@@ -5891,8 +5922,12 @@ export class GameEngine {
     const hh = room.height / 2;
     const wt = WALL_THICKNESS;
 
-    // 共用立体城墙与壁挂火把（北门开启时避开北门区域）
-    this.renderDetailedWalls(ctx, room.width, room.height, wallPal, nowSec, room.doors.up ? [0] : []);
+    // 共用立体城墙与壁挂火把（猫猫房改绘粉色奶油糖果墙与暖黄串灯）
+    if (room.type === 'cat_den') {
+      renderCatDenWallsAndStringLights(ctx, room, nowSec);
+    } else {
+      this.renderDetailedWalls(ctx, room.width, room.height, wallPal, nowSec, room.doors.up ? [0] : []);
+    }
 
     // 绘制四向立体石砌门拱
     const doorDirs: Array<{ dir: Direction; dx: number; dy: number; x: number; y: number; w: number; h: number }> = [
@@ -6027,6 +6062,10 @@ export class GameEngine {
     const flicker = 0.88 + Math.sin(nowSec * 9) * 0.12;
 
     for (const box of room.obstacles) {
+      if (room.type === 'cat_den') {
+        renderCatDenObstacle(ctx, box, nowSec);
+        continue;
+      }
       const x = box.x - box.w / 2;
       const y = box.y - box.h / 2;
 
@@ -6242,8 +6281,8 @@ export class GameEngine {
         ctx.restore();
       }
     } else if (room.type === 'cat_den') {
-      // 编织竹篮暖心猫窝 + 毛线球 + 小鱼干碗 + 摇尾长老猫猫
-      this.renderCatNestProp(ctx, 0, 4);
+      // 超大粉色棉花糖云窝 + 牛奶碟 + 粉毛线球 + 摇尾守夜喵灵长老
+      renderCatDenCenterNest(ctx, 0, 4, nowSec);
       this.renderCatEntity(ctx, {
         x: 0,
         y: -4,
@@ -6260,9 +6299,12 @@ export class GameEngine {
       if (!room.eventUsed) {
         ctx.save();
         ctx.font = '900 12px "Noto Sans SC", sans-serif';
-        ctx.fillStyle = '#ffe066';
         ctx.textAlign = 'center';
-        ctx.fillText('🐾 走近打招呼', 0, -38);
+        ctx.strokeStyle = 'rgba(255, 245, 248, 0.92)';
+        ctx.lineWidth = 3.5;
+        ctx.strokeText('走近守夜喵灵打招呼', 0, -40);
+        ctx.fillStyle = '#992d57';
+        ctx.fillText('走近守夜喵灵打招呼', 0, -40);
         ctx.restore();
       }
     } else if (room.type === 'shop') {
@@ -6346,10 +6388,6 @@ export class GameEngine {
       ctx.lineTo(6, 6);
       ctx.stroke();
     }
-  }
-
-  private renderCatNestProp(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-    drawCampCatNest(ctx, x, y);
   }
 
   private renderStagePortal(ctx: CanvasRenderingContext2D, nowSec: number): void {
