@@ -6133,90 +6133,89 @@ export class GameEngine {
   private renderCatNestProp(ctx: CanvasRenderingContext2D, x: number, y: number): void {
     ctx.save();
     ctx.translate(x, y);
-    // 垫在竹篮下的暖色小花毯
-    ctx.fillStyle = 'rgba(138, 65, 96, 0.35)';
+    // 垫在柳条筐下的暗褐磨损旧麻布毯
+    ctx.fillStyle = 'rgba(42, 34, 28, 0.42)';
     ctx.beginPath();
-    ctx.ellipse(-2, 4, 48, 28, 0, 0, Math.PI * 2);
+    ctx.ellipse(-2, 4, 46, 26, 0, 0, Math.PI * 2);
     ctx.fill();
     // 落地阴影
-    ctx.fillStyle = 'rgba(8, 6, 16, 0.5)';
+    ctx.fillStyle = 'rgba(6, 10, 14, 0.58)';
     ctx.beginPath();
-    ctx.ellipse(2, 7, 40, 23, 0, 0, Math.PI * 2);
+    ctx.ellipse(2, 7, 39, 22, 0, 0, Math.PI * 2);
     ctx.fill();
-    // 编织外框（立体侧边 + 顶部藤条纹路）
-    ctx.fillStyle = '#110c1e';
+    // 暗褐柳条编织圆筐（深沉做旧，告别鲜艳糖果色）
+    ctx.fillStyle = '#0c1015';
     ctx.beginPath();
-    ctx.ellipse(0, 3, 40, 23, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 3, 39, 22, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#522c1f';
+    ctx.fillStyle = '#402c1e';
     ctx.beginPath();
-    ctx.ellipse(0, 2, 38, 21, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 2, 37, 20, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#8a5036';
+    ctx.fillStyle = '#634631';
     ctx.beginPath();
-    ctx.ellipse(0, -1, 36, 19.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -1, 35, 18.5, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#c27b52';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#8a684a';
+    ctx.lineWidth = 1.8;
     ctx.setLineDash([4, 3]);
     ctx.stroke();
     ctx.setLineDash([]);
-    // 内部双层波浪褶皱粉奶坐垫
-    ctx.fillStyle = '#d96f8b';
+    // 内部温暖旧羊皮灰褐毛毯（末世里唯一柔软的小角落）
+    ctx.fillStyle = '#5c4b41';
     ctx.beginPath();
-    ctx.ellipse(0, 2, 28, 15.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 2, 28, 15, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#ff94ad';
+    ctx.fillStyle = '#7d695a';
     ctx.beginPath();
-    ctx.ellipse(0, 0.5, 26, 14, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0.5, 25, 13.5, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#ffe0e8';
+    ctx.fillStyle = '#b5a38e';
     ctx.beginPath();
-    ctx.ellipse(0, -0.5, 19, 10.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -0.5, 18, 9.5, 0, 0, Math.PI * 2);
     ctx.fill();
-    // 旁边小蓝陶碗 + 清晰可见的小鱼干
-    ctx.fillStyle = '#110c1e';
+    // 粗陶土碗 + 烤焦小鱼干（替换亮蓝塑料碗）
+    ctx.fillStyle = '#0c1015';
     ctx.beginPath();
     ctx.ellipse(42, 8, 10, 6.5, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#2342a6';
+    ctx.fillStyle = '#4f3c30';
     ctx.beginPath();
     ctx.ellipse(42, 7.5, 8.5, 5, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#4d88ff';
+    ctx.fillStyle = '#7d624d';
     ctx.beginPath();
     ctx.ellipse(42, 5.5, 8.5, 4.2, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#1c182c';
+    ctx.fillStyle = '#181414';
     ctx.beginPath();
     ctx.ellipse(42, 5.5, 6.5, 2.8, 0, 0, Math.PI * 2);
     ctx.fill();
-    // 两条交叉小鱼干
-    ctx.fillStyle = '#ffe066';
-    ctx.fillRect(38, 4, 8, 2.5);
-    ctx.fillStyle = '#e39a24';
+    ctx.fillStyle = '#c4a36e';
+    ctx.fillRect(38, 4, 8, 2.4);
+    ctx.fillStyle = '#8c6e42';
     ctx.fillRect(36, 3.5, 2.5, 3.5);
     ctx.fillRect(45.5, 3, 2, 4);
-    // 红毛线球 + 拖出的细毛线
-    ctx.strokeStyle = '#ff94ad';
+    // 低饱和暗绯旧毛线球 + 拖出细线
+    ctx.strokeStyle = '#9e4e59';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.moveTo(-36, 11);
     ctx.quadraticCurveTo(-28, 20, -19, 16);
     ctx.stroke();
-    ctx.fillStyle = '#110c1e';
+    ctx.fillStyle = '#0c1015';
     ctx.beginPath();
-    ctx.arc(-40, 10, 7.2, 0, Math.PI * 2);
+    ctx.arc(-40, 10, 7, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#c9184a';
+    ctx.fillStyle = '#5e242e';
     ctx.beginPath();
-    ctx.arc(-40, 10.5, 5.8, 0, Math.PI * 2);
+    ctx.arc(-40, 10.5, 5.6, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#ff4769';
+    ctx.fillStyle = '#8c3846';
     ctx.beginPath();
-    ctx.arc(-41, 9.2, 4.6, 0, Math.PI * 2);
+    ctx.arc(-41, 9.2, 4.4, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#ffd6e0';
+    ctx.strokeStyle = '#c48f96';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.moveTo(-43.5, 8);
@@ -6890,20 +6889,50 @@ export class GameEngine {
       ctx.fillStyle = '#586978';
       ctx.fillRect(rc.cx - 3 * rc.s, rc.cy - 10 * rc.s, 9 * rc.s, 7 * rc.s);
     }
-    // 临时幸存者尖木桩路障（东西两侧防线）
+    // 东西两侧真·幸存者斜刺拒马防线（交叉木桩 + 绑麻绳横梁，告别一排棕色小方块）
     for (const side of [-1, 1]) {
-      const bx = side * 432;
-      for (const by of [-80, -56, -32, 60, 84]) {
-        ctx.fillStyle = 'rgba(6, 10, 14, 0.45)';
-        ctx.fillRect(bx - 12, by + 6, 24, 6);
-        ctx.fillStyle = '#0c1015';
-        ctx.fillRect(bx - 9, by - 5, 18, 12);
-        ctx.fillStyle = '#5c412d';
-        ctx.fillRect(bx - 7, by - 3, 14, 8);
-        ctx.fillStyle = '#856244';
-        ctx.fillRect(bx - 6, by - 3, 10, 3);
-        ctx.fillStyle = '#3d2a1c';
-        ctx.fillRect(bx - 8, by + 1, 16, 2);
+      for (const cy of [-62, 72]) {
+        const bx = side * 428;
+        ctx.fillStyle = 'rgba(6, 10, 14, 0.48)';
+        ctx.beginPath();
+        ctx.ellipse(bx, cy + 20, 18, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // 纵横木梁
+        ctx.strokeStyle = '#0c1015';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(bx, cy - 22);
+        ctx.lineTo(bx, cy + 22);
+        ctx.stroke();
+        ctx.strokeStyle = '#523826';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(bx, cy - 22);
+        ctx.lineTo(bx, cy + 22);
+        ctx.stroke();
+        // 三根交叉斜尖木刺指向外侧
+        for (const oy of [-14, 0, 14]) {
+          ctx.strokeStyle = '#0c1015';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(bx - side * 12, cy + oy - 4);
+          ctx.lineTo(bx + side * 16, cy + oy + 4);
+          ctx.stroke();
+          ctx.strokeStyle = '#6e4c34';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(bx - side * 12, cy + oy - 4);
+          ctx.lineTo(bx + side * 14, cy + oy + 3.5);
+          ctx.stroke();
+          // 浅色削尖木刺端
+          ctx.fillStyle = '#b59472';
+          ctx.fillRect(bx + side * 12 - 1, cy + oy + 2, 3, 2.5);
+        }
+        // 麻绳交叉绑结
+        ctx.fillStyle = '#a8906d';
+        ctx.fillRect(bx - 2, cy - 16, 4, 3);
+        ctx.fillRect(bx - 2, cy - 2, 4, 3);
+        ctx.fillRect(bx - 2, cy + 12, 4, 3);
       }
     }
     // 枯黄/灰苔荒草与散落旧残页
@@ -6982,148 +7011,250 @@ export class GameEngine {
       ctx.fillRect(bx - 2, -hh + 2, 5, 6);
     }
 
-    // 墙角装饰道具（末日旧书架、铁箍木桶、旧武器架、木箱麻袋）
-    // 左上角破损古书架 (-415, -248) + 暗色旧古籍 + 蛛网
-    ctx.fillStyle = 'rgba(6, 10, 14, 0.5)';
-    ctx.fillRect(-444, -264, 64, 44);
+    // 墙角精雕营地设施（拱顶修道院经架 / 立体透视木桶堆 / 锻铁武器盾牌架 / 破损补给箱与麻袋）
+    // 左上角：哥特尖拱修道院旧经架 (-415, -248)
+    ctx.fillStyle = 'rgba(6, 10, 14, 0.55)';
+    ctx.beginPath();
+    ctx.ellipse(-415, -230, 34, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const drawBookArch = (inset: number) => {
+      ctx.beginPath();
+      ctx.moveTo(-444 + inset, -232);
+      ctx.lineTo(-444 + inset, -270);
+      ctx.quadraticCurveTo(-415, -294 + inset, -386 - inset, -270);
+      ctx.lineTo(-386 - inset, -232);
+      ctx.closePath();
+    };
     ctx.fillStyle = '#0c1015';
-    ctx.fillRect(-446, -280, 62, 48);
-    ctx.fillStyle = '#2e2018';
-    ctx.fillRect(-444, -278, 58, 44);
-    ctx.fillStyle = '#52392b';
-    ctx.fillRect(-446, -281, 62, 5);
+    drawBookArch(-2);
+    ctx.fill();
+    ctx.fillStyle = '#3d2b20';
+    drawBookArch(0);
+    ctx.fill();
+    ctx.strokeStyle = '#6e523d';
+    ctx.lineWidth = 1.5;
+    drawBookArch(1);
+    ctx.stroke();
     ctx.fillStyle = '#1b1410';
-    ctx.fillRect(-440, -272, 50, 11);
-    ctx.fillRect(-440, -257, 50, 11);
-    ctx.fillRect(-440, -243, 50, 7);
-    // 低饱和古籍书脊（去彩虹糖果色！）
-    const bookCols = ['#5e2a34', '#3b4a59', '#3f5247', '#8c7250', '#4a3d4f', '#6b4e38', '#636c73'];
-    for (let i = 0; i < 7; i++) {
-      if (i === 3) continue; // 缺一本书更有废墟感
-      const h1 = i % 2 === 0 ? 10 : 8;
+    ctx.fillRect(-438, -268, 46, 12);
+    ctx.fillRect(-438, -252, 46, 13);
+    // 木隔板与倾斜歪倒古卷
+    ctx.fillStyle = '#52392b';
+    ctx.fillRect(-440, -255, 50, 3);
+    ctx.fillRect(-440, -239, 50, 3);
+    const bookCols = ['#5e2a34', '#3b4a59', '#3f5247', '#8c7250', '#4a3d4f', '#6b4e38'];
+    for (let i = 0; i < 6; i++) {
+      if (i === 2) continue;
+      ctx.save();
+      ctx.translate(-434 + i * 7.2, -256);
+      if (i === 4) ctx.rotate(0.24);
       ctx.fillStyle = bookCols[i];
-      ctx.fillRect(-438 + i * 7, -262 - h1, 5, h1);
+      ctx.fillRect(0, -10 - (i % 2) * 2, 5, 10 + (i % 2) * 2);
       ctx.fillStyle = 'rgba(230, 188, 106, 0.25)';
-      ctx.fillRect(-438 + i * 7, -262 - h1, 1.2, h1);
-      ctx.fillStyle = bookCols[(i + 2) % 7];
-      ctx.fillRect(-438 + i * 7, -256, 5, 8);
+      ctx.fillRect(1, -9, 1.2, 8);
+      ctx.restore();
+      ctx.save();
+      ctx.translate(-434 + i * 7.2, -240);
+      if (i === 1) ctx.rotate(-0.2);
+      ctx.fillStyle = bookCols[(i + 3) % 6];
+      ctx.fillRect(0, -9 - ((i + 1) % 2) * 2, 5, 9 + ((i + 1) % 2) * 2);
+      ctx.restore();
     }
-    // 右上角细蛛网
-    ctx.strokeStyle = 'rgba(214, 207, 194, 0.26)';
+    // 右角细蛛网 + 顶檐滴蜡微火 + 地上摊开残书
+    ctx.strokeStyle = 'rgba(214, 207, 194, 0.28)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(-396, -276);
-    ctx.lineTo(-388, -268);
-    ctx.moveTo(-392, -276);
-    ctx.lineTo(-388, -272);
+    ctx.moveTo(-396, -267);
+    ctx.lineTo(-389, -260);
+    ctx.moveTo(-392, -267);
+    ctx.lineTo(-389, -264);
     ctx.stroke();
-    this.renderPixelFlame(ctx, -432, -284, 0.36, nowSec, 3.2, 'fire');
-    // 书架前遗落旧卷轴
+    ctx.fillStyle = '#d9cfbc';
+    ctx.fillRect(-434, -281, 4, 6);
+    this.renderPixelFlame(ctx, -432, -285, 0.34, nowSec, 3.2, 'fire');
     ctx.fillStyle = '#c4b69c';
-    ctx.fillRect(-405, -242, 12, 4);
-    ctx.fillStyle = '#8c2d3d';
-    ctx.fillRect(-400, -242, 2, 4);
+    ctx.fillRect(-409, -230, 14, 5);
+    ctx.fillStyle = '#70624c';
+    ctx.fillRect(-402, -230, 1.5, 5);
 
-    // 右上角铁箍木桶堆 (408, -242) + 小铜杯
-    for (const [bx, by] of [[395, -238], [421, -236], [408, -258]]) {
-      ctx.fillStyle = 'rgba(8, 6, 16, 0.46)';
+    // 右上角：立体透视铁箍酒桶堆 + 地面黄铜提灯 (408, -242)
+    const drawBarrel = (bx: number, by: number, scale = 1) => {
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.scale(scale, scale);
+      ctx.fillStyle = 'rgba(6, 10, 14, 0.5)';
       ctx.beginPath();
-      ctx.ellipse(bx + 2, by + 12, 14, 7.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(2, 13, 13, 6.5, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#110c1e';
+      ctx.fillStyle = '#0c1015';
       ctx.beginPath();
-      ctx.arc(bx, by, 13, 0, Math.PI * 2);
+      ctx.roundRect(-11, -11, 22, 24, 6);
       ctx.fill();
-      ctx.fillStyle = '#522c1f';
+      ctx.fillStyle = '#4f3524';
       ctx.beginPath();
-      ctx.arc(bx, by + 2, 11, 0, Math.PI * 2);
+      ctx.roundRect(-9.5, -9, 19, 20, 5);
       ctx.fill();
-      ctx.fillStyle = '#8a5036';
+      // 竖木板明暗条纹
+      ctx.fillStyle = '#6e4c34';
+      ctx.fillRect(-7, -8, 4, 18);
+      ctx.fillStyle = '#3b271a';
+      ctx.fillRect(3, -8, 4, 18);
+      // 顶盖椭圆木面
+      ctx.fillStyle = '#7d5a3f';
       ctx.beginPath();
-      ctx.arc(bx, by - 1, 11, 0, Math.PI * 2);
+      ctx.ellipse(0, -9, 9.2, 4.2, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#a86747';
-      ctx.beginPath();
-      ctx.arc(bx - 2, by - 3, 6, 0, Math.PI * 2);
-      ctx.fill();
-      // 铁箍木板缝
-      ctx.fillStyle = '#522c1f';
-      ctx.fillRect(bx - 10, by - 3, 20, 1.5);
-      ctx.fillRect(bx - 10, by + 2, 20, 1.5);
-      ctx.strokeStyle = '#636c8c';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(bx, by - 1, 10.5, 0, Math.PI * 2);
+      ctx.strokeStyle = '#3b271a';
+      ctx.lineWidth = 1;
       ctx.stroke();
-    }
-    ctx.fillStyle = '#e39a24';
-    ctx.fillRect(405, -264, 6, 6);
+      // 上下锻铁箍圈与铆钉
+      ctx.fillStyle = '#39424a';
+      ctx.fillRect(-10, -4, 20, 2.8);
+      ctx.fillRect(-10, 5, 20, 2.8);
+      ctx.fillStyle = '#8c7250';
+      ctx.fillRect(-6, -3.5, 2, 1.8);
+      ctx.fillRect(4, 5.5, 2, 1.8);
+      ctx.restore();
+    };
+    drawBarrel(394, -238, 0.96);
+    drawBarrel(421, -234, 1.02);
+    drawBarrel(407, -258, 0.92);
+    // 桶旁地面小黄铜风灯（柔和微光）
+    const lntGrad = ctx.createRadialGradient(382, -222, 2, 382, -222, 28 * flicker);
+    lntGrad.addColorStop(0, `rgba(230, 188, 106, ${0.24 * flicker})`);
+    lntGrad.addColorStop(1, 'rgba(230, 188, 106, 0)');
+    ctx.fillStyle = lntGrad;
+    ctx.beginPath();
+    ctx.arc(382, -222, 28 * flicker, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0c1015';
+    ctx.fillRect(378, -227, 8, 10);
+    ctx.fillStyle = '#8c7250';
+    ctx.fillRect(379, -226, 6, 2);
+    ctx.fillRect(379, -219, 6, 2);
+    ctx.fillStyle = '#e8c474';
+    ctx.fillRect(380, -224, 4, 5);
 
-    // 右下角武器盾牌架 (404, 162)
-    ctx.fillStyle = 'rgba(8, 6, 16, 0.45)';
-    ctx.fillRect(380, 168, 48, 12);
-    ctx.fillStyle = '#110c1e';
-    ctx.fillRect(380, 138, 48, 36);
-    ctx.fillStyle = '#522c1f';
-    ctx.fillRect(382, 140, 44, 32);
-    ctx.fillStyle = '#8a5036';
-    ctx.fillRect(382, 160, 44, 6);
-    ctx.fillStyle = '#a86747';
-    ctx.fillRect(382, 140, 44, 3);
-    // 两把精钢长剑 + 一面星辉圆盾
-    for (const wx of [390, 401]) {
-      ctx.fillStyle = '#e8f1ff';
-      ctx.fillRect(wx, 143, 3, 20);
-      ctx.fillStyle = '#7bf5ff';
-      ctx.fillRect(wx + 1, 144, 1, 14);
-      ctx.fillStyle = '#ffe066';
-      ctx.fillRect(wx - 2.5, 158, 8, 3);
-    }
-    ctx.fillStyle = '#110c1e';
+    // 右下角：A 字锻铁武器架 + 锈重剑 / 长柄缚布矛 / 暗绯残十字鸢形盾 (404, 162)
+    ctx.fillStyle = 'rgba(6, 10, 14, 0.5)';
     ctx.beginPath();
-    ctx.arc(416, 153, 8.5, 0, Math.PI * 2);
+    ctx.ellipse(404, 174, 28, 7, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#393f59';
+    // 锻铁 A 字横架
+    ctx.strokeStyle = '#0c1015';
+    ctx.lineWidth = 6;
     ctx.beginPath();
-    ctx.arc(416, 153, 7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#ffe066';
-    ctx.lineWidth = 1.6;
+    ctx.moveTo(382, 172);
+    ctx.lineTo(388, 138);
+    ctx.moveTo(426, 172);
+    ctx.lineTo(420, 138);
+    ctx.moveTo(380, 158);
+    ctx.lineTo(428, 158);
     ctx.stroke();
-    ctx.fillStyle = '#7bf5ff';
-    ctx.fillRect(414.5, 151.5, 3, 3);
-
-    // 左下角加固木箱与扎口麻袋 (-405, 225)
-    ctx.fillStyle = 'rgba(8, 6, 16, 0.45)';
-    ctx.fillRect(-430, 232, 36, 10);
-    ctx.fillStyle = '#110c1e';
-    ctx.fillRect(-432, 208, 34, 32);
-    ctx.fillStyle = '#47251a';
-    ctx.fillRect(-430, 230, 30, 8);
-    ctx.fillStyle = '#8a5036';
-    ctx.fillRect(-430, 210, 30, 21);
-    ctx.fillStyle = '#a86747';
-    ctx.fillRect(-429, 211, 28, 3);
-    ctx.strokeStyle = '#d49a3a';
+    ctx.strokeStyle = '#4e5861';
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.moveTo(382, 172);
+    ctx.lineTo(388, 138);
+    ctx.moveTo(426, 172);
+    ctx.lineTo(420, 138);
+    ctx.moveTo(380, 158);
+    ctx.lineTo(428, 158);
+    ctx.stroke();
+    // 斜靠锈重剑
+    ctx.save();
+    ctx.translate(392, 154);
+    ctx.rotate(-0.18);
+    ctx.fillStyle = '#0c1015';
+    ctx.fillRect(-2.5, -18, 5, 32);
+    ctx.fillStyle = '#9aa8b3';
+    ctx.fillRect(-1.5, -17, 3, 24);
+    ctx.fillStyle = '#c7a258';
+    ctx.fillRect(-5, 6, 10, 2.5);
+    ctx.fillStyle = '#4f3524';
+    ctx.fillRect(-1.5, 8.5, 3, 6);
+    ctx.restore();
+    // 斜靠长柄铁矛（绑暗绯布条）
+    ctx.save();
+    ctx.translate(403, 152);
+    ctx.rotate(0.14);
+    ctx.fillStyle = '#0c1015';
+    ctx.fillRect(-1.8, -20, 3.6, 38);
+    ctx.fillStyle = '#6e4c34';
+    ctx.fillRect(-1, -13, 2, 30);
+    ctx.fillStyle = '#b8c4cc';
+    ctx.beginPath();
+    ctx.moveTo(0, -23);
+    ctx.lineTo(3, -13);
+    ctx.lineTo(-3, -13);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#8c3242';
+    ctx.fillRect(-2, -13, 4, 2.5);
+    ctx.restore();
+    // 裂纹铁包边鸢形盾（绘暗绯残十字）
+    ctx.save();
+    ctx.translate(418, 158);
+    ctx.beginPath();
+    ctx.moveTo(0, -11);
+    ctx.lineTo(9, -8);
+    ctx.lineTo(7, 4);
+    ctx.lineTo(0, 12);
+    ctx.lineTo(-7, 4);
+    ctx.lineTo(-9, -8);
+    ctx.closePath();
+    ctx.fillStyle = '#0c1015';
+    ctx.fill();
+    ctx.fillStyle = '#36414a';
+    ctx.scale(0.84, 0.86);
+    ctx.fill();
+    ctx.strokeStyle = '#9e8254';
     ctx.lineWidth = 2;
-    ctx.strokeRect(-429, 211, 28, 26);
-    ctx.fillStyle = '#ffe066';
-    ctx.fillRect(-428, 212, 2, 2);
-    ctx.fillRect(-404, 212, 2, 2);
-    ctx.fillStyle = '#110c1e';
+    ctx.stroke();
+    ctx.fillStyle = '#7d2836';
+    ctx.fillRect(-1.8, -7, 3.6, 15);
+    ctx.fillRect(-6, -2, 12, 3);
+    ctx.restore();
+
+    // 左下角：斜木筋破损补给箱与束口灰褐麻袋 (-405, 225)
+    ctx.fillStyle = 'rgba(6, 10, 14, 0.5)';
     ctx.beginPath();
-    ctx.ellipse(-384, 227, 13.5, 10.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(-408, 238, 34, 9, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#9c8876';
+    // 立体补给箱（顶面透视 + 斜木筋交叉）
+    ctx.fillStyle = '#0c1015';
+    ctx.fillRect(-432, 206, 36, 32);
+    ctx.fillStyle = '#402b1e';
+    ctx.fillRect(-430, 217, 32, 19);
+    ctx.fillStyle = '#63432d';
+    ctx.fillRect(-430, 208, 32, 10);
+    ctx.strokeStyle = '#8a684a';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.ellipse(-384, 228, 12, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#d4c3b0';
+    ctx.moveTo(-428, 219);
+    ctx.lineTo(-400, 234);
+    ctx.moveTo(-400, 219);
+    ctx.lineTo(-428, 234);
+    ctx.stroke();
+    ctx.strokeStyle = '#7d623b';
+    ctx.strokeRect(-429, 209, 30, 26);
+    // 鼓囊囊的束口旧麻袋
+    ctx.fillStyle = '#0c1015';
     ctx.beginPath();
-    ctx.ellipse(-385, 225, 10, 6.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(-384, 227, 13.5, 11.5, -0.1, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#c9184a';
-    ctx.fillRect(-388, 217, 7, 2.5);
+    ctx.fillStyle = '#6e6050';
+    ctx.beginPath();
+    ctx.ellipse(-384, 228, 12, 10, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#9e8e78';
+    ctx.beginPath();
+    ctx.ellipse(-386, 225, 9, 6.5, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#4d3a2c';
+    ctx.fillRect(-388, 216, 8, 2.5);
+    ctx.fillStyle = '#7d6a54';
+    ctx.fillRect(-389, 212, 10, 4);
 
     // 3. 残破烧焦的暗绯旧长幡步道（彻底告别崭新皇家红地毯，边缘撕裂并沾满灰烬斑痕）
     ctx.save();
@@ -7178,22 +7309,33 @@ export class GameEngine {
     ctx.ellipse(16, -155, 28, 14, 0.1, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-    // 步道两侧风烛残台（高低错落更有幸存营地质感）
+    // 步道两侧细高锻铁三爪风烛台（滴蜡白梗 + 暖琥珀微光）
     for (const [lx, ly] of [[-102, -160], [102, -156], [-98, -26], [104, -34]]) {
-      const lGrad = ctx.createRadialGradient(lx, ly - 4, 2, lx, ly - 4, 34 * flicker);
-      lGrad.addColorStop(0, `rgba(255, 198, 92, ${0.22 * flicker})`);
-      lGrad.addColorStop(1, 'rgba(255, 198, 92, 0)');
+      const lGrad = ctx.createRadialGradient(lx, ly - 10, 2, lx, ly - 10, 38 * flicker);
+      lGrad.addColorStop(0, `rgba(235, 180, 96, ${0.24 * flicker})`);
+      lGrad.addColorStop(1, 'rgba(235, 180, 96, 0)');
       ctx.fillStyle = lGrad;
       ctx.beginPath();
-      ctx.arc(lx, ly - 4, 34 * flicker, 0, Math.PI * 2);
+      ctx.arc(lx, ly - 10, 38 * flicker, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#110c1e';
-      ctx.fillRect(lx - 5, ly - 4, 10, 12);
-      ctx.fillStyle = '#995515';
-      ctx.fillRect(lx - 3, ly - 2, 6, 8);
-      ctx.fillStyle = '#ffe066';
-      ctx.fillRect(lx - 4, ly - 4, 8, 2);
-      this.renderPixelFlame(ctx, lx, ly - 7, 0.34, nowSec, lx * 0.1 + ly * 0.05, 'fire');
+      ctx.fillStyle = 'rgba(6, 10, 14, 0.5)';
+      ctx.beginPath();
+      ctx.ellipse(lx, ly + 8, 7, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#39424a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(lx - 5, ly + 7);
+      ctx.lineTo(lx, ly + 3);
+      ctx.lineTo(lx + 5, ly + 7);
+      ctx.moveTo(lx, ly + 4);
+      ctx.lineTo(lx, ly - 7);
+      ctx.stroke();
+      ctx.fillStyle = '#9e8254';
+      ctx.fillRect(lx - 4, ly - 8, 8, 2);
+      ctx.fillStyle = '#ece2cd';
+      ctx.fillRect(lx - 2, ly - 14, 4, 6);
+      this.renderPixelFlame(ctx, lx, ly - 17, 0.28, nowSec, lx * 0.1 + ly * 0.05, 'fire');
     }
 
     // 4. 北侧地牢传送门（哥特尖拱门廊 + 放射楔石 + 刻槽圆柱 + 半圆符文阶梯 + 虚空星涡）
@@ -7422,60 +7564,71 @@ export class GameEngine {
       ctx.fillText('继续上次冒险', rx, -279);
     }
 
-    // 6. 左上角：胡桃木雕花冒险日志与存档水晶桌 (-250, -200)
-    ctx.fillStyle = 'rgba(8, 12, 16, 0.5)';
+    // 6. 左上角：胡桃木弧形腿抄经存档桌 (-250, -200) — 读经架 / 古铜烛台 / 绕金环存档晶石
+    ctx.fillStyle = 'rgba(6, 10, 14, 0.55)';
     ctx.beginPath();
-    ctx.ellipse(-250, -184, 44, 16, 0, 0, Math.PI * 2);
+    ctx.ellipse(-250, -176, 46, 13, 0, 0, Math.PI * 2);
     ctx.fill();
-    // 木圆凳
+    // 旧圆木凳
     ctx.fillStyle = '#0c1015';
     ctx.beginPath();
-    ctx.ellipse(-250, -169, 12, 7, 0, 0, Math.PI * 2);
+    ctx.ellipse(-250, -167, 11, 6.5, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#7d563c';
+    ctx.fillStyle = '#63432d';
     ctx.beginPath();
-    ctx.ellipse(-250, -171, 10, 5.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(-250, -169, 9.5, 5, 0, 0, Math.PI * 2);
     ctx.fill();
-    // 书桌主体（斜角台面 + 桌腿 + 铜拉手 + 暗青绣边桌布）
+    // 桌腿支撑（有透视镂空，告别整块死板矩形）
     ctx.fillStyle = '#0c1015';
-    ctx.fillRect(-288, -224, 76, 46);
-    ctx.fillStyle = '#3b2419';
-    ctx.fillRect(-286, -222, 72, 42);
-    ctx.fillStyle = '#6e4731';
-    ctx.fillRect(-284, -220, 68, 28);
-    ctx.fillStyle = '#996848';
-    ctx.fillRect(-284, -220, 68, 3);
-    // 两侧小抽屉与古铜拉手
-    ctx.fillStyle = '#2e1b12';
-    ctx.fillRect(-282, -190, 20, 8);
-    ctx.fillRect(-238, -190, 20, 8);
-    ctx.fillStyle = '#c7a258';
-    ctx.fillRect(-274, -187, 4, 2);
-    ctx.fillRect(-230, -187, 4, 2);
-    // 暗青刺绣垂边桌布
+    ctx.fillRect(-284, -196, 10, 20);
+    ctx.fillRect(-226, -196, 10, 20);
+    ctx.fillStyle = '#402a1d';
+    ctx.fillRect(-282, -195, 6, 17);
+    ctx.fillRect(-224, -195, 6, 17);
+    ctx.fillRect(-276, -184, 52, 3);
+    // 桌面主体（圆角倒边透视木板）
+    ctx.fillStyle = '#0c1015';
+    ctx.beginPath();
+    ctx.roundRect(-290, -222, 80, 30, 5);
+    ctx.fill();
+    ctx.fillStyle = '#66432e';
+    ctx.beginPath();
+    ctx.roundRect(-288, -220, 76, 26, 4);
+    ctx.fill();
+    ctx.fillStyle = '#8a6244';
+    ctx.fillRect(-285, -220, 70, 3);
+    // 暗青斜垂桌旗（古铜流苏）
     ctx.fillStyle = '#1b3d45';
-    ctx.fillRect(-261, -220, 22, 38);
+    ctx.fillRect(-261, -219, 22, 30);
     ctx.fillStyle = '#275963';
-    ctx.fillRect(-259, -220, 18, 28);
+    ctx.fillRect(-259, -219, 18, 24);
     ctx.fillStyle = '#c7a258';
-    ctx.fillRect(-261, -185, 22, 2.5);
-    // 摊开古日志（带暗绯丝带书签）与羽毛笔+墨水瓶
+    ctx.fillRect(-261, -191, 22, 2);
+    // 斜木读经架 + 翻开羊皮经卷 + 羽毛笔墨水瓶
+    ctx.save();
+    ctx.translate(-270, -208);
+    ctx.rotate(-0.08);
+    ctx.fillStyle = '#0c1015';
+    ctx.fillRect(-11, -9, 22, 17);
     ctx.fillStyle = '#d9cfbc';
-    ctx.fillRect(-280, -214, 19, 16);
+    ctx.fillRect(-10, -8, 20, 15);
     ctx.fillStyle = '#a39682';
-    ctx.fillRect(-271, -214, 2, 16);
+    ctx.fillRect(-1, -8, 2, 15);
     ctx.fillStyle = '#9e2a3b';
-    ctx.fillRect(-271, -200, 2, 6);
+    ctx.fillRect(-1, 5, 2, 5);
     ctx.fillStyle = '#4a3122';
-    ctx.fillRect(-278, -210, 5, 1.5);
-    ctx.fillRect(-278, -206, 4, 1.5);
-    ctx.fillRect(-268, -210, 5, 1.5);
+    ctx.fillRect(-8, -5, 5, 1.5);
+    ctx.fillRect(-8, -2, 4, 1.5);
+    ctx.fillRect(3, -5, 5, 1.5);
+    ctx.restore();
     ctx.fillStyle = '#1c242b';
-    ctx.fillRect(-256, -206, 5, 6);
+    ctx.fillRect(-255, -207, 5, 6);
     ctx.fillStyle = '#ece5d8';
-    ctx.fillRect(-254, -215, 2, 9);
+    ctx.fillRect(-253, -216, 2, 9);
     // 桌边小蜡台
-    this.renderPixelFlame(ctx, -280, -224, 0.3, nowSec, 2.1, 'fire');
+    ctx.fillStyle = '#ece2cd';
+    ctx.fillRect(-282, -225, 3, 5);
+    this.renderPixelFlame(ctx, -280.5, -227, 0.28, nowSec, 2.1, 'fire');
     // 浮空冰青棱面存档水晶（外绕细金环）
     const crystalBob = Math.sin(nowSec * 3.8) * 2.5;
     ctx.fillStyle = 'rgba(143, 230, 232, 0.2)';
@@ -7877,7 +8030,7 @@ export class GameEngine {
       blinkPhase: 2.1
     });
     ctx.font = '700 11px "Noto Sans SC", sans-serif';
-    ctx.fillStyle = '#d9a7a7';
+    ctx.fillStyle = '#d6cfc2';
     ctx.fillText('猫窝（切换伙伴花色）', -210, 174);
 
     // 10. 右下：末日废墟训练土坪 + 捆草破麻布试剑假人（彻底告别游乐场白红黄靶子与虚线椭圆！）
