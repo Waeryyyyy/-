@@ -1,4 +1,5 @@
 import { drawCatAtlasFrame, preloadCatAtlases } from '../assets/catAtlases';
+import { drawEntityAtlasFrame, isEntityAtlasId, preloadEntityAtlases } from '../assets/entityAtlases';
 import {
   drawPixelSprite,
   getGroundTileCanvas,
@@ -246,6 +247,7 @@ export class GameEngine {
     this.ctx = ctx;
     this.callbacks = callbacks;
     preloadCatAtlases();
+    preloadEntityAtlases();
 
     this.sound.setMuted(this.settings.muted);
     this.sound.setVolume(this.settings.volume);
@@ -5285,18 +5287,42 @@ export class GameEngine {
         bobY = -Math.abs(Math.sin(animPhase * 1.3)) * 2.5;
       }
 
-      drawPixelSprite(
-        ctx,
-        spriteId,
-        enemy.x,
-        enemy.y + bobY,
-        enemy.scale,
-        enemy.facing < 0,
-        enemy.hitFlashTimer > 0 || enemy.aiState === 'windup',
-        tilt,
-        squashX,
-        squashY
-      );
+      const bossAtlasDrawn =
+        enemy.isBoss &&
+        isEntityAtlasId(enemy.configId) &&
+        drawEntityAtlasFrame(
+          ctx,
+          enemy.configId,
+          enemy.aiState === 'windup' || enemy.aiState === 'shoot_windup'
+            ? 3
+            : Math.floor(animPhase * 1.15) % 2 === 0
+            ? 1
+            : 2,
+          enemy.x,
+          enemy.y + bobY,
+          Math.round(enemy.radius * 3.55),
+          enemy.facing < 0,
+          enemy.hitFlashTimer > 0 || enemy.aiState === 'windup',
+          tilt,
+          squashX,
+          squashY,
+          enemy.configId === 'boss_eye' ? 0.5 : 0.64
+        );
+
+      if (!bossAtlasDrawn) {
+        drawPixelSprite(
+          ctx,
+          spriteId,
+          enemy.x,
+          enemy.y + bobY,
+          enemy.scale,
+          enemy.facing < 0,
+          enemy.hitFlashTimer > 0 || enemy.aiState === 'windup',
+          tilt,
+          squashX,
+          squashY
+        );
+      }
 
       // 黑铁盾骑与寒霜圣骸领主正面举盾弧光（绕背或等硬直期打满全额伤害！）
       if ((enemy.configId === 'knight' || enemy.configId === 'boss_warden') && enemy.aiState !== 'recover') {
@@ -6774,10 +6800,50 @@ export class GameEngine {
     );
     ctx.fill();
 
-    // 1) 身后动态披风/围巾
-    this.renderFlowingCape(ctx, drawX, drawY, opts.facing, opts.vx, opts.vy, opts.hero.id, opts.nowSec, scaleRatio);
+    // 优先使用 52x52 真 4 帧古教团主角精灵图集（自带动态披风与专属剑/弓/提灯法杖）
+    const heroFrameIdx: 0 | 1 | 2 | 3 =
+      opts.recoil > 0.08 || opts.muzzleFlash > 0
+        ? 3
+        : isMoving
+        ? (Math.floor(opts.animTimer * 1.45) % 2 === 0 ? 1 : 2)
+        : 0;
+    const heroAtlasDrawn =
+      isEntityAtlasId(opts.hero.id) &&
+      drawEntityAtlasFrame(
+        ctx,
+        opts.hero.id,
+        heroFrameIdx,
+        drawX,
+        drawY,
+        Math.round(62 * scaleRatio),
+        opts.facing < 0,
+        opts.hitFlash,
+        heroTilt,
+        heroSquashX,
+        heroSquashY,
+        0.64
+      );
 
-    // 2) 3/4 侧身主角精灵
+    if (heroAtlasDrawn) {
+      // 保留开火瞬间极简利落的枪口/剑芒星光点缀
+      if (opts.muzzleFlash > 0) {
+        const fx = drawX + Math.cos(opts.muzzleAngle) * 24 * scaleRatio;
+        const fy = drawY + Math.sin(opts.muzzleAngle) * 18 * scaleRatio - 2 * scaleRatio;
+        ctx.save();
+        ctx.translate(Math.round(fx), Math.round(fy));
+        ctx.fillStyle = opts.hero.id === 'mage' ? '#8fe6e8' : '#ffe6a3';
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(2, 6 * (opts.muzzleFlash / 0.08) * scaleRatio), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-2, -2, 4, 4);
+        ctx.restore();
+      }
+      return;
+    }
+
+    // 兜底：图集首帧未解码完成时沿用旧精灵、披风与武器
+    this.renderFlowingCape(ctx, drawX, drawY, opts.facing, opts.vx, opts.vy, opts.hero.id, opts.nowSec, scaleRatio);
     drawPixelSprite(
       ctx,
       opts.hero.spriteFrames[heroFrame],
@@ -6790,8 +6856,6 @@ export class GameEngine {
       heroSquashX,
       heroSquashY
     );
-
-    // 3) 独立手持瞄准武器与开火火花
     this.renderHeldWeapon(
       ctx,
       opts.hero,
