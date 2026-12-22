@@ -653,6 +653,8 @@ export interface GameSettings {
   haptics: boolean;
   /** 是否静音 */
   muted: boolean;
+  /** 是否单独关闭背景配乐（保留打击/交互音效） */
+  musicMuted?: boolean;
   /** 主音量（0 ~ 1） */
   volume: number;
 }

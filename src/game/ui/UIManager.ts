@@ -1434,8 +1434,12 @@ export class UIManager {
       bodyHtml = `
         <div class="settings-grid">
           <div class="setting-row">
-            <div class="setting-label">音效开关</div>
+            <div class="setting-label">总开关</div>
             ${seg('muted', [{ value: 'false', label: '开启' }, { value: 'true', label: '静音' }], String(s.muted))}
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">背景配乐（BGM）</div>
+            ${seg('musicMuted', [{ value: 'false', label: '开启' }, { value: 'true', label: '关闭' }], String(Boolean(s.musicMuted)))}
           </div>
           <div class="setting-row">
             <div class="setting-label">主音量 <b id="val-vol">${Math.round(s.volume * 100)}%</b></div>
@@ -1534,6 +1538,7 @@ export class UIManager {
         else if (name === 'swapSticks') patchAndApply({ swapSticks: val === 'true' });
         else if (name === 'haptics') patchAndApply({ haptics: val === 'true' });
         else if (name === 'muted') patchAndApply({ muted: val === 'true' });
+        else if (name === 'musicMuted') patchAndApply({ musicMuted: val === 'true' });
         this.renderSettingsModal();
       });
     });

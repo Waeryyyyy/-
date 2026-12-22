@@ -226,6 +226,7 @@ export function loadSettings(): GameSettings {
       skillScale: clampNum(p.skillScale, 0.8, 1.25, def.skillScale),
       haptics: typeof p.haptics === 'boolean' ? p.haptics : def.haptics,
       muted: typeof p.muted === 'boolean' ? p.muted : def.muted,
+      musicMuted: typeof p.musicMuted === 'boolean' ? p.musicMuted : false,
       volume: clampNum(p.volume, 0, 1, def.volume)
     };
   } catch {

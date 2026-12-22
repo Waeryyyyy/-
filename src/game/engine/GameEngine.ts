@@ -250,6 +250,7 @@ export class GameEngine {
     preloadEntityAtlases();
 
     this.sound.setMuted(this.settings.muted);
+    this.sound.setMusicMuted(Boolean(this.settings.musicMuted));
     this.sound.setVolume(this.settings.volume);
     this.handleResize();
     this.bindInputs();
@@ -265,6 +266,7 @@ export class GameEngine {
     this.settings = { ...this.settings, ...patch, version: 1 };
     saveSettings(this.settings);
     this.sound.setMuted(this.settings.muted);
+    this.sound.setMusicMuted(Boolean(this.settings.musicMuted));
     this.sound.setVolume(this.settings.volume);
     this.updateWorldScale();
     return this.getSettings();
@@ -274,6 +276,7 @@ export class GameEngine {
     this.settings = getDefaultSettings();
     saveSettings(this.settings);
     this.sound.setMuted(this.settings.muted);
+    this.sound.setMusicMuted(Boolean(this.settings.musicMuted));
     this.sound.setVolume(this.settings.volume);
     this.updateWorldScale();
     return this.getSettings();
@@ -283,6 +286,7 @@ export class GameEngine {
     this.settings = loadSettings();
     this.metaSave = loadMetaSave();
     this.sound.setMuted(this.settings.muted);
+    this.sound.setMusicMuted(Boolean(this.settings.musicMuted));
     this.sound.setVolume(this.settings.volume);
     this.updateWorldScale();
     this.emitHud();
@@ -609,7 +613,7 @@ export class GameEngine {
     this.novas.push({ x: fromX, y: fromY, maxRadius: 30, timer: 0.2, maxTimer: 0.2, color: '#ffe066' });
     this.novas.push({ x: tx, y: ty, maxRadius: blastR, timer: 0.34, maxTimer: 0.34, color: '#ffe066' });
     this.spawnParticles(tx, ty, '#ffe066', 16, 180);
-    this.sound.playNova();
+    this.sound.playCatPounce();
     this.addShake(0.14, 4);
     this.spawnFloatingText(tx, ty - 30, '猫爪扑击!', '#ffe066', 1.2);
     this.sayCat('喵呜!! 看我的猫爪!');
@@ -749,6 +753,7 @@ export class GameEngine {
     this.selectedCatVariant =
       variant ?? (this.selectedCatVariant === 'classic_tabby' ? 'orange_tabby' : 'classic_tabby');
     this.cat.variant = this.selectedCatVariant;
+    this.sound.playCatMeow();
     this.sound.playChest();
     this.spawnParticles(this.cat.x, this.cat.y, '#ff94ad', 12, 110);
     this.sayCat(this.selectedCatVariant === 'classic_tabby' ? '喵!我是经典狸花!' : '喵!我是橘纹大橘!');
@@ -3034,7 +3039,7 @@ export class GameEngine {
     this.heroSwingSign *= -1;
     this.heroMuzzleFlash = 0.085;
     this.heroMuzzleAngle = baseAngle;
-    this.sound.playShoot();
+    this.sound.playShoot(this.getHeroConfig().shotStyle);
   }
 
   private fireCatVolley(baseAngle: number): void {
@@ -3762,7 +3767,7 @@ export class GameEngine {
                 e.aiState = 'recover';
                 e.aiTimer = 0.5;
                 e.aiCooldown = 3.0;
-                this.sound.playNova();
+                this.sound.playBossBreak();
                 this.spawnFloatingText(e.x, e.y - 36, '当——! 裂钟震荡', '#ffe066', 1.15);
               } else if (pattern === 1) {
                 e.aiState = 'shoot_windup';
@@ -3897,7 +3902,7 @@ export class GameEngine {
                 this.spawnEnemyProjectile(e.x, e.y, ang, 180, e.damage * 0.72, 'orb', 7.0);
               }
             }
-            this.sound.playShoot();
+            this.sound.playShoot('enemy');
             e.aiState = 'recover';
             e.aiTimer = 0.52;
           }
@@ -3964,7 +3969,7 @@ export class GameEngine {
             for (const off of shots) {
               this.spawnEnemyProjectile(e.x, e.y - 2, baseAng + off, 235, e.damage * 0.9, 'bone', 6.2);
             }
-            this.sound.playShoot();
+            this.sound.playShoot('enemy');
             e.aiState = 'recover';
             e.aiTimer = 0.4;
           }
@@ -4218,7 +4223,7 @@ export class GameEngine {
           (ep) => Math.hypot(ep.x - enemy.x, ep.y - enemy.y) > 150
         );
         this.feedback('large', enemy.x, enemy.y, '#e6c67c');
-        this.sound.playNova();
+        this.sound.playBossBreak();
         this.novas.push({
           x: enemy.x,
           y: enemy.y,
