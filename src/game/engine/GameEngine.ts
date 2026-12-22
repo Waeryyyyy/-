@@ -6839,19 +6839,23 @@ export class GameEngine {
     }
 
     // 1.5 末日废墟焦土、深邃裂地断缝、坍塌瓦砾堆、尖木桩防线与枯黄荒草（最后的幸存地气质）
-    // 灰烬与风沙覆斑
+    // 多层柔和不规则灰烬薄斑（去生硬大黑椭圆感）
     const ashPatches = [
-      { x: -120, y: 120, rx: 145, ry: 72, c: 'rgba(14, 18, 22, 0.42)' },
-      { x: 195, y: 40, rx: 130, ry: 68, c: 'rgba(16, 18, 20, 0.36)' },
-      { x: -320, y: -140, rx: 120, ry: 75, c: 'rgba(20, 19, 18, 0.38)' },
-      { x: 330, y: -120, rx: 110, ry: 65, c: 'rgba(12, 16, 20, 0.4)' },
-      { x: 0, y: -120, rx: 160, ry: 95, c: 'rgba(18, 17, 16, 0.25)' }
+      { x: -120, y: 120, rx: 115, ry: 48, r: 0.18, c: 'rgba(14, 18, 22, 0.22)' },
+      { x: -85, y: 100, rx: 68, ry: 34, r: -0.25, c: 'rgba(18, 17, 15, 0.18)' },
+      { x: 195, y: 40, rx: 105, ry: 42, r: -0.14, c: 'rgba(16, 18, 20, 0.20)' },
+      { x: -320, y: -140, rx: 92, ry: 44, r: 0.22, c: 'rgba(20, 19, 18, 0.22)' },
+      { x: 330, y: -120, rx: 88, ry: 38, r: -0.18, c: 'rgba(12, 16, 20, 0.20)' }
     ];
     for (const ap of ashPatches) {
+      ctx.save();
+      ctx.translate(ap.x, ap.y);
+      ctx.rotate(ap.r);
       ctx.fillStyle = ap.c;
       ctx.beginPath();
-      ctx.ellipse(ap.x, ap.y, ap.rx, ap.ry, 0.12, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, ap.rx, ap.ry, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
     }
     // 裂地石缝
     ctx.strokeStyle = 'rgba(8, 11, 14, 0.8)';
@@ -7631,69 +7635,170 @@ export class GameEngine {
     ctx.fillStyle = '#e6c67c';
     ctx.fillText(`星烬祭坛 (魂晶 ${this.metaSave.shards})`, ax, ay - 46);
 
-    // 8. 左侧：末日最后一座篝火营地 (-245, -15) + 扩大暖光对比 + 三脚吊锅 + 圆木墩座位
-    const campGrad = ctx.createRadialGradient(-245, -15, 14, -245, -15, 195 * flicker);
-    campGrad.addColorStop(0, `rgba(238, 160, 74, ${0.42 * flicker})`);
-    campGrad.addColorStop(0.45, `rgba(184, 108, 42, ${0.14 * flicker})`);
-    campGrad.addColorStop(1, 'rgba(238, 160, 74, 0)');
+    // 8. 左侧：末日石砌大营火 (-245, -15) — 扁圆灰石灶 + 交叉焦柴 + 摇曳多层火舌 + 铁三角炖锅
+    const campX = -245;
+    const campY = -15;
+    const campGrad = ctx.createRadialGradient(campX, campY, 12, campX, campY, 188 * flicker);
+    campGrad.addColorStop(0, `rgba(235, 148, 62, ${0.38 * flicker})`);
+    campGrad.addColorStop(0.42, `rgba(176, 98, 38, ${0.14 * flicker})`);
+    campGrad.addColorStop(1, 'rgba(235, 148, 62, 0)');
     ctx.fillStyle = campGrad;
     ctx.beginPath();
-    ctx.arc(-245, -15, 195 * flicker, 0, Math.PI * 2);
+    ctx.arc(campX, campY, 188 * flicker, 0, Math.PI * 2);
     ctx.fill();
-    // 篝火旁备用碎柴小堆
-    ctx.fillStyle = '#522c1f';
-    ctx.fillRect(-208, -36, 16, 5);
-    ctx.fillStyle = '#8a5036';
-    ctx.fillRect(-205, -40, 14, 5);
-    // 篝火圆石圈与灰烬炭床
-    ctx.fillStyle = '#110c1e';
-    ctx.beginPath();
-    ctx.arc(-245, -15, 30, 0, Math.PI * 2);
-    ctx.fill();
-    for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4;
-      const sx = -245 + Math.cos(a) * 24;
-      const sy = -15 + Math.sin(a) * 20;
-      ctx.fillStyle = i % 2 === 0 ? '#636c8c' : '#4a4f6b';
-      ctx.fillRect(sx - 6, sy - 5, 12, 10);
-      ctx.fillStyle = '#aab8d4';
-      ctx.fillRect(sx - 4, sy - 4, 5, 3);
+
+    // 一旁斜叠的劈柴堆（带浅木年轮断面）
+    for (const [lx, ly, ang] of [[-294, -18, -0.35], [-288, -10, 0.12], [-290, -15, -0.08]]) {
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(ang);
+      ctx.fillStyle = '#0c1015';
+      ctx.fillRect(-10, -4, 20, 8);
+      ctx.fillStyle = '#4d3324';
+      ctx.fillRect(-9, -3, 18, 6);
+      ctx.fillStyle = '#704c36';
+      ctx.fillRect(-9, -3, 16, 2.5);
+      ctx.fillStyle = '#c49d74';
+      ctx.beginPath();
+      ctx.ellipse(8, 0, 2.2, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
-    ctx.fillStyle = '#241b26';
+
+    // 圆形炭灰焦坑阴影
+    ctx.fillStyle = 'rgba(6, 9, 13, 0.65)';
     ctx.beginPath();
-    ctx.ellipse(-245, -14, 18, 13, 0, 0, Math.PI * 2);
+    ctx.ellipse(campX, campY + 3, 33, 24, 0, 0, Math.PI * 2);
     ctx.fill();
-    // 炭火红光与交叉原木柴火
-    ctx.fillStyle = 'rgba(255, 90, 20, 0.55)';
+    // 深色灰烬底坑
+    ctx.fillStyle = '#181414';
     ctx.beginPath();
-    ctx.ellipse(-245, -13, 12, 7, 0, 0, Math.PI * 2);
+    ctx.ellipse(campX, campY + 1, 25, 17, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#522c1f';
-    ctx.fillRect(-259, -16, 28, 6);
-    ctx.fillStyle = '#8a5036';
-    ctx.fillRect(-255, -19, 20, 5);
-    // 多层跳跃烈焰
-    this.renderPixelFlame(ctx, -245, -16, 1.28, nowSec, 0.4, 'fire');
-    // 三脚架小铜锅 + 轻飘白色热气
-    ctx.strokeStyle = '#393f59';
+    ctx.fillStyle = '#241c1a';
+    ctx.beginPath();
+    ctx.ellipse(campX, campY, 19, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 9 块自然扁平椭圆灰石（高低错落围成真实石灶，彻底告别正方块积木！）
+    for (let i = 0; i < 9; i++) {
+      const a = (i * Math.PI * 2) / 9 + 0.15;
+      const sx = campX + Math.cos(a) * 25;
+      const sy = campY + Math.sin(a) * 18;
+      const rw = 8.5 + (i % 3) * 1.4;
+      const rh = 6 + (i % 2) * 1.2;
+      ctx.fillStyle = '#0c1015';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy + 1.5, rw + 1.5, rh + 1.5, a * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = i % 2 === 0 ? '#4d565e' : '#3d454d';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, rw, rh, a * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(195, 200, 195, 0.26)';
+      ctx.beginPath();
+      ctx.ellipse(sx - 1.5, sy - 1.8, rw * 0.55, rh * 0.42, a * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 炭火余烬红光底垫
+    ctx.fillStyle = `rgba(215, 76, 22, ${0.42 + Math.sin(nowSec * 6) * 0.1})`;
+    ctx.beginPath();
+    ctx.ellipse(campX, campY + 1, 14, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 4 根斜向交叉焦炭枯柴 + 发红碳尖
+    const logs: Array<[number, number, number]> = [
+      [-1.5, 2, -0.58],
+      [1.5, 2, 0.62],
+      [0, -1, 0.14],
+      [-1, -2, -2.75]
+    ];
+    for (const [ox, oy, ang] of logs) {
+      ctx.save();
+      ctx.translate(campX + ox, campY + oy);
+      ctx.rotate(ang);
+      ctx.fillStyle = '#0c1015';
+      ctx.fillRect(-15, -3.5, 30, 7);
+      ctx.fillStyle = '#33221a';
+      ctx.fillRect(-14, -2.5, 28, 5);
+      ctx.fillStyle = '#573a29';
+      ctx.fillRect(-13, -2.5, 19, 2);
+      ctx.fillStyle = '#c74c20';
+      ctx.fillRect(6, -1.5, 5, 3);
+      ctx.restore();
+    }
+
+    // 柔和摇曳多层火舌（暗橙外焰 -> 琥珀中焰 -> 暖白金芯）
+    const sw1 = Math.sin(nowSec * 9.5) * 3.5;
+    const sw2 = Math.cos(nowSec * 12.2 + 1.1) * 2.5;
+    const drawTongue = (ox: number, oy: number, w: number, h: number, sway: number, color: string) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(campX + ox - w, campY + oy);
+      ctx.quadraticCurveTo(campX + ox - w * 0.9, campY + oy - h * 0.55, campX + ox + sway, campY + oy - h);
+      ctx.quadraticCurveTo(campX + ox + w * 0.9, campY + oy - h * 0.55, campX + ox + w, campY + oy);
+      ctx.closePath();
+      ctx.fill();
+    };
+    drawTongue(0, 1, 13, 28 + Math.sin(nowSec * 11) * 3, sw1, '#b84218');
+    drawTongue(-6, 2, 7, 17 + Math.cos(nowSec * 10) * 2.5, sw2 * 0.8, '#d46822');
+    drawTongue(7, 2, 6.5, 15 + Math.sin(nowSec * 13) * 2, -sw2 * 0.7, '#d46822');
+    drawTongue(0, 1, 8.5, 21 + Math.cos(nowSec * 14) * 2.5, sw2 * 0.7, '#e89835');
+    drawTongue(0, 1, 4.5, 12 + Math.sin(nowSec * 16) * 1.5, sw1 * 0.4, '#f7dea0');
+
+    // 右上方铁三角架 + 挂钩铁链 + 深灰圆肚铸铁炖锅（不挡火芯！）
+    const potX = campX + 34;
+    const potY = campY - 6;
+    ctx.strokeStyle = '#0c1015';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(potX - 16, potY + 18);
+    ctx.lineTo(potX, potY - 18);
+    ctx.lineTo(potX + 16, potY + 18);
+    ctx.stroke();
+    ctx.strokeStyle = '#4e5861';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(-220, 12);
-    ctx.lineTo(-208, -10);
-    ctx.lineTo(-196, 12);
+    ctx.moveTo(potX - 16, potY + 18);
+    ctx.lineTo(potX, potY - 18);
+    ctx.lineTo(potX + 16, potY + 18);
     ctx.stroke();
-    ctx.fillStyle = '#110c1e';
-    ctx.fillRect(-216, -2, 16, 14);
-    ctx.fillStyle = '#995515';
-    ctx.fillRect(-214, 0, 12, 10);
-    ctx.fillStyle = '#e39a24';
-    ctx.fillRect(-212, 0, 8, 4);
-    const steamP = (nowSec * 0.9) % 1;
-    ctx.save();
-    ctx.globalAlpha = (1 - steamP) * 0.55;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(-210 + Math.sin(nowSec * 3) * 3, -6 - steamP * 14, 4, 4);
-    ctx.restore();
+    // 垂挂细链
+    ctx.strokeStyle = '#737d85';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(potX, potY - 17);
+    ctx.lineTo(potX, potY - 4);
+    ctx.stroke();
+    // 铸铁圆肚锅与微温炖汤
+    ctx.fillStyle = '#0c1015';
+    ctx.beginPath();
+    ctx.arc(potX, potY + 3, 10.5, 0, Math.PI);
+    ctx.fill();
+    ctx.fillStyle = '#262d33';
+    ctx.beginPath();
+    ctx.arc(potX, potY + 3, 8.8, 0, Math.PI);
+    ctx.fill();
+    ctx.fillStyle = '#404b54';
+    ctx.beginPath();
+    ctx.ellipse(potX, potY + 3, 9.2, 3.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#b57435';
+    ctx.beginPath();
+    ctx.ellipse(potX, potY + 3, 6.8, 2.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // 柔和飘散白蒸汽
+    for (let k = 0; k < 2; k++) {
+      const sp = (nowSec * 0.75 + k * 0.5) % 1;
+      ctx.save();
+      ctx.globalAlpha = (1 - sp) * 0.35;
+      ctx.fillStyle = '#d9d6cf';
+      ctx.beginPath();
+      ctx.arc(potX + Math.sin(nowSec * 2.5 + k * 2) * 3.5, potY - 2 - sp * 18, 2.2 + sp * 2.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     const heroSeats: Array<{ config: HeroConfig; x: number; y: number; name: string }> = [
       { config: HERO_CONFIGS[0], x: -335, y: -85, name: '艾伦 · 守夜人' },
@@ -7775,123 +7880,123 @@ export class GameEngine {
     ctx.fillStyle = '#d9a7a7';
     ctx.fillText('猫窝（切换伙伴花色）', -210, 174);
 
-    // 10. 右下：沙地草屑练功场 + A 字双撑稻草箭靶（修复受击变白方块！）
-    ctx.fillStyle = 'rgba(138, 80, 54, 0.22)';
+    // 10. 右下：末日废墟训练土坪 + 捆草破麻布试剑假人（彻底告别游乐场白红黄靶子与虚线椭圆！）
+    ctx.fillStyle = 'rgba(26, 22, 18, 0.34)';
     ctx.beginPath();
-    ctx.ellipse(285, 130, 64, 94, 0, 0, Math.PI * 2);
+    ctx.ellipse(285, 130, 56, 86, 0.08, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(227, 154, 36, 0.32)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([6, 5]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    // 沙地散落的干草与断箭装饰
-    ctx.fillStyle = '#d4a359';
-    ctx.fillRect(245, 118, 7, 2);
-    ctx.fillRect(318, 146, 8, 2);
-    ctx.fillRect(262, 206, 9, 2);
-    ctx.fillStyle = '#8a5036';
-    ctx.fillRect(306, 98, 11, 2);
-    ctx.fillStyle = '#44f5ad';
-    ctx.fillRect(315, 97, 3, 4);
+    // 地面散落的枯草碎屑与断箭
+    ctx.fillStyle = '#7a6847';
+    ctx.fillRect(248, 122, 6, 2);
+    ctx.fillRect(316, 148, 7, 2);
+    ctx.fillRect(264, 202, 8, 2);
+    ctx.fillStyle = '#4a3122';
+    ctx.fillRect(304, 102, 11, 2);
+    ctx.fillStyle = '#7d3440';
+    ctx.fillRect(313, 101, 3, 4);
 
     for (const d of this.lobbyDummies) {
-      const tilt = d.wobble > 0 ? Math.sin(d.wobble * 45) * 0.22 : 0;
+      const tilt = d.wobble > 0 ? Math.sin(d.wobble * 45) * 0.18 : 0;
       const isFlashing = d.flash > 0;
       ctx.save();
       ctx.translate(d.x, d.y);
       ctx.rotate(tilt);
 
-      // 落地投影
-      ctx.fillStyle = 'rgba(8, 6, 16, 0.5)';
+      // 落地柔和投影
+      ctx.fillStyle = 'rgba(6, 10, 14, 0.55)';
       ctx.beginPath();
-      ctx.ellipse(2, 19, 17, 7, 0, 0, Math.PI * 2);
+      ctx.ellipse(1, 20, 15, 6, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // A 字双斜木撑 + 中央立柱（受击时支架保持木色不变白块！）
-      ctx.strokeStyle = '#110c1e';
-      ctx.lineWidth = 6;
+      // 粗壮十字木桩底座与斜撑
+      ctx.fillStyle = '#0c1015';
+      ctx.fillRect(-4, -14, 8, 34);
+      ctx.fillRect(-16, -6, 32, 6);
+      ctx.fillRect(-12, 16, 24, 5);
+      ctx.fillStyle = '#523826';
+      ctx.fillRect(-3, -12, 6, 31);
+      ctx.fillRect(-14, -5, 28, 4);
+      ctx.fillRect(-10, 17, 20, 3);
+      ctx.fillStyle = '#75533a';
+      ctx.fillRect(-2, -12, 2, 29);
+
+      // 捆扎麻布稻草躯干（圆润梯形轮廓 + 交叉麻绳 + 剑痕）
+      ctx.fillStyle = '#0c1015';
       ctx.beginPath();
-      ctx.moveTo(-12, 18);
-      ctx.lineTo(0, -4);
-      ctx.lineTo(12, 18);
+      ctx.roundRect(-11, -9, 22, 22, 6);
+      ctx.fill();
+      ctx.fillStyle = '#7a6549';
+      ctx.beginPath();
+      ctx.roundRect(-9.5, -7.5, 19, 19, 5);
+      ctx.fill();
+      ctx.fillStyle = '#998260';
+      ctx.beginPath();
+      ctx.roundRect(-8, -7, 10, 16, 4);
+      ctx.fill();
+      // 束紧麻绳圈
+      ctx.strokeStyle = '#3d2c1e';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-9, -1);
+      ctx.lineTo(9, -1);
+      ctx.moveTo(-9, 6);
+      ctx.lineTo(9, 6);
       ctx.stroke();
-      ctx.strokeStyle = '#6b3b28';
-      ctx.lineWidth = 3.2;
+      // 胸口斜砍剑痕
+      ctx.strokeStyle = '#291e17';
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.moveTo(-12, 18);
-      ctx.lineTo(0, -4);
-      ctx.lineTo(12, 18);
+      ctx.moveTo(-5, -4);
+      ctx.lineTo(5, 4);
+      ctx.moveTo(4, -5);
+      ctx.lineTo(-2, 1);
       ctx.stroke();
-      // 横撑木栓
-      ctx.fillStyle = '#110c1e';
-      ctx.fillRect(-10, 12, 20, 4);
-      ctx.fillStyle = '#8a5036';
-      ctx.fillRect(-9, 13, 18, 2.5);
 
-      // 稻草靶盘立体厚边与多环箭靶
-      ctx.fillStyle = '#110c1e';
+      // 顶部微歪的裂纹锈铁旧头盔 + 破旧暗绯布条
+      ctx.fillStyle = '#0c1015';
       ctx.beginPath();
-      ctx.arc(0, -4, 18, 0, Math.PI * 2);
+      ctx.arc(0, -14, 9, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#b5833d';
+      ctx.fillStyle = '#474f57';
       ctx.beginPath();
-      ctx.arc(0, -2.5, 16, 0, Math.PI * 2);
+      ctx.arc(0, -14, 7.5, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#d4a359';
+      ctx.fillStyle = '#6e7880';
       ctx.beginPath();
-      ctx.arc(0, -4, 15.5, 0, Math.PI * 2);
+      ctx.arc(-2, -16, 4, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#e8f1ff';
-      ctx.beginPath();
-      ctx.arc(0, -4, 11.8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ff4769';
-      ctx.beginPath();
-      ctx.arc(0, -4, 7.6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffe066';
-      ctx.beginPath();
-      ctx.arc(0, -4, 3.6, 0, Math.PI * 2);
-      ctx.fill();
+      // 头盔眼缝与破布条
+      ctx.fillStyle = '#14191f';
+      ctx.fillRect(-5, -14, 10, 2.2);
+      ctx.fillStyle = '#7d2836';
+      ctx.fillRect(-6, -18, 12, 2.5);
+      ctx.fillRect(4, -17, 5, 2.2);
+      // 躯干斜插的破旧箭矢
+      ctx.fillStyle = '#523826';
+      ctx.fillRect(5, -2, 9, 1.8);
+      ctx.fillStyle = '#8c3242';
+      ctx.fillRect(12, -3.5, 3, 4.5);
 
-      // 斜插的小箭羽装饰
-      ctx.fillStyle = '#8a5036';
-      ctx.fillRect(6, -12, 9, 2);
-      ctx.fillStyle = '#44f5ad';
-      ctx.fillRect(13, -14, 4, 5);
-
-      // 受击闪烁：严格贴合圆形靶盘叠加半透明白光高光 + 金色受击波纹（彻底告别白方块！）
+      // 受击反馈：贴合假人轮廓的柔和暖白高光与微金冲击环
       if (isFlashing) {
-        const fAlpha = Math.min(0.85, (d.flash / 0.1) * 0.85);
-        ctx.fillStyle = `rgba(255, 255, 255, ${fAlpha})`;
+        const fAlpha = Math.min(0.72, (d.flash / 0.1) * 0.72);
+        ctx.fillStyle = `rgba(245, 232, 200, ${fAlpha})`;
         ctx.beginPath();
-        ctx.arc(0, -4, 16, 0, Math.PI * 2);
+        ctx.roundRect(-9.5, -7.5, 19, 19, 5);
         ctx.fill();
-        ctx.strokeStyle = `rgba(255, 224, 102, ${fAlpha})`;
-        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = `rgba(230, 188, 106, ${fAlpha})`;
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(0, -4, 19 + (1 - d.flash / 0.1) * 5, 0, Math.PI * 2);
+        ctx.arc(0, 1, 14 + (1 - d.flash / 0.1) * 7, 0, Math.PI * 2);
         ctx.stroke();
       }
 
       ctx.restore();
     }
 
-    // 营地空气中缓缓飘浮的温暖星烬尘埃粒子
-    ctx.save();
-    for (let i = 0; i < 14; i++) {
-      const px = -400 + ((i * 73 + nowSec * (8 + (i % 4) * 3)) % 800);
-      const py = -240 + ((i * 59 + Math.sin(nowSec * 0.8 + i) * 30 + 240) % 480);
-      const alpha = 0.18 + Math.sin(nowSec * 2.5 + i * 1.3) * 0.14;
-      ctx.globalAlpha = Math.max(0.05, alpha);
-      ctx.fillStyle = i % 3 === 0 ? '#7bf5ff' : i % 3 === 1 ? '#ffe066' : '#ff9e2c';
-      ctx.fillRect(Math.round(px), Math.round(py), 2, 2);
-    }
-    ctx.restore();
     ctx.font = '700 11px "Noto Sans SC", sans-serif';
-    ctx.fillStyle = '#ffd3b6';
-    ctx.fillText('🎯 试射木桩（方向键/鼠标开火）', 285, 36);
+    ctx.fillStyle = '#c4b69c';
+    ctx.fillText('试剑假人（方向键/鼠标开火）', 285, 36);
 
     // 11. 若当前靠近某个互动区域，绘制高亮提示光环
     if (this.currentLobbyPrompt) {
