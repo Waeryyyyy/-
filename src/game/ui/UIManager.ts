@@ -35,6 +35,24 @@ const ROOM_TYPE_LABELS: Record<RoomType, string> = {
   cursed: '⚠ 渎神密室'
 };
 
+// 统一古铜细线单色 SVG 图标（彻底取代花哨系统彩色 emoji）
+const UI_SVG = {
+  heroes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3L5 6v6c0 4.5 3 7.8 7 9 4-1.2 7-4.5 7-9V6l-7-3z"/><path d="M9 11h6M12 8v8"/></svg>',
+  altar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3 3-7z"/></svg>',
+  scroll: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M8 9h7M8 13h7M8 17h4"/></svg>',
+  settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>',
+  fullscreen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+  soundOn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
+  soundOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M22 9l-6 6M16 9l6 6"/></svg>',
+  save: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12l2 2v16l-8-4-8 4V5l2-2z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg>',
+  portal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 7a5 5 0 1 0 5 5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>',
+  resume: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
+  bag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 8h12l1 12H5L6 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>',
+  paw: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="7" cy="9" r="2"/><circle cx="12" cy="6.5" r="2"/><circle cx="17" cy="9" r="2"/><path d="M12 11c-3 0-5.5 2.4-5.5 5 0 1.8 1.5 3 3.2 3 1 0 1.7-.4 2.3-.4s1.3.4 2.3.4c1.7 0 3.2-1.2 3.2-3 0-2.6-2.5-5-5.5-5z"/></svg>',
+  skill: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>'
+};
+
 const KEY_HELP_HTML = `
   <div style="text-align:left; font-size:12px; color:#d6cfc2; background:#141a21; border:2px solid #4f585e; padding:8px 12px; line-height:1.8; margin:10px 0;">
     <div style="color:#e6bc6a; font-weight:900; margin-bottom:2px;">⌨ 操作</div>
@@ -122,23 +140,23 @@ export class UIManager {
     this.lobbyHudContainer.innerHTML = `
       <div class="lobby-top">
         <div class="lobby-title-card">
-          <div class="lobby-title">⚔ 暗夜星烬 · 星烬营地</div>
-          <div id="lobby-loadout" class="lobby-loadout">出战：星辉骑士 · 经典狸花猫 · 💎 0</div>
+          <div class="lobby-title">${UI_SVG.heroes.replace('svg', 'svg style="width:15px;height:15px;"')} 暗夜星烬 · 星烬营地</div>
+          <div id="lobby-loadout" class="lobby-loadout">出战：断誓守夜人 · 经典狸花猫 · 魂晶 0</div>
         </div>
         <div class="lobby-actions">
-          <button class="icon-btn" id="lobby-btn-heroes">👥 换角色</button>
-          <button class="icon-btn btn-arcane" id="lobby-btn-altar">🔮 祭坛</button>
-          <button class="icon-btn btn-parchment" id="lobby-btn-archive">📜 圣卷/存档</button>
-          <button class="icon-btn" id="lobby-btn-settings" title="设置">⚙</button>
-          <button class="icon-btn" id="lobby-btn-fullscreen" title="全屏横屏游玩">⛶</button>
-          <button class="icon-btn" id="lobby-btn-mute" title="切换音效">🔊</button>
+          <button class="icon-btn" id="lobby-btn-heroes">${UI_SVG.heroes}<span>换角色</span></button>
+          <button class="icon-btn btn-arcane" id="lobby-btn-altar">${UI_SVG.altar}<span>祭坛</span></button>
+          <button class="icon-btn btn-parchment" id="lobby-btn-archive">${UI_SVG.scroll}<span>圣卷/存档</span></button>
+          <button class="icon-btn" id="lobby-btn-settings" title="设置">${UI_SVG.settings}</button>
+          <button class="icon-btn" id="lobby-btn-fullscreen" title="全屏横屏游玩">${UI_SVG.fullscreen}</button>
+          <button class="icon-btn" id="lobby-btn-mute" title="切换音效">${UI_SVG.soundOn}</button>
         </div>
       </div>
       <div class="lobby-bottom">
         <button id="lobby-prompt-btn" class="lobby-prompt-btn" style="display:none;"></button>
         <div class="lobby-cta-row">
-          <button class="primary-btn lobby-cta-btn lobby-cta-resume" id="lobby-btn-resume" style="display:none;">▶ 继续上次冒险</button>
-          <button class="primary-btn lobby-cta-btn" id="lobby-btn-enter">🌀 进入地牢（第1层）</button>
+          <button class="primary-btn lobby-cta-btn lobby-cta-resume" id="lobby-btn-resume" style="display:none;">${UI_SVG.resume}<span>继续上次冒险</span></button>
+          <button class="primary-btn lobby-cta-btn" id="lobby-btn-enter">${UI_SVG.portal}<span>进入地牢（第1层）</span></button>
         </div>
         <div class="lobby-hint">
           营地内可用 WASD 自由走动、方向键/鼠标打木桩试射，走近设施按 [E] 或直接点击上方按钮交互。地牢内 Shift=英雄技、空格=猫扑
@@ -161,7 +179,7 @@ export class UIManager {
             <canvas class="minimap-canvas" id="hud-minimap" width="112" height="78"></canvas>
           </div>
           <div class="slots-wrap">
-            <button class="icon-btn slots-toggle-btn" id="btn-slots-toggle" title="展开/收起道具栏" style="display:none;">🎒 <span id="slots-count">0</span></button>
+            <button class="icon-btn slots-toggle-btn" id="btn-slots-toggle" title="展开/收起道具栏" style="display:none;">${UI_SVG.bag}<span id="slots-count">0</span></button>
             <div class="slot-strip" id="hud-slots"></div>
           </div>
         </div>
@@ -183,11 +201,11 @@ export class UIManager {
           <div class="stat-pill" id="hud-gold" style="display:none; border-color:#8c7250; color:#e6c67c;">🪙 <span id="hud-gold-num">0</span></div>
           <div class="stat-pill" id="hud-keys" style="display:none; border-color:#8c7250; color:#e6c67c;">🔑 <span id="hud-keys-num">0</span></div>
           <div class="stat-pill" id="hud-pending" style="display:none; border-color:#5f8c83; color:#8cc4b9;" title="清理完当前房间后统一结算">✨ <span class="btn-text">待升级 </span><span id="hud-pending-num">0</span></div>
-          <button class="icon-btn" id="btn-save" title="立即保存战局进度">💾<span class="btn-text"> 存档</span></button>
-          <button class="icon-btn" id="btn-settings" title="设置（缩放 / 摇杆 / 音量）">⚙</button>
-          <button class="icon-btn" id="btn-fullscreen" title="全屏游玩">⛶</button>
-          <button class="icon-btn" id="btn-mute" title="切换音效">🔊</button>
-          <button class="icon-btn" id="btn-pause" title="暂停 (ESC)">⏸<span class="btn-text"> 暂停</span></button>
+          <button class="icon-btn" id="btn-save" title="立即保存战局进度">${UI_SVG.save}<span class="btn-text">存档</span></button>
+          <button class="icon-btn" id="btn-settings" title="设置（缩放 / 摇杆 / 音量）">${UI_SVG.settings}</button>
+          <button class="icon-btn" id="btn-fullscreen" title="全屏游玩">${UI_SVG.fullscreen}</button>
+          <button class="icon-btn" id="btn-mute" title="切换音效">${UI_SVG.soundOn}</button>
+          <button class="icon-btn" id="btn-pause" title="暂停 (ESC)">${UI_SVG.pause}<span class="btn-text">暂停</span></button>
         </div>
       </div>
     `;
@@ -209,14 +227,14 @@ export class UIManager {
     this.skillBarEl.style.display = 'none';
     this.skillBarEl.innerHTML = `
       <button class="skill-btn" id="btn-cat-skill" title="猫扑（空格）">
-        <span class="skill-face">🐾</span>
+        <span class="skill-face">${UI_SVG.paw}</span>
         <span class="skill-label">猫扑</span>
         <span class="skill-key">空格</span>
         <span class="skill-cd"></span>
         <span class="skill-cd-text"></span>
       </button>
       <button class="skill-btn" id="btn-hero-skill" title="英雄主动技（Shift / 鼠标右键）">
-        <span class="skill-face">⚡</span>
+        <span class="skill-face">${UI_SVG.skill}</span>
         <span class="skill-label"></span>
         <span class="skill-key">Shift</span>
         <span class="skill-cd"></span>
@@ -330,9 +348,9 @@ export class UIManager {
   }
 
   private applyVisualSettings(s: GameSettings): void {
-    const label = s.muted ? '🔇' : '🔊';
-    this.muteBtn.textContent = label;
-    this.lobbyMuteBtn.textContent = label;
+    const iconHtml = s.muted ? UI_SVG.soundOff : UI_SVG.soundOn;
+    this.muteBtn.innerHTML = iconHtml;
+    this.lobbyMuteBtn.innerHTML = iconHtml;
 
     this.root.style.setProperty('--hud-opacity', `${s.hudOpacity}`);
     this.root.style.setProperty('--skill-offset-x', `${s.skillOffsetX}px`);
@@ -546,15 +564,15 @@ export class UIManager {
         ? '经典狸花猫'
         : '橘纹大橘';
     const meta = this.engine.getMetaSave();
-    this.lobbyLoadoutTextEl.textContent = `出战：${hero.name.split('·')[0].trim()}（${hero.shotStyleName}） · 🐾${catName} · 💎 ${meta.shards}`;
+    this.lobbyLoadoutTextEl.textContent = `出战：${hero.name.split('·')[0].trim()}（${hero.shotStyleName}） · ${catName} · 魂晶 ${meta.shards}`;
 
     const saved = this.engine.hasSavedRun();
     if (saved) {
       const savedHero = HERO_CONFIGS.find((h) => h.id === saved.heroId);
-      this.lobbyResumeBtn.style.display = 'inline-block';
-      this.lobbyResumeBtn.textContent = `↻ 继续冒险 (第${saved.stage.stageNumber}层 · ${
+      this.lobbyResumeBtn.style.display = 'inline-flex';
+      this.lobbyResumeBtn.innerHTML = `${UI_SVG.resume}<span>继续冒险 (第${saved.stage.stageNumber}层 · ${
         savedHero?.name.split('·')[0].trim() ?? '冒险者'
-      } · LV.${saved.player.level})`;
+      } · LV.${saved.player.level})</span>`;
     } else {
       this.lobbyResumeBtn.style.display = 'none';
     }
