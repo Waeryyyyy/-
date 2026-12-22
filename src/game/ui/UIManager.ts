@@ -36,8 +36,8 @@ const ROOM_TYPE_LABELS: Record<RoomType, string> = {
 };
 
 const KEY_HELP_HTML = `
-  <div style="text-align:left; font-size:12px; color:#d6cfe8; background:#14101f; border:2px solid #3c3254; padding:8px 12px; line-height:1.8; margin:10px 0;">
-    <div style="color:#ffd166; font-weight:900; margin-bottom:2px;">⌨ 操作</div>
+  <div style="text-align:left; font-size:12px; color:#d6cfc2; background:#141a21; border:2px solid #4f585e; padding:8px 12px; line-height:1.8; margin:10px 0;">
+    <div style="color:#e6bc6a; font-weight:900; margin-bottom:2px;">⌨ 操作</div>
     <div><b>WASD</b> 移动 · <b>方向键 / 鼠标</b> 瞄准射击 · <b>E</b> 互动 · <b>ESC</b> 暂停</div>
     <div><b>Shift / 鼠标右键</b> 英雄主动技 · <b>空格</b> 猫扑（也可点右下角按钮）</div>
     <div style="color:#9e95b5;">升级三选一在清房后统一结算；没探索的房间门口只显示 ?，上锁的门需要钥匙</div>
@@ -127,8 +127,8 @@ export class UIManager {
         </div>
         <div class="lobby-actions">
           <button class="icon-btn" id="lobby-btn-heroes">👥 换角色</button>
-          <button class="icon-btn" id="lobby-btn-altar" style="border-color:#c77dff; color:#e0aaff;">🔮 祭坛</button>
-          <button class="icon-btn" id="lobby-btn-archive" style="border-color:#7bf5ff; color:#7bf5ff;">📜 圣卷/存档</button>
+          <button class="icon-btn btn-arcane" id="lobby-btn-altar">🔮 祭坛</button>
+          <button class="icon-btn btn-parchment" id="lobby-btn-archive">📜 圣卷/存档</button>
           <button class="icon-btn" id="lobby-btn-settings" title="设置">⚙</button>
           <button class="icon-btn" id="lobby-btn-fullscreen" title="全屏横屏游玩">⛶</button>
           <button class="icon-btn" id="lobby-btn-mute" title="切换音效">🔊</button>
@@ -180,9 +180,9 @@ export class UIManager {
         <div class="hud-right">
           <div class="stat-pill">❤️ <span id="hud-hp">100/100</span></div>
           <div class="stat-pill">💀 <span id="hud-kills">0</span></div>
-          <div class="stat-pill" id="hud-gold" style="display:none; border-color:#e39a24; color:#ffe066;">🪙 <span id="hud-gold-num">0</span></div>
-          <div class="stat-pill" id="hud-keys" style="display:none; border-color:#e39a24; color:#ffe066;">🔑 <span id="hud-keys-num">0</span></div>
-          <div class="stat-pill" id="hud-pending" style="display:none; border-color:#06d6a0; color:#06d6a0;" title="清理完当前房间后统一结算">✨ <span class="btn-text">待升级 </span><span id="hud-pending-num">0</span></div>
+          <div class="stat-pill" id="hud-gold" style="display:none; border-color:#8c7250; color:#e6c67c;">🪙 <span id="hud-gold-num">0</span></div>
+          <div class="stat-pill" id="hud-keys" style="display:none; border-color:#8c7250; color:#e6c67c;">🔑 <span id="hud-keys-num">0</span></div>
+          <div class="stat-pill" id="hud-pending" style="display:none; border-color:#5f8c83; color:#8cc4b9;" title="清理完当前房间后统一结算">✨ <span class="btn-text">待升级 </span><span id="hud-pending-num">0</span></div>
           <button class="icon-btn" id="btn-save" title="立即保存战局进度">💾<span class="btn-text"> 存档</span></button>
           <button class="icon-btn" id="btn-settings" title="设置（缩放 / 摇杆 / 音量）">⚙</button>
           <button class="icon-btn" id="btn-fullscreen" title="全屏游玩">⛶</button>
@@ -591,17 +591,17 @@ export class UIManager {
       const rx = Math.round(centerX + (r.gx - cur.gx) * stepX);
       const ry = Math.round(centerY + (r.gy - cur.gy) * stepY);
 
-      ctx.fillStyle = '#4e426b';
+      ctx.fillStyle = '#4f585e';
       if (r.doors.right) ctx.fillRect(rx + cellW, ry + Math.floor(cellH / 2) - 1, gap, 2);
       if (r.doors.down) ctx.fillRect(rx + Math.floor(cellW / 2) - 1, ry + cellH, 2, gap);
 
-      if (r.isCurrent) ctx.fillStyle = '#22b8cf';
-      else if (r.visited) ctx.fillStyle = '#636c8c';
-      else ctx.fillStyle = '#28223a';
+      if (r.isCurrent) ctx.fillStyle = '#3f8a94';
+      else if (r.visited) ctx.fillStyle = '#53626e';
+      else ctx.fillStyle = '#202933';
       ctx.fillRect(rx, ry, cellW, cellH);
 
-      // 上锁的房间用金色描边
-      ctx.strokeStyle = r.isCurrent ? '#ffffff' : r.locked ? '#e39a24' : r.visited ? '#9e95b5' : '#4e426b';
+      // 上锁的房间用古铜金描边
+      ctx.strokeStyle = r.isCurrent ? '#ece5d8' : r.locked ? '#b89150' : r.visited ? '#7f8c94' : '#4a545c';
       ctx.lineWidth = r.locked ? 1.5 : 1;
       ctx.strokeRect(rx + 0.5, ry + 0.5, cellW - 1, cellH - 1);
 
@@ -686,7 +686,7 @@ export class UIManager {
     panel.innerHTML = `
       <div class="panel-title">👥 选择出战英雄与猫猫伙伴</div>
       <div class="hero-grid" id="hero-grid"></div>
-      <div style="display:flex; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap; background:#14101f; border:2px solid #3c3254; padding:8px 14px;">
+      <div style="display:flex; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap; background:#141a21; border:2px solid #5c5347; padding:8px 14px;">
         <span style="font-size:13px; font-weight:900; color:#ffe066;">🐾 伙伴花色：</span>
         <div id="cat-picker" style="display:flex; gap:10px; flex-wrap:wrap;"></div>
       </div>
@@ -723,8 +723,8 @@ export class UIManager {
       const active = curCat === catOpt.id;
       btn.className = 'icon-btn';
       btn.style.cssText = `display:flex; align-items:center; gap:8px; padding:5px 12px; border-color:${
-        active ? '#ffd166' : '#4e426b'
-      }; background:${active ? '#2d2642' : '#1b1726'};`;
+        active ? '#c7a258' : '#54595c'
+      }; background:${active ? '#263038' : '#182028'};`;
       const iconCanvas = createSpriteIconCanvas(catOpt.sprite, 2);
       iconCanvas.style.cssText = 'width:26px; height:26px; image-rendering:pixelated;';
       btn.appendChild(iconCanvas);
@@ -841,8 +841,8 @@ export class UIManager {
         const bc = document.createElement('div');
         bc.className = 'bestiary-card';
         bc.innerHTML = `
-          <div style="font-weight:900; color:#ffd166; font-size:13px;">${b.name} <span style="color:#b8a8d9; font-weight:400; font-size:11px;">· ${b.title}</span></div>
-          <div style="font-size:12px; color:#d6cfe8; line-height:1.5; margin-top:4px;">${b.lore}</div>
+          <div style="font-weight:900; color:#e6bc6a; font-size:13px;">${b.name} <span style="color:#98a6b0; font-weight:400; font-size:11px;">· ${b.title}</span></div>
+          <div style="font-size:12px; color:#d6cfc2; line-height:1.5; margin-top:4px;">${b.lore}</div>
         `;
         bGrid.appendChild(bc);
       }
@@ -957,7 +957,7 @@ export class UIManager {
           <div class="summary-item"><span>累计击杀魔物</span><span class="summary-value">${meta.totalKills}</span></div>
           <div class="summary-item"><span>通关 / 魂晶</span><span class="summary-value">🏆${meta.victories} · 💎${meta.shards}</span></div>
         </div>
-        <div style="background:#14101f; border:2px solid #3c3254; padding:12px 14px; font-size:13px; margin-top:10px;">
+        <div style="background:#141a21; border:2px solid #54595c; padding:12px 14px; font-size:13px; margin-top:10px;">
           ${
             savedRun
               ? `<div style="color:#06d6a0; font-weight:900; margin-bottom:8px;">💾 发现本地战局存档：第 ${
@@ -1011,7 +1011,7 @@ export class UIManager {
 
     panel.innerHTML = `
       <div class="panel-title" style="color:#e0aaff;">🔮 星烬祭坛 · 永久存档强化</div>
-      <div class="panel-subtitle">每次冒险结束都会获得【星烬魂晶】，用于永久提升基础战力与狸花猫亲密度。当前拥有：<strong style="color:#ffd166;">💎 ${meta.shards}</strong></div>
+      <div class="panel-subtitle">每次冒险结束都会获得【星烬魂晶】，用于永久提升基础战力与狸花猫亲密度。当前拥有：<strong style="color:#e6bc6a;">💎 ${meta.shards}</strong></div>
       <div id="altar-list" style="display:flex; flex-direction:column; gap:10px;"></div>
       <div style="display:flex; justify-content:flex-end;">
         <button class="primary-btn" id="btn-back-menu">← 返回营地</button>
@@ -1027,14 +1027,14 @@ export class UIManager {
 
       const row = document.createElement('div');
       row.style.cssText =
-        'display:flex; justify-content:space-between; align-items:center; gap:12px; background:#14101f; border:2px solid #3c3254; padding:10px 14px;';
+        'display:flex; justify-content:space-between; align-items:center; gap:12px; background:#141a21; border:2px solid #54595c; padding:10px 14px;';
       row.innerHTML = `
         <div>
-          <div style="font-size:15px; font-weight:900; color:#fff;">${cfg.name} <span style="color:#ffd166; font-size:12px;">Lv.${lv}/${cfg.maxLevel}</span></div>
-          <div style="font-size:12px; color:#9e95b5; margin-top:2px;">${cfg.description}</div>
+          <div style="font-size:15px; font-weight:900; color:#ece5d8;">${cfg.name} <span style="color:#e6bc6a; font-size:12px;">Lv.${lv}/${cfg.maxLevel}</span></div>
+          <div style="font-size:12px; color:#98a6b0; margin-top:2px;">${cfg.description}</div>
         </div>
         <button class="icon-btn" ${canBuy ? '' : 'disabled'} style="min-width:110px; ${
-        canBuy ? 'border-color:#ffd166; color:#ffd166;' : 'opacity:0.45; cursor:not-allowed;'
+        canBuy ? 'border-color:#b89150; color:#e6bc6a;' : 'opacity:0.45; cursor:not-allowed;'
       }">${isMax ? '已满级' : `💎 ${cost} 升级`}</button>
       `;
 
@@ -1182,7 +1182,7 @@ export class UIManager {
   public showToast(message: string): void {
     const el = document.createElement('div');
     el.style.cssText =
-      'background:rgba(27,23,38,0.94); border:2px solid #ffd166; color:#ffd166; padding:6px 16px; font-size:13px; font-weight:900; box-shadow:0 4px 0 #09070e;';
+      'background:rgba(18,24,31,0.95); border:2px solid #b89150; color:#e6bc6a; padding:6px 16px; font-size:13px; font-weight:900; box-shadow:0 4px 0 #080b0f;';
     el.textContent = message;
     this.toastContainer.appendChild(el);
     setTimeout(() => {
@@ -1212,9 +1212,9 @@ export class UIManager {
       ${KEY_HELP_HTML}
       <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
         <button class="primary-btn" id="btn-resume">▶ 继续冒险</button>
-        <button class="icon-btn" id="btn-pause-settings" style="padding:12px 18px; font-size:15px; border-color:#7bf5ff; color:#7bf5ff;">⚙ 设置</button>
-        <button class="icon-btn" id="btn-pause-save" style="padding:12px 18px; font-size:15px; border-color:#06d6a0; color:#06d6a0;">💾 立即存档</button>
-        <button class="icon-btn" id="btn-restart" style="padding:12px 18px; font-size:15px;">🏕 保存回营地</button>
+        <button class="icon-btn btn-arcane" id="btn-pause-settings" style="padding:10px 16px; font-size:14px;">⚙ 设置</button>
+        <button class="icon-btn btn-verdant" id="btn-pause-save" style="padding:10px 16px; font-size:14px;">💾 立即存档</button>
+        <button class="icon-btn" id="btn-restart" style="padding:10px 16px; font-size:14px;">🏕 保存回营地</button>
       </div>
     `;
 
@@ -1398,8 +1398,8 @@ export class UIManager {
             <div class="setting-label">存档导出 / 导入（换设备或跨网址迁移进度）</div>
             <textarea id="settings-io-text" class="settings-io-box" placeholder="点「导出存档」生成备份文本，或粘贴备份文本后点「导入存档」"></textarea>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button class="icon-btn" id="btn-export-save" style="border-color:#ffd166; color:#ffd166;">📤 导出存档</button>
-              <button class="icon-btn" id="btn-import-save" style="border-color:#06d6a0; color:#06d6a0;">📥 导入存档</button>
+              <button class="icon-btn btn-gold" id="btn-export-save">📤 导出存档</button>
+              <button class="icon-btn btn-verdant" id="btn-import-save">📥 导入存档</button>
             </div>
           </div>
         </div>
@@ -1531,7 +1531,7 @@ export class UIManager {
       </div>
       ${
         ending
-          ? `<div style="background:#14101f; border:2px solid ${ending.color}; padding:10px 14px; display:flex; flex-direction:column; gap:4px;">
+          ? `<div style="background:#141a21; border:2px solid ${ending.color}; padding:10px 14px; display:flex; flex-direction:column; gap:4px;">
                <div style="font-size:14px; font-weight:900; color:${ending.color}; text-align:center;">${ending.title}</div>
                <div class="lore-quote" style="text-align:center; font-size:12px;">${ending.quote}</div>
              </div>`

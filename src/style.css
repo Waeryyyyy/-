@@ -148,7 +148,9 @@ body {
 }
 
 .lobby-cta-resume {
-  background: linear-gradient(180deg, #06d6a0 0%, #059669 100%);
+  background: linear-gradient(180deg, #355e59 0%, #22403d 100%);
+  border-color: #6f9e95;
+  color: #efe9dc;
 }
 
 .lobby-hint {
@@ -264,9 +266,9 @@ body {
 }
 
 .minimap-box {
-  background: rgba(15, 13, 22, 0.86);
+  background: rgba(16, 22, 28, 0.9);
   border: 2px solid var(--panel-border);
-  box-shadow: 0 3px 0 #09070e;
+  box-shadow: 0 3px 0 #080b0f, inset 0 1px 0 rgba(230, 188, 106, 0.14);
   padding: 4px;
   width: fit-content;
 }
@@ -296,8 +298,9 @@ body {
 }
 
 .slots-toggle-btn.is-active {
-  border-color: #ffd166;
-  color: #ffd166;
+  border-color: #c7a258;
+  color: #e6bc6a;
+  background: rgba(42, 34, 24, 0.94);
 }
 
 .slot-strip {
@@ -320,18 +323,18 @@ body {
   max-height: 48vh;
   overflow-y: auto;
   padding: 6px;
-  background: rgba(15, 13, 22, 0.94);
-  border: 2px solid #ffd166;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.7);
+  background: rgba(16, 22, 28, 0.95);
+  border: 2px solid #8c7250;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.72);
   pointer-events: auto;
 }
 
 .slot-box {
   width: 38px;
   height: 38px;
-  background: rgba(20, 16, 31, 0.88);
-  border: 2px solid var(--panel-border);
-  box-shadow: 0 3px 0 #09070e;
+  background: rgba(20, 26, 33, 0.92);
+  border: 2px solid #6e5a44;
+  box-shadow: 0 3px 0 #080b0f;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -351,12 +354,12 @@ body {
   position: absolute;
   bottom: -4px;
   right: -4px;
-  background: #ffd166;
-  color: #161124;
+  background: #b89150;
+  color: #14120f;
   font-size: 10px;
   font-weight: 900;
   padding: 0 4px;
-  border: 1px solid #000;
+  border: 1px solid #080b0f;
   line-height: 13px;
 }
 
@@ -377,10 +380,10 @@ body {
 
 .wave-text {
   font-size: 12px;
-  color: var(--panel-highlight);
-  background: rgba(15, 13, 22, 0.78);
+  color: #e6dfd1;
+  background: rgba(16, 22, 28, 0.88);
   padding: 2px 10px;
-  border: 1px solid var(--panel-border);
+  border: 1px solid #6e5a44;
 }
 
 .hud-right {
@@ -406,39 +409,65 @@ body {
 .icon-btn {
   pointer-events: auto;
   cursor: pointer;
-  background: rgba(24, 32, 40, 0.92);
+  background: linear-gradient(180deg, #222b35 0%, #171e26 100%);
   color: var(--text-main);
   border: 2px solid #7d684a;
   padding: 6px 10px;
   font-size: 13px;
   font-weight: 700;
-  box-shadow: 0 3px 0 #080b0f;
-  transition: transform 0.08s, border-color 0.15s;
+  box-shadow: 0 3px 0 #080b0f, inset 0 1px 0 rgba(230, 188, 106, 0.2);
+  transition: transform 0.08s, border-color 0.15s, filter 0.15s;
 }
 
 .icon-btn:hover {
-  border-color: var(--panel-highlight);
+  border-color: #c7a258;
+  filter: brightness(1.08);
 }
 
 .icon-btn:active {
   transform: translateY(2px);
-  box-shadow: 0 1px 0 #09070e;
+  box-shadow: 0 1px 0 #080b0f;
 }
 
-/* Boss 警示横幅 */
+/* 按钮语义微变体（统一古教团锻铁低饱和色阶，绝不突兀荧光） */
+.icon-btn.btn-arcane {
+  background: linear-gradient(180deg, #263544 0%, #1a2530 100%);
+  border-color: #6f8ca3;
+  color: #d6e4ee;
+}
+
+.icon-btn.btn-parchment {
+  background: linear-gradient(180deg, #332c22 0%, #241f18 100%);
+  border-color: #9e8254;
+  color: #efe3c8;
+}
+
+.icon-btn.btn-verdant {
+  background: linear-gradient(180deg, #25403e 0%, #192d2c 100%);
+  border-color: #5f8c83;
+  color: #d8ebe6;
+}
+
+.icon-btn.btn-gold {
+  background: linear-gradient(180deg, #3b301f 0%, #261f14 100%);
+  border-color: #b89150;
+  color: #edd08c;
+}
+
+/* Boss 警示横幅（暗绯蜡印质感） */
 .boss-banner {
   position: absolute;
   top: 90px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(158, 17, 45, 0.92);
-  border: 3px solid #ffd166;
+  background: rgba(82, 24, 34, 0.94);
+  border: 2px solid #b89150;
   padding: 8px 24px;
   font-size: 16px;
   font-weight: 900;
-  color: #fff;
+  color: #f5ead6;
   letter-spacing: 2px;
-  box-shadow: 0 6px 0 #09070e;
+  box-shadow: 0 6px 0 #080b0f, inset 0 1px 0 rgba(230, 188, 106, 0.25);
   animation: pulseBanner 0.5s ease-in-out infinite alternate;
   z-index: 20;
 }
@@ -561,17 +590,17 @@ body {
 
 .hero-weapon-tag {
   font-size: 11px;
-  background: rgba(6, 214, 160, 0.15);
-  color: #06d6a0;
-  border: 1px solid #06d6a0;
+  background: rgba(63, 128, 120, 0.18);
+  color: #8cc4b9;
+  border: 1px solid #5f8c83;
   padding: 2px 8px;
 }
 
 .hero-skill-tag {
   font-size: 11px;
-  background: rgba(255, 209, 102, 0.12);
-  color: #ffe066;
-  border: 1px solid rgba(255, 209, 102, 0.6);
+  background: rgba(184, 145, 80, 0.16);
+  color: #e6c67c;
+  border: 1px solid #8c7250;
   padding: 2px 8px;
 }
 
@@ -579,9 +608,9 @@ body {
 .objective-text {
   font-size: 12px;
   font-weight: 900;
-  color: #ffe066;
-  background: rgba(15, 13, 22, 0.82);
-  border: 1px solid #e39a24;
+  color: #e6c67c;
+  background: rgba(16, 22, 28, 0.88);
+  border: 1px solid #8c7250;
   padding: 2px 10px;
   max-width: 340px;
   text-align: center;
@@ -590,9 +619,9 @@ body {
 .synergy-text {
   font-size: 11px;
   font-weight: 900;
-  color: #ff94ad;
-  background: rgba(15, 13, 22, 0.82);
-  border: 1px solid #ff94ad;
+  color: #d99aa5;
+  background: rgba(38, 22, 27, 0.88);
+  border: 1px solid #8c4854;
   padding: 2px 8px;
   max-width: 340px;
   text-align: center;
@@ -713,7 +742,7 @@ body {
 }
 
 .upgrade-card.is-new {
-  border-color: #06d6a0;
+  border-color: #5f8c83;
 }
 
 .upgrade-card.is-new:hover {
@@ -724,9 +753,9 @@ body {
   position: absolute;
   top: 8px;
   right: 8px;
-  background: #14101f;
+  background: #141a21;
   color: var(--panel-highlight);
-  border: 1px solid #4e426b;
+  border: 1px solid #6e5a44;
   font-size: 11px;
   font-weight: 900;
   padding: 2px 6px;
@@ -742,8 +771,8 @@ body {
   width: 44px;
   height: 44px;
   flex-shrink: 0;
-  background: #14101f;
-  border: 2px solid #4e426b;
+  background: #141a21;
+  border: 2px solid #6e5a44;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -772,46 +801,46 @@ body {
 }
 
 .badge-new {
-  background: #06d6a0;
-  color: #0d1b18;
+  background: #355e59;
+  color: #e6f2ef;
 }
 
 .badge-lv {
-  background: #ffd166;
-  color: #1c1507;
+  background: #b89150;
+  color: #161411;
 }
 
 .badge-heal {
-  background: #ef476f;
-  color: #fff;
+  background: #8c2d3d;
+  color: #f7e8e4;
 }
 
 .badge-curse {
-  background: #c9184a;
-  color: #ffe066;
+  background: #6e1f2d;
+  color: #e8c474;
 }
 
 .badge-mech {
-  background: #8c3dd9;
-  color: #f4e6ff;
+  background: #344a5e;
+  color: #dce9f2;
 }
 
 .upgrade-card.is-curse {
-  border-color: #ff4769;
-  background: #2c1927;
+  border-color: #8c3846;
+  background: #24191e;
 }
 
 .upgrade-card.is-curse:hover {
-  border-color: #ffe066;
-  background: #3a1f32;
+  border-color: #c7a258;
+  background: #2e2026;
 }
 
 .upgrade-pro {
   font-size: 12px;
   font-weight: 700;
-  color: #44f5ad;
-  background: rgba(6, 214, 160, 0.1);
-  border-left: 3px solid #44f5ad;
+  color: #8cc4b9;
+  background: rgba(63, 128, 120, 0.14);
+  border-left: 3px solid #5f8c83;
   padding: 3px 7px;
   line-height: 1.4;
 }
@@ -819,9 +848,9 @@ body {
 .upgrade-con {
   font-size: 12px;
   font-weight: 700;
-  color: #ff6b85;
-  background: rgba(255, 71, 105, 0.12);
-  border-left: 3px solid #ff4769;
+  color: #d9828f;
+  background: rgba(140, 45, 61, 0.18);
+  border-left: 3px solid #9e3d4c;
   padding: 3px 7px;
   line-height: 1.4;
 }
@@ -860,9 +889,9 @@ body {
   cursor: pointer;
   flex: 1;
   min-width: 120px;
-  background: #171324;
-  color: #b8a8d9;
-  border: 2px solid #3c3254;
+  background: #141a21;
+  color: #98a6b0;
+  border: 2px solid #4f585e;
   padding: 8px 12px;
   font-size: 13px;
   font-weight: 900;
@@ -870,14 +899,14 @@ body {
 }
 
 .archive-tab:hover {
-  border-color: #ffd166;
-  color: #fff;
+  border-color: #b89150;
+  color: #ece5d8;
 }
 
 .archive-tab.active {
-  background: #2b2140;
-  border-color: #ffd166;
-  color: #ffd166;
+  background: #262f38;
+  border-color: #c7a258;
+  color: #e6bc6a;
 }
 
 .archive-body {
@@ -893,9 +922,9 @@ body {
 }
 
 .lore-section-card {
-  background: #151121;
-  border: 2px solid #3c3254;
-  border-left: 4px solid #8c3dd9;
+  background: #141a21;
+  border: 2px solid #4f585e;
+  border-left: 4px solid #8c7250;
   padding: 12px 14px;
   display: flex;
   flex-direction: column;
@@ -905,19 +934,19 @@ body {
 .lore-section-tag {
   font-size: 11px;
   font-weight: 900;
-  color: #dc8cff;
+  color: #b8a37e;
   letter-spacing: 1px;
 }
 
 .lore-section-title {
   font-size: 15px;
   font-weight: 900;
-  color: #ffd166;
+  color: #e6bc6a;
 }
 
 .lore-section-body {
   font-size: 13px;
-  color: #d6cfe8;
+  color: #d6cfc2;
   line-height: 1.65;
 }
 
@@ -928,8 +957,8 @@ body {
 }
 
 .bestiary-card {
-  background: #181326;
-  border: 2px solid #4a2a42;
+  background: #181f26;
+  border: 2px solid #5c3a3e;
   padding: 10px 12px;
 }
 
@@ -942,18 +971,18 @@ body {
 
 .codex-filter-btn {
   cursor: pointer;
-  background: #171324;
-  color: #c2b8d9;
-  border: 2px solid #3c3254;
+  background: #141a21;
+  color: #aeb8bd;
+  border: 2px solid #4f585e;
   padding: 4px 10px;
   font-size: 12px;
   font-weight: 700;
 }
 
 .codex-filter-btn.active {
-  background: #2f2447;
-  border-color: #7bf5ff;
-  color: #7bf5ff;
+  background: #23303a;
+  border-color: #8c7250;
+  color: #e6bc6a;
 }
 
 .codex-grid {
@@ -963,8 +992,8 @@ body {
 }
 
 .codex-card {
-  background: #191529;
-  border: 2px solid #463b61;
+  background: #171f26;
+  border: 2px solid #54595c;
   padding: 10px;
   display: flex;
   flex-direction: column;
@@ -972,8 +1001,8 @@ body {
 }
 
 .codex-card.is-curse {
-  border-color: #9e2a45;
-  background: #241421;
+  border-color: #7d3440;
+  background: #21181b;
 }
 
 .codex-head {
@@ -997,49 +1026,49 @@ body {
 }
 
 .lore-page-card.unlocked {
-  background: #1c162b;
-  border: 2px solid #d49a3a;
+  background: #1e2429;
+  border: 2px solid #a88a54;
 }
 
 .lore-page-card.locked {
-  background: #14111f;
-  border: 2px dashed #3c3254;
+  background: #141a20;
+  border: 2px dashed #4a545c;
 }
 
 .lore-page-head {
   font-size: 12px;
   font-weight: 900;
-  color: #ffe066;
+  color: #e6bc6a;
 }
 
 .upgrade-desc {
   font-size: 13px;
-  color: #d6cfe8;
+  color: #d6cfc2;
   line-height: 1.55;
 }
 
-/* 按钮（古铜琥珀金质感） */
+/* 主行动按钮（沉稳氧化古铜渐变，去刺眼亮黄） */
 .primary-btn {
   cursor: pointer;
   align-self: center;
-  background: linear-gradient(180deg, #e6bc6a 0%, #b8843e 100%);
-  color: #161411;
-  border: 3px solid #080b0f;
-  box-shadow: 0 4px 0 #080b0f, inset 0 2px 0 rgba(255, 244, 214, 0.45);
+  background: linear-gradient(180deg, #8f6c3c 0%, #634824 100%);
+  color: #fff6e5;
+  border: 2px solid #c7a258;
+  box-shadow: 0 4px 0 #080b0f, inset 0 1px 0 rgba(255, 240, 200, 0.32);
   padding: 12px 32px;
   font-size: 17px;
   font-weight: 900;
   letter-spacing: 1px;
-  transition: transform 0.08s;
+  transition: transform 0.08s, filter 0.15s;
 }
 
 .primary-btn:hover {
-  filter: brightness(1.06);
+  filter: brightness(1.1);
 }
 
 .primary-btn:active {
   transform: translateY(3px);
-  box-shadow: 0 1px 0 #09070e;
+  box-shadow: 0 1px 0 #080b0f;
 }
 
 .controls-hint {
@@ -1052,10 +1081,10 @@ body {
 }
 
 .key-cap {
-  background: #14101f;
-  border: 1px solid #594b7a;
+  background: #141a21;
+  border: 1px solid #6e5a44;
   padding: 2px 6px;
-  color: #fff;
+  color: #ece5d8;
   font-weight: 700;
   margin-right: 4px;
 }
