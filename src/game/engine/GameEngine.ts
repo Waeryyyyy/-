@@ -5295,17 +5295,60 @@ export class GameEngine {
 
     ctx.restore();
 
-    // 15. 柔和暗角氛围光晕
+    // 14.8 主角周身柔和暖琥珀提灯/烛光光晕 + 主题专属飘浮氛围粒子（A+C 氛围签名）
+    ctx.save();
+    ctx.translate(this.viewW / 2, this.viewH / 2 + this.camOffsetY);
+    ctx.scale(this.worldScale, this.worldScale);
+    ctx.translate(Math.round(-this.camX + shakeX), Math.round(-this.camY + shakeY));
+    const lanternFlicker = 1 + Math.sin(nowSec * 9.5) * 0.04;
+    const heroGlow = ctx.createRadialGradient(
+      this.player.x,
+      this.player.y - 2,
+      6,
+      this.player.x,
+      this.player.y - 2,
+      105 * lanternFlicker
+    );
+    heroGlow.addColorStop(0, theme === 'ossuary' ? 'rgba(143, 230, 232, 0.14)' : 'rgba(230, 188, 106, 0.16)');
+    heroGlow.addColorStop(0.55, 'rgba(230, 188, 106, 0.05)');
+    heroGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = heroGlow;
+    ctx.beginPath();
+    ctx.arc(this.player.x, this.player.y - 2, 105 * lanternFlicker, 0, Math.PI * 2);
+    ctx.fill();
+
+    const ambientColor =
+      theme === 'ossuary'
+        ? '#b8e8f2'
+        : theme === 'abyss'
+        ? '#e88b45'
+        : theme === 'rift'
+        ? '#8fe6e8'
+        : '#e6bc6a';
+    const rHalfW = room.width / 2;
+    const rHalfH = room.height / 2;
+    for (let i = 0; i < 16; i++) {
+      const px = -rHalfW + ((i * 97 + nowSec * (6 + (i % 4) * 2.5)) % room.width);
+      const driftY = theme === 'ossuary' ? nowSec * (10 + (i % 3) * 4) : -nowSec * (7 + (i % 3) * 3);
+      const py = -rHalfH + ((((i * 61 + driftY) % room.height) + room.height) % room.height);
+      const alpha = 0.16 + Math.sin(nowSec * 2.6 + i * 1.4) * 0.12;
+      ctx.globalAlpha = Math.max(0.05, alpha);
+      ctx.fillStyle = ambientColor;
+      ctx.fillRect(Math.round(px), Math.round(py), i % 3 === 0 ? 3 : 2, i % 3 === 0 ? 3 : 2);
+    }
+    ctx.restore();
+
+    // 15. 冷峻板岩柔和暗角
     const grad = ctx.createRadialGradient(
       this.viewW / 2,
       this.viewH / 2,
-      Math.min(this.viewW, this.viewH) * 0.36,
+      Math.min(this.viewW, this.viewH) * 0.34,
       this.viewW / 2,
       this.viewH / 2,
-      Math.max(this.viewW, this.viewH) * 0.78
+      Math.max(this.viewW, this.viewH) * 0.8
     );
     grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    grad.addColorStop(1, 'rgba(10, 8, 18, 0.28)');
+    grad.addColorStop(1, 'rgba(8, 12, 17, 0.38)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, this.viewW, this.viewH);
 
@@ -6300,9 +6343,10 @@ export class GameEngine {
     scaleRatio: number
   ): void {
     const palettes: Record<string, { main: string; hi: string; lo: string; trim?: string }> = {
-      knight: { main: '#c9184a', hi: '#ff4769', lo: '#780e2e' },
-      ranger: { main: '#12b87c', hi: '#44f5ad', lo: '#0b6e4e', trim: '#ffe066' },
-      mage: { main: '#8c3dd9', hi: '#dc8cff', lo: '#4a1b82', trim: '#7bf5ff' }
+      // A+C 古教团低饱和披风：炭褐风衣 / 暗绯鸦羽围巾 / 墨青古铜法袍
+      knight: { main: '#4d413b', hi: '#6e5b52', lo: '#2f2724', trim: '#b89150' },
+      ranger: { main: '#96283f', hi: '#c23f56', lo: '#591625', trim: '#d9cfbc' },
+      mage: { main: '#255259', hi: '#3f7f87', lo: '#173438', trim: '#c7a258' }
     };
     const pal = palettes[heroId] ?? palettes.knight;
     const speed = Math.hypot(vx, vy);
@@ -6374,7 +6418,7 @@ export class GameEngine {
       ctx.rotate(drawAngle + Math.PI / 2);
       if (recoil > 0.25) {
         ctx.save();
-        ctx.strokeStyle = `rgba(123, 245, 255, ${recoil * 0.72})`;
+        ctx.strokeStyle = `rgba(230, 188, 106, ${recoil * 0.78})`;
         ctx.lineWidth = 4 * scaleRatio;
         ctx.beginPath();
         ctx.arc(0, -10 * scaleRatio, 18 * scaleRatio, -Math.PI * 0.78, -Math.PI * 0.22);
@@ -6383,79 +6427,90 @@ export class GameEngine {
       }
       drawPixelSprite(ctx, 'proj_sword', 0, -11 * scaleRatio, 1.48 * scaleRatio, false);
     } else if (hero.shotStyle === 'ranger_arrow') {
-      // 游侠：像素精灵反曲弓 + 银白弓弦 + 翡翠羽箭
+      // 鸦羽斥候：骨木复合弩 + 冷铁横弓 + 暗绯羽弩箭
       ctx.rotate(baseAngle);
-      const drawPull = recoil > 0 ? (1 - recoil) * 2 : 3.5;
+      const drawPull = recoil > 0 ? (1 - recoil) * 1.5 : 3;
       const s = scaleRatio;
-      // 弓弦
-      ctx.strokeStyle = '#e8f1ff';
-      ctx.lineWidth = 1.6 * s;
+      // 弩臂（深色木托）
+      ctx.fillStyle = '#110c1e';
+      ctx.fillRect(-5 * s, -2.5 * s, 16 * s, 5 * s);
+      ctx.fillStyle = '#6e4e3a';
+      ctx.fillRect(-4 * s, -1.5 * s, 14 * s, 3 * s);
+      // 弩弦
+      ctx.strokeStyle = '#d9cfbc';
+      ctx.lineWidth = 1.4 * s;
       ctx.beginPath();
-      ctx.moveTo(0, -11 * s);
-      ctx.lineTo(-drawPull * s, 0);
-      ctx.lineTo(0, 11 * s);
+      ctx.moveTo(7 * s, -10.5 * s);
+      ctx.lineTo((1.5 - drawPull * 0.4) * s, 0);
+      ctx.lineTo(7 * s, 10.5 * s);
       ctx.stroke();
-      // 深色描边弧
+      // 冷铁横弓弧
       ctx.strokeStyle = '#110c1e';
-      ctx.lineWidth = 6 * s;
+      ctx.lineWidth = 5 * s;
       ctx.beginPath();
-      ctx.arc(-2.5 * s, 0, 11.5 * s, -Math.PI * 0.46, Math.PI * 0.46);
+      ctx.moveTo(6 * s, -11 * s);
+      ctx.quadraticCurveTo(12 * s, 0, 6 * s, 11 * s);
       ctx.stroke();
-      // 弓身木色与金饰
-      ctx.strokeStyle = '#8a5036';
-      ctx.lineWidth = 3.2 * s;
+      ctx.strokeStyle = '#7d8a96';
+      ctx.lineWidth = 2.6 * s;
       ctx.beginPath();
-      ctx.arc(-2.5 * s, 0, 11.5 * s, -Math.PI * 0.44, Math.PI * 0.44);
+      ctx.moveTo(6 * s, -10.2 * s);
+      ctx.quadraticCurveTo(11.4 * s, 0, 6 * s, 10.2 * s);
       ctx.stroke();
-      ctx.fillStyle = '#ffe066';
-      ctx.fillRect(7.2 * s, -2.2 * s, 3 * s, 4.4 * s);
-      ctx.fillRect(-1 * s, -12.2 * s, 3 * s, 3 * s);
-      ctx.fillRect(-1 * s, 9.2 * s, 3 * s, 3 * s);
-      // 架在弦上的羽箭（发射瞬间回弹淡出）
+      // 架在弩槽上的骨白铁矢（发射瞬间隐去）
       if (recoil < 0.55) {
-        ctx.fillStyle = '#110c1e';
-        ctx.fillRect((-drawPull - 1) * s, -1.8 * s, (15 + drawPull) * s, 3.6 * s);
-        ctx.fillStyle = '#d4c3b0';
-        ctx.fillRect(-drawPull * s, -0.9 * s, (12 + drawPull) * s, 1.8 * s);
-        ctx.fillStyle = '#44f5ad';
-        ctx.fillRect(10.5 * s, -2.2 * s, 4 * s, 4.4 * s);
+        ctx.fillStyle = '#d9cfbc';
+        ctx.fillRect(0 * s, -0.9 * s, 12.5 * s, 1.8 * s);
+        ctx.fillStyle = '#96283f';
+        ctx.fillRect(10.5 * s, -2 * s, 3.6 * s, 4 * s);
       }
     } else {
-      // 贤者：黄金新月秘法法杖 + 悬浮脉动晶球
+      // 盲卷抄经僧：古铜星盘法杖 + 冰青星核
       const staffAngle = baseAngle + (recoil > 0 ? -recoil * 0.22 * facing : 0);
       ctx.rotate(staffAngle);
       const s = scaleRatio;
-      const orbPulse = 1 + Math.sin(nowSec * 7.5) * 0.18 + recoil * 0.55;
-      // 杖身描边与木杆
+      const orbPulse = 1 + Math.sin(nowSec * 6.5) * 0.16 + recoil * 0.5;
+      // 杖身
       ctx.fillStyle = '#110c1e';
-      ctx.fillRect(-6 * s, -2.4 * s, 21 * s, 4.8 * s);
-      ctx.fillStyle = '#8a5036';
-      ctx.fillRect(-5 * s, -1.4 * s, 18 * s, 2.8 * s);
-      ctx.fillStyle = '#d65715';
-      ctx.fillRect(-4 * s, -1.4 * s, 16 * s, 1.2 * s);
-      // 黄金新月杖头
-      ctx.fillStyle = '#e39a24';
-      ctx.fillRect(12 * s, -5 * s, 3.5 * s, 10 * s);
-      ctx.fillStyle = '#ffe066';
-      ctx.fillRect(13.5 * s, -6.5 * s, 3.5 * s, 3 * s);
-      ctx.fillRect(13.5 * s, 3.5 * s, 3.5 * s, 3 * s);
-      // 悬浮晶球光晕与核心
+      ctx.fillRect(-6 * s, -2.2 * s, 20 * s, 4.4 * s);
+      ctx.fillStyle = '#6b533b';
+      ctx.fillRect(-5 * s, -1.3 * s, 18 * s, 2.6 * s);
+      ctx.fillStyle = '#a88a54';
+      ctx.fillRect(-4 * s, -1.3 * s, 16 * s, 1.1 * s);
+      // 双环古铜星仪
       const orbX = 18 * s;
-      const orbR = 3.4 * s * orbPulse;
-      ctx.fillStyle = 'rgba(123, 245, 255, 0.35)';
+      const ringR = 6.2 * s;
+      ctx.strokeStyle = '#110c1e';
+      ctx.lineWidth = 3.2 * s;
       ctx.beginPath();
-      ctx.arc(orbX, 0, orbR * 1.9, 0, Math.PI * 2);
+      ctx.arc(orbX, 0, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#c7a258';
+      ctx.lineWidth = 1.6 * s;
+      ctx.beginPath();
+      ctx.arc(orbX, 0, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.save();
+      ctx.translate(orbX, 0);
+      ctx.rotate(nowSec * 1.4);
+      ctx.strokeStyle = '#e6bc6a';
+      ctx.lineWidth = 1.2 * s;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, ringR * 0.92, ringR * 0.36, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      // 冰青星核
+      const orbR = 2.6 * s * orbPulse;
+      ctx.fillStyle = 'rgba(143, 230, 232, 0.32)';
+      ctx.beginPath();
+      ctx.arc(orbX, 0, orbR * 2.0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#8c3dd9';
+      ctx.fillStyle = '#3f9ea8';
       ctx.beginPath();
       ctx.arc(orbX, 0, orbR, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#dc8cff';
-      ctx.beginPath();
-      ctx.arc(orbX - 0.8 * s, -0.8 * s, orbR * 0.55, 0, Math.PI * 2);
-      ctx.fill();
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(orbX - 1.2 * s, -1.2 * s, 1.6 * s, 1.6 * s);
+      ctx.fillRect(orbX - 1 * s, -1 * s, 1.5 * s, 1.5 * s);
     }
     ctx.restore();
 
@@ -6467,10 +6522,10 @@ export class GameEngine {
       const fy = y + 3 * scaleRatio + Math.sin(muzzleAngle) * tipDist;
       const flashColor =
         hero.shotStyle === 'sword_wave'
-          ? '#7bf5ff'
+          ? '#e6bc6a'
           : hero.shotStyle === 'ranger_arrow'
-          ? '#44f5ad'
-          : '#dc8cff';
+          ? '#7bf5ff'
+          : '#8fe6e8';
       const arm = (6 + fRatio * 9) * scaleRatio;
       ctx.save();
       ctx.translate(fx, fy);
@@ -7344,9 +7399,9 @@ export class GameEngine {
     ctx.restore();
 
     const heroSeats: Array<{ config: HeroConfig; x: number; y: number; name: string }> = [
-      { config: HERO_CONFIGS[0], x: -335, y: -85, name: '艾伦 · 骑士' },
-      { config: HERO_CONFIGS[1], x: -335, y: 45, name: '琳 · 游侠' },
-      { config: HERO_CONFIGS[2], x: -245, y: 115, name: '索菲亚 · 贤者' }
+      { config: HERO_CONFIGS[0], x: -335, y: -85, name: '艾伦 · 守夜人' },
+      { config: HERO_CONFIGS[1], x: -335, y: 45, name: '琳 · 斥候' },
+      { config: HERO_CONFIGS[2], x: -245, y: 115, name: '索菲亚 · 抄经僧' }
     ];
     for (const seat of heroSeats) {
       // 英雄脚下的复古圆木墩坐垫（带年轮木心）

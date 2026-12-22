@@ -7,7 +7,7 @@ import type { HeroConfig, SynergyConfig, UpgradeItemConfig, UpgradeItemId } from
 export const HERO_CONFIGS: HeroConfig[] = [
   {
     id: 'knight',
-    name: '星辉骑士 · 艾伦',
+    name: '断誓守夜人 · 艾伦',
     title: '近距压制手',
     description: '血量最厚，【圣银剑气弹】弹体大、天生多穿透 1 个敌人，但射程最短。',
     shotStyle: 'sword_wave',
@@ -28,7 +28,7 @@ export const HERO_CONFIGS: HeroConfig[] = [
   },
   {
     id: 'ranger',
-    name: '暗影游侠 · 琳',
+    name: '鸦羽斥候 · 琳',
     title: '高速连射手',
     description: '射速、移速、射程与暴击率最高，但血量最薄。',
     shotStyle: 'ranger_arrow',
@@ -49,7 +49,7 @@ export const HERO_CONFIGS: HeroConfig[] = [
   },
   {
     id: 'mage',
-    name: '秘法贤者 · 索菲亚',
+    name: '盲卷抄经僧 · 索菲亚',
     title: '控场泪弹师',
     description: '经典以撒泪弹手感！【秘法星泪】伤害与射速均衡，暴击率较高。',
     shotStyle: 'arcane_tear',

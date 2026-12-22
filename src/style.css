@@ -1,15 +1,14 @@
-/* 全局像素风样式与 UI 布局 */
-@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Noto+Sans+SC:wght@500;700;900&display=swap');
+/* 全局像素风样式与 UI 布局（A+C：深板岩 + 氧化青铜 + 暖琥珀羊皮金） */
 
 :root {
-  --bg-dark: #0f0d16;
-  --panel-bg: #1b1726;
-  --panel-border: #4e426b;
-  --panel-highlight: #ffd166;
-  --hp-color: #ef476f;
-  --xp-color: #06d6a0;
-  --text-main: #f4f1ea;
-  --text-muted: #9e95b5;
+  --bg-dark: #0c1015;
+  --panel-bg: #182028;
+  --panel-border: #7d684a;
+  --panel-highlight: #e6bc6a;
+  --hp-color: #d94c5f;
+  --xp-color: #3f9ea8;
+  --text-main: #ece5d8;
+  --text-muted: #98a6b0;
 }
 
 * {
@@ -87,16 +86,16 @@ body {
 
 .lobby-title-card {
   pointer-events: auto;
-  background: rgba(20, 16, 31, 0.9);
-  border: 2px solid #4e426b;
+  background: rgba(18, 24, 31, 0.92);
+  border: 2px solid #7d684a;
   padding: 7px 14px;
-  box-shadow: 0 3px 0 #09070e;
+  box-shadow: 0 3px 0 #080b0f;
 }
 
 .lobby-title {
   font-size: 15px;
   font-weight: 900;
-  color: #ffd166;
+  color: #e6bc6a;
 }
 
 .lobby-loadout {
@@ -221,15 +220,15 @@ body {
   position: relative;
   width: 100%;
   height: 18px;
-  background: #14101f;
-  border-bottom: 3px solid #09070e;
+  background: #12181f;
+  border-bottom: 3px solid #080b0f;
   box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.8);
 }
 
 .xp-bar-fill {
   height: 100%;
   width: 0%;
-  background: linear-gradient(90deg, #05b384 0%, #06d6a0 60%, #72efdd 100%);
+  background: linear-gradient(90deg, #276870 0%, #3f9ea8 60%, #8fe6e8 100%);
   transition: width 0.15s ease-out;
 }
 
@@ -393,27 +392,27 @@ body {
 }
 
 .stat-pill {
-  background: rgba(20, 16, 31, 0.88);
-  border: 2px solid var(--panel-border);
+  background: rgba(18, 24, 31, 0.9);
+  border: 2px solid #6e5a44;
   padding: 5px 10px;
   font-size: 13px;
   font-weight: 700;
   display: flex;
   align-items: center;
   gap: 6px;
-  box-shadow: 0 3px 0 #09070e;
+  box-shadow: 0 3px 0 #080b0f;
 }
 
 .icon-btn {
   pointer-events: auto;
   cursor: pointer;
-  background: rgba(27, 23, 38, 0.92);
+  background: rgba(24, 32, 40, 0.92);
   color: var(--text-main);
-  border: 2px solid var(--panel-border);
+  border: 2px solid #7d684a;
   padding: 6px 10px;
   font-size: 13px;
   font-weight: 700;
-  box-shadow: 0 3px 0 #09070e;
+  box-shadow: 0 3px 0 #080b0f;
   transition: transform 0.08s, border-color 0.15s;
 }
 
@@ -508,8 +507,8 @@ body {
 
 .hero-card {
   cursor: pointer;
-  background: #231e32;
-  border: 3px solid #4e426b;
+  background: #1d2630;
+  border: 3px solid #635443;
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -520,20 +519,20 @@ body {
 
 .hero-card:hover {
   transform: translateY(-3px);
-  border-color: #9e8fd1;
+  border-color: #a88a54;
 }
 
 .hero-card.selected {
   border-color: var(--panel-highlight);
-  background: #2d2642;
-  box-shadow: 0 0 0 2px #09070e, 0 0 18px rgba(255, 209, 102, 0.25);
+  background: #26313d;
+  box-shadow: 0 0 0 2px #080b0f, 0 0 16px rgba(230, 188, 106, 0.22);
 }
 
 .hero-preview-box {
   width: 78px;
   height: 78px;
-  background: radial-gradient(circle, #241f38 0%, #14101f 100%);
-  border: 2px solid #4e426b;
+  background: radial-gradient(circle, #2a3642 0%, #141a21 100%);
+  border: 2px solid #7d684a;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -617,9 +616,9 @@ body {
   width: 62px;
   height: 62px;
   padding: 0;
-  border: 2px solid #4e426b;
-  background: rgba(20, 16, 31, 0.92);
-  box-shadow: 0 3px 0 #09070e;
+  border: 2px solid #6e5a44;
+  background: rgba(18, 24, 31, 0.92);
+  box-shadow: 0 3px 0 #080b0f;
   cursor: pointer;
   overflow: hidden;
   display: flex;
@@ -627,15 +626,15 @@ body {
   align-items: center;
   justify-content: center;
   gap: 1px;
-  color: #d6cfe8;
+  color: #e6dfd1;
   font-family: inherit;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
 
 .skill-btn.is-ready {
-  border-color: #ffd166;
-  box-shadow: 0 0 10px rgba(255, 209, 102, 0.55), 0 3px 0 #09070e;
+  border-color: #c7a258;
+  box-shadow: 0 0 10px rgba(230, 188, 106, 0.42), 0 3px 0 #080b0f;
 }
 
 .skill-btn:active {
@@ -697,8 +696,8 @@ body {
 
 .upgrade-card {
   cursor: pointer;
-  background: #241e33;
-  border: 3px solid #594b7a;
+  background: #1d2630;
+  border: 3px solid #6e5a44;
   padding: 16px 14px;
   display: flex;
   flex-direction: column;
@@ -710,7 +709,7 @@ body {
 .upgrade-card:hover {
   transform: translateY(-4px);
   border-color: var(--panel-highlight);
-  background: #302847;
+  background: #26313d;
 }
 
 .upgrade-card.is-new {
@@ -1019,14 +1018,14 @@ body {
   line-height: 1.55;
 }
 
-/* 按钮 */
+/* 按钮（古铜琥珀金质感） */
 .primary-btn {
   cursor: pointer;
   align-self: center;
-  background: linear-gradient(180deg, #ffd166 0%, #f4a261 100%);
-  color: #191324;
-  border: 3px solid #09070e;
-  box-shadow: 0 4px 0 #09070e, inset 0 2px 0 rgba(255, 255, 255, 0.5);
+  background: linear-gradient(180deg, #e6bc6a 0%, #b8843e 100%);
+  color: #161411;
+  border: 3px solid #080b0f;
+  box-shadow: 0 4px 0 #080b0f, inset 0 2px 0 rgba(255, 244, 214, 0.45);
   padding: 12px 32px;
   font-size: 17px;
   font-weight: 900;
