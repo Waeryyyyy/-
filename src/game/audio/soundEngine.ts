@@ -8,15 +8,21 @@
 import { render } from './plinkfx/synth';
 import type { Sound } from './plinkfx/types';
 import {
+  arrowHit,
+  block,
   bowTwang,
   catMeow,
   chestOpen,
   clickSoft,
+  coinBag,
   coinSoft,
   crateBreak,
   doorHeavy,
+  enemyDie,
+  explosionSmall,
   fireball,
   fireLoop,
+  gameOver,
   gem,
   heal,
   hit,
@@ -25,9 +31,12 @@ import {
   hurt,
   key,
   levelUp,
+  lightning,
   magicMissile,
   pause,
   save,
+  sparkle,
+  swordHit,
   teleport,
   thunderFar,
   unpause,
@@ -516,8 +525,18 @@ export class SoundEngine {
 
   // === 全部采用 plinkfx 物理合成 CC0 音效（4 变体轮换、温润耐听）===
 
-  public playHit(): void {
-    this.playPlink(hit, { volume: 0.34, rate: 0.92, cooldownMs: 44 });
+  public playHit(style: 'default' | 'sword' | 'arrow' = 'default'): void {
+    if (style === 'sword') {
+      this.playPlink(swordHit, { volume: 0.28, rate: 0.94, cooldownMs: 48 });
+    } else if (style === 'arrow') {
+      this.playPlink(arrowHit, { volume: 0.3, rate: 0.96, cooldownMs: 44 });
+    } else {
+      this.playPlink(hit, { volume: 0.34, rate: 0.92, cooldownMs: 44 });
+    }
+  }
+
+  public playBlock(): void {
+    this.playPlink(block, { volume: 0.38, rate: 0.95, cooldownMs: 70 });
   }
 
   public playCrit(): void {
@@ -530,7 +549,7 @@ export class SoundEngine {
       this.playPlink(thunderFar, { volume: 0.55, rate: 0.85, cooldownMs: 120 });
       this.playPlink(victory, { volume: 0.42, bus: 'ui', cooldownMs: 120 });
     } else {
-      this.playPlink(hit, { volume: 0.32, rate: 0.72, cooldownMs: 50 });
+      this.playPlink(enemyDie, { volume: 0.24, rate: 0.88, cooldownMs: 55 });
     }
   }
 
@@ -571,7 +590,15 @@ export class SoundEngine {
   }
 
   public playLightning(): void {
-    this.playPlink(thunderFar, { volume: 0.36, rate: 1.05, cooldownMs: 130 });
+    this.playPlink(lightning, { volume: 0.34, rate: 0.96, cooldownMs: 120 });
+  }
+
+  public playExplosion(): void {
+    this.playPlink(explosionSmall, { volume: 0.38, rate: 0.94, cooldownMs: 90 });
+  }
+
+  public playSparkle(): void {
+    this.playPlink(sparkle, { volume: 0.32, rate: 0.92, bus: 'ui', cooldownMs: 140 });
   }
 
   public playNova(): void {
@@ -591,6 +618,15 @@ export class SoundEngine {
 
   public playCoin(): void {
     this.playPlink(coinSoft, { volume: 0.28, rate: 0.84, bus: 'ui', cooldownMs: 50 });
+  }
+
+  public playCoinBag(): void {
+    this.playPlink(coinBag, { volume: 0.34, rate: 0.92, bus: 'ui', cooldownMs: 120 });
+  }
+
+  public playGameOver(): void {
+    this.duckAmbience(1.1);
+    this.playPlink(gameOver, { volume: 0.42, rate: 0.95, bus: 'ui', cooldownMs: 300 });
   }
 
   public playUiClick(): void {

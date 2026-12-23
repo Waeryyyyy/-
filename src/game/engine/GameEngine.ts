@@ -442,6 +442,7 @@ export class GameEngine {
       const cfg = SYNERGY_CONFIGS.find((s) => s.id === id);
       if (!cfg) continue;
       this.sound.playLevelUp();
+      this.sound.playSparkle();
       this.spawnParticles(this.player.x, this.player.y, '#ffe066', 20, 170);
       this.spawnFloatingText(this.player.x, this.player.y - 46, `✨ 协同觉醒：${cfg.name}`, '#ffe066', 1.25);
       this.callbacks.onChestOpened(`✨ 道具协同觉醒【${cfg.name}】：${cfg.desc}`);
@@ -3480,7 +3481,7 @@ export class GameEngine {
         this.damageEnemy(e, damage, x, y, 130);
       }
     }
-    this.sound.playNova();
+    this.sound.playExplosion();
   }
 
   // === 敌方弹幕 / 地面预警 / 毒潭 / 星穹护刃 ===
@@ -3979,7 +3980,7 @@ export class GameEngine {
       } else if (e.configId === 'acolyte') {
         // === 执灯侍僧：不主动进攻，与玩家保持距离；周期性为周围魔物治疗（光环减伤见 isEnemyWarded）===
         e.facing = dx >= 0 ? 1 : -1;
-        if (state === 'recover') {
+        if (state === 'recover' || state === 'windup') {
           if (e.aiTimer <= 0) e.aiState = 'chase';
         } else {
           if (dist < 230) {
@@ -4012,6 +4013,8 @@ export class GameEngine {
               maxTimer: 0.3,
               color: '#44f5ad'
             });
+            e.aiState = 'windup';
+            e.aiTimer = 0.55;
             if (healed > 0) {
               this.spawnFloatingText(e.x, e.y - e.radius - 12, `祝祷 +${healed}`, '#44f5ad', 0.95);
             }
@@ -4184,13 +4187,17 @@ export class GameEngine {
     enemy.vx += (dx / d) * kb;
     enemy.vy += (dy / d) * kb;
 
-    if (isCrit) {
+    if (blocked) {
+      this.sound.playBlock();
+    } else if (isCrit) {
       this.sound.playCrit();
-      if (!blocked && enemy.hp > 0) {
+      if (enemy.hp > 0) {
         this.feedback('medium', enemy.x, enemy.y, '#e8c474');
       }
     } else {
-      this.sound.playHit();
+      const hitStyle =
+        this.selectedHeroId === 'knight' ? 'sword' : this.selectedHeroId === 'ranger' ? 'arrow' : 'default';
+      this.sound.playHit(hitStyle);
     }
     const dmgLabel = blocked ? `格挡 ${dmg}` : warded ? `庇护 ${dmg}` : isCrit ? `${dmg}!` : `${dmg}`;
     const dmgColor = blocked ? '#aab8d4' : warded ? '#44f5ad' : isCrit ? '#ffd166' : '#ffffff';
@@ -4450,7 +4457,7 @@ export class GameEngine {
       let diff = Math.abs(Math.atan2(srcY - this.player.y, srcX - this.player.x) - this.player.aimAngle);
       if (diff > Math.PI) diff = Math.PI * 2 - diff;
       if (diff < 1.75) {
-        this.sound.playHit();
+        this.sound.playBlock();
         this.spawnParticles(this.player.x, this.player.y, '#7bf5ff', 8, 140);
         this.spawnFloatingText(this.player.x, this.player.y - 30, '格挡!', '#7bf5ff', 1.1);
         return;
@@ -4555,6 +4562,7 @@ export class GameEngine {
     }
 
     if (this.player.hp <= 0) {
+      this.sound.playGameOver();
       this.commitRunRewards(false);
       this.emitHud();
       this.setPhase('gameover');
@@ -4610,12 +4618,12 @@ export class GameEngine {
       this.sound.playGem();
       this.gainXp(item.value);
     } else if (item.kind === 'meat') {
-      this.sound.playGem();
+      this.sound.playHeal();
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + item.value);
       this.spawnFloatingText(this.player.x, this.player.y - 24, `+${item.value} HP`, '#06d6a0', 1.15);
       this.sayCat('好香的肉!');
     } else if (item.kind === 'magnet_orb') {
-      this.sound.playChest();
+      this.sound.playSparkle();
       for (const p of this.pickups) {
         if (p.kind !== 'chest') p.magnetized = true;
       }
@@ -4625,14 +4633,18 @@ export class GameEngine {
       const pawLv = this.player.upgrades.greedy_paw ?? 0;
       const gained = Math.round(item.value * (1 + pawLv * 0.5));
       this.player.gold = (this.player.gold ?? 0) + gained;
-      this.sound.playCoin();
+      if (gained >= 12) {
+        this.sound.playCoinBag();
+      } else {
+        this.sound.playCoin();
+      }
       this.spawnFloatingText(this.player.x + 10, this.player.y - 24, `+${gained} 金币`, '#ffd166', 0.95);
       if (pawLv > 0) {
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + pawLv * 2);
       }
     } else if (item.kind === 'key') {
       this.player.keys = (this.player.keys ?? 0) + 1;
-      this.sound.playChest();
+      this.sound.playKeyPickup();
       this.spawnFloatingText(this.player.x, this.player.y - 24, '+1 钥匙', '#aab8d4', 1.05);
       this.sayCat('喵!捡到钥匙!');
     } else if (item.kind === 'chest') {
@@ -5292,29 +5304,53 @@ export class GameEngine {
         bobY = -Math.abs(Math.sin(animPhase * 1.3)) * 2.5;
       }
 
-      const bossAtlasDrawn =
-        enemy.isBoss &&
-        isEntityAtlasId(enemy.configId) &&
+      const enemyAtlasKey = enemy.isBoss ? enemy.configId : `enemy_${enemy.configId}`;
+      const isActionPose =
+        enemy.aiState === 'windup' || enemy.aiState === 'shoot_windup' || enemy.aiState === 'dash';
+      let enemyFrameIdx: 0 | 1 | 2 | 3 = isActionPose
+        ? 3
+        : Math.floor(animPhase * (enemy.isBoss ? 1.15 : 1.35)) % 2 === 0
+        ? 1
+        : 2;
+      if (!isActionPose && enemy.configId === 'bat') {
+        const batSeq: Array<0 | 1 | 2> = [0, 1, 2, 1];
+        enemyFrameIdx = batSeq[((Math.floor(animPhase * 1.8) % 4) + 4) % 4];
+      } else if (!isActionPose && enemy.configId === 'slime') {
+        const slimeSeq: Array<0 | 1 | 2> = [0, 1, 2, 1];
+        enemyFrameIdx = slimeSeq[((Math.floor(animPhase * 1.35) % 4) + 4) % 4];
+      }
+      const enemyDrawSize = enemy.isBoss
+        ? Math.round(enemy.radius * 3.55)
+        : enemy.configId === 'acolyte'
+        ? Math.round(enemy.radius * 3.7)
+        : enemy.configId === 'bat'
+        ? Math.round(enemy.radius * 3.55)
+        : enemy.configId === 'skeleton'
+        ? Math.round(enemy.radius * 3.5)
+        : enemy.configId === 'knight'
+        ? Math.round(enemy.radius * 3.3)
+        : Math.round(enemy.radius * 3.25);
+      const enemyAnchorY =
+        enemy.configId === 'boss_eye' ? 0.5 : enemy.configId === 'bat' ? 0.54 : 0.64;
+
+      const entityAtlasDrawn =
+        isEntityAtlasId(enemyAtlasKey) &&
         drawEntityAtlasFrame(
           ctx,
-          enemy.configId,
-          enemy.aiState === 'windup' || enemy.aiState === 'shoot_windup'
-            ? 3
-            : Math.floor(animPhase * 1.15) % 2 === 0
-            ? 1
-            : 2,
+          enemyAtlasKey,
+          enemyFrameIdx,
           enemy.x,
           enemy.y + bobY,
-          Math.round(enemy.radius * 3.55),
+          enemyDrawSize,
           enemy.facing < 0,
-          enemy.hitFlashTimer > 0 || enemy.aiState === 'windup',
+          enemy.hitFlashTimer > 0 || (enemy.aiState === 'windup' && enemy.configId !== 'acolyte'),
           tilt,
           squashX,
           squashY,
-          enemy.configId === 'boss_eye' ? 0.5 : 0.64
+          enemyAnchorY
         );
 
-      if (!bossAtlasDrawn) {
+      if (!entityAtlasDrawn) {
         drawPixelSprite(
           ctx,
           spriteId,
