@@ -80,7 +80,8 @@ export function drawEntityAtlasFrame(
   rotation = 0,
   squashX = 1,
   squashY = 1,
-  anchorY = 0.56
+  anchorY = 0.56,
+  flashColor = "#ffffff"
 ): boolean {
   const img = getAtlasImage(id);
   if (!img) return false;
@@ -101,13 +102,15 @@ export function drawEntityAtlasFrame(
       flashCtx = flashCanvas.getContext("2d");
     }
     if (flashCanvas && flashCtx) {
-      flashCanvas.width = meta.frameSize;
-      flashCanvas.height = meta.frameSize;
+      if (flashCanvas.width !== meta.frameSize || flashCanvas.height !== meta.frameSize) {
+        flashCanvas.width = meta.frameSize;
+        flashCanvas.height = meta.frameSize;
+      }
       flashCtx.imageSmoothingEnabled = false;
       flashCtx.clearRect(0, 0, meta.frameSize, meta.frameSize);
       flashCtx.drawImage(img, sx, 0, meta.frameSize, meta.frameSize, 0, 0, meta.frameSize, meta.frameSize);
       flashCtx.globalCompositeOperation = "source-in";
-      flashCtx.fillStyle = "#fff4dc";
+      flashCtx.fillStyle = flashColor;
       flashCtx.fillRect(0, 0, meta.frameSize, meta.frameSize);
       flashCtx.globalCompositeOperation = "source-over";
       ctx.drawImage(flashCanvas, 0, 0, meta.frameSize, meta.frameSize, -half, -drawSize * anchorY, drawSize, drawSize);

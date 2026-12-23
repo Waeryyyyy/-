@@ -87,6 +87,7 @@ import type {
   RoomEventModalData,
   RoomType,
   RunSaveData,
+  SlashArcInstance,
   SpriteId,
   StageData,
   TelegraphHazard,
@@ -146,10 +147,14 @@ export class GameEngine {
   private camY = 0;
   private shakeTimer = 0;
   private shakeIntensity = 0;
-  // 专业打击感状态：trauma² 平方衰减震屏 + 抗重叠 hitStop 顿帧（独立于慢动作与真实时间）
+  // 专业打击感状态：trauma² 震屏 + 4档分层顿帧 + 定向镜头冲击 + 暴击/重击微缩放
   private trauma = 0;
   private traumaTime = 0;
   private hitStopUntilMs = 0;
+  private lastMicroHitStopMs = 0;
+  private camPunchX = 0;
+  private camPunchY = 0;
+  private hitZoom = 0;
   private runSeed = generateRunSeed();
   private isDailyRun = false;
   // 本局重随计数与 Boss 破防转阶段进度（60% / 30%）
@@ -212,6 +217,7 @@ export class GameEngine {
   private catResonanceNotified = false;
   private lightnings: LightningBoltEffect[] = [];
   private novas: NovaEffect[] = [];
+  private slashArcs: SlashArcInstance[] = [];
   private pickups: PickupInstance[] = [];
   private particles: ParticleInstance[] = [];
   private floatingTexts: FloatingText[] = [];
@@ -332,10 +338,23 @@ export class GameEngine {
       this.lastFrameTime = now;
       const dt = Math.max(0, Math.min(rawDt, 0.05));
 
-      // trauma 震屏永远按真实时间衰减，保证顿帧期间画面震颤自然落回静止
+      // trauma 震屏、定向镜头冲击与微缩放按真实时间衰减，顿帧期间画面依旧有弹性张力
       if (this.trauma > 0) {
         this.trauma = Math.max(0, this.trauma - dt * 2.1);
         this.traumaTime += dt * 32;
+      }
+      if (Math.abs(this.camPunchX) > 0.05 || Math.abs(this.camPunchY) > 0.05) {
+        const punchDecay = Math.exp(-22 * dt);
+        this.camPunchX *= punchDecay;
+        this.camPunchY *= punchDecay;
+      } else {
+        this.camPunchX = 0;
+        this.camPunchY = 0;
+      }
+      if (this.hitZoom > 0.0004) { 
+        this.hitZoom *= Math.exp(-18 * dt);
+      } else {
+        this.hitZoom = 0;
       }
 
       if (this.phase === 'lobby' && !this.lobbyModalOpen) {
@@ -3056,6 +3075,46 @@ export class GameEngine {
       });
     }
 
+    // 生成对应武器的动态挥砍刀光 / 弓弦气浪 / 奥术施法弧光
+    const swingSign = this.heroSwingSign;
+    if (this.slashArcs.length >= 16) this.slashArcs.shift();
+    const isSword = hero.shotStyle === 'sword_wave';
+    const isArrow = hero.shotStyle === 'ranger_arrow';
+    this.slashArcs.push({
+      x: this.player.x + Math.cos(baseAngle) * (isSword ? 14 : 18),
+      y: this.player.y + Math.sin(baseAngle) * (isSword ? 14 : 18),
+      angle: baseAngle,
+      swingSign,
+      radius: (isSword ? 42 : isArrow ? 26 : 30) * (1 + u.heavy_caliber * 0.22),
+      arcSpan: isSword ? 2.15 : isArrow ? 1.15 : 1.45,
+      color: trailColor,
+      coreColor: isSword ? '#fffdf5' : isArrow ? '#e8fff5' : '#f2fbff',
+      style: isSword ? 'sword' : isArrow ? 'arrow' : 'arcane',
+      timer: isSword ? 0.165 : 0.125,
+      maxTimer: isSword ? 0.165 : 0.125
+    });
+    // 挥砍刀尖飞溅 2 粒轻盈火星
+    if (isSword && this.particles.length < 340) {
+      for (let s = 0; s < 2; s++) {
+        const sa = baseAngle + swingSign * (0.45 + s * 0.45);
+        const spd = 110 + Math.random() * 80;
+        this.particles.push({
+          x: this.player.x + Math.cos(sa) * 32,
+          y: this.player.y + Math.sin(sa) * 32,
+          vx: Math.cos(sa + swingSign * 0.5) * spd,
+          vy: Math.sin(sa + swingSign * 0.5) * spd,
+          size: 2,
+          color: s === 0 ? '#ffffff' : trailColor,
+          life: 0.16,
+          maxLife: 0.16,
+          kind: 'spark',
+          length: 9,
+          drag: 9,
+          additive: true
+        });
+      }
+    }
+
     this.heroRecoil = 1;
     this.heroSwingSign *= -1;
     this.heroMuzzleFlash = 0.085;
@@ -3736,6 +3795,9 @@ export class GameEngine {
       if (e.hitFlashTimer > 0) {
         e.hitFlashTimer = Math.max(0, e.hitFlashTimer - dt);
       }
+      if (e.hitSquashTimer && e.hitSquashTimer > 0) {
+        e.hitSquashTimer = Math.max(0, e.hitSquashTimer - dt);
+      }
 
       // 守护圣烛：靠近圣烛的近战魔物会被圣烛吸引，转而啃噬它（射手与侍僧不受影响）
       const candle = this.roomCandle;
@@ -4197,27 +4259,45 @@ export class GameEngine {
     }
 
     enemy.hp -= dmg;
-    enemy.hitFlashTimer = 0.1;
+    enemy.hitFlashTimer = isCrit ? 0.13 : 0.1;
+    enemy.hitSquashTimer = isCrit ? 0.16 : 0.13;
+    enemy.hitCritFlash = isCrit;
     this.player.totalDamageDealt += dmg;
 
     const dx = enemy.x - srcX;
     const dy = enemy.y - srcY;
     const d = Math.hypot(dx, dy) || 1;
-    const kb = knockbackForce * (blocked ? 0.35 : 1) * (1 - enemy.knockbackResist);
-    enemy.vx += (dx / d) * kb;
-    enemy.vy += (dy / d) * kb;
+    const nx = dx / d;
+    const ny = dy / d;
+    enemy.hitDirX = nx;
+    enemy.hitDirY = ny;
+    const kb = knockbackForce * (blocked ? 0.38 : isCrit ? 1.18 : 1.05) * (1 - enemy.knockbackResist);
+    enemy.vx += nx * kb;
+    enemy.vy += ny * kb;
+
+    const impactX = enemy.x - nx * enemy.radius * 0.35;
+    const impactY = enemy.y - ny * enemy.radius * 0.35;
+    const impactAngle = Math.atan2(ny, nx);
+    const impactColor = blocked ? '#b8d0f0' : isCrit ? '#ffd166' : '#ffe6b8';
+    this.spawnHitImpact(impactX, impactY, impactAngle, impactColor, isCrit, blocked, kb >= 60);
 
     if (blocked) {
       this.sound.playBlock();
+      if (enemy.hp > 0) {
+        this.feedback('small', impactX, impactY, undefined, nx, ny);
+      }
     } else if (isCrit) {
       this.sound.playCrit();
       if (enemy.hp > 0) {
-        this.feedback('medium', enemy.x, enemy.y, '#e8c474');
+        this.feedback('medium', impactX, impactY, '#e8c474', nx, ny);
       }
     } else {
       const hitStyle =
         this.selectedHeroId === 'knight' ? 'sword' : this.selectedHeroId === 'ranger' ? 'arrow' : 'default';
       this.sound.playHit(hitStyle);
+      if (enemy.hp > 0) {
+        this.feedback('micro', impactX, impactY, undefined, nx, ny);
+      }
     }
     const dmgLabel = blocked ? `格挡 ${dmg}` : warded ? `庇护 ${dmg}` : isCrit ? `${dmg}!` : `${dmg}`;
     const dmgColor = blocked ? '#aab8d4' : warded ? '#44f5ad' : isCrit ? '#ffd166' : '#ffffff';
@@ -4226,7 +4306,7 @@ export class GameEngine {
       enemy.y - enemy.radius,
       dmgLabel,
       dmgColor,
-      blocked || warded ? 0.85 : isCrit ? 1.25 : 0.95
+      blocked || warded ? 0.85 : isCrit ? 1.28 : 0.96
     );
 
     if (enemy.hp <= 0) {
@@ -4272,20 +4352,47 @@ export class GameEngine {
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + 3);
     }
     this.sound.playKill(enemy.isBoss || enemy.isElite);
+    const killColor = enemy.isBoss ? '#c77dff' : enemy.isElite ? '#ffd166' : '#ef476f';
     if (enemy.isBoss) {
-      this.feedback('large', enemy.x, enemy.y, '#c77dff');
+      this.feedback('large', enemy.x, enemy.y, killColor, enemy.hitDirX, enemy.hitDirY);
     } else if (enemy.isElite) {
-      this.feedback('medium', enemy.x, enemy.y, '#ffd166');
+      this.feedback('medium', enemy.x, enemy.y, killColor, enemy.hitDirX, enemy.hitDirY);
     } else {
-      this.feedback('small', enemy.x, enemy.y);
+      this.feedback('small', enemy.x, enemy.y, undefined, enemy.hitDirX, enemy.hitDirY);
     }
-    this.spawnParticles(
-      enemy.x,
-      enemy.y,
-      enemy.isBoss ? '#c77dff' : enemy.isElite ? '#ffd166' : '#ef476f',
-      enemy.isBoss ? 28 : 7,
-      enemy.isBoss ? 220 : 100
-    );
+    this.particles.push({
+      x: enemy.x,
+      y: enemy.y,
+      vx: 0,
+      vy: 0,
+      size: enemy.isBoss ? 3.5 : 2,
+      color: killColor,
+      life: enemy.isBoss ? 0.34 : 0.2,
+      maxLife: enemy.isBoss ? 0.34 : 0.2,
+      kind: 'ring',
+      maxRadius: enemy.isBoss ? 86 : enemy.isElite ? 48 : 30,
+      additive: true
+    });
+    const emberCount = enemy.isBoss ? 22 : enemy.isElite ? 12 : 7;
+    for (let k = 0; k < emberCount; k++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = (enemy.isBoss ? 210 : 125) * (0.45 + Math.random() * 0.75);
+      const maxLife = 0.28 + Math.random() * 0.28;
+      this.particles.push({
+        x: enemy.x,
+        y: enemy.y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 45,
+        size: enemy.isBoss ? 3 + (k % 3) : 2 + (k % 2),
+        color: k % 3 === 0 ? '#fff2cc' : killColor,
+        life: maxLife,
+        maxLife,
+        kind: 'ember',
+        gravity: 280,
+        drag: 3.2,
+        additive: k % 2 === 0
+      });
+    }
 
     const greedLv = this.player.upgrades.greed_curse;
 
@@ -4809,12 +4916,22 @@ export class GameEngine {
       if (this.novas[i].timer <= 0) this.novas.splice(i, 1);
     }
 
+    for (let i = this.slashArcs.length - 1; i >= 0; i--) {
+      this.slashArcs[i].timer -= dt;
+      if (this.slashArcs[i].timer <= 0) this.slashArcs.splice(i, 1);
+    }
+
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vx *= Math.exp(-5 * dt);
-      p.vy *= Math.exp(-5 * dt);
+      if (p.gravity) {
+        p.vy += p.gravity * dt;
+      }
+      const drag = p.drag ?? 5;
+      const decay = Math.exp(-drag * dt);
+      p.vx *= decay;
+      p.vy *= decay;
       p.life -= dt;
       if (p.life <= 0) this.particles.splice(i, 1);
     }
@@ -4848,6 +4965,94 @@ export class GameEngine {
     }
   }
 
+  /**
+   * 生成细腻的分层命中粒子：定向拉伸火花 + 瞬时十字斩击闪光 + 暴击/格挡冲击环 + 击退脚下尘雾
+   */
+  private spawnHitImpact(
+    x: number,
+    y: number,
+    dirAngle: number,
+    color: string,
+    isCrit: boolean,
+    blocked: boolean,
+    heavyKnockback: boolean
+  ): void {
+    if (this.particles.length > 340) {
+      this.particles.splice(0, this.particles.length - 300);
+    }
+    this.particles.push({
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      size: isCrit ? 16 : blocked ? 11 : 10,
+      color: isCrit ? '#fff3b0' : blocked ? '#cfe5ff' : '#ffffff',
+      life: isCrit ? 0.11 : 0.08,
+      maxLife: isCrit ? 0.11 : 0.08,
+      kind: 'slash_mark',
+      angle: dirAngle + (Math.random() - 0.5) * 0.45,
+      additive: true
+    });
+
+    const sparkCount = isCrit ? 9 : blocked ? 6 : 5;
+    const spread = blocked ? 1.5 : 0.85;
+    const baseAng = blocked ? dirAngle + Math.PI : dirAngle;
+    for (let i = 0; i < sparkCount; i++) {
+      const ang = baseAng + (Math.random() - 0.5) * spread;
+      const spd = (isCrit ? 260 : 190) * (0.55 + Math.random() * 0.65);
+      const maxLife = (isCrit ? 0.22 : 0.16) + Math.random() * 0.08;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        size: isCrit ? 2.2 : 1.7,
+        color: i === 0 ? '#ffffff' : color,
+        life: maxLife,
+        maxLife,
+        kind: 'spark',
+        length: isCrit ? 13 : 9,
+        drag: 8.5,
+        additive: true
+      });
+    }
+
+    if (isCrit || blocked) {
+      this.particles.push({
+        x,
+        y,
+        vx: 0,
+        vy: 0,
+        size: isCrit ? 2.2 : 1.6,
+        color: isCrit ? '#ffd166' : '#a8d5ff',
+        life: 0.18,
+        maxLife: 0.18,
+        kind: 'ring',
+        maxRadius: isCrit ? 34 : 22,
+        additive: true
+      });
+    }
+
+    if (heavyKnockback) {
+      for (let d = 0; d < 3; d++) {
+        const ang = dirAngle + Math.PI + (Math.random() - 0.5) * 1.1;
+        const spd = 28 + Math.random() * 40;
+        this.particles.push({
+          x: x + (Math.random() - 0.5) * 8,
+          y: y + 10,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 8,
+          size: 4 + Math.random() * 3,
+          color: '#b8b2a6',
+          life: 0.24,
+          maxLife: 0.24,
+          kind: 'smoke',
+          drag: 4.5
+        });
+      }
+    }
+  }
+
   private spawnFloatingText(x: number, y: number, text: string, color: string, scale = 1): void {
     // 玩家关闭伤害数字时，仅保留中文状态提示（如 格挡! / 眩晕!），隐藏纯数字跳字
     if (!this.settings.showDamageNumbers && /^[+\-]?\d+$/.test(text.trim())) {
@@ -4869,23 +5074,53 @@ export class GameEngine {
   }
 
   /**
-   * 统一分级打击反馈总线（small / medium / large）
-   * 集中管理 trauma² 震屏、hit-stop 顿帧与火花反馈，保持整款游戏手感比例一致
+   * 统一 4 档分级打击反馈总线（micro / small / medium / large）
+   * 集中管理分层顿帧（带高频节流防卡顿）、trauma² 震屏、定向镜头冲击与暴击微缩放
    */
-  private feedback(tier: 'small' | 'medium' | 'large', x: number, y: number, color?: string): void {
+  private feedback(
+    tier: 'micro' | 'small' | 'medium' | 'large',
+    x: number,
+    y: number,
+    color?: string,
+    dirX = 0,
+    dirY = 0
+  ): void {
+    const shakeMult = Math.max(0, this.settings.screenShake);
+    const applyPunch = (mag: number) => {
+      if (shakeMult <= 0 || (dirX === 0 && dirY === 0)) return;
+      this.camPunchX = Math.max(-12, Math.min(12, this.camPunchX + dirX * mag * shakeMult));
+      this.camPunchY = Math.max(-12, Math.min(12, this.camPunchY + dirY * mag * shakeMult));
+    };
+
+    if (tier === 'micro') {
+      this.addTrauma(0.08);
+      applyPunch(2.6);
+      const now = performance.now();
+      if (now - this.lastMicroHitStopMs >= 55) {
+        this.lastMicroHitStopMs = now;
+        this.addHitStop(0.016);
+      }
+      return;
+    }
     if (tier === 'small') {
-      this.addTrauma(0.14);
+      this.addTrauma(0.16);
+      applyPunch(4.2);
+      this.addHitStop(0.026);
       if (color) this.spawnParticles(x, y, color, 4, 85);
       return;
     }
     if (tier === 'medium') {
-      this.addTrauma(0.32);
-      this.addHitStop(0.036);
+      this.addTrauma(0.34);
+      applyPunch(6.5);
+      this.hitZoom = Math.min(0.036, Math.max(this.hitZoom, 0.018 * shakeMult));
+      this.addHitStop(0.044);
       if (color) this.spawnParticles(x, y, color, 8, 130);
       return;
     }
-    this.addTrauma(0.62);
-    this.addHitStop(0.075);
+    this.addTrauma(0.64);
+    applyPunch(9.5);
+    this.hitZoom = Math.min(0.045, Math.max(this.hitZoom, 0.032 * shakeMult));
+    this.addHitStop(0.082);
     if (color) this.spawnParticles(x, y, color, 14, 175);
   }
 
@@ -5050,12 +5285,13 @@ export class GameEngine {
     const traumaPower = this.trauma * this.trauma * Math.max(0, this.settings.screenShake);
     const traumaX = traumaPower > 0.001 ? Math.sin(this.traumaTime * 1.7) * 9 * traumaPower : 0;
     const traumaY = traumaPower > 0.001 ? Math.sin(this.traumaTime * 2.3) * 6.5 * traumaPower : 0;
-    const shakeX = traumaX + (this.shakeTimer > 0 ? (Math.random() - 0.5) * this.shakeIntensity * 0.6 : 0);
-    const shakeY = traumaY + (this.shakeTimer > 0 ? (Math.random() - 0.5) * this.shakeIntensity * 0.6 : 0);
+    const shakeX = traumaX + this.camPunchX + (this.shakeTimer > 0 ? (Math.random() - 0.5) * this.shakeIntensity * 0.6 : 0);
+    const shakeY = traumaY + this.camPunchY + (this.shakeTimer > 0 ? (Math.random() - 0.5) * this.shakeIntensity * 0.6 : 0);
+    const effectiveScale = this.worldScale * (1 + this.hitZoom);
 
     ctx.save();
     ctx.translate(this.viewW / 2, this.viewH / 2 + this.camOffsetY);
-    ctx.scale(this.worldScale, this.worldScale);
+    ctx.scale(effectiveScale, effectiveScale);
     ctx.translate(Math.round(-this.camX + shakeX), Math.round(-this.camY + shakeY));
 
     // 1. 房间石砖地面（严格铺在房间范围内）
@@ -5407,6 +5643,8 @@ export class GameEngine {
       let squashY = 1;
       let tilt = 0;
       let bobY = 0;
+      let hitJitterX = 0;
+      let hitJitterY = 0;
       if (enemy.configId === 'slime') {
         const s = Math.sin(animPhase * 1.4);
         squashX = 1 + s * 0.09;
@@ -5416,6 +5654,27 @@ export class GameEngine {
       } else {
         tilt = Math.sin(animPhase * 1.3) * 0.06;
         bobY = -Math.abs(Math.sin(animPhase * 1.3)) * 2.5;
+      }
+
+      // 受击瞬间物理挤压拉伸 + 高频微颤（让每一次命中都具备实体重量感）
+      if (enemy.hitSquashTimer && enemy.hitSquashTimer > 0) {
+        const k = Math.min(1, enemy.hitSquashTimer / 0.14);
+        const elastic = Math.sin(k * Math.PI * 0.85);
+        const amp = enemy.hitCritFlash ? 0.22 : 0.16;
+        const horizHit = Math.abs(enemy.hitDirX ?? 1) >= Math.abs(enemy.hitDirY ?? 0);
+        if (horizHit) {
+          squashX *= 1 - elastic * amp;
+          squashY *= 1 + elastic * amp * 0.9;
+        } else {
+          squashX *= 1 + elastic * amp * 0.9;
+          squashY *= 1 - elastic * amp;
+        }
+        tilt += (enemy.hitDirX ?? 0) * elastic * 0.14;
+      }
+      if (enemy.hitFlashTimer > 0.035) {
+        const vib = Math.sin(nowSec * 140 + enemy.uid * 3.1) * (enemy.hitCritFlash ? 2.4 : 1.6);
+        hitJitterX = -(enemy.hitDirY ?? 0) * vib + (enemy.hitDirX ?? 1) * 1.2;
+        hitJitterY = (enemy.hitDirX ?? 1) * vib;
       }
 
       const enemyAtlasKey = enemy.isBoss ? enemy.configId : `enemy_${enemy.configId}`;
@@ -5446,6 +5705,13 @@ export class GameEngine {
         : Math.round(enemy.radius * 3.25);
       const enemyAnchorY =
         enemy.configId === 'boss_eye' ? 0.5 : enemy.configId === 'bat' ? 0.54 : 0.64;
+      const isHitFlashing = enemy.hitFlashTimer > 0;
+      const isWindupFlashing = enemy.aiState === 'windup' && enemy.configId !== 'acolyte';
+      const enemyFlashColor = isHitFlashing
+        ? enemy.hitCritFlash
+          ? '#fff1a8'
+          : '#ffffff'
+        : '#ffcf9e';
 
       const entityAtlasDrawn =
         isEntityAtlasId(enemyAtlasKey) &&
@@ -5453,26 +5719,27 @@ export class GameEngine {
           ctx,
           enemyAtlasKey,
           enemyFrameIdx,
-          enemy.x,
-          enemy.y + bobY,
+          enemy.x + hitJitterX,
+          enemy.y + bobY + hitJitterY,
           enemyDrawSize,
           enemy.facing < 0,
-          enemy.hitFlashTimer > 0 || (enemy.aiState === 'windup' && enemy.configId !== 'acolyte'),
+          isHitFlashing || isWindupFlashing,
           tilt,
           squashX,
           squashY,
-          enemyAnchorY
+          enemyAnchorY,
+          enemyFlashColor
         );
 
       if (!entityAtlasDrawn) {
         drawPixelSprite(
           ctx,
           spriteId,
-          enemy.x,
-          enemy.y + bobY,
+          enemy.x + hitJitterX,
+          enemy.y + bobY + hitJitterY,
           enemy.scale,
           enemy.facing < 0,
-          enemy.hitFlashTimer > 0 || enemy.aiState === 'windup',
+          isHitFlashing || enemy.aiState === 'windup',
           tilt,
           squashX,
           squashY
@@ -5568,6 +5835,58 @@ export class GameEngine {
       ringColor: (this.player.hurtRageTimer ?? 0) > 0 ? 'rgba(255, 71, 105, 0.85)' : 'rgba(123, 245, 255, 0.35)'
     });
 
+    // 10.2 武器动态挥砍刀光 / 弓弦气浪 / 奥术施法弧光（月牙渐细刀痕）
+    for (const arc of this.slashArcs) {
+      const progress = 1 - arc.timer / arc.maxTimer;
+      const fade = Math.max(0, 1 - progress * progress);
+      const sweepEase = 1 - Math.pow(1 - Math.min(1, progress * 1.45), 3);
+      const halfSpan = arc.arcSpan * 0.5;
+      const startA = arc.angle - arc.swingSign * halfSpan;
+      const headA = startA + arc.swingSign * arc.arcSpan * sweepEase;
+      const tailA = startA + arc.swingSign * arc.arcSpan * Math.max(0, sweepEase - (arc.style === 'sword' ? 0.68 : 0.55));
+      const segs = 12;
+      const rOuter = arc.radius * (0.94 + progress * 0.14);
+
+      ctx.save();
+      ctx.translate(arc.x, arc.y);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+
+      // 外层元素色柔光刀弧（由尾到锋渐粗再收尖）
+      for (let s = 0; s < segs; s++) {
+        const t0 = s / segs;
+        const t1 = (s + 1) / segs;
+        const mid = (t0 + t1) * 0.5;
+        const a0 = tailA + (headA - tailA) * t0;
+        const a1 = tailA + (headA - tailA) * t1;
+        const taper = Math.sin(Math.pow(mid, 0.72) * Math.PI);
+        const baseW = arc.style === 'sword' ? 11 : arc.style === 'arrow' ? 5.5 : 7.5;
+        ctx.strokeStyle = arc.color;
+        ctx.globalAlpha = fade * (0.18 + 0.62 * taper);
+        ctx.lineWidth = Math.max(1, baseW * taper * (1 - progress * 0.35));
+        ctx.beginPath();
+        ctx.arc(0, 0, rOuter, Math.min(a0, a1), Math.max(a0, a1));
+        ctx.stroke();
+      }
+
+      // 内层炽白锐利刀锋高光线
+      for (let s = 2; s < segs; s++) {
+        const t0 = s / segs;
+        const t1 = (s + 1) / segs;
+        const mid = (t0 + t1) * 0.5;
+        const a0 = tailA + (headA - tailA) * t0;
+        const a1 = tailA + (headA - tailA) * t1;
+        const taper = Math.sin(Math.pow(mid, 0.8) * Math.PI);
+        ctx.strokeStyle = arc.coreColor;
+        ctx.globalAlpha = fade * 0.92 * taper;
+        ctx.lineWidth = Math.max(0.8, (arc.style === 'sword' ? 3.4 : 2.1) * taper);
+        ctx.beginPath();
+        ctx.arc(0, 0, rOuter + 1.5, Math.min(a0, a1), Math.max(a0, a1));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     // 10.4 守誓举盾（骑士专属技能）：朝向瞄准方向的弧形圣银盾
     if (this.heroGuardTimer > 0) {
       ctx.save();
@@ -5627,13 +5946,21 @@ export class GameEngine {
       ctx.fill();
 
       const spd = Math.hypot(p.vx, p.vy) || 1;
+      const trailLen = Math.min(34, Math.max(14, spd * 0.052));
+      const tx = p.x - (p.vx / spd) * trailLen;
+      const ty = p.y - (p.vy / spd) * trailLen;
       ctx.save();
-      ctx.strokeStyle = p.trailColor;
-      ctx.globalAlpha = 0.4;
-      ctx.lineWidth = 3;
+      ctx.globalCompositeOperation = 'lighter';
+      const grad = ctx.createLinearGradient(p.x, p.y, tx, ty);
+      grad.addColorStop(0, p.isCrit ? '#fff3b0' : p.trailColor);
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.strokeStyle = grad;
+      ctx.globalAlpha = p.isCrit ? 0.72 : 0.52;
+      ctx.lineWidth = p.isCrit ? 4.4 : 3.2;
+      ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(p.x, p.y);
-      ctx.lineTo(p.x - (p.vx / spd) * 16, p.y - (p.vy / spd) * 16);
+      ctx.lineTo(tx, ty);
       ctx.stroke();
       ctx.restore();
 
@@ -5710,11 +6037,67 @@ export class GameEngine {
       ctx.restore();
     }
 
-    // 13. 像素粒子
+    // 13. 分层战斗粒子（定向火花 / 瞬时斩击十字 / 冲击细环 / 重力余烬 / 尘雾 / 像素碎片）
     for (const pt of this.particles) {
-      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
-      ctx.fillStyle = pt.color;
-      ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.size, pt.size);
+      const ratio = Math.max(0, pt.life / pt.maxLife);
+      const kind = pt.kind ?? 'pixel';
+      ctx.save();
+      if (pt.additive) ctx.globalCompositeOperation = 'lighter';
+
+      if (kind === 'spark') {
+        const spd = Math.hypot(pt.vx, pt.vy) || 1;
+        const len = (pt.length ?? 10) * (0.35 + ratio * 0.85);
+        const sx = pt.x - (pt.vx / spd) * len;
+        const sy = pt.y - (pt.vy / spd) * len;
+        ctx.globalAlpha = Math.min(1, ratio * 1.35);
+        ctx.strokeStyle = pt.color;
+        ctx.lineWidth = Math.max(1, pt.size * ratio);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(pt.x, pt.y);
+        ctx.lineTo(sx, sy);
+        ctx.stroke();
+      } else if (kind === 'slash_mark') {
+        const arm = pt.size * (0.65 + (1 - ratio) * 0.55);
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(pt.angle ?? 0);
+        ctx.globalAlpha = Math.min(1, ratio * 1.4);
+        ctx.strokeStyle = pt.color;
+        ctx.lineWidth = Math.max(1.2, 2.8 * ratio);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-arm, 0);
+        ctx.lineTo(arm, 0);
+        ctx.moveTo(0, -arm * 0.52);
+        ctx.lineTo(0, arm * 0.52);
+        ctx.stroke();
+      } else if (kind === 'ring') {
+        const progress = 1 - ratio;
+        const radius = Math.max(2, (pt.maxRadius ?? 28) * (0.25 + 0.75 * (1 - (1 - progress) * (1 - progress))));
+        ctx.globalAlpha = ratio * 0.82;
+        ctx.strokeStyle = pt.color;
+        ctx.lineWidth = Math.max(0.8, pt.size * ratio);
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (kind === 'smoke') {
+        const r = pt.size * (0.7 + (1 - ratio) * 0.85);
+        ctx.globalAlpha = ratio * 0.36;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (kind === 'ember') {
+        const sz = Math.max(1.5, pt.size * (0.45 + ratio * 0.55));
+        ctx.globalAlpha = Math.min(1, ratio * 1.2);
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(Math.round(pt.x - sz * 0.5), Math.round(pt.y - sz * 0.5), sz, sz);
+      } else {
+        ctx.globalAlpha = ratio;
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.size, pt.size);
+      }
+      ctx.restore();
     }
     ctx.globalAlpha = 1;
 
@@ -5748,7 +6131,7 @@ export class GameEngine {
     // 14.8 主角周身柔和暖琥珀提灯/烛光光晕 + 主题专属飘浮氛围粒子（A+C 氛围签名）
     ctx.save();
     ctx.translate(this.viewW / 2, this.viewH / 2 + this.camOffsetY);
-    ctx.scale(this.worldScale, this.worldScale);
+    ctx.scale(effectiveScale, effectiveScale);
     ctx.translate(Math.round(-this.camX + shakeX), Math.round(-this.camY + shakeY));
     const lanternFlicker = 1 + Math.sin(nowSec * 6.5) * 0.03 + Math.sin(nowSec * 13.7) * 0.015;
     if (isCatDen) {

@@ -369,6 +369,13 @@ export interface EnemyInstance {
   xpValue: number;
   knockbackResist: number;
   hitFlashTimer: number;
+  /** 受击挤压拉伸弹性计时器（秒） */
+  hitSquashTimer?: number;
+  /** 受击冲击方向单位向量（用于受击形变与微抖） */
+  hitDirX?: number;
+  hitDirY?: number;
+  /** 本次受击是否为暴击（暴击闪金白，普攻闪纯白） */
+  hitCritFlash?: boolean;
   animOffset: number;
   isBoss: boolean;
   isElite: boolean;
@@ -473,6 +480,8 @@ export interface PickupInstance {
   bobOffset: number;
 }
 
+export type ParticleKind = 'pixel' | 'spark' | 'ring' | 'ember' | 'smoke' | 'slash_mark';
+
 export interface ParticleInstance {
   x: number;
   y: number;
@@ -482,6 +491,27 @@ export interface ParticleInstance {
   color: string;
   life: number;
   maxLife: number;
+  kind?: ParticleKind;
+  gravity?: number;
+  drag?: number;
+  angle?: number;
+  length?: number;
+  maxRadius?: number;
+  additive?: boolean;
+}
+
+export interface SlashArcInstance {
+  x: number;
+  y: number;
+  angle: number;
+  swingSign: number;
+  radius: number;
+  arcSpan: number;
+  color: string;
+  coreColor: string;
+  style: 'sword' | 'arrow' | 'arcane';
+  timer: number;
+  maxTimer: number;
 }
 
 export interface FloatingText {
