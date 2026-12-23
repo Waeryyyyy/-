@@ -199,3 +199,21 @@ project/
   - 第 4 层「群星裂隙」(`rift`)：星轨铜纹石板地面、星云铜镜拱廊墙带、悬浮星象仪立柱、新月星辉尖拱门框（4 张 WebP 62.0 KB）。
 - 新增 `src/game/assets/themeV4Assets.ts` 与 `src/game/assets/themes_v4/*`（12 张 WebP + 12 张 PNG 原图），并在 `GameEngine.ts` 保留 `6f7552c` 两处修复的基础上接入全部 4 层地面、墙带、动态墙龛光晕、四向尖拱门框与定制立柱。
 - 构建验证：`npx tsc --noEmit`、`npm run build`、`npm run build:single`（1017.81 KB）及 `check_web_app.py` 全部通过。
+
+### V4.3 合入后接手快照（2026-12-23，提交 `a27168b`，供 Gemini 桌面端直接接手）
+- **工作区已完全干净同步**（除未追踪的 `handoff/` 旧打包目录外无任何未提交改动），`origin/main` 与 `D:\自动同步文件夹阿里云\暗夜星烬-EmberSurvivors` 均为最新。
+- **合入时已顺手修复（提交 `a27168b`）**：
+  - 左右侧门尖拱旋转后的深度偏移（`d.h / 2` → `localHalfDepth = (isVerticalWall ? d.w : d.h) / 2`）；
+  - 尖拱跨度加宽至 `+42`、红光铁栅与门洞向内收嵌合在拱洞内，并把南/左/右门 `maxArchH` 收紧至 `50`（北门保持 `82` 高耸融入北墙带）。
+- **最新构建与运行状态**：
+  - `npx tsc --noEmit`、`npm run build`、`npm run build:single` 均零报错；单文件离线包 `dist-single/暗夜星烬-EmberSurvivors.html` 体积 **1017.83 KB**。
+  - 本地开发服务正在运行：`http://localhost:5173/`；线上 GitHub Pages：`https://waeryyyyy.github.io/-/`。
+- **协作环境提醒**：
+  - Windows PowerShell 5.1（命令用 `;` 连接，勿用 `&&`/`||`）；
+  - 推送 GitHub 需带代理：`git -c http.proxy=http://127.0.0.1:7890 -c https.proxy=http://127.0.0.1:7890 push origin main`；
+  - 同步阿里云目录请排除 `node_modules .git dist handoff`，`dist/` 单独用 `robocopy /MIR`。
+- **尚未实机逐层走完验收的项（推荐优先检视）**：
+  - 第 1 层南门实拍（本次随机种子未刷出南门）；
+  - 第 2 层（寒霜骨牢）、第 3 层（深渊魔殿）、第 4 层（群星裂隙）进房实机亮度、门框与弹幕可读性；
+  - V3 音频 `35/35` 全量音效真人试听微调（尤其留意骑士 `swordHit` 与 `sparkle` 是否偏亮）；
+  - 长期重构：`GameEngine.ts`（当前约 7,500+ 行）可继续拆出 `EnemyAI.ts`、`BossController.ts`、`DungeonRenderer.ts`。
