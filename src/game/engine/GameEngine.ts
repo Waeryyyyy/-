@@ -1,6 +1,7 @@
 import { drawCatAtlasFrame, preloadCatAtlases } from '../assets/catAtlases';
 import { drawEntityAtlasFrame, isEntityAtlasId, preloadEntityAtlases } from '../assets/entityAtlases';
 import { drawCryptProp, getCryptFloorPattern, getCryptV4Image, preloadCryptV4Assets } from '../assets/cryptV4Assets';
+import { getThemeV4FloorPattern, getThemeV4Image, isExtraThemeV4, preloadThemeV4Assets } from '../assets/themeV4Assets';
 import {
   drawPixelSprite,
   getGroundTileCanvas,
@@ -250,6 +251,7 @@ export class GameEngine {
     preloadCatAtlases();
     preloadEntityAtlases();
     preloadCryptV4Assets();
+    preloadThemeV4Assets();
 
     this.sound.setMuted(this.settings.muted);
     this.sound.setMusicMuted(Boolean(this.settings.musicMuted));
@@ -5059,6 +5061,8 @@ export class GameEngine {
       renderCatDenFloorAndProps(ctx, room, nowSec);
     } else if (theme === 'crypt' && this.renderCryptV4Floor(ctx, room)) {
       // 幽暗石窟 V4 破损石板与中央铜纹罗盘法阵已绘制
+    } else if (isExtraThemeV4(theme) && this.renderExtraThemeV4Floor(ctx, room, theme)) {
+      // 第 2/3/4 层（寒霜骨牢 / 深渊魔殿 / 群星裂隙）V4 主题地板与墙角 AO 已绘制
     } else {
       if (pattern) {
         ctx.fillStyle = pattern;
@@ -6155,6 +6159,101 @@ export class GameEngine {
     ctx.restore();
   }
 
+  private renderExtraThemeV4Floor(
+    ctx: CanvasRenderingContext2D,
+    room: RoomData,
+    theme: 'ossuary' | 'abyss' | 'rift'
+  ): boolean {
+    const floorPattern = getThemeV4FloorPattern(ctx, theme);
+    if (!floorPattern) return false;
+    const hw = room.width / 2;
+    const hh = room.height / 2;
+
+    const baseFill = theme === 'ossuary' ? '#1a2736' : theme === 'abyss' ? '#1c1218' : '#14182a';
+    const centerRgb =
+      theme === 'ossuary' ? '143, 230, 232' : theme === 'abyss' ? '232, 92, 56' : '123, 245, 255';
+
+    ctx.save();
+    ctx.fillStyle = baseFill;
+    ctx.fillRect(-hw, -hh, room.width, room.height);
+    ctx.fillStyle = floorPattern;
+    ctx.fillRect(-hw, -hh, room.width, room.height);
+
+    // 中央微弱主题氛围光晕（不遮挡弹幕辨识度）
+    const glow = ctx.createRadialGradient(0, 0, 20, 0, 0, Math.min(room.width, room.height) * 0.48);
+    glow.addColorStop(0, `rgba(${centerRgb}, ${theme === 'abyss' ? 0.08 : 0.06})`);
+    glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(-hw, -hh, room.width, room.height);
+
+    // 四周墙角柔和环境遮蔽（AO）
+    const topGrad = ctx.createLinearGradient(0, -hh, 0, -hh + 44);
+    topGrad.addColorStop(0, 'rgba(6, 8, 16, 0.66)');
+    topGrad.addColorStop(1, 'rgba(6, 8, 16, 0)');
+    ctx.fillStyle = topGrad;
+    ctx.fillRect(-hw, -hh, room.width, 44);
+
+    const botGrad = ctx.createLinearGradient(0, hh, 0, hh - 34);
+    botGrad.addColorStop(0, 'rgba(6, 8, 16, 0.48)');
+    botGrad.addColorStop(1, 'rgba(6, 8, 16, 0)');
+    ctx.fillStyle = botGrad;
+    ctx.fillRect(-hw, hh - 34, room.width, 34);
+
+    const leftGrad = ctx.createLinearGradient(-hw, 0, -hw + 28, 0);
+    leftGrad.addColorStop(0, 'rgba(6, 8, 16, 0.50)');
+    leftGrad.addColorStop(1, 'rgba(6, 8, 16, 0)');
+    ctx.fillStyle = leftGrad;
+    ctx.fillRect(-hw, -hh, 28, room.height);
+
+    const rightGrad = ctx.createLinearGradient(hw, 0, hw - 28, 0);
+    rightGrad.addColorStop(0, 'rgba(6, 8, 16, 0.50)');
+    rightGrad.addColorStop(1, 'rgba(6, 8, 16, 0)');
+    ctx.fillStyle = rightGrad;
+    ctx.fillRect(hw - 28, -hh, 28, room.height);
+    ctx.restore();
+    return true;
+  }
+
+  private renderExtraThemeV4TopWall(
+    ctx: CanvasRenderingContext2D,
+    room: RoomData,
+    theme: 'ossuary' | 'abyss' | 'rift',
+    nowSec: number
+  ): void {
+    const frameImg = getThemeV4Image(theme, 'frame');
+    if (!frameImg) return;
+    const hw = room.width / 2;
+    const hh = room.height / 2;
+    const wt = WALL_THICKNESS;
+    const totalW = room.width + wt * 2;
+    // 贴合北墙底边（-hh + 6），按比例缩放同时限制上限以免遮挡视野
+    const frameH = Math.min(118, Math.max(wt + 42, Math.round(totalW * (frameImg.naturalHeight / frameImg.naturalWidth) * 0.58)));
+    const frameTopY = -hh + 6 - frameH;
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(frameImg, -hw - wt, frameTopY, totalW, frameH);
+
+    // 墙龛动态微光（魂火 / 血焰 / 星灯）
+    const glowRgb =
+      theme === 'ossuary' ? '143, 230, 232' : theme === 'abyss' ? '255, 92, 56' : '123, 245, 255';
+    const ratios =
+      theme === 'ossuary'
+        ? [0.09, 0.27, 0.73, 0.91]
+        : theme === 'abyss'
+        ? [0.09, 0.28, 0.5, 0.72, 0.91]
+        : [0.08, 0.25, 0.5, 0.75, 0.92];
+    for (let i = 0; i < ratios.length; i++) {
+      const cx = -hw - wt + totalW * ratios[i];
+      const pulse = 0.85 + Math.sin(nowSec * 7.2 + i * 1.6) * 0.15;
+      drawSteppedLightPool(ctx, cx, -hh + 10, (i === Math.floor(ratios.length / 2) && theme !== 'ossuary' ? 58 : 44) * pulse, glowRgb, 0.14 * pulse, {
+        steps: 3,
+        softRimAlpha: 0.04
+      });
+    }
+    ctx.restore();
+  }
+
   private renderRoomWallsAndDoors(
     ctx: CanvasRenderingContext2D,
     room: RoomData,
@@ -6172,6 +6271,9 @@ export class GameEngine {
       // 幽暗石窟 V4 顶部哥特墙带 + 左右石柱烛台墙体已绘制
     } else {
       this.renderDetailedWalls(ctx, room.width, room.height, wallPal, nowSec, room.doors.up ? [0] : []);
+      if (isExtraThemeV4(this.stage.theme)) {
+        this.renderExtraThemeV4TopWall(ctx, room, this.stage.theme, nowSec);
+      }
     }
 
     // 绘制四向立体石砌门拱
@@ -6219,6 +6321,106 @@ export class GameEngine {
       } else if (revealed && nType === 'secret') {
         frameColor = '#dc8cff';
         iconText = '?';
+      }
+
+      // 幽暗石窟 V4.2：四向哥特尖拱门框素材渲染（含氧化铜拱顶石与动态发光宝石）
+      const archImg =
+        room.type === 'cat_den'
+          ? null
+          : this.stage.theme === 'crypt'
+          ? getCryptV4Image('door_arch')
+          : isExtraThemeV4(this.stage.theme)
+          ? getThemeV4Image(this.stage.theme, 'door_arch')
+          : null;
+      if (archImg) {
+        const cx = d.x + d.w / 2;
+        const cy = d.y + d.h / 2;
+        const isVerticalWall = d.dir === 'left' || d.dir === 'right';
+        // 加宽尖拱跨度，让左右门柱完整包裹住铁栅与门框，避免矩形四角戳出石拱
+        const archW = (isVerticalWall ? d.h : d.w) + 42;
+        const archH = Math.round(archW * (archImg.naturalHeight / archImg.naturalWidth));
+
+        // 门洞深邃通道底色与发光边框（略向内收，严丝合缝嵌于拱洞内）
+        const innerX = d.x + (isVerticalWall ? 4 : 8);
+        const innerY = d.y + (isVerticalWall ? 8 : 4);
+        const innerW = d.w - (isVerticalWall ? 8 : 16);
+        const innerH = d.h - (isVerticalWall ? 16 : 8);
+        ctx.fillStyle = room.cleared ? '#0b0e14' : '#240b14';
+        ctx.fillRect(innerX, innerY, innerW, innerH);
+        ctx.save();
+        ctx.fillStyle = room.cleared ? frameColor : '#ff4769';
+        ctx.globalAlpha = room.cleared ? 0.16 : 0.28;
+        ctx.fillRect(innerX + 2, innerY + 2, innerW - 4, innerH - 4);
+        ctx.restore();
+
+        if (!room.cleared) {
+          // 战斗封门：重型红光铁栅（严格收在拱洞内）
+          ctx.fillStyle = '#4a1826';
+          ctx.fillRect(innerX + 2, innerY + 2, innerW - 4, innerH - 4);
+          if (d.dir === 'up' || d.dir === 'down') {
+            ctx.fillStyle = '#ff4769';
+            for (let bx = innerX + 8; bx < innerX + innerW - 6; bx += 12) {
+              ctx.fillRect(bx, innerY + 2, 4, innerH - 4);
+              ctx.fillStyle = '#ffb3c1';
+              ctx.fillRect(bx + 1, innerY + 2, 1, innerH - 4);
+              ctx.fillStyle = '#ff4769';
+            }
+            ctx.fillStyle = '#2b2640';
+            ctx.fillRect(innerX + 2, cy - 3, innerW - 4, 6);
+            ctx.fillStyle = '#ffe066';
+            ctx.fillRect(cx - 4, cy - 4, 8, 8);
+          } else {
+            ctx.fillStyle = '#ff4769';
+            for (let by = innerY + 8; by < innerY + innerH - 6; by += 12) {
+              ctx.fillRect(innerX + 2, by, innerW - 4, 4);
+              ctx.fillStyle = '#ffb3c1';
+              ctx.fillRect(innerX + 2, by + 1, innerW - 4, 1);
+              ctx.fillStyle = '#ff4769';
+            }
+            ctx.fillStyle = '#2b2640';
+            ctx.fillRect(cx - 3, innerY + 2, 6, innerH - 4);
+            ctx.fillStyle = '#ffe066';
+            ctx.fillRect(cx - 4, cy - 4, 8, 8);
+          }
+        }
+
+        // 覆盖哥特尖拱门框（北门高耸融入北墙带；南/左/右门收紧外突高度，稳固贴合石墙）
+        ctx.save();
+        ctx.translate(Math.round(cx), Math.round(cy));
+        const rot =
+          d.dir === 'up' ? 0 : d.dir === 'down' ? Math.PI : d.dir === 'left' ? -Math.PI / 2 : Math.PI / 2;
+        ctx.rotate(rot);
+        ctx.imageSmoothingEnabled = true;
+        const maxArchH = d.dir === 'up' ? 82 : 50;
+        const drawArchH = Math.round(Math.min(archH, maxArchH));
+        const localHalfDepth = (isVerticalWall ? d.w : d.h) / 2;
+        ctx.drawImage(
+          archImg,
+          Math.round(-archW / 2),
+          Math.round(localHalfDepth + 4 - drawArchH),
+          Math.round(archW),
+          drawArchH
+        );
+        // 拱顶石中心状态徽灯（绿/金/红）
+        ctx.fillStyle = room.cleared ? frameColor : '#ff4769';
+        ctx.beginPath();
+        ctx.arc(0, Math.round(localHalfDepth + 4 - drawArchH * 0.87), 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        if (room.cleared) {
+          const label = iconText || (!neighbor?.visited ? '?' : '');
+          if (label) {
+            ctx.save();
+            ctx.font = '900 14px "Noto Sans SC", sans-serif';
+            ctx.fillStyle = label === '?' ? '#c8d6ea' : frameColor;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(label, cx, cy);
+            ctx.restore();
+          }
+        }
+        continue;
       }
 
       // 两侧石砌门墩
@@ -6412,6 +6614,33 @@ export class GameEngine {
           }
         }
       } else {
+        if (this.stage.theme === 'crypt') {
+          const drawW = Math.max(36, Math.min(44, Math.round(box.w * 0.84)));
+          const drawH = Math.min(112, Math.round(drawW * (160 / 59)));
+          ctx.fillStyle = 'rgba(6, 10, 14, 0.56)';
+          ctx.beginPath();
+          ctx.ellipse(box.x, box.y + box.h / 2 + 2, drawW * 0.56, Math.max(6, box.h * 0.22), 0, 0, Math.PI * 2);
+          ctx.fill();
+          if (drawCryptProp(ctx, 'prop_pillar', box.x, box.y + box.h / 2 + 6, drawW, drawH, false)) {
+            continue;
+          }
+        } else if (isExtraThemeV4(this.stage.theme)) {
+          const pillarImg = getThemeV4Image(this.stage.theme, 'prop_pillar');
+          if (pillarImg) {
+            const targetH = Math.min(110, Math.max(88, Math.round(box.h * 2.15)));
+            const drawW = Math.max(36, Math.round(targetH * (pillarImg.naturalWidth / pillarImg.naturalHeight)));
+            const bottomY = box.y + box.h / 2 + 6;
+            ctx.fillStyle = 'rgba(6, 8, 16, 0.56)';
+            ctx.beginPath();
+            ctx.ellipse(box.x, box.y + box.h / 2 + 2, Math.max(20, drawW * 0.44), Math.max(6, box.h * 0.22), 0, 0, Math.PI * 2);
+            ctx.fill();
+            const prevSmooth = ctx.imageSmoothingEnabled;
+            ctx.imageSmoothingEnabled = true;
+            ctx.drawImage(pillarImg, Math.round(box.x - drawW / 2), Math.round(bottomY - targetH), drawW, targetH);
+            ctx.imageSmoothingEnabled = prevSmooth;
+            continue;
+          }
+        }
         // 2.5D 雕槽古石柱（厚石基座 + 竖纹立面 + 受光顶冠 + 镶角装饰）
         ctx.fillStyle = wallPal.mortar;
         ctx.fillRect(x - 1, y - 1, box.w + 2, box.h + 2);
