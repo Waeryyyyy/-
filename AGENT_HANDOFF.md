@@ -217,3 +217,16 @@ project/
   - 第 2 层（寒霜骨牢）、第 3 层（深渊魔殿）、第 4 层（群星裂隙）进房实机亮度、门框与弹幕可读性；
   - V3 音频 `35/35` 全量音效真人试听微调（尤其留意骑士 `swordHit` 与 `sparkle` 是否偏亮）；
   - 长期重构：`GameEngine.ts`（当前约 7,500+ 行）可继续拆出 `EnemyAI.ts`、`BossController.ts`、`DungeonRenderer.ts`。
+
+### V4.4 特殊房间、地牢通用物件、星烬营地与第 2~4 层侧墙/前景残墙全量 V4 升级（2026-12-23）
+- **新增 5 个 V4 内联 WebP 素材模块（均保留程序化降级回退）**：
+  - `src/game/assets/shopV4Assets.ts`（约 26 KB）：黑市商人、摊位、地毯与商品底座 4 件 V4 精灵，已接入 `GameEngine.ts`。
+  - `src/game/assets/specialRoomsV4Assets.ts`（约 42 KB）：圣泉神龛、鲜血祭坛、普通/上锁宝箱、诅咒之眼与密室裂墙 6 件 V4 精灵，已接入 `GameEngine.ts`。
+  - `src/game/assets/dungeonPropsV4Assets.ts`（约 27 KB）：下行阶梯、坩埚、地刺、烛台、火盆与木箱 6 件通用地牢物件 V4 精灵，已接入 `GameEngine.ts`。
+  - `src/game/assets/campV4Assets.ts`（约 43 KB）：星烬营地 12 件 V4 精灵（传送门、星烬祭坛、档案桌、营火、书架、酒桶、武器架、补给箱、猫窝、训练木桩、青铜日晷、暗绯战旗），已接入 `src/game/render/campRenderer.ts`，保留动态篝火、蒸汽、传送门星涡、悬浮存档水晶、旋转古铜星仪与木桩受击波纹。
+  - `src/game/assets/themeWallsV4Assets.ts`（约 41 KB）：第 2~4 层（寒霜骨牢 `ossuary` / 深渊魔殿 `abyss` / 群星裂隙 `rift`）的竖向侧墙与底部前景残墙，已接入 `GameEngine.ts`；沿用第 1 层修复后的四周边框暗色底衬做法，严格避让南门与左右侧门通道，不遮挡地面与石板法阵。
+- **UI 重叠修复（`src/style.css`、`src/game/ui/UIManager.ts`）**：
+  - Boss 顶部警示横幅收紧位置与字号（`top: 54px`、单行省略、`pointer-events: none`），避免压挡左上目标与北门拱顶；
+  - 技能栏冷却期间自动将图标/名称/快捷键淡出至 `opacity: 0.22`，避免遮挡居中倒计时数字；
+  - 黑市/祭坛弹窗增加 `max-height: 92vh; overflow-y: auto` 与紧凑间距排版。
+- **构建验证**：`npx tsc --noEmit`、`npm run build`、`npm run build:single` 全部零报错通过；单文件离线包 `dist-single/暗夜星烬-EmberSurvivors.html` 体积 **1200.59 KB**。

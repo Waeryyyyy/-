@@ -1180,7 +1180,7 @@ export class UIManager {
 
     const panel = document.createElement('div');
     panel.className = 'pixel-panel';
-    panel.style.maxWidth = '640px';
+    panel.style.cssText = 'max-width:640px; max-height:92vh; overflow-y:auto; padding:18px 22px;';
 
     const title = document.createElement('div');
     title.className = 'panel-title';
@@ -1190,16 +1190,17 @@ export class UIManager {
 
     const sub = document.createElement('div');
     sub.className = 'panel-subtitle';
+    sub.style.marginBottom = '10px';
     sub.textContent = modal.subtitle;
 
     const list = document.createElement('div');
-    list.style.cssText = 'display:flex; flex-direction:column; gap:10px;';
+    list.style.cssText = 'display:flex; flex-direction:column; gap:7px;';
 
     modal.choices.forEach((opt, idx) => {
       const card = document.createElement('button');
       card.className = 'upgrade-card';
       card.disabled = Boolean(opt.disabled);
-      card.style.cssText = `text-align:left; opacity:${opt.disabled ? '0.45' : '1'}; cursor:${
+      card.style.cssText = `text-align:left; padding:9px 14px; opacity:${opt.disabled ? '0.45' : '1'}; cursor:${
         opt.disabled ? 'not-allowed' : 'pointer'
       }; border-color:${modal.roomType === 'altar' ? '#8c3dd9' : '#e39a24'};`;
 

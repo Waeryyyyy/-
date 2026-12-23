@@ -1,3 +1,4 @@
+import { getCampV4Image, type CampV4Kind } from '../assets/campV4Assets';
 import {
   drawPixelSprite,
   getGroundTileCanvas,
@@ -19,6 +20,24 @@ import type {
   RunSaveData
 } from '../types';
 import { drawAmbientVignette, drawContactShadow, drawSteppedLightPool } from './lighting';
+
+function drawCampV4(
+  ctx: CanvasRenderingContext2D,
+  key: CampV4Kind,
+  centerX: number,
+  bottomY: number,
+  drawW: number,
+  drawH?: number
+): boolean {
+  const img = getCampV4Image(key);
+  if (!img) return false;
+  const h = drawH ?? Math.round((img.naturalHeight / img.naturalWidth) * drawW);
+  const prevSmooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, Math.round(centerX - drawW / 2), Math.round(bottomY - h), Math.round(drawW), Math.round(h));
+  ctx.imageSmoothingEnabled = prevSmooth;
+  return true;
+}
 
 export interface CampDummyLike {
   x: number;
@@ -146,15 +165,19 @@ export interface CampRenderState {
 export function renderCatNestProp(ctx: CanvasRenderingContext2D, x: number, y: number): void {
     ctx.save();
     ctx.translate(x, y);
+    // 落地阴影
+    ctx.fillStyle = 'rgba(6, 10, 14, 0.56)';
+    ctx.beginPath();
+    ctx.ellipse(2, 10, 42, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (drawCampV4(ctx, 'camp_cat_nest', 4, 24, 92)) {
+      ctx.restore();
+      return;
+    }
     // 垫在柳条筐下的暗褐磨损旧麻布毯
     ctx.fillStyle = 'rgba(42, 34, 28, 0.42)';
     ctx.beginPath();
     ctx.ellipse(-2, 4, 46, 26, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // 落地阴影
-    ctx.fillStyle = 'rgba(6, 10, 14, 0.58)';
-    ctx.beginPath();
-    ctx.ellipse(2, 7, 39, 22, 0, 0, Math.PI * 2);
     ctx.fill();
     // 暗褐柳条编织圆筐（深沉做旧，告别鲜艳糖果色）
     ctx.fillStyle = '#0c1015';
@@ -423,8 +446,9 @@ export function renderCampLobby(camp: CampRenderState): void {
     drawIvy(220, -hh - 16, 5);
     drawIvy(352, -hh - 14, 4);
 
-    // 北墙褪色撕裂的暗绯旧战旗
+    // 北墙褪色撕裂的暗绯旧战旗（优先 V4 精绘）
     for (const bx of [-110, 108]) {
+      if (drawCampV4(ctx, 'camp_banner', bx, -hh + 22, 42)) continue;
       ctx.fillStyle = 'rgba(6, 10, 14, 0.45)';
       ctx.fillRect(bx - 12, -hh - 18, 26, 36);
       ctx.fillStyle = '#0c1015';
@@ -456,6 +480,12 @@ export function renderCampLobby(camp: CampRenderState): void {
     ctx.beginPath();
     ctx.ellipse(-415, -230, 34, 9, 0, 0, Math.PI * 2);
     ctx.fill();
+    if (drawCampV4(ctx, 'camp_bookshelf', -415, -222, 58)) {
+      drawSteppedLightPool(ctx, -415, -264, 34 * flicker, '255, 198, 96', 0.16 * flicker, {
+        steps: 3,
+        softRimAlpha: 0.04
+      });
+    } else {
     const drawBookArch = (inset: number) => {
       ctx.beginPath();
       ctx.moveTo(-444 + inset, -232);
@@ -515,8 +545,22 @@ export function renderCampLobby(camp: CampRenderState): void {
     ctx.fillRect(-409, -230, 14, 5);
     ctx.fillStyle = '#70624c';
     ctx.fillRect(-402, -230, 1.5, 5);
+    }
 
     // 右上角：立体透视铁箍酒桶堆 + 地面黄铜提灯 (408, -242)
+    const barrelShadow = () => {
+      ctx.fillStyle = 'rgba(6, 10, 14, 0.5)';
+      ctx.beginPath();
+      ctx.ellipse(408, -220, 36, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    barrelShadow();
+    if (drawCampV4(ctx, 'camp_barrels', 406, -214, 78)) {
+      drawSteppedLightPool(ctx, 424, -248, 38 * flicker, '235, 190, 96', 0.24 * flicker, {
+        steps: 3,
+        softRimAlpha: 0.06
+      });
+    } else {
     const drawBarrel = (bx: number, by: number, scale = 1) => {
       ctx.save();
       ctx.translate(bx, by);
@@ -570,12 +614,14 @@ export function renderCampLobby(camp: CampRenderState): void {
     ctx.fillRect(379, -219, 6, 2);
     ctx.fillStyle = '#e8c474';
     ctx.fillRect(380, -224, 4, 5);
+    }
 
     // 右下角：A 字锻铁武器架 + 锈重剑 / 长柄缚布矛 / 暗绯残十字鸢形盾 (404, 162)
     ctx.fillStyle = 'rgba(6, 10, 14, 0.5)';
     ctx.beginPath();
     ctx.ellipse(404, 174, 28, 7, 0, 0, Math.PI * 2);
     ctx.fill();
+    if (!drawCampV4(ctx, 'camp_weapon_rack', 404, 182, 66)) {
     // 锻铁 A 字横架
     ctx.strokeStyle = '#0c1015';
     ctx.lineWidth = 6;
@@ -651,12 +697,14 @@ export function renderCampLobby(camp: CampRenderState): void {
     ctx.fillRect(-1.8, -7, 3.6, 15);
     ctx.fillRect(-6, -2, 12, 3);
     ctx.restore();
+    }
 
     // 左下角：斜木筋破损补给箱与束口灰褐麻袋 (-405, 225)
     ctx.fillStyle = 'rgba(6, 10, 14, 0.5)';
     ctx.beginPath();
     ctx.ellipse(-408, 238, 34, 9, 0, 0, Math.PI * 2);
     ctx.fill();
+    if (!drawCampV4(ctx, 'camp_supply', -408, 244, 74)) {
     // 立体补给箱（顶面透视 + 斜木筋交叉）
     ctx.fillStyle = '#0c1015';
     ctx.fillRect(-432, 206, 36, 32);
@@ -691,6 +739,7 @@ export function renderCampLobby(camp: CampRenderState): void {
     ctx.fillRect(-388, 216, 8, 2.5);
     ctx.fillStyle = '#7d6a54';
     ctx.fillRect(-389, 212, 10, 4);
+    }
 
     // 3. 残破烧焦的暗绯旧长幡步道（彻底告别崭新皇家红地毯，边缘撕裂并沾满灰烬斑痕）
     ctx.save();
@@ -771,8 +820,40 @@ export function renderCampLobby(camp: CampRenderState): void {
       camp.renderPixelFlame(ctx, lx, ly - 17, 0.28, nowSec, lx * 0.1 + ly * 0.05, 'fire');
     }
 
-    // 4. 北侧地牢传送门（哥特尖拱门廊 + 放射楔石 + 刻槽圆柱 + 半圆符文阶梯 + 虚空星涡）
+    // 4. 北侧地牢传送门（哥特尖拱门廊 + 虚空星涡）
     const portalPulse = 1 + Math.sin(nowSec * 4.5) * 0.08;
+    ctx.fillStyle = 'rgba(6, 10, 14, 0.55)';
+    ctx.beginPath();
+    ctx.ellipse(0, -214, 68, 22, 0, 0, Math.PI);
+    ctx.fill();
+    if (drawCampV4(ctx, 'camp_portal', 0, -206, 118)) {
+      drawSteppedLightPool(ctx, 0, -258, 48 * portalPulse, '104, 200, 206', 0.34 * portalPulse, {
+        steps: 4,
+        softRimAlpha: 0.1,
+        drawCore: true,
+        coreRatio: 0.14
+      });
+      ctx.strokeStyle = '#7ac6cf';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, -258, 22, nowSec * 1.9, nowSec * 1.9 + Math.PI * 1.35);
+      ctx.stroke();
+      ctx.strokeStyle = '#c7a258';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, -258, 13, -nowSec * 2.8, -nowSec * 2.8 + Math.PI * 1.25);
+      ctx.stroke();
+      for (let i = 0; i < 6; i++) {
+        const py = -226 - ((nowSec * 18 + i * 12) % 62);
+        const px = Math.sin(nowSec * 2.2 + i * 1.7) * 14;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(143, 230, 232, 0.72)' : 'rgba(230, 188, 106, 0.68)';
+        ctx.fillRect(px - 1, py - 1, 2, 2);
+      }
+      ctx.font = '900 12px "Noto Sans SC", sans-serif';
+      ctx.fillStyle = '#e6bc6a';
+      ctx.textAlign = 'center';
+      ctx.fillText('地牢传送门（走入开战）', 0, -352);
+    } else {
     // 门前弧形半圆双层符文石阶
     ctx.fillStyle = 'rgba(6, 10, 14, 0.55)';
     ctx.beginPath();
@@ -944,6 +1025,7 @@ export function renderCampLobby(camp: CampRenderState): void {
     ctx.fillStyle = '#e6bc6a';
     ctx.textAlign = 'center';
     ctx.fillText('地牢传送门（走入开战）', 0, -326);
+    }
 
     // 5. 若存在未完成战局，显示青铜日晷时空回溯裂隙（12刻度 + 双指针 + 微光）
     if (camp.hasSavedRun()) {
@@ -953,6 +1035,12 @@ export function renderCampLobby(camp: CampRenderState): void {
       ctx.beginPath();
       ctx.ellipse(rx, ry + 10, 38, 28, 0, 0, Math.PI * 2);
       ctx.fill();
+      if (drawCampV4(ctx, 'camp_sundial', rx, ry + 32, 78)) {
+        drawSteppedLightPool(ctx, rx, ry - 4, 34 * flicker, '143, 230, 232', 0.16 * flicker, {
+          steps: 3,
+          softRimAlpha: 0.04
+        });
+      } else {
       ctx.fillStyle = '#0c1015';
       ctx.beginPath();
       ctx.arc(rx, ry, 34, 0, Math.PI * 2);
@@ -990,6 +1078,7 @@ export function renderCampLobby(camp: CampRenderState): void {
       ctx.beginPath();
       ctx.arc(rx, ry, 2.5, 0, Math.PI * 2);
       ctx.fill();
+      }
       ctx.font = '900 12px "Noto Sans SC", sans-serif';
       ctx.fillStyle = '#8cc4b9';
       ctx.fillText('继续上次冒险', rx, -279);
@@ -1000,6 +1089,24 @@ export function renderCampLobby(camp: CampRenderState): void {
     ctx.beginPath();
     ctx.ellipse(-250, -176, 46, 13, 0, 0, Math.PI * 2);
     ctx.fill();
+    const crystalBob = Math.sin(nowSec * 3.8) * 2.5;
+    if (drawCampV4(ctx, 'camp_desk', -250, -160, 94)) {
+      drawSteppedLightPool(ctx, -230, -214 + crystalBob, 26 * flicker, '143, 230, 232', 0.16 * flicker, {
+        steps: 3,
+        softRimAlpha: 0.04
+      });
+      ctx.fillStyle = 'rgba(143, 230, 232, 0.9)';
+      ctx.beginPath();
+      ctx.moveTo(-228, -226 + crystalBob);
+      ctx.lineTo(-222, -218 + crystalBob);
+      ctx.lineTo(-228, -210 + crystalBob);
+      ctx.lineTo(-234, -218 + crystalBob);
+      ctx.closePath();
+      ctx.fill();
+      ctx.font = '700 12px "Noto Sans SC", sans-serif';
+      ctx.fillStyle = '#d6cfc2';
+      ctx.fillText('冒险日志与存档', -250, -258);
+    } else {
     // 旧圆木凳
     ctx.fillStyle = '#0c1015';
     ctx.beginPath();
@@ -1061,7 +1168,6 @@ export function renderCampLobby(camp: CampRenderState): void {
     ctx.fillRect(-282, -225, 3, 5);
     camp.renderPixelFlame(ctx, -280.5, -227, 0.28, nowSec, 2.1, 'fire');
     // 浮空冰青棱面存档水晶（外绕细金环）
-    const crystalBob = Math.sin(nowSec * 3.8) * 2.5;
     ctx.fillStyle = 'rgba(143, 230, 232, 0.2)';
     ctx.beginPath();
     ctx.arc(-230, -208 + crystalBob, 15, 0, Math.PI * 2);
@@ -1100,10 +1206,36 @@ export function renderCampLobby(camp: CampRenderState): void {
     ctx.font = '700 12px "Noto Sans SC", sans-serif';
     ctx.fillStyle = '#d6cfc2';
     ctx.fillText('冒险日志与存档', -250, -236);
+    }
 
     // 7. 右上角：真正的八角三层切角星烬祭坛 (255, -190) + 符文星碑 + 双环古铜星仪
     const ax = 255;
     const ay = -190;
+    const shardBob = Math.sin(nowSec * 3.4) * 3.2;
+    const coreY = ay - 14 + shardBob;
+    drawSteppedLightPool(ctx, ax, ay, 76 * flicker, '214, 174, 98', 0.22 * flicker, {
+      steps: 3,
+      softRimAlpha: 0.06,
+      squashY: 0.86
+    });
+    if (drawCampV4(ctx, 'camp_altar', ax, ay + 34, 98)) {
+      ctx.strokeStyle = 'rgba(230, 188, 106, 0.65)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(ax, coreY - 8, 19, 6.5, nowSec * 0.9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#8fe6e8';
+      ctx.beginPath();
+      ctx.moveTo(ax, coreY - 21);
+      ctx.lineTo(ax + 7, coreY - 8);
+      ctx.lineTo(ax, coreY + 5);
+      ctx.lineTo(ax - 7, coreY - 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.font = '700 12px "Noto Sans SC", sans-serif';
+      ctx.fillStyle = '#e6c67c';
+      ctx.fillText(`星烬祭坛 (魂晶 ${camp.metaSave.shards})`, ax, ay - 56);
+    } else {
     const drawOctagon = (cx: number, cy: number, r: number, flatY = 0.82) => {
       ctx.beginPath();
       for (let i = 0; i < 8; i++) {
@@ -1115,12 +1247,6 @@ export function renderCampLobby(camp: CampRenderState): void {
       }
       ctx.closePath();
     };
-
-    drawSteppedLightPool(ctx, ax, ay, 76 * flicker, '214, 174, 98', 0.22 * flicker, {
-      steps: 3,
-      softRimAlpha: 0.06,
-      squashY: 0.86
-    });
 
     // 地面放射星阵与 8 枚刻纹石碑节点
     ctx.strokeStyle = 'rgba(184, 145, 80, 0.32)';
@@ -1175,8 +1301,6 @@ export function renderCampLobby(camp: CampRenderState): void {
     }
 
     // 浮空双环斜向古铜星仪 + 棱面晶簇核心
-    const shardBob = Math.sin(nowSec * 3.4) * 3.2;
-    const coreY = ay - 14 + shardBob;
     ctx.strokeStyle = 'rgba(230, 188, 106, 0.72)';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
@@ -1216,6 +1340,7 @@ export function renderCampLobby(camp: CampRenderState): void {
     ctx.fillRect(ax - 1.5, coreY - 8, 3, 5);
     ctx.fillStyle = '#e6c67c';
     ctx.fillText(`星烬祭坛 (魂晶 ${camp.metaSave.shards})`, ax, ay - 46);
+    }
 
     // 8. 左侧：末日石砌大营火 (-245, -15) — 扁圆灰石灶 + 交叉焦柴 + 摇曳多层火舌 + 铁三角炖锅
     const campX = -245;
@@ -1226,6 +1351,33 @@ export function renderCampLobby(camp: CampRenderState): void {
       squashY: 0.84
     });
 
+    const sw1 = Math.sin(nowSec * 9.5) * 3.5;
+    const sw2 = Math.cos(nowSec * 12.2 + 1.1) * 2.5;
+    const drawTongue = (ox: number, oy: number, w: number, h: number, sway: number, color: string) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(campX + ox - w, campY + oy);
+      ctx.quadraticCurveTo(campX + ox - w * 0.9, campY + oy - h * 0.55, campX + ox + sway, campY + oy - h);
+      ctx.quadraticCurveTo(campX + ox + w * 0.9, campY + oy - h * 0.55, campX + ox + w, campY + oy);
+      ctx.closePath();
+      ctx.fill();
+    };
+
+    if (drawCampV4(ctx, 'camp_campfire', campX, campY + 34, 88)) {
+      drawTongue(0, 2, 10, 22 + Math.sin(nowSec * 11) * 3, sw1 * 0.8, '#b84218');
+      drawTongue(0, 2, 6.5, 16 + Math.cos(nowSec * 14) * 2.5, sw2 * 0.6, '#e89835');
+      drawTongue(0, 2, 3.5, 9 + Math.sin(nowSec * 16) * 1.5, sw1 * 0.4, '#f7dea0');
+      for (let k = 0; k < 2; k++) {
+        const sp = (nowSec * 0.75 + k * 0.5) % 1;
+        ctx.save();
+        ctx.globalAlpha = (1 - sp) * 0.34;
+        ctx.fillStyle = '#d9d6cf';
+        ctx.beginPath();
+        ctx.arc(campX + Math.sin(nowSec * 2.5 + k * 2) * 3.5, campY - 22 - sp * 18, 2.2 + sp * 2.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    } else {
     // 一旁斜叠的劈柴堆（带浅木年轮断面）
     for (const [lx, ly, ang] of [[-294, -18, -0.35], [-288, -10, 0.12], [-290, -15, -0.08]]) {
       ctx.save();
@@ -1309,17 +1461,6 @@ export function renderCampLobby(camp: CampRenderState): void {
     }
 
     // 柔和摇曳多层火舌（暗橙外焰 -> 琥珀中焰 -> 暖白金芯）
-    const sw1 = Math.sin(nowSec * 9.5) * 3.5;
-    const sw2 = Math.cos(nowSec * 12.2 + 1.1) * 2.5;
-    const drawTongue = (ox: number, oy: number, w: number, h: number, sway: number, color: string) => {
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(campX + ox - w, campY + oy);
-      ctx.quadraticCurveTo(campX + ox - w * 0.9, campY + oy - h * 0.55, campX + ox + sway, campY + oy - h);
-      ctx.quadraticCurveTo(campX + ox + w * 0.9, campY + oy - h * 0.55, campX + ox + w, campY + oy);
-      ctx.closePath();
-      ctx.fill();
-    };
     drawTongue(0, 1, 13, 28 + Math.sin(nowSec * 11) * 3, sw1, '#b84218');
     drawTongue(-6, 2, 7, 17 + Math.cos(nowSec * 10) * 2.5, sw2 * 0.8, '#d46822');
     drawTongue(7, 2, 6.5, 15 + Math.sin(nowSec * 13) * 2, -sw2 * 0.7, '#d46822');
@@ -1374,9 +1515,10 @@ export function renderCampLobby(camp: CampRenderState): void {
       ctx.globalAlpha = (1 - sp) * 0.35;
       ctx.fillStyle = '#d9d6cf';
       ctx.beginPath();
-      ctx.arc(potX + Math.sin(nowSec * 2.5 + k * 2) * 3.5, potY - 2 - sp * 18, 2.2 + sp * 2.8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+        ctx.arc(potX + Math.sin(nowSec * 2.5 + k * 2) * 3.5, potY - 2 - sp * 18, 2.2 + sp * 2.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     }
 
     const heroSeats: Array<{ config: HeroConfig; x: number; y: number; name: string }> = [
@@ -1483,6 +1625,19 @@ export function renderCampLobby(camp: CampRenderState): void {
 
       // 统一左上主光偏移双层接触阴影
       drawContactShadow(ctx, 0, 20, 16, 6.5, 0.52);
+
+      if (drawCampV4(ctx, 'camp_dummy', 0, 24, 52)) {
+        if (isFlashing) {
+          const fAlpha = Math.min(0.72, (d.flash / 0.1) * 0.72);
+          ctx.strokeStyle = `rgba(230, 188, 106, ${fAlpha})`;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(0, -4, 18 + (1 - d.flash / 0.1) * 8, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+        continue;
+      }
 
       // 粗壮十字木桩底座与斜撑
       ctx.fillStyle = '#0c1015';
