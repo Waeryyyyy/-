@@ -6098,14 +6098,88 @@ export class GameEngine {
     ctx.restore();
   }
 
+  /**
+   * 以素材原始宽高比水平居中并向两侧镜像平铺（消除宽房间强制拉伸导致的模糊与压扁变形，且接缝100%连续）
+   */
+  private drawHorizMirrorTiled(
+    ctx: CanvasRenderingContext2D,
+    img: HTMLImageElement,
+    minX: number,
+    maxX: number,
+    drawY: number,
+    tileH: number
+  ): void {
+    if (!img.naturalWidth || !img.naturalHeight) return;
+    const tileW = Math.max(32, Math.round(tileH * (img.naturalWidth / img.naturalHeight)));
+    const halfW = tileW / 2;
+
+    // 中心块（正方向）
+    ctx.drawImage(img, Math.round(-halfW), drawY, tileW, tileH);
+
+    // 向左镜像延伸
+    let leftEdge = -halfW;
+    let step = 1;
+    while (leftEdge > minX - 2) {
+      const nextLeft = leftEdge - tileW;
+      if (step % 2 === 1) {
+        ctx.save();
+        ctx.translate(Math.round(leftEdge), drawY);
+        ctx.scale(-1, 1);
+        ctx.drawImage(img, 0, 0, tileW, tileH);
+        ctx.restore();
+      } else {
+        ctx.drawImage(img, Math.round(nextLeft), drawY, tileW, tileH);
+      }
+      leftEdge = nextLeft;
+      step++;
+    }
+
+    // 向右镜像延伸
+    let rightEdge = halfW;
+    step = 1;
+    while (rightEdge < maxX + 2) {
+      if (step % 2 === 1) {
+        ctx.save();
+        ctx.translate(Math.round(rightEdge + tileW), drawY);
+        ctx.scale(-1, 1);
+        ctx.drawImage(img, 0, 0, tileW, tileH);
+        ctx.restore();
+      } else {
+        ctx.drawImage(img, Math.round(rightEdge), drawY, tileW, tileH);
+      }
+      rightEdge += tileW;
+      step++;
+    }
+  }
+
+  /**
+   * 以素材原始宽高比纵向平铺侧墙（消除竖向拉伸导致的石块变形与模糊）
+   */
+  private drawVertTiled(
+    ctx: CanvasRenderingContext2D,
+    img: HTMLImageElement,
+    x: number,
+    topY: number,
+    drawW: number,
+    totalH: number
+  ): void {
+    if (!img.naturalWidth || !img.naturalHeight) return;
+    const tileH = Math.max(48, Math.round(drawW * (img.naturalHeight / img.naturalWidth)));
+    for (let y = topY; y < topY + totalH; y += tileH) {
+      ctx.drawImage(img, x, y, drawW, tileH);
+    }
+  }
+
   private renderCryptV4Floor(ctx: CanvasRenderingContext2D, room: RoomData): boolean {
     const floorPattern = getCryptFloorPattern(ctx);
     if (!floorPattern) return false;
     const hw = room.width / 2;
     const hh = room.height / 2;
 
-    // 1. 冷青灰破损石板无缝平铺
+    // 1. 冷青灰破损石板无缝平铺（手绘高细节底图启用高质量采样，避免非整数缩放摩尔纹/发糊）
     ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.fillStyle = '#25333a';
     ctx.fillRect(-hw, -hh, room.width, room.height);
     ctx.fillStyle = floorPattern;
@@ -6161,6 +6235,8 @@ export class GameEngine {
     const flicker = 0.88 + Math.sin(nowSec * 8.5) * 0.12;
 
     ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     // 墙体外框暗石底衬（仅绘四周边框，严禁盖住室内石板地面与罗盘法阵！）
     ctx.fillStyle = '#141d22';
     ctx.fillRect(-hw - wt - 4, -hh - wt - 4, totalW + 8, wt + 8);
@@ -6168,15 +6244,24 @@ export class GameEngine {
     ctx.fillRect(-hw - wt - 4, -hh, wt + 6, room.height);
     ctx.fillRect(hw - 2, -hh, wt + 6, room.height);
 
-    // 1. 左墙（竖向拉伸）与右墙（水平镜像）
-    ctx.drawImage(wallImg, -hw - wt, -hh, wt + 3, room.height);
+    // 1. 左墙（按原始比例纵向平铺裁剪）与右墙（水平镜像）
     ctx.save();
-    ctx.translate(hw + wt, -hh);
-    ctx.scale(-1, 1);
-    ctx.drawImage(wallImg, 0, 0, wt + 3, room.height);
+    ctx.beginPath();
+    ctx.rect(-hw - wt, -hh, wt + 3, room.height);
+    ctx.clip();
+    this.drawVertTiled(ctx, wallImg, -hw - wt, -hh, wt + 3, room.height);
     ctx.restore();
 
-    // 2. 顶部哥特墙带（拱门铜钟 + 烛龛 + 红旗），与房间同宽按比例缩放
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(hw - 3, -hh, wt + 3, room.height);
+    ctx.clip();
+    ctx.translate(hw + wt, -hh);
+    ctx.scale(-1, 1);
+    this.drawVertTiled(ctx, wallImg, 0, 0, wt + 3, room.height);
+    ctx.restore();
+
+    // 2. 顶部哥特墙带（拱门铜钟 + 烛龛 + 红旗），与房间同宽按原始比例绘制
     const frameH = Math.max(wt + 28, Math.round(totalW * (frameImg.naturalHeight / frameImg.naturalWidth)));
     const frameTopY = -hh + 6 - frameH;
     ctx.drawImage(frameImg, -hw - wt, frameTopY, totalW, frameH);
@@ -6232,31 +6317,32 @@ export class GameEngine {
     const bottomEdgeY = hh + wt + 2;
 
     ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     if (fgFull) {
-      const fullH = Math.min(88, Math.round(totalW * (fgFull.naturalHeight / fgFull.naturalWidth)));
+      const fullH = Math.min(82, Math.max(56, Math.round(wt * 1.65)));
       const drawY = bottomEdgeY - fullH;
+      ctx.globalAlpha = 0.94;
+      ctx.save();
+      ctx.beginPath();
       if (!room.doors.down) {
-        // 无南门：完整前景残墙紧贴房间下沿，无多余悬空缺口
-        ctx.globalAlpha = 0.94;
-        ctx.drawImage(fgFull, -hw - wt, drawY, totalW, fullH);
+        ctx.rect(-hw - wt, drawY - 2, totalW, fullH + 4);
       } else {
-        // 有南门：左右两侧裁剪绘制完整前景残墙，干净让出中央门洞通道
         const gapHalf = DOOR_HALF_WIDTH + 6;
-        ctx.globalAlpha = 0.94;
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(-hw - wt - 4, drawY - 4, hw + wt + 4 - gapHalf, fullH + 4);
-        ctx.rect(gapHalf, drawY - 4, hw + wt + 4 - gapHalf, fullH + 4);
-        ctx.clip();
-        ctx.drawImage(fgFull, -hw - wt, drawY, totalW, fullH);
-        ctx.restore();
+        ctx.rect(-hw - wt, drawY - 2, hw + wt - gapHalf, fullH + 4);
+        ctx.rect(gapHalf, drawY - 2, hw + wt - gapHalf, fullH + 4);
       }
+      ctx.clip();
+      this.drawHorizMirrorTiled(ctx, fgFull, -hw - wt, hw + wt, drawY, fullH);
+      ctx.restore();
     }
 
-    // 仅在无南门时在中央补充矮残墙纹理，避免在南门外侧伸出阶梯状悬空矩形
+    // 仅在无南门时在中央按原始比例补充矮残墙纹理，避免扁平压缩
     if (fgGap && !room.doors.down) {
-      const gapW = Math.min(room.width * 0.56, 460);
-      const gapH = Math.min(54, Math.round(gapW * (fgGap.naturalHeight / fgGap.naturalWidth)));
+      const maxGapH = 54;
+      const aspect = fgGap.naturalWidth / fgGap.naturalHeight;
+      const gapW = Math.min(room.width * 0.56, 460, Math.round(maxGapH * aspect));
+      const gapH = Math.round(gapW / aspect);
       ctx.globalAlpha = 0.65;
       ctx.drawImage(fgGap, Math.round(-gapW / 2), bottomEdgeY - gapH, Math.round(gapW), gapH);
     }
@@ -6278,6 +6364,8 @@ export class GameEngine {
       theme === 'ossuary' ? '143, 230, 232' : theme === 'abyss' ? '232, 92, 56' : '123, 245, 255';
 
     ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.fillStyle = baseFill;
     ctx.fillRect(-hw, -hh, room.width, room.height);
     ctx.fillStyle = floorPattern;
@@ -6330,13 +6418,19 @@ export class GameEngine {
     const hh = room.height / 2;
     const wt = WALL_THICKNESS;
     const totalW = room.width + wt * 2;
-    // 贴合北墙底边（-hh + 6），按比例缩放同时限制上限以免遮挡视野
-    const frameH = Math.min(118, Math.max(wt + 42, Math.round(totalW * (frameImg.naturalHeight / frameImg.naturalWidth) * 0.58)));
+    // 固定合理顶墙高度并按素材原始宽高比居中镜像平铺，彻底消除横向2.5倍压扁变形与放大模糊
+    const frameH = Math.min(118, Math.max(wt + 48, 108));
     const frameTopY = -hh + 6 - frameH;
 
     ctx.save();
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(frameImg, -hw - wt, frameTopY, totalW, frameH);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-hw - wt, frameTopY, totalW, frameH);
+    ctx.clip();
+    this.drawHorizMirrorTiled(ctx, frameImg, -hw - wt, hw + wt, frameTopY, frameH);
+    ctx.restore();
 
     // 墙龛动态微光（魂火 / 血焰 / 星灯）
     const glowRgb =
@@ -6382,6 +6476,8 @@ export class GameEngine {
       theme === 'ossuary' ? '143, 230, 232' : theme === 'abyss' ? '255, 92, 56' : '123, 245, 255';
 
     ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     // 沿用第 1 层修复后的四周边框暗底衬做法（仅绘四周边框，绝不覆盖地面与石板法阵）
     ctx.fillStyle = underlayColor;
     ctx.fillRect(-hw - wt - 4, -hh - wt - 4, totalW + 8, wt + 8);
@@ -6389,31 +6485,34 @@ export class GameEngine {
     ctx.fillRect(-hw - wt - 4, -hh, wt + 6, room.height);
     ctx.fillRect(hw - 2, -hh, wt + 6, room.height);
 
-    ctx.imageSmoothingEnabled = false;
     const sideGapHalf = DOOR_HALF_WIDTH + 2;
 
-    // 1. 左侧墙体（若有西侧门则自动避让门洞通道）
+    // 1. 左侧墙体（按原始比例纵向平铺裁剪，若有西侧门则自动避让门洞通道）
     ctx.save();
+    ctx.beginPath();
     if (room.doors.left) {
-      ctx.beginPath();
-      ctx.rect(-hw - wt - 2, -hh - 2, wt + 7, Math.max(0, hh - sideGapHalf + 2));
-      ctx.rect(-hw - wt - 2, sideGapHalf, wt + 7, Math.max(0, hh - sideGapHalf + 2));
-      ctx.clip();
+      ctx.rect(-hw - wt, -hh, wt + 3, Math.max(0, hh - sideGapHalf));
+      ctx.rect(-hw - wt, sideGapHalf, wt + 3, Math.max(0, hh - sideGapHalf));
+    } else {
+      ctx.rect(-hw - wt, -hh, wt + 3, room.height);
     }
-    ctx.drawImage(wallImg, -hw - wt, -hh, wt + 3, room.height);
+    ctx.clip();
+    this.drawVertTiled(ctx, wallImg, -hw - wt, -hh, wt + 3, room.height);
     ctx.restore();
 
-    // 2. 右侧墙体（水平镜像，若有东侧门则自动避让门洞通道）
+    // 2. 右侧墙体（水平镜像 + 按原始比例纵向平铺裁剪，若有东侧门则自动避让门洞通道）
     ctx.save();
+    ctx.beginPath();
     if (room.doors.right) {
-      ctx.beginPath();
-      ctx.rect(hw - 5, -hh - 2, wt + 7, Math.max(0, hh - sideGapHalf + 2));
-      ctx.rect(hw - 5, sideGapHalf, wt + 7, Math.max(0, hh - sideGapHalf + 2));
-      ctx.clip();
+      ctx.rect(hw - 3, -hh, wt + 3, Math.max(0, hh - sideGapHalf));
+      ctx.rect(hw - 3, sideGapHalf, wt + 3, Math.max(0, hh - sideGapHalf));
+    } else {
+      ctx.rect(hw - 3, -hh, wt + 3, room.height);
     }
+    ctx.clip();
     ctx.translate(hw + wt, -hh);
     ctx.scale(-1, 1);
-    ctx.drawImage(wallImg, 0, 0, wt + 3, room.height);
+    this.drawVertTiled(ctx, wallImg, 0, 0, wt + 3, room.height);
     ctx.restore();
 
     // 3. 底部矮墙石基（南门通道处由门拱覆盖，前景残墙叠于其上）
@@ -6454,24 +6553,24 @@ export class GameEngine {
     const wt = WALL_THICKNESS;
     const totalW = room.width + wt * 2;
     const bottomEdgeY = hh + wt + 2;
-    // 限制前景残墙高度不超过 72px，确保底部实墙贴合南墙且绝不遮挡室内地面与石板法阵
-    const fullH = Math.min(72, Math.round(totalW * (fgFull.naturalHeight / fgFull.naturalWidth)));
+    // 以素材原始高度 1:1 比例水平镜像平铺，彻底消除 2.5~3 倍横向拉糊
+    const fullH = Math.min(68, Math.max(52, fgFull.naturalHeight));
     const drawY = bottomEdgeY - fullH;
 
     ctx.save();
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.globalAlpha = 0.94;
+    ctx.beginPath();
     if (!room.doors.down) {
-      ctx.drawImage(fgFull, -hw - wt, drawY, totalW, fullH);
+      ctx.rect(-hw - wt, drawY - 2, totalW, fullH + 4);
     } else {
-      // 有南门时合并左右裁剪区域为单次 drawImage，减少移动端前景像素填充开销
       const gapHalf = DOOR_HALF_WIDTH + 6;
-      ctx.beginPath();
-      ctx.rect(-hw - wt - 4, drawY - 4, hw + wt + 4 - gapHalf, fullH + 8);
-      ctx.rect(gapHalf, drawY - 4, hw + wt + 4 - gapHalf, fullH + 8);
-      ctx.clip();
-      ctx.drawImage(fgFull, -hw - wt, drawY, totalW, fullH);
+      ctx.rect(-hw - wt, drawY - 2, hw + wt - gapHalf, fullH + 4);
+      ctx.rect(gapHalf, drawY - 2, hw + wt - gapHalf, fullH + 4);
     }
+    ctx.clip();
+    this.drawHorizMirrorTiled(ctx, fgFull, -hw - wt, hw + wt, drawY, fullH);
     ctx.restore();
   }
 

@@ -594,8 +594,16 @@ export class UIManager {
 
   private drawMinimap(rooms: MinimapRoomInfo[]): void {
     const ctx = this.minimapCtx;
-    const w = this.minimapCanvas.width;
-    const h = this.minimapCanvas.height;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = 112;
+    const h = 78;
+    const targetW = Math.round(w * dpr);
+    const targetH = Math.round(h * dpr);
+    if (this.minimapCanvas.width !== targetW || this.minimapCanvas.height !== targetH) {
+      this.minimapCanvas.width = targetW;
+      this.minimapCanvas.height = targetH;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
     const cur = rooms.find((r) => r.isCurrent) ?? rooms[0];
