@@ -19,7 +19,12 @@ import type {
   ProjectileInstance,
   RunSaveData
 } from '../types';
-import { drawAmbientVignette, drawContactShadow, drawSteppedLightPool } from './lighting';
+import {
+  drawAmbientVignette,
+  drawContactShadow,
+  drawEtherealPortalVortex,
+  drawSteppedLightPool
+} from './lighting';
 
 function drawCampV4(
   ctx: CanvasRenderingContext2D,
@@ -821,34 +826,14 @@ export function renderCampLobby(camp: CampRenderState): void {
     }
 
     // 4. 北侧地牢传送门（哥特尖拱门廊 + 虚空星涡）
-    const portalPulse = 1 + Math.sin(nowSec * 4.5) * 0.08;
-    ctx.fillStyle = 'rgba(6, 10, 14, 0.55)';
-    ctx.beginPath();
-    ctx.ellipse(0, -214, 68, 22, 0, 0, Math.PI);
-    ctx.fill();
+    drawContactShadow(ctx, 0, -214, 66, 20, 0.54);
     if (drawCampV4(ctx, 'camp_portal', 0, -206, 118)) {
-      drawSteppedLightPool(ctx, 0, -258, 48 * portalPulse, '104, 200, 206', 0.34 * portalPulse, {
-        steps: 4,
-        softRimAlpha: 0.1,
-        drawCore: true,
-        coreRatio: 0.14
+      // 门洞深空星涡 + 门前石阶溢光（替代生硬旋转圆圈）
+      drawEtherealPortalVortex(ctx, 0, -258, 25, 32, '104, 212, 222', '230, 188, 106', nowSec, {
+        groundSpillOffsetY: 48,
+        groundSpillRadius: 76,
+        moteCount: 9
       });
-      ctx.strokeStyle = '#7ac6cf';
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.arc(0, -258, 22, nowSec * 1.9, nowSec * 1.9 + Math.PI * 1.35);
-      ctx.stroke();
-      ctx.strokeStyle = '#c7a258';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.arc(0, -258, 13, -nowSec * 2.8, -nowSec * 2.8 + Math.PI * 1.25);
-      ctx.stroke();
-      for (let i = 0; i < 6; i++) {
-        const py = -226 - ((nowSec * 18 + i * 12) % 62);
-        const px = Math.sin(nowSec * 2.2 + i * 1.7) * 14;
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(143, 230, 232, 0.72)' : 'rgba(230, 188, 106, 0.68)';
-        ctx.fillRect(px - 1, py - 1, 2, 2);
-      }
       ctx.font = '900 12px "Noto Sans SC", sans-serif';
       ctx.fillStyle = '#e6bc6a';
       ctx.textAlign = 'center';
@@ -935,33 +920,9 @@ export function renderCampLobby(camp: CampRenderState): void {
     ctx.save();
     drawGothicArch(18);
     ctx.clip();
-    drawSteppedLightPool(ctx, 0, -254, 52 * portalPulse, '104, 200, 206', 0.36 * portalPulse, {
-      steps: 4,
-      softRimAlpha: 0.12,
-      drawCore: true,
-      coreRatio: 0.16
+    drawEtherealPortalVortex(ctx, 0, -254, 28, 36, '104, 212, 222', '230, 188, 106', nowSec, {
+      moteCount: 8
     });
-    // 三层反向旋涡丝线
-    ctx.strokeStyle = '#7ac6cf';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(0, -254, 28, nowSec * 1.9, nowSec * 1.9 + Math.PI * 1.35);
-    ctx.stroke();
-    ctx.strokeStyle = '#c7a258';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, -254, 18, -nowSec * 2.8, -nowSec * 2.8 + Math.PI * 1.25);
-    ctx.stroke();
-    ctx.strokeStyle = '#e6dfd1';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(0, -254, 9, nowSec * 3.9, nowSec * 3.9 + Math.PI * 1.15);
-    ctx.stroke();
-    // 核心光点与门洞浮升微粒
-    ctx.fillStyle = '#fff6e5';
-    ctx.beginPath();
-    ctx.arc(0, -254, 4.2 * portalPulse, 0, Math.PI * 2);
-    ctx.fill();
     for (let i = 0; i < 6; i++) {
       const py = -224 - ((nowSec * 18 + i * 14) % 72);
       const px = Math.sin(nowSec * 2.2 + i * 1.7) * 18;

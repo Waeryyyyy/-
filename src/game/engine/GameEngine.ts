@@ -25,7 +25,13 @@ import {
 import { HERO_CONFIGS, SYNERGY_CONFIGS, UPGRADE_ITEM_CONFIGS, UPGRADE_ITEM_IDS } from '../config/weapons';
 import { getStageEpitaph, LORE_PAGES } from '../config/lore';
 import { generateStage, roomKey } from '../dungeon/dungeonGenerator';
-import { drawAmbientVignette, drawSteppedLightPool } from '../render/lighting';
+import {
+  drawAmbientVignette,
+  drawDoorArchInteriorAndSpill,
+  drawEtherealPortalVortex,
+  drawKeystoneGem,
+  drawSteppedLightPool
+} from '../render/lighting';
 import { renderCampLobby } from '../render/campRenderer';
 import {
   CAT_DEN_VOID_BG,
@@ -5744,22 +5750,22 @@ export class GameEngine {
     ctx.translate(this.viewW / 2, this.viewH / 2 + this.camOffsetY);
     ctx.scale(this.worldScale, this.worldScale);
     ctx.translate(Math.round(-this.camX + shakeX), Math.round(-this.camY + shakeY));
-    const lanternFlicker = 1 + Math.sin(nowSec * 9.5) * 0.04;
+    const lanternFlicker = 1 + Math.sin(nowSec * 6.5) * 0.03 + Math.sin(nowSec * 13.7) * 0.015;
     if (isCatDen) {
-      drawSteppedLightPool(ctx, this.player.x, this.player.y - 2, 108 * lanternFlicker, '255, 198, 220', 0.22, {
-        steps: 3,
-        softRimAlpha: 0.08
+      drawSteppedLightPool(ctx, this.player.x, this.player.y + 4, 118 * lanternFlicker, '255, 198, 220', 0.22, {
+        softRimAlpha: 0.08,
+        squashY: 0.86
       });
       renderCatDenAmbientParticles(ctx, room, nowSec);
     } else {
       drawSteppedLightPool(
         ctx,
         this.player.x,
-        this.player.y - 2,
-        102 * lanternFlicker,
-        theme === 'ossuary' ? '143, 230, 232' : '230, 188, 106',
-        0.16,
-        { steps: 3, softRimAlpha: 0.05 }
+        this.player.y + 4,
+        114 * lanternFlicker,
+        theme === 'ossuary' ? '143, 230, 232' : '238, 184, 98',
+        0.17,
+        { softRimAlpha: 0.06, squashY: 0.86 }
       );
 
       const ambientColor =
@@ -6662,18 +6668,24 @@ export class GameEngine {
         const archW = (isVerticalWall ? d.h : d.w) + 42;
         const archH = Math.round(archW * (archImg.naturalHeight / archImg.naturalWidth));
 
-        // 门洞深邃通道底色与发光边框（略向内收，严丝合缝嵌于拱洞内）
+        // 门洞深邃通道渐变与投射地面的定向溢光（替代生硬纯色矩形）
         const innerX = d.x + (isVerticalWall ? 4 : 8);
         const innerY = d.y + (isVerticalWall ? 8 : 4);
         const innerW = d.w - (isVerticalWall ? 8 : 16);
         const innerH = d.h - (isVerticalWall ? 16 : 8);
-        ctx.fillStyle = room.cleared ? '#0b0e14' : '#240b14';
-        ctx.fillRect(innerX, innerY, innerW, innerH);
-        ctx.save();
-        ctx.fillStyle = room.cleared ? frameColor : '#ff4769';
-        ctx.globalAlpha = room.cleared ? 0.16 : 0.28;
-        ctx.fillRect(innerX + 2, innerY + 2, innerW - 4, innerH - 4);
-        ctx.restore();
+        const doorPhase = d.dx * 1.4 + d.dy * 2.1;
+        drawDoorArchInteriorAndSpill(
+          ctx,
+          d.dir,
+          innerX,
+          innerY,
+          innerW,
+          innerH,
+          room.cleared ? frameColor : '#ff4769',
+          room.cleared,
+          nowSec,
+          doorPhase
+        );
 
         if (!room.cleared) {
           // 战斗封门：重型红光铁栅（严格收在拱洞内）
@@ -6723,11 +6735,15 @@ export class GameEngine {
           Math.round(archW),
           drawArchH
         );
-        // 拱顶石中心状态徽灯（绿/金/红）
-        ctx.fillStyle = room.cleared ? frameColor : '#ff4769';
-        ctx.beginPath();
-        ctx.arc(0, Math.round(localHalfDepth + 4 - drawArchH * 0.87), 3.2, 0, Math.PI * 2);
-        ctx.fill();
+        // 拱顶石中心切面宝石与克制星芒（替代生硬圆点）
+        drawKeystoneGem(
+          ctx,
+          0,
+          Math.round(localHalfDepth + 4 - drawArchH * 0.87),
+          room.cleared ? frameColor : '#ff4769',
+          nowSec,
+          doorPhase
+        );
         ctx.restore();
 
         if (room.cleared) {
@@ -6768,14 +6784,19 @@ export class GameEngine {
         ctx.fillRect(d.x + 4, d.y + d.h + 2, 4, 4);
       }
 
-      // 门洞深邃通道底色
-      ctx.fillStyle = room.cleared ? '#0e0b18' : '#260d15';
-      ctx.fillRect(d.x, d.y, d.w, d.h);
-
-      // 内框发光描边
-      ctx.strokeStyle = room.cleared ? frameColor : '#ff4769';
-      ctx.lineWidth = 2.5;
-      ctx.strokeRect(d.x + 1, d.y + 1, d.w - 2, d.h - 2);
+      // 门洞深邃通道渐变与地面定向溢光
+      drawDoorArchInteriorAndSpill(
+        ctx,
+        d.dir,
+        d.x,
+        d.y,
+        d.w,
+        d.h,
+        room.cleared ? frameColor : '#ff4769',
+        room.cleared,
+        nowSec,
+        d.dx * 1.4 + d.dy * 2.1
+      );
 
       if (!room.cleared) {
         // 战斗封门：带横梁与铆钉的重型红光铁栅
@@ -7421,7 +7442,7 @@ export class GameEngine {
   }
 
   private renderStagePortal(ctx: CanvasRenderingContext2D, nowSec: number): void {
-    const pulse = 1 + Math.sin(nowSec * 5) * 0.08;
+    const pulse = 1 + Math.sin(nowSec * 3.2) * 0.06;
     const portalImg = getSpecialRoomV4Image('stage_portal');
     ctx.save();
 
@@ -7431,45 +7452,29 @@ export class GameEngine {
       const drawX = -drawW / 2;
       const drawY = -drawH / 2;
 
-      // 地面接触阴影与外环星辉
-      ctx.fillStyle = 'rgba(6, 4, 14, 0.56)';
+      // 柔和羽化地面阴影 + 传送门石座外围柔光
+      const shadowGrad = ctx.createRadialGradient(0, 6, 14, 0, 6, 62);
+      shadowGrad.addColorStop(0, 'rgba(5, 4, 12, 0.62)');
+      shadowGrad.addColorStop(0.65, 'rgba(5, 4, 12, 0.28)');
+      shadowGrad.addColorStop(1, 'rgba(5, 4, 12, 0)');
+      ctx.save();
+      ctx.scale(1, 0.8);
+      ctx.fillStyle = shadowGrad;
       ctx.beginPath();
-      ctx.ellipse(0, 6, 60, 48, 0, 0, Math.PI * 2);
+      ctx.arc(0, 7.5, 62, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
 
-      const outerGlow = ctx.createRadialGradient(0, 0, 24, 0, 0, 74);
-      outerGlow.addColorStop(0, `rgba(123, 245, 255, ${0.22 * pulse})`);
-      outerGlow.addColorStop(0.6, `rgba(176, 108, 255, ${0.12 * pulse})`);
-      outerGlow.addColorStop(1, 'rgba(176, 108, 255, 0)');
-      ctx.fillStyle = outerGlow;
-      ctx.beginPath();
-      ctx.arc(0, 0, 74, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(portalImg, drawX, drawY, drawW, drawH);
 
-      // 中心动态星渊旋涡叠层
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = 'rgba(123, 245, 255, 0.72)';
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.ellipse(0, -1, 23, 19, 0, nowSec * 2.2, nowSec * 2.2 + Math.PI * 1.35);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(220, 140, 255, 0.68)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(0, -1, 15, 12, 0, -nowSec * 3.1, -nowSec * 3.1 + Math.PI * 1.15);
-      ctx.stroke();
-      const centerSpark = ctx.createRadialGradient(0, -1, 1, 0, -1, 12 * pulse);
-      centerSpark.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
-      centerSpark.addColorStop(0.5, 'rgba(123, 245, 255, 0.35)');
-      centerSpark.addColorStop(1, 'rgba(123, 245, 255, 0)');
-      ctx.fillStyle = centerSpark;
-      ctx.beginPath();
-      ctx.arc(0, -1, 12 * pulse, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalCompositeOperation = 'source-over';
+      // 中心星渊气旋与星尘微粒（替代生硬粗圆环）
+      drawEtherealPortalVortex(ctx, 0, -1, 26, 21, '123, 245, 255', '208, 132, 255', nowSec, {
+        groundSpillOffsetY: 22,
+        groundSpillRadius: 72,
+        moteCount: 10
+      });
     } else {
       // 圆形石砌符文基座（兜底）
       ctx.fillStyle = '#110c1e';
