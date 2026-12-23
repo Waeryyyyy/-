@@ -1,5 +1,6 @@
 import { drawCatAtlasFrame, preloadCatAtlases } from '../assets/catAtlases';
 import { drawEntityAtlasFrame, isEntityAtlasId, preloadEntityAtlases } from '../assets/entityAtlases';
+import { drawCryptProp, getCryptFloorPattern, getCryptV4Image, preloadCryptV4Assets } from '../assets/cryptV4Assets';
 import {
   drawPixelSprite,
   getGroundTileCanvas,
@@ -248,6 +249,7 @@ export class GameEngine {
     this.callbacks = callbacks;
     preloadCatAtlases();
     preloadEntityAtlases();
+    preloadCryptV4Assets();
 
     this.sound.setMuted(this.settings.muted);
     this.sound.setMusicMuted(Boolean(this.settings.musicMuted));
@@ -5055,6 +5057,8 @@ export class GameEngine {
 
     if (isCatDen) {
       renderCatDenFloorAndProps(ctx, room, nowSec);
+    } else if (theme === 'crypt' && this.renderCryptV4Floor(ctx, room)) {
+      // 幽暗石窟 V4 破损石板与中央铜纹罗盘法阵已绘制
     } else {
       if (pattern) {
         ctx.fillStyle = pattern;
@@ -5604,6 +5608,11 @@ export class GameEngine {
     }
     ctx.globalAlpha = 1;
 
+    // 13.5 幽暗石窟 V4 前景残墙与藤蔓遮挡层（营造前后景纵深感）
+    if (theme === 'crypt' && !isCatDen) {
+      this.renderCryptV4Foreground(ctx, room);
+    }
+
     // 14. 伤害飘字
     ctx.font = '900 13px "Press Start 2P", "Noto Sans SC", monospace';
     ctx.textAlign = 'center';
@@ -5981,6 +5990,171 @@ export class GameEngine {
     ctx.restore();
   }
 
+  private renderCryptV4Floor(ctx: CanvasRenderingContext2D, room: RoomData): boolean {
+    const floorPattern = getCryptFloorPattern(ctx);
+    if (!floorPattern) return false;
+    const hw = room.width / 2;
+    const hh = room.height / 2;
+
+    // 1. 冷青灰破损石板无缝平铺
+    ctx.save();
+    ctx.fillStyle = '#25333a';
+    ctx.fillRect(-hw, -hh, room.width, room.height);
+    ctx.fillStyle = floorPattern;
+    ctx.fillRect(-hw, -hh, room.width, room.height);
+
+    // 2. 中央氧化铜罗盘法阵徽记（边缘羽化融入石板）
+    const sealImg = getCryptV4Image('crypt_floor_seal');
+    if (sealImg) {
+      const sealW = Math.min(room.width * 0.54, 420);
+      const sealH = sealW * (sealImg.naturalHeight / sealImg.naturalWidth);
+      ctx.globalAlpha = room.type === 'boss' ? 0.96 : 0.88;
+      ctx.drawImage(sealImg, Math.round(-sealW / 2), Math.round(-sealH / 2), Math.round(sealW), Math.round(sealH));
+      ctx.globalAlpha = 1;
+    }
+
+    // 3. 四周墙角柔和环境遮蔽（AO），增强地下修道院立体空间感
+    const topGrad = ctx.createLinearGradient(0, -hh, 0, -hh + 44);
+    topGrad.addColorStop(0, 'rgba(9, 14, 18, 0.68)');
+    topGrad.addColorStop(1, 'rgba(9, 14, 18, 0)');
+    ctx.fillStyle = topGrad;
+    ctx.fillRect(-hw, -hh, room.width, 44);
+
+    const botGrad = ctx.createLinearGradient(0, hh, 0, hh - 34);
+    botGrad.addColorStop(0, 'rgba(9, 14, 18, 0.52)');
+    botGrad.addColorStop(1, 'rgba(9, 14, 18, 0)');
+    ctx.fillStyle = botGrad;
+    ctx.fillRect(-hw, hh - 34, room.width, 34);
+
+    const leftGrad = ctx.createLinearGradient(-hw, 0, -hw + 28, 0);
+    leftGrad.addColorStop(0, 'rgba(9, 14, 18, 0.55)');
+    leftGrad.addColorStop(1, 'rgba(9, 14, 18, 0)');
+    ctx.fillStyle = leftGrad;
+    ctx.fillRect(-hw, -hh, 28, room.height);
+
+    const rightGrad = ctx.createLinearGradient(hw, 0, hw - 28, 0);
+    rightGrad.addColorStop(0, 'rgba(9, 14, 18, 0.55)');
+    rightGrad.addColorStop(1, 'rgba(9, 14, 18, 0)');
+    ctx.fillStyle = rightGrad;
+    ctx.fillRect(hw - 28, -hh, 28, room.height);
+    ctx.restore();
+    return true;
+  }
+
+  private renderCryptV4Walls(ctx: CanvasRenderingContext2D, room: RoomData, nowSec: number): boolean {
+    const frameImg = getCryptV4Image('crypt_frame');
+    const wallImg = getCryptV4Image('crypt_wall');
+    if (!frameImg || !wallImg) return false;
+
+    const hw = room.width / 2;
+    const hh = room.height / 2;
+    const wt = WALL_THICKNESS;
+    const totalW = room.width + wt * 2;
+    const flicker = 0.88 + Math.sin(nowSec * 8.5) * 0.12;
+
+    ctx.save();
+    // 墙体外框暗石底衬（仅绘四周边框，严禁盖住室内石板地面与罗盘法阵！）
+    ctx.fillStyle = '#141d22';
+    ctx.fillRect(-hw - wt - 4, -hh - wt - 4, totalW + 8, wt + 8);
+    ctx.fillRect(-hw - wt - 4, hh - 2, totalW + 8, wt + 6);
+    ctx.fillRect(-hw - wt - 4, -hh, wt + 6, room.height);
+    ctx.fillRect(hw - 2, -hh, wt + 6, room.height);
+
+    // 1. 左墙（竖向拉伸）与右墙（水平镜像）
+    ctx.drawImage(wallImg, -hw - wt, -hh, wt + 3, room.height);
+    ctx.save();
+    ctx.translate(hw + wt, -hh);
+    ctx.scale(-1, 1);
+    ctx.drawImage(wallImg, 0, 0, wt + 3, room.height);
+    ctx.restore();
+
+    // 2. 顶部哥特墙带（拱门铜钟 + 烛龛 + 红旗），与房间同宽按比例缩放
+    const frameH = Math.max(wt + 28, Math.round(totalW * (frameImg.naturalHeight / frameImg.naturalWidth)));
+    const frameTopY = -hh + 6 - frameH;
+    ctx.drawImage(frameImg, -hw - wt, frameTopY, totalW, frameH);
+
+    // 3. 下墙暗色石砌基座（供南门与前景残墙依托，压暗顶沿避免刺眼亮缝）
+    ctx.fillStyle = '#1b262c';
+    ctx.fillRect(-hw - wt, hh, totalW, wt);
+    ctx.fillStyle = '#25333a';
+    ctx.fillRect(-hw - wt, hh, totalW, 2);
+    ctx.fillStyle = '#10181d';
+    ctx.fillRect(-hw - wt, hh + wt - 4, totalW, 4);
+
+    // 4. 顶部烛龛暖光光晕（#ff9e2c / #ffe9a6）投射至地面
+    const candleRatios = [0.132, 0.328, 0.376, 0.624, 0.672, 0.868];
+    for (let i = 0; i < candleRatios.length; i++) {
+      const cx = -hw - wt + totalW * candleRatios[i];
+      const cy = -hh - 6;
+      const pulse = 0.86 + Math.sin(nowSec * 7.8 + i * 1.4) * 0.14;
+      drawSteppedLightPool(ctx, cx, cy + 16, 48 * pulse, '255, 158, 44', 0.16 * pulse, {
+        steps: 3,
+        softRimAlpha: 0.05
+      });
+    }
+
+    // 5. 左右墙体壁挂烛台暖光
+    const sconceRatios = [0.09, 0.27, 0.47, 0.67, 0.86];
+    for (let i = 0; i < sconceRatios.length; i++) {
+      const sy = -hh + room.height * sconceRatios[i];
+      const pulse = 0.88 + Math.sin(nowSec * 9.2 + i * 1.9) * 0.12;
+      drawSteppedLightPool(ctx, -hw + 2, sy, 36 * pulse * flicker, '255, 185, 86', 0.13 * pulse, {
+        steps: 2,
+        softRimAlpha: 0.04
+      });
+      drawSteppedLightPool(ctx, hw - 2, sy, 36 * pulse * flicker, '255, 185, 86', 0.13 * pulse, {
+        steps: 2,
+        softRimAlpha: 0.04
+      });
+    }
+
+    ctx.restore();
+    return true;
+  }
+
+  private renderCryptV4Foreground(ctx: CanvasRenderingContext2D, room: RoomData): void {
+    const fgFull = getCryptV4Image('crypt_fg_full');
+    const fgGap = getCryptV4Image('crypt_fg_gap');
+    if (!fgFull && !fgGap) return;
+
+    const hw = room.width / 2;
+    const hh = room.height / 2;
+    const wt = WALL_THICKNESS;
+    const totalW = room.width + wt * 2;
+    const bottomEdgeY = hh + wt + 2;
+
+    ctx.save();
+    if (fgFull) {
+      const fullH = Math.min(88, Math.round(totalW * (fgFull.naturalHeight / fgFull.naturalWidth)));
+      const drawY = bottomEdgeY - fullH;
+      if (!room.doors.down) {
+        // 无南门：完整前景残墙紧贴房间下沿，无多余悬空缺口
+        ctx.globalAlpha = 0.94;
+        ctx.drawImage(fgFull, -hw - wt, drawY, totalW, fullH);
+      } else {
+        // 有南门：左右两侧裁剪绘制完整前景残墙，干净让出中央门洞通道
+        const gapHalf = DOOR_HALF_WIDTH + 6;
+        ctx.globalAlpha = 0.94;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(-hw - wt - 4, drawY - 4, hw + wt + 4 - gapHalf, fullH + 4);
+        ctx.rect(gapHalf, drawY - 4, hw + wt + 4 - gapHalf, fullH + 4);
+        ctx.clip();
+        ctx.drawImage(fgFull, -hw - wt, drawY, totalW, fullH);
+        ctx.restore();
+      }
+    }
+
+    // 仅在无南门时在中央补充矮残墙纹理，避免在南门外侧伸出阶梯状悬空矩形
+    if (fgGap && !room.doors.down) {
+      const gapW = Math.min(room.width * 0.56, 460);
+      const gapH = Math.min(54, Math.round(gapW * (fgGap.naturalHeight / fgGap.naturalWidth)));
+      ctx.globalAlpha = 0.65;
+      ctx.drawImage(fgGap, Math.round(-gapW / 2), bottomEdgeY - gapH, Math.round(gapW), gapH);
+    }
+    ctx.restore();
+  }
+
   private renderRoomWallsAndDoors(
     ctx: CanvasRenderingContext2D,
     room: RoomData,
@@ -5991,9 +6165,11 @@ export class GameEngine {
     const hh = room.height / 2;
     const wt = WALL_THICKNESS;
 
-    // 共用立体城墙与壁挂火把（猫猫房改绘粉色奶油糖果墙与暖黄串灯）
+    // 共用立体城墙与壁挂火把（猫猫房改绘粉色奶油糖果墙与暖黄串灯，幽暗石窟启用 V4 哥特墙体）
     if (room.type === 'cat_den') {
       renderCatDenWallsAndStringLights(ctx, room, nowSec);
+    } else if (this.stage.theme === 'crypt' && this.renderCryptV4Walls(ctx, room, nowSec)) {
+      // 幽暗石窟 V4 顶部哥特墙带 + 左右石柱烛台墙体已绘制
     } else {
       this.renderDetailedWalls(ctx, room.width, room.height, wallPal, nowSec, room.doors.up ? [0] : []);
     }
@@ -6144,10 +6320,19 @@ export class GameEngine {
 
       if (box.kind === 'brazier') {
         const glowRgb = wallPal.torchFlame === 'soul' ? '76, 201, 240' : '255, 158, 44';
-        drawSteppedLightPool(ctx, box.x, box.y - 2, 66 * flicker, glowRgb, 0.24 * flicker, {
+        drawSteppedLightPool(ctx, box.x, box.y - 2, 74 * flicker, glowRgb, 0.26 * flicker, {
           steps: 3,
-          softRimAlpha: 0.06
+          softRimAlpha: 0.07
         });
+
+        if (this.stage.theme === 'crypt') {
+          const drawW = Math.max(46, Math.round(box.w * 1.24));
+          const drawH = Math.round(drawW * (155 / 120));
+          if (drawCryptProp(ctx, 'prop_brazier', box.x, box.y + box.h / 2 + 5, drawW, drawH, false)) {
+            this.renderPixelFlame(ctx, box.x, box.y - box.h * 0.24, 0.85, nowSec, box.x * 0.1 + box.y * 0.2, wallPal.torchFlame);
+            continue;
+          }
+        }
 
         // 铸铁底座四脚与火盆碗身
         ctx.fillStyle = '#110c1e';
@@ -6169,6 +6354,20 @@ export class GameEngine {
         // 动态跃动像素火焰
         this.renderPixelFlame(ctx, box.x, y + 8, 1.0, nowSec, box.x * 0.1 + box.y * 0.2, wallPal.torchFlame);
       } else if (box.kind === 'crate') {
+        if (this.stage.theme === 'crypt') {
+          const drawW = Math.max(44, Math.round(box.w * 1.14));
+          const drawH = Math.round(drawW * (120 / 112));
+          const flashing = Boolean(box.hitFlashTimer && box.hitFlashTimer > 0);
+          if (drawCryptProp(ctx, 'prop_crate', box.x, box.y + box.h / 2 + 4, drawW, drawH, flashing)) {
+            if (!flashing && box.hp !== undefined && box.maxHp && box.hp < box.maxHp) {
+              ctx.fillStyle = 'rgba(14, 10, 20, 0.85)';
+              ctx.fillRect(box.x - 8, box.y - 5, 10, 3);
+              ctx.fillRect(box.x - 2, box.y - 2, 9, 3);
+              ctx.fillRect(box.x + 2, box.y + 1, 5, 3);
+            }
+            continue;
+          }
+        }
         if (box.hitFlashTimer && box.hitFlashTimer > 0) {
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(x, y, box.w, box.h);
