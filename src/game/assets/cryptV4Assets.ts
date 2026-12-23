@@ -25,10 +25,40 @@ const CRYPT_V4_URIS: Record<CryptV4AssetId, string> = {
 };
 
 const imageCache: Partial<Record<CryptV4AssetId, HTMLImageElement>> = {};
+const filteredCanvasCache: Record<string, HTMLCanvasElement> = {};
 let floorPatternCache: CanvasPattern | null = null;
 let floorPatternCtx: CanvasRenderingContext2D | null = null;
 let flashCanvas: HTMLCanvasElement | null = null;
 let preloaded = false;
+
+// 第 2~4 层火盆与木箱的主题滤镜参数（离线烘焙至离屏画布缓存，避免每帧触发主画布 ctx.filter 导致移动端掉帧）
+const PROP_THEME_FILTERS: Record<string, string> = {
+  ossuary: 'hue-rotate(18deg) saturate(0.75) brightness(1.06)',
+  abyss: 'hue-rotate(-14deg) saturate(1.18) brightness(0.9)',
+  rift: 'hue-rotate(-36deg) saturate(1.05) brightness(0.98)',
+};
+
+export function getFilteredCanvas(
+  cacheKey: string,
+  img: HTMLImageElement,
+  filter: string,
+): HTMLImageElement | HTMLCanvasElement {
+  if (!filter || typeof document === 'undefined' || !img.complete || img.naturalWidth === 0) {
+    return img;
+  }
+  const cached = filteredCanvasCache[cacheKey];
+  if (cached) return cached;
+  const off = document.createElement('canvas');
+  off.width = img.naturalWidth;
+  off.height = img.naturalHeight;
+  const octx = off.getContext('2d');
+  if (!octx) return img;
+  octx.filter = filter;
+  octx.drawImage(img, 0, 0);
+  octx.filter = 'none';
+  filteredCanvasCache[cacheKey] = off;
+  return off;
+}
 
 export function preloadCryptV4Assets(): void {
   if (preloaded || typeof Image === 'undefined') return;
@@ -65,9 +95,13 @@ export function drawCryptProp(
   drawWidth: number,
   drawHeight: number,
   hitFlash = false,
+  theme?: string,
 ): boolean {
   const img = getCryptV4Image(id);
   if (!img) return false;
+  const themeFilter = theme ? PROP_THEME_FILTERS[theme] : undefined;
+  const source: HTMLImageElement | HTMLCanvasElement =
+    themeFilter && !hitFlash ? getFilteredCanvas(`${id}:${theme}`, img, themeFilter) : img;
   const dx = Math.round(bottomCenterX - drawWidth / 2);
   const dy = Math.round(bottomCenterY - drawHeight);
   const prevSmoothing = ctx.imageSmoothingEnabled;
@@ -84,11 +118,11 @@ export function drawCryptProp(
     if (fctx) {
       fctx.clearRect(0, 0, cw, ch);
       fctx.globalCompositeOperation = 'source-over';
-      fctx.drawImage(img, 0, 0, cw, ch);
+      fctx.drawImage(source, 0, 0, cw, ch);
       fctx.globalCompositeOperation = 'source-in';
       fctx.fillStyle = '#fff5e0';
       fctx.fillRect(0, 0, cw, ch);
-      ctx.drawImage(img, dx, dy, drawWidth, drawHeight);
+      ctx.drawImage(source, dx, dy, drawWidth, drawHeight);
       ctx.save();
       ctx.globalAlpha = 0.72;
       ctx.drawImage(flashCanvas, dx, dy, drawWidth, drawHeight);
@@ -97,7 +131,7 @@ export function drawCryptProp(
       return true;
     }
   }
-  ctx.drawImage(img, dx, dy, drawWidth, drawHeight);
+  ctx.drawImage(source, dx, dy, drawWidth, drawHeight);
   ctx.imageSmoothingEnabled = prevSmoothing;
   return true;
 }

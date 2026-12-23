@@ -1,7 +1,7 @@
 import { drawCatAtlasFrame, preloadCatAtlases } from '../assets/catAtlases';
 import { drawEntityAtlasFrame, isEntityAtlasId, preloadEntityAtlases } from '../assets/entityAtlases';
 import { preloadCampV4Assets } from '../assets/campV4Assets';
-import { drawCryptProp, getCryptFloorPattern, getCryptV4Image, preloadCryptV4Assets } from '../assets/cryptV4Assets';
+import { drawCryptProp, getCryptFloorPattern, getCryptV4Image, getFilteredCanvas, preloadCryptV4Assets } from '../assets/cryptV4Assets';
 import { getDungeonPropV4Image, preloadDungeonPropsV4Assets, type DungeonPropV4Key } from '../assets/dungeonPropsV4Assets';
 import { getShopV4Image, preloadShopV4Assets } from '../assets/shopV4Assets';
 import { getSpecialRoomV4Image, preloadSpecialRoomV4Assets } from '../assets/specialRoomsV4Assets';
@@ -5266,14 +5266,14 @@ export class GameEngine {
         const drawW = Math.max(24, Math.round(drawH * (candleImg.naturalWidth / candleImg.naturalHeight)));
         const drawX = Math.round(c.x - drawW / 2);
         const drawY = Math.round(c.y + 23 - drawH);
+        const candleSource = !lit
+          ? getFilteredCanvas('sacred_candle:dim', candleImg, 'brightness(0.55) saturate(0.35)')
+          : c.flash > 0
+            ? getFilteredCanvas('sacred_candle:flash', candleImg, 'brightness(1.85) contrast(1.15)')
+            : candleImg;
         ctx.save();
-        if (!lit) {
-          ctx.filter = 'brightness(0.55) saturate(0.35)';
-        } else if (c.flash > 0) {
-          ctx.filter = 'brightness(1.85) contrast(1.15)';
-        }
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(candleImg, drawX, drawY, drawW, drawH);
+        ctx.drawImage(candleSource, drawX, drawY, drawW, drawH);
         ctx.restore();
         if (lit) {
           const sway = Math.sin(nowSec * 11) * 1.8;
@@ -6464,21 +6464,13 @@ export class GameEngine {
     if (!room.doors.down) {
       ctx.drawImage(fgFull, -hw - wt, drawY, totalW, fullH);
     } else {
-      // 有南门时严格左右裁剪，为南门通道留出干净畅通开口
+      // 有南门时合并左右裁剪区域为单次 drawImage，减少移动端前景像素填充开销
       const gapHalf = DOOR_HALF_WIDTH + 6;
-      ctx.save();
       ctx.beginPath();
       ctx.rect(-hw - wt - 4, drawY - 4, hw + wt + 4 - gapHalf, fullH + 8);
-      ctx.clip();
-      ctx.drawImage(fgFull, -hw - wt, drawY, totalW, fullH);
-      ctx.restore();
-
-      ctx.save();
-      ctx.beginPath();
       ctx.rect(gapHalf, drawY - 4, hw + wt + 4 - gapHalf, fullH + 8);
       ctx.clip();
       ctx.drawImage(fgFull, -hw - wt, drawY, totalW, fullH);
-      ctx.restore();
     }
     ctx.restore();
   }
@@ -6751,16 +6743,7 @@ export class GameEngine {
       ctx.fillStyle = 'rgba(8, 6, 16, 0.55)';
       ctx.fillRect(x + 3, y + 6, box.w, box.h - 2);
 
-      // 第 2~4 层火盆与木箱复用 V4 精细像素贴图，并叠加主题色调微调
-      const propThemeFilter =
-        this.stage.theme === 'ossuary'
-          ? 'hue-rotate(18deg) saturate(0.75) brightness(1.06)'
-          : this.stage.theme === 'abyss'
-            ? 'hue-rotate(-14deg) saturate(1.18) brightness(0.9)'
-            : this.stage.theme === 'rift'
-              ? 'hue-rotate(-36deg) saturate(1.05) brightness(0.98)'
-              : '';
-
+      // 第 2~4 层火盆与木箱复用 V4 精细像素贴图，通过离屏缓存主题色图避免每帧 ctx.filter 掉帧
       if (box.kind === 'brazier') {
         const glowRgb = wallPal.torchFlame === 'soul' ? '76, 201, 240' : '255, 158, 44';
         drawSteppedLightPool(ctx, box.x, box.y - 2, 74 * flicker, glowRgb, 0.26 * flicker, {
@@ -6770,15 +6753,16 @@ export class GameEngine {
 
         const drawW = Math.max(46, Math.round(box.w * 1.24));
         const drawH = Math.round(drawW * (155 / 120));
-        let drewV4Brazier = false;
-        if (propThemeFilter) {
-          ctx.save();
-          ctx.filter = propThemeFilter;
-          drewV4Brazier = drawCryptProp(ctx, 'prop_brazier', box.x, box.y + box.h / 2 + 5, drawW, drawH, false);
-          ctx.restore();
-        } else {
-          drewV4Brazier = drawCryptProp(ctx, 'prop_brazier', box.x, box.y + box.h / 2 + 5, drawW, drawH, false);
-        }
+        const drewV4Brazier = drawCryptProp(
+          ctx,
+          'prop_brazier',
+          box.x,
+          box.y + box.h / 2 + 5,
+          drawW,
+          drawH,
+          false,
+          this.stage.theme
+        );
         if (drewV4Brazier) {
           this.renderPixelFlame(ctx, box.x, box.y - box.h * 0.24, 0.85, nowSec, box.x * 0.1 + box.y * 0.2, wallPal.torchFlame);
           continue;
@@ -6807,15 +6791,16 @@ export class GameEngine {
         const drawW = Math.max(44, Math.round(box.w * 1.14));
         const drawH = Math.round(drawW * (120 / 112));
         const flashing = Boolean(box.hitFlashTimer && box.hitFlashTimer > 0);
-        let drewV4Crate = false;
-        if (propThemeFilter && !flashing) {
-          ctx.save();
-          ctx.filter = propThemeFilter;
-          drewV4Crate = drawCryptProp(ctx, 'prop_crate', box.x, box.y + box.h / 2 + 4, drawW, drawH, false);
-          ctx.restore();
-        } else {
-          drewV4Crate = drawCryptProp(ctx, 'prop_crate', box.x, box.y + box.h / 2 + 4, drawW, drawH, flashing);
-        }
+        const drewV4Crate = drawCryptProp(
+          ctx,
+          'prop_crate',
+          box.x,
+          box.y + box.h / 2 + 4,
+          drawW,
+          drawH,
+          flashing,
+          this.stage.theme
+        );
         if (drewV4Crate) {
           if (!flashing && box.hp !== undefined && box.maxHp && box.hp < box.maxHp) {
             ctx.fillStyle = 'rgba(14, 10, 20, 0.85)';
@@ -7046,12 +7031,11 @@ export class GameEngine {
         ctx.ellipse(0, 24, 62, 18, 0, 0, Math.PI * 2);
         ctx.fill();
 
+        const altarSource = room.eventUsed
+          ? getFilteredCanvas('blood_altar:used', altarImg, 'brightness(0.55) saturate(0.45)')
+          : altarImg;
         ctx.imageSmoothingEnabled = false;
-        if (room.eventUsed) {
-          ctx.filter = 'brightness(0.55) saturate(0.45)';
-        }
-        ctx.drawImage(altarImg, drawX, drawY, drawW, drawH);
-        ctx.filter = 'none';
+        ctx.drawImage(altarSource, drawX, drawY, drawW, drawH);
 
         if (!room.eventUsed) {
           ctx.globalCompositeOperation = 'lighter';
