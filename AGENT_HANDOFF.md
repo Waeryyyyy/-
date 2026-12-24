@@ -243,7 +243,13 @@ project/
     - 重绘 `poison_pool` 为多层有机翻涌毒液洼地与气泡；重绘警示圈为虚线仪式符文圈；移除地刺 `trap_extended` 生硬 1px 调试红框改用柔和地晕；升级小怪微血条与可破坏木箱微金边晕；微提第 1~4 层暗部环境底光以增强角落敌人可读性；全局飘字补齐深色描边（确保粉色幻梦猫窝同样清晰）。
 - **构建与验证**：`npx tsc --noEmit`、`npm run build`、`npm run build:single` 均零报错；`http://localhost:5173/` 实机截图验收营地、设置页、幽暗石窟起始大厅与战斗房均零控制台报错。
 - **推荐下一步（可交由 Gemini 桌面端继续出图）**：
-  - 将默认主角 `knight`（艾伦 · 守夜人）从 `52×52` PNG 升级为 `128×128×4` HD WebP 图集，与 `ranger`/`mage` 对齐；
-  - 将第 2~4 层 `floor_tile` 从 `224×168` 升级为 `512×512` 高清低噪无缝地砖（并保留已烘焙的主题中央法阵）；
   - 长期工程重构：拆分 `GameEngine.ts`（当前约 9,000 行）为 `EnemyAI.ts`、`BossController.ts`、`DungeonRenderer.ts`；
   - 未来独立小游戏打包阶段再将 Base64 图集拆为独立静态资源按需加载以瘦身首屏。
+
+### V4.6 双线协作完成：全 14 套实体 100% HD 化 + 全 4 层 512×512 精雕石板地砖（2026-12-24，基于 `c240950`）
+- **Gemini 桌面端（Neon）出图 + 我方审查合入**：
+  - **`src/game/assets/entityAtlases.ts`**：默认主角 `knight`（艾伦 · 断誓守夜人）从 `52×52` PNG 升级为 `512×128`（`128×128×4` RGBA WebP，14,228 B，透明底零紫边、脚底基线统一对齐），至此**全游戏 14 套角色/伙伴/小怪/Boss 图集 100% 达成高清规格**。
+  - **`src/game/assets/themeV4Assets.ts` & `src/game/assets/themes_v4/*`**：第 2 层寒霜骨牢（`ossuary`，51,526 B WebP / 卷草骨纹）、第 3 层深渊魔殿（`abyss`，35,116 B WebP / 黑曜锁链）、第 4 层群星裂隙（`rift`，49,222 B WebP / 星轨星盘）全部升级为 `512×512` 无缝低噪精雕石板地砖，同步 `0.58` 平铺缩放（与第 1 层幽暗石窟比例完全一致），直接替换对象字面量无覆盖行。
+  - **`src/game/engine/GameEngine.ts`**：下调第 2~4 层 `toneTint` 压暗层透明度（`0.06~0.10`），完整呈现新高清地砖雕刻细节。
+- **我方并行线（已于 `c240950` 提交）**：移动端均衡档 GPU 粒子降载（`pixiGpuVfx.ts` / `pixiWebGLStage.ts`）+ 幻梦猫窝地面对比度柔化（`catDenRenderer.ts`）。
+- **构建与验证**：`npx tsc --noEmit`、`npm run build`、`npm run build:single`（`2294.42 KB`）均零报错通过。

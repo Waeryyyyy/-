@@ -7116,13 +7116,13 @@ export class GameEngine {
         bctx.fillStyle = bakedPattern;
         bctx.fillRect(-hw, -hh, room.width, room.height);
 
-        // 第 2~4 层柔化过亮砖缝对比度，突出怪物与弹幕可读性（一次性烘焙）
+        // 第 2~4 层已升级 512x512 低噪高清石板地砖，仅叠加极克制氛围着色以保留精雕细节
         const toneTint =
           theme === 'ossuary'
-            ? 'rgba(18, 29, 42, 0.34)'
+            ? 'rgba(14, 26, 38, 0.08)'
             : theme === 'abyss'
-            ? 'rgba(24, 10, 14, 0.16)'
-            : 'rgba(16, 18, 36, 0.38)';
+            ? 'rgba(24, 10, 14, 0.06)'
+            : 'rgba(14, 18, 34, 0.10)';
         bctx.fillStyle = toneTint;
         bctx.fillRect(-hw, -hh, room.width, room.height);
 
