@@ -166,6 +166,38 @@ export interface CampRenderState {
   ) => void;
 }
 
+function drawWorldLabel(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  color: string,
+  fontSize = 11
+): void {
+  ctx.save();
+  ctx.font = `800 ${fontSize}px "Noto Sans SC", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const tw = ctx.measureText(text).width;
+  const padX = 7;
+  const pillW = tw + padX * 2;
+  const pillH = fontSize + 7;
+  const rx = Math.round(x - pillW / 2);
+  const ry = Math.round(y - pillH / 2);
+  ctx.fillStyle = 'rgba(10, 14, 19, 0.78)';
+  ctx.beginPath();
+  ctx.roundRect(rx, ry, pillW, pillH, 4);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(199, 162, 88, 0.32)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = '#07090d';
+  ctx.fillText(text, Math.round(x) + 1, Math.round(y) + 1.5);
+  ctx.fillStyle = color;
+  ctx.fillText(text, Math.round(x), Math.round(y) + 0.5);
+  ctx.restore();
+}
+
 /**
  * 渲染营地柳条羊皮猫窝（含粗陶土碗、焦鱼干与旧毛线球）
  */
@@ -325,18 +357,27 @@ export function renderCampLobby(camp: CampRenderState): void {
       ctx.fill();
       ctx.restore();
     }
-    // 裂地石缝
-    ctx.strokeStyle = 'rgba(8, 11, 14, 0.8)';
-    ctx.lineWidth = 2.4;
+    // 柔和石板风化微裂纹（双层冷暗蚀刻 + 细微高光，告别生硬纯黑折线）
     const drawCrack = (pts: Array<[number, number]>) => {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(8, 12, 16, 0.44)';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
       ctx.stroke();
+      ctx.strokeStyle = 'rgba(92, 112, 126, 0.16)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x + 1, y + 1.2) : ctx.lineTo(x + 1, y + 1.2)));
+      ctx.stroke();
+      ctx.restore();
     };
-    drawCrack([[-390, -20], [-340, -10], [-305, 18], [-270, 8]]);
-    drawCrack([[130, 150], [175, 130], [210, 146], [238, 128]]);
-    drawCrack([[-135, 190], [-100, 170], [-65, 185], [-40, 162]]);
-    drawCrack([[210, -85], [250, -68], [285, -78]]);
+    drawCrack([[-390, -20], [-348, -14], [-318, 8]]);
+    drawCrack([[142, 148], [176, 134], [206, 142]]);
+    drawCrack([[-126, 188], [-96, 174], [-68, 182]]);
+    drawCrack([[214, -84], [248, -72], [274, -76]]);
     // 四角坍塌碎石瓦砾堆
     const rubbleClusters = [
       { cx: -420, cy: -210, s: 1 },
@@ -777,7 +818,11 @@ export function renderCampLobby(camp: CampRenderState): void {
     ctx.clip();
     ctx.fillStyle = '#471e29';
     ctx.fillRect(-68, -238, 136, 326);
-    ctx.strokeStyle = 'rgba(184, 145, 80, 0.16)';
+    // 织金双边暗纹与柔和磨损落灰（移除原先突兀的纯黑大椭圆块）
+    ctx.strokeStyle = 'rgba(199, 162, 88, 0.28)';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(-58, -238, 116, 326);
+    ctx.strokeStyle = 'rgba(184, 145, 80, 0.22)';
     ctx.lineWidth = 1.6;
     for (let ry = -195; ry <= 45; ry += 60) {
       ctx.beginPath();
@@ -787,19 +832,26 @@ export function renderCampLobby(camp: CampRenderState): void {
       ctx.lineTo(-32, ry);
       ctx.closePath();
       ctx.stroke();
+      ctx.fillStyle = 'rgba(199, 162, 88, 0.12)';
+      ctx.beginPath();
+      ctx.arc(0, ry, 3, 0, Math.PI * 2);
+      ctx.fill();
     }
-    // 烧灼焦洞与灰烬斑痕（露出底下的冷色破石）
-    ctx.fillStyle = 'rgba(20, 26, 32, 0.72)';
-    ctx.beginPath();
-    ctx.ellipse(-42, -96, 18, 11, 0.3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(46, 18, 22, 13, -0.25, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(10, 14, 18, 0.45)';
-    ctx.beginPath();
-    ctx.ellipse(16, -155, 28, 14, 0.1, 0, Math.PI * 2);
-    ctx.fill();
+    // 细微柔和落灰梯度（自然融入冷灰石砖）
+    const wearSpots: Array<[number, number, number]> = [
+      [-36, -98, 24],
+      [34, 12, 26],
+      [8, -158, 22]
+    ];
+    for (const [wx, wy, wr] of wearSpots) {
+      const wg = ctx.createRadialGradient(wx, wy, 2, wx, wy, wr);
+      wg.addColorStop(0, 'rgba(12, 16, 22, 0.28)');
+      wg.addColorStop(1, 'rgba(12, 16, 22, 0)');
+      ctx.fillStyle = wg;
+      ctx.beginPath();
+      ctx.arc(wx, wy, wr, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
     // 步道两侧细高锻铁三爪风烛台（滴蜡白梗 + 暖琥珀微光）
     for (const [lx, ly] of [[-102, -160], [102, -156], [-98, -26], [104, -34]]) {
@@ -836,10 +888,7 @@ export function renderCampLobby(camp: CampRenderState): void {
         groundSpillRadius: 76,
         moteCount: 9
       });
-      ctx.font = '900 12px "Noto Sans SC", sans-serif';
-      ctx.fillStyle = '#e6bc6a';
-      ctx.textAlign = 'center';
-      ctx.fillText('地牢传送门（走入开战）', 0, -352);
+      drawWorldLabel(ctx, '地牢传送门（走入开战）', 0, -352, '#f0cb78', 11.5);
     } else {
     // 门前弧形半圆双层符文石阶
     ctx.fillStyle = 'rgba(6, 10, 14, 0.55)';
@@ -1042,9 +1091,7 @@ export function renderCampLobby(camp: CampRenderState): void {
       ctx.arc(rx, ry, 2.5, 0, Math.PI * 2);
       ctx.fill();
       }
-      ctx.font = '900 12px "Noto Sans SC", sans-serif';
-      ctx.fillStyle = '#8cc4b9';
-      ctx.fillText('继续上次冒险', rx, -279);
+      drawWorldLabel(ctx, '继续上次冒险', rx, -281, '#9be0d4', 11);
     }
 
     // 6. 左上角：胡桃木弧形腿抄经存档桌 (-250, -200) — 读经架 / 古铜烛台 / 绕金环存档晶石
@@ -1068,7 +1115,7 @@ export function renderCampLobby(camp: CampRenderState): void {
       ctx.fill();
       ctx.font = '700 12px "Noto Sans SC", sans-serif';
       ctx.fillStyle = '#d6cfc2';
-      ctx.fillText('冒险日志与存档', -250, -258);
+      drawWorldLabel(ctx, '冒险日志与存档', -250, -260, '#ecdcb8', 11);
     } else {
     // 旧圆木凳
     ctx.fillStyle = '#0c1015';
@@ -1197,7 +1244,7 @@ export function renderCampLobby(camp: CampRenderState): void {
       ctx.fill();
       ctx.font = '700 12px "Noto Sans SC", sans-serif';
       ctx.fillStyle = '#e6c67c';
-      ctx.fillText(`星烬祭坛 (魂晶 ${camp.metaSave.shards})`, ax, ay - 56);
+      drawWorldLabel(ctx, `星烬祭坛 · 魂晶 ${camp.metaSave.shards}`, ax, ay - 62, '#f0cb78', 11);
     } else {
     const drawOctagon = (cx: number, cy: number, r: number, flatY = 0.82) => {
       ctx.beginPath();
@@ -1516,9 +1563,7 @@ export function renderCampLobby(camp: CampRenderState): void {
         ctx.beginPath();
         ctx.ellipse(seat.x, seat.y + 17, 21, 10, 0, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.font = '700 11px "Noto Sans SC", sans-serif';
-        ctx.fillStyle = '#ffe066';
-        ctx.fillText(`${seat.name} [出战中]`, seat.x, seat.y - 24);
+        drawWorldLabel(ctx, `${seat.name}（出战中）`, seat.x, seat.y - 30, '#ffe066', 10.5);
       } else {
         camp.renderHeroEntity(ctx, {
           hero: seat.config,
@@ -1538,9 +1583,7 @@ export function renderCampLobby(camp: CampRenderState): void {
           scale: 2.35,
           nowSec
         });
-        ctx.font = '700 11px "Noto Sans SC", sans-serif';
-        ctx.fillStyle = '#aab8d4';
-        ctx.fillText(seat.name, seat.x, seat.y - 34);
+        drawWorldLabel(ctx, seat.name, seat.x, seat.y - 46, '#d9e0ea', 10.5);
       }
     }
 
@@ -1560,9 +1603,7 @@ export function renderCampLobby(camp: CampRenderState): void {
       nowSec,
       blinkPhase: 2.1
     });
-    ctx.font = '700 11px "Noto Sans SC", sans-serif';
-    ctx.fillStyle = '#d6cfc2';
-    ctx.fillText('猫窝（切换伙伴花色）', -210, 174);
+    drawWorldLabel(ctx, '猫窝 · 切换伙伴花色', -210, 152, '#f7e5c6', 10.5);
 
     // 10. 右下：末日废墟训练土坪 + 捆草破麻布试剑假人（彻底告别游乐场白红黄靶子与虚线椭圆！）
     ctx.fillStyle = 'rgba(26, 22, 18, 0.34)';
@@ -1688,9 +1729,7 @@ export function renderCampLobby(camp: CampRenderState): void {
       ctx.restore();
     }
 
-    ctx.font = '700 11px "Noto Sans SC", sans-serif';
-    ctx.fillStyle = '#c4b69c';
-    ctx.fillText('试剑假人（方向键/鼠标开火）', 285, 36);
+    drawWorldLabel(ctx, '试剑假人 · 自由试射', 285, 22, '#e8dac0', 10.5);
 
     // 11. 若当前靠近某个互动区域，绘制高亮提示光环
     if (camp.currentLobbyPrompt) {
@@ -1769,8 +1808,10 @@ export function renderCampLobby(camp: CampRenderState): void {
       ctx.globalAlpha = alpha;
       ctx.translate(Math.round(ft.x), Math.round(ft.y));
       ctx.scale(ft.scale, ft.scale);
-      ctx.fillStyle = '#09070e';
-      ctx.fillText(ft.text, 2, 2);
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = 'rgba(7, 9, 13, 0.92)';
+      ctx.strokeText(ft.text, 0, 0);
       ctx.fillStyle = ft.color;
       ctx.fillText(ft.text, 0, 0);
       ctx.restore();

@@ -294,9 +294,21 @@ export class GameEngine {
     this.sound.setMusicMuted(Boolean(this.settings.musicMuted));
     this.sound.setVolume(this.settings.volume);
     this.handleResize();
+    this.applyGraphicsQuality();
     this.bindInputs();
     this.initNewRun(HERO_CONFIGS[0], this.selectedCatVariant);
     this.enterLobby();
+  }
+
+  private applyGraphicsQuality(): void {
+    const mode = this.settings.graphicsQuality ?? 'auto';
+    if (mode === 'auto') {
+      const coarse =
+        typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+      this.webglStage.setQualityTier(coarse ? 'balanced' : 'high');
+    } else {
+      this.webglStage.setQualityTier(mode);
+    }
   }
 
   public getSettings(): GameSettings {
@@ -309,6 +321,7 @@ export class GameEngine {
     this.sound.setMuted(this.settings.muted);
     this.sound.setMusicMuted(Boolean(this.settings.musicMuted));
     this.sound.setVolume(this.settings.volume);
+    this.applyGraphicsQuality();
     this.updateWorldScale();
     return this.getSettings();
   }
@@ -319,6 +332,7 @@ export class GameEngine {
     this.sound.setMuted(this.settings.muted);
     this.sound.setMusicMuted(Boolean(this.settings.musicMuted));
     this.sound.setVolume(this.settings.volume);
+    this.applyGraphicsQuality();
     this.updateWorldScale();
     return this.getSettings();
   }
@@ -328,6 +342,7 @@ export class GameEngine {
     this.metaSave = loadMetaSave();
     this.sound.setMuted(this.settings.muted);
     this.sound.setMusicMuted(Boolean(this.settings.musicMuted));
+    this.applyGraphicsQuality();
     this.sound.setVolume(this.settings.volume);
     this.updateWorldScale();
     this.emitHud();
@@ -1384,18 +1399,20 @@ export class GameEngine {
       return;
     }
 
-    const topPad = isNarrowPortrait ? 92 : 64;
-    const bottomPad = isNarrowPortrait ? 128 : 14;
-    const sidePad = isNarrowPortrait ? 12 : 20;
+    const topPad = isNarrowPortrait ? 104 : 88;
+    const bottomPad = isNarrowPortrait ? 128 : 22;
+    const sidePad = isNarrowPortrait ? 10 : 28;
 
     const availW = Math.max(200, this.viewW - sidePad * 2);
     const availH = Math.max(180, this.viewH - topPad - bottomPad);
     const fitScale = Math.min(availW / sceneW, availH / sceneH);
 
-    // 精品俯视角动作肉鸽比例：拉近镜头突出主角与怪物细节，大房间由跟随相机平滑平移
+    // 桌面/中等宽度完整展现左右高清哥特侧墙与四向拱门，不裁切场景骨架；窄竖屏适度放大保手感
     const base = isNarrowPortrait
-      ? Math.max(0.64, Math.min(1.18, fitScale * 1.55))
-      : Math.max(1.04, Math.min(1.36, fitScale * 1.22));
+      ? Math.max(0.62, Math.min(1.08, fitScale * 1.42))
+      : this.viewW < 980
+      ? Math.max(0.76, Math.min(1.02, fitScale * 0.99))
+      : Math.max(0.92, Math.min(1.26, fitScale * 1.06));
     this.worldScale = Math.max(0.5, Math.min(1.65, base * zoom));
     this.camOffsetY = Math.round((topPad - bottomPad) * 0.5);
   }
@@ -5367,13 +5384,25 @@ export class GameEngine {
       this.renderRoomFloorDecals(ctx, room, wallPal);
     }
 
-    // 2. 起点房操作指引符文（移动端触屏隐藏桌面键盘提示）
+    // 2. 起点房操作指引符文（深邃半透明背板确保石砖上清晰可读；移动端触屏隐藏）
     if (room.type === 'start' && !this.isTouchOrCompactViewport()) {
+      const hintText = 'WASD 移动 · 方向键/鼠标 射击 · 空格 猫扑 · Shift/右键 技能';
       ctx.save();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
-      ctx.font = '700 13px "Noto Sans SC", sans-serif';
+      ctx.font = '700 11.5px "Noto Sans SC", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('WASD 移动 · 方向键/鼠标 射击 · 空格=猫扑 · Shift/右键=英雄技能', 0, -108);
+      ctx.textBaseline = 'middle';
+      const tw = ctx.measureText(hintText).width;
+      const hx = 0;
+      const hy = Math.round(-Math.min(room.height * 0.23, 108));
+      ctx.fillStyle = 'rgba(10, 14, 19, 0.56)';
+      ctx.beginPath();
+      ctx.roundRect(hx - tw / 2 - 12, hy - 12, tw + 24, 24, 5);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(199, 162, 88, 0.24)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(236, 224, 198, 0.88)';
+      ctx.fillText(hintText, hx, hy + 0.5);
       ctx.restore();
     }
 
@@ -5493,36 +5522,105 @@ export class GameEngine {
       }
       if (h.kind === 'poison_pool') {
         const fade = Math.min(1, h.timer / 0.8);
-        ctx.globalAlpha = fade * 0.72;
-        ctx.fillStyle = '#0b6e4e';
+        const rx = h.radius;
+        const ry = h.radius * 0.66;
+        const pulse = 1 + Math.sin(nowSec * 4.5 + h.uid) * 0.03;
+        ctx.save();
+        ctx.translate(h.x, h.y + 4);
+
+        // 柔和毒雾外晕（去调试椭圆硬边感）
+        const mistGrad = ctx.createRadialGradient(0, 0, rx * 0.15, 0, 0, rx * 1.18);
+        mistGrad.addColorStop(0, `rgba(38, 178, 118, ${(0.34 * fade).toFixed(3)})`);
+        mistGrad.addColorStop(0.7, `rgba(18, 92, 68, ${(0.22 * fade).toFixed(3)})`);
+        mistGrad.addColorStop(1, 'rgba(10, 42, 34, 0)');
+        ctx.fillStyle = mistGrad;
         ctx.beginPath();
-        ctx.ellipse(h.x, h.y + 4, h.radius, h.radius * 0.68, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, rx * 1.18, ry * 1.18, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = '#44f5ad';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-        // 冒泡效果
-        ctx.fillStyle = '#7bf5ff';
-        const b1 = (nowSec * 3 + h.uid) % 1;
-        ctx.beginPath();
-        ctx.arc(h.x + Math.sin(h.uid) * h.radius * 0.35, h.y + 4 - b1 * 6, 2.5 + b1 * 2, 0, Math.PI * 2);
+
+        // 有机不规则液态轮廓（12 控制点随 uid 偏移起伏）
+        const drawBlob = (sx: number, sy: number, wobble: number) => {
+          ctx.beginPath();
+          const pts = 12;
+          for (let i = 0; i <= pts; i++) {
+            const a = (i / pts) * Math.PI * 2;
+            const n =
+              1 +
+              Math.sin(a * 3 + h.uid * 1.3 + nowSec * 1.8) * wobble +
+              Math.cos(a * 5 - h.uid * 0.7) * (wobble * 0.55);
+            const px = Math.cos(a) * rx * sx * pulse * n;
+            const py = Math.sin(a) * ry * sy * pulse * n;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+        };
+
+        // 深墨绿腐液底层 + 暗影边缘
+        ctx.globalAlpha = fade * 0.84;
+        drawBlob(1.0, 1.0, 0.08);
+        ctx.fillStyle = '#0c2e26';
         ctx.fill();
+
+        // 中层毒液酸池（柔和湿润光泽）
+        ctx.globalAlpha = fade * 0.88;
+        drawBlob(0.84, 0.82, 0.07);
+        ctx.fillStyle = '#156b4d';
+        ctx.fill();
+
+        // 内层荧光酸液核心（清晰可读危险边界，但不刺眼）
+        ctx.globalAlpha = fade * 0.56;
+        drawBlob(0.56, 0.52, 0.09);
+        ctx.fillStyle = '#38d39a';
+        ctx.fill();
+
+        // 多颗翻涌气泡与高光点
+        for (let bi = 0; bi < 3; bi++) {
+          const bp = (nowSec * (1.8 + bi * 0.45) + h.uid * 0.6 + bi * 0.37) % 1;
+          const bx = Math.sin(h.uid * 2.1 + bi * 2.4) * rx * 0.45;
+          const by = Math.cos(h.uid * 1.7 + bi * 2.9) * ry * 0.36 - bp * 4;
+          const br = 1.6 + Math.sin(bp * Math.PI) * (2.6 + bi * 0.6);
+          ctx.globalAlpha = fade * Math.sin(bp * Math.PI) * 0.85;
+          ctx.fillStyle = '#1e8d65';
+          ctx.beginPath();
+          ctx.arc(bx, by, br, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#b4ffe0';
+          ctx.beginPath();
+          ctx.arc(bx - br * 0.3, by - br * 0.3, Math.max(0.8, br * 0.32), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
       } else {
         const progress = Math.max(0, Math.min(1, 1 - h.timer / Math.max(0.01, h.maxTimer)));
-        const col = h.kind === 'doom_blast' ? '#dc8cff' : '#ff9e2c';
-        ctx.fillStyle = h.kind === 'doom_blast' ? 'rgba(140, 61, 217, 0.2)' : 'rgba(255, 158, 44, 0.18)';
+        const isDoom = h.kind === 'doom_blast';
+        const rgb = isDoom ? '196, 114, 255' : '255, 148, 52';
+        ctx.save();
+        ctx.translate(h.x, h.y);
+        // 柔和径向警示圈 + 内扩充能
+        const fillGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, h.radius);
+        fillGrad.addColorStop(0, `rgba(${rgb}, ${(0.08 + progress * 0.22).toFixed(3)})`);
+        fillGrad.addColorStop(0.85, `rgba(${rgb}, ${(0.22 + progress * 0.26).toFixed(3)})`);
+        fillGrad.addColorStop(1, `rgba(${rgb}, 0)`);
+        ctx.fillStyle = fillGrad;
         ctx.beginPath();
-        ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
+        ctx.arc(0, 0, h.radius, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = h.kind === 'doom_blast' ? 'rgba(220, 140, 255, 0.38)' : 'rgba(255, 110, 44, 0.38)';
+
+        ctx.fillStyle = `rgba(${rgb}, ${(0.20 + progress * 0.24).toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(h.x, h.y, h.radius * progress, 0, Math.PI * 2);
+        ctx.arc(0, 0, h.radius * progress, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 2.5;
+
+        // 虚线古铜/霓虹外环 + 旋转十字刻痕（清晰且有仪式感）
+        ctx.strokeStyle = isDoom ? 'rgba(220, 148, 255, 0.82)' : 'rgba(255, 186, 88, 0.82)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 5]);
         ctx.beginPath();
-        ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
+        ctx.arc(0, 0, h.radius, nowSec * 1.4, nowSec * 1.4 + Math.PI * 2);
         ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
       }
       ctx.restore();
     }
@@ -5748,9 +5846,15 @@ export class GameEngine {
       const isHitFlashing = enemy.hitFlashTimer > 0;
       const isWindupFlashing = enemy.aiState === 'windup' && enemy.configId !== 'acolyte';
       const enemyFlashColor = isHitFlashing
-        ? enemy.hitCritFlash
+        ? this.settings.reduceFlash
+          ? enemy.hitCritFlash
+            ? '#b58d46'
+            : '#8d7a6e'
+          : enemy.hitCritFlash
           ? '#fff1a8'
           : '#ffffff'
+        : this.settings.reduceFlash
+        ? '#b8906e'
         : '#ffcf9e';
 
       const entityAtlasDrawn =
@@ -5826,13 +5930,23 @@ export class GameEngine {
       }
 
       if (enemy.hp < enemy.maxHp && !enemy.isBoss) {
-        const bw = enemy.radius * 2.1;
-        const bx = enemy.x - bw / 2;
-        const by = enemy.y - enemy.radius - 14;
-        ctx.fillStyle = '#09070e';
-        ctx.fillRect(bx - 1, by - 1, bw + 2, 5);
-        ctx.fillStyle = enemy.isElite ? '#ffe066' : '#ff4769';
-        ctx.fillRect(bx, by, bw * Math.max(0, enemy.hp / enemy.maxHp), 3);
+        const bw = Math.max(26, Math.round(enemy.radius * 2.15));
+        const bx = Math.round(enemy.x - bw / 2);
+        const by = Math.round(enemy.y - enemy.radius - 18);
+        const pct = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
+        // 复古凹槽铁框血条（带微高光与受击高亮底衬）
+        ctx.fillStyle = 'rgba(6, 9, 13, 0.92)';
+        ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
+        ctx.fillStyle = 'rgba(34, 24, 28, 0.85)';
+        ctx.fillRect(bx, by, bw, 4);
+        if (enemy.hitFlashTimer > 0) {
+          ctx.fillStyle = 'rgba(255, 236, 188, 0.88)';
+          ctx.fillRect(bx, by, Math.min(bw, bw * pct + 3), 4);
+        }
+        ctx.fillStyle = enemy.isElite ? '#e6bc5a' : '#d93d5a';
+        ctx.fillRect(bx, by, Math.max(2, bw * pct), 4);
+        ctx.fillStyle = enemy.isElite ? '#fff1b8' : '#ff8aa0';
+        ctx.fillRect(bx, by, Math.max(2, bw * pct), 1);
       }
     }
 
@@ -6161,8 +6275,10 @@ export class GameEngine {
       ctx.globalAlpha = alpha;
       ctx.translate(Math.round(ft.x), Math.round(ft.y));
       ctx.scale(ft.scale, ft.scale);
-      ctx.fillStyle = '#09070e';
-      ctx.fillText(ft.text, 2, 2);
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = 'rgba(7, 9, 13, 0.92)';
+      ctx.strokeText(ft.text, 0, 0);
       ctx.fillStyle = ft.color;
       ctx.fillText(ft.text, 0, 0);
       ctx.restore();
@@ -7000,6 +7116,79 @@ export class GameEngine {
         bctx.fillStyle = bakedPattern;
         bctx.fillRect(-hw, -hh, room.width, room.height);
 
+        // 第 2~4 层柔化过亮砖缝对比度，突出怪物与弹幕可读性（一次性烘焙）
+        const toneTint =
+          theme === 'ossuary'
+            ? 'rgba(18, 29, 42, 0.34)'
+            : theme === 'abyss'
+            ? 'rgba(24, 10, 14, 0.16)'
+            : 'rgba(16, 18, 36, 0.38)';
+        bctx.fillStyle = toneTint;
+        bctx.fillRect(-hw, -hh, room.width, room.height);
+
+        // 中央主题浮雕法阵（骸骨罗盘 / 深渊圣印 / 星界浑天仪，与第 1 层法阵形成完整系列感）
+        const sealR = Math.min(room.width * 0.21, room.height * 0.28, 138);
+        bctx.save();
+        bctx.globalAlpha = room.type === 'boss' ? 0.85 : 0.62;
+        const primaryStroke =
+          theme === 'ossuary' ? '#8ec9d4' : theme === 'abyss' ? '#c97949' : '#b7a0e8';
+        const secondaryStroke =
+          theme === 'ossuary' ? '#4a6e82' : theme === 'abyss' ? '#6e2824' : '#5e7fb8';
+        // 外环刻槽与暗底托盘
+        bctx.fillStyle = 'rgba(6, 10, 16, 0.34)';
+        bctx.beginPath();
+        bctx.arc(0, 0, sealR + 6, 0, Math.PI * 2);
+        bctx.fill();
+        bctx.strokeStyle = secondaryStroke;
+        bctx.lineWidth = 4;
+        bctx.beginPath();
+        bctx.arc(0, 0, sealR, 0, Math.PI * 2);
+        bctx.stroke();
+        bctx.strokeStyle = primaryStroke;
+        bctx.lineWidth = 1.6;
+        bctx.beginPath();
+        bctx.arc(0, 0, sealR - 8, 0, Math.PI * 2);
+        bctx.stroke();
+        bctx.beginPath();
+        bctx.arc(0, 0, sealR * 0.62, 0, Math.PI * 2);
+        bctx.stroke();
+        // 八方位刻纹与内星芒
+        for (let i = 0; i < 8; i++) {
+          const a = (i * Math.PI) / 4;
+          const isCard = i % 2 === 0;
+          bctx.strokeStyle = isCard ? primaryStroke : secondaryStroke;
+          bctx.lineWidth = isCard ? 2 : 1.2;
+          bctx.beginPath();
+          bctx.moveTo(Math.cos(a) * sealR * 0.34, Math.sin(a) * sealR * 0.34);
+          bctx.lineTo(Math.cos(a) * (isCard ? sealR + 12 : sealR - 10), Math.sin(a) * (isCard ? sealR + 12 : sealR - 10));
+          bctx.stroke();
+        }
+        // 主题几何内核
+        bctx.strokeStyle = primaryStroke;
+        bctx.lineWidth = 1.8;
+        bctx.beginPath();
+        const sides = theme === 'ossuary' ? 8 : theme === 'abyss' ? 6 : 5;
+        const step = theme === 'rift' ? 2 : 1;
+        for (let i = 0; i <= sides; i++) {
+          const idx = (i * step) % sides;
+          const a = (idx / sides) * Math.PI * 2 - Math.PI / 2;
+          const px = Math.cos(a) * sealR * 0.56;
+          const py = Math.sin(a) * sealR * 0.56;
+          if (i === 0) bctx.moveTo(px, py);
+          else bctx.lineTo(px, py);
+        }
+        bctx.closePath();
+        bctx.stroke();
+        // 中心微弱宝石印记
+        bctx.fillStyle = `rgba(${centerRgb}, 0.24)`;
+        bctx.beginPath();
+        bctx.arc(0, 0, sealR * 0.14, 0, Math.PI * 2);
+        bctx.fill();
+        bctx.strokeStyle = primaryStroke;
+        bctx.lineWidth = 1.4;
+        bctx.stroke();
+        bctx.restore();
+
         // 中央微弱主题氛围光晕（一次性烘焙）
         const glow = bctx.createRadialGradient(0, 0, 20, 0, 0, Math.min(room.width, room.height) * 0.48);
         glow.addColorStop(0, `rgba(${centerRgb}, ${theme === 'abyss' ? 0.08 : 0.06})`);
@@ -7483,6 +7672,13 @@ export class GameEngine {
         const drawW = Math.max(44, Math.round(box.w * 1.14));
         const drawH = Math.round(drawW * (120 / 112));
         const flashing = Boolean(box.hitFlashTimer && box.hitFlashTimer > 0);
+        // 轻微暖金边晕提示可破坏补给木箱，提升昏暗角落的交互可读性
+        if (!flashing) {
+          drawSteppedLightPool(ctx, box.x, box.y + 1, 26, '214, 168, 92', 0.12, {
+            steps: 2,
+            softRimAlpha: 0.03
+          });
+        }
         const drewV4Crate = drawCryptProp(
           ctx,
           'prop_crate',
@@ -7618,21 +7814,41 @@ export class GameEngine {
         ctx.save();
         ctx.imageSmoothingEnabled = false;
         if (state === 'extended') {
+          // 柔和危险地晕替代生硬 1px 调试红方框
+          const dangerGlow = ctx.createRadialGradient(
+            trap.x,
+            trap.y,
+            4,
+            trap.x,
+            trap.y,
+            Math.max(trap.w, trap.h) * 0.68
+          );
+          dangerGlow.addColorStop(0, 'rgba(220, 48, 72, 0.30)');
+          dangerGlow.addColorStop(1, 'rgba(220, 48, 72, 0)');
+          ctx.fillStyle = dangerGlow;
+          ctx.fillRect(x - 6, y - 6, trap.w + 12, trap.h + 12);
+
           const drawW = trap.w + 8;
           const drawH = Math.round(drawW * (trapImg.naturalHeight / trapImg.naturalWidth));
           const drawX = Math.round(trap.x - drawW / 2);
           const drawY = Math.round(y + trap.h + 3 - drawH);
           ctx.drawImage(trapImg, drawX, drawY, drawW, drawH);
-          ctx.strokeStyle = 'rgba(255, 71, 105, 0.5)';
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(x, y, trap.w, trap.h);
         } else {
           ctx.drawImage(trapImg, Math.round(x - 2), Math.round(y - 2), trap.w + 4, trap.h + 4);
           if (state === 'warning') {
             const pulse = 0.55 + Math.sin(nowSec * 22 + trap.phaseOffset) * 0.35;
-            ctx.strokeStyle = `rgba(255, 224, 102, ${pulse.toFixed(2)})`;
-            ctx.lineWidth = 2;
-            ctx.strokeRect(x, y, trap.w, trap.h);
+            const warnGlow = ctx.createRadialGradient(
+              trap.x,
+              trap.y,
+              4,
+              trap.x,
+              trap.y,
+              Math.max(trap.w, trap.h) * 0.65
+            );
+            warnGlow.addColorStop(0, `rgba(255, 208, 92, ${(pulse * 0.36).toFixed(3)})`);
+            warnGlow.addColorStop(1, 'rgba(255, 168, 52, 0)');
+            ctx.fillStyle = warnGlow;
+            ctx.fillRect(x - 4, y - 4, trap.w + 8, trap.h + 8);
             for (let r = 0; r < 3; r++) {
               for (let c = 0; c < 3; c++) {
                 const sx = x + 11 + c * ((trap.w - 22) / 2);
@@ -8787,20 +9003,20 @@ export class GameEngine {
 
   private getWebGLMoodProfile(theme: string, isCatDen: boolean): WebGLMoodProfile {
     if (isCatDen) {
-      return { ambientR: 0.82, ambientG: 0.76, ambientB: 0.84, vignette: 0.16, bloomStrength: 0.55, bloomThreshold: 0.76 };
+      return { ambientR: 0.84, ambientG: 0.78, ambientB: 0.86, vignette: 0.14, bloomStrength: 0.50, bloomThreshold: 0.78 };
     }
     switch (theme) {
       case 'lobby':
-        return { ambientR: 0.52, ambientG: 0.56, ambientB: 0.72, vignette: 0.22, bloomStrength: 0.72, bloomThreshold: 0.72 };
+        return { ambientR: 0.56, ambientG: 0.60, ambientB: 0.76, vignette: 0.20, bloomStrength: 0.70, bloomThreshold: 0.72 };
       case 'ossuary':
-        return { ambientR: 0.44, ambientG: 0.58, ambientB: 0.78, vignette: 0.24, bloomStrength: 0.78, bloomThreshold: 0.70 };
+        return { ambientR: 0.50, ambientG: 0.64, ambientB: 0.82, vignette: 0.22, bloomStrength: 0.76, bloomThreshold: 0.72 };
       case 'abyss':
-        return { ambientR: 0.54, ambientG: 0.40, ambientB: 0.52, vignette: 0.26, bloomStrength: 0.82, bloomThreshold: 0.68 };
+        return { ambientR: 0.60, ambientG: 0.46, ambientB: 0.58, vignette: 0.24, bloomStrength: 0.80, bloomThreshold: 0.70 };
       case 'rift':
-        return { ambientR: 0.46, ambientG: 0.46, ambientB: 0.74, vignette: 0.24, bloomStrength: 0.84, bloomThreshold: 0.68 };
+        return { ambientR: 0.52, ambientG: 0.52, ambientB: 0.78, vignette: 0.22, bloomStrength: 0.82, bloomThreshold: 0.70 };
       case 'crypt':
       default:
-        return { ambientR: 0.46, ambientG: 0.56, ambientB: 0.74, vignette: 0.24, bloomStrength: 0.74, bloomThreshold: 0.70 };
+        return { ambientR: 0.53, ambientG: 0.63, ambientB: 0.80, vignette: 0.22, bloomStrength: 0.72, bloomThreshold: 0.72 };
     }
   }
 }

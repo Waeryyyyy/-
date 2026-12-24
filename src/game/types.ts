@@ -646,11 +646,16 @@ export interface RunSaveData {
 export type StickVisibilityMode = 'auto' | 'always' | 'hidden';
 export type StickBehaviorMode = 'follow' | 'fixed';
 export type SlotsDisplayMode = 'auto' | 'expanded' | 'hidden';
+export type GraphicsQualityMode = 'auto' | 'high' | 'balanced' | 'low';
 
 export interface GameSettings {
   version: number;
   /** 画面缩放百分比倍率（0.5 ~ 1.3，1.0 为自动适配基线） */
   zoomMultiplier: number;
+  /** 光影画质预设（auto=PC高画质/触屏均衡，high=全特效，balanced=轻量WebGL，low=纯Canvas 2D） */
+  graphicsQuality?: GraphicsQualityMode;
+  /** 减少强闪光（无障碍与舒适度选项，替换强白闪为柔和暗金提示） */
+  reduceFlash?: boolean;
   /** 屏幕震动强度（0 = 关, 0.5 = 弱, 1 = 标准） */
   screenShake: number;
   /** 是否显示伤害与状态飘字 */

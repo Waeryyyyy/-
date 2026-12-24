@@ -506,6 +506,8 @@ export class UIManager {
     if (s.bossAlert) {
       this.alertEl.style.display = 'block';
       this.alertEl.textContent = s.bossAlert;
+      const isDanger = /^[☠⚠💔🩸]/.test(s.bossAlert) || s.bossAlert.includes('首领');
+      this.alertEl.classList.toggle('is-info', !isDanger);
     } else {
       this.alertEl.style.display = 'none';
     }
@@ -1372,9 +1374,26 @@ export class UIManager {
               </div>
             </div>
           </div>
+          <div class="setting-row setting-span2">
+            <div class="setting-label">光影画质 <span style="opacity:.68;font-weight:400;">（自动：PC 高画质 / 手机均衡）</span></div>
+            ${seg(
+              'graphicsQuality',
+              [
+                { value: 'auto', label: '自动' },
+                { value: 'high', label: '高 (WebGL)' },
+                { value: 'balanced', label: '均衡' },
+                { value: 'low', label: '流畅 (2D)' }
+              ],
+              s.graphicsQuality ?? 'auto'
+            )}
+          </div>
           <div class="setting-row">
             <div class="setting-label">屏幕震动</div>
             ${seg('screenShake', [{ value: '0', label: '关' }, { value: '0.5', label: '弱' }, { value: '1', label: '标准' }], String(s.screenShake))}
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">减少强闪光</div>
+            ${seg('reduceFlash', [{ value: 'false', label: '关闭' }, { value: 'true', label: '开启' }], String(Boolean(s.reduceFlash)))}
           </div>
           <div class="setting-row">
             <div class="setting-label">伤害数字飘字</div>
@@ -1540,6 +1559,8 @@ export class UIManager {
         const name = el.dataset.seg!;
         const val = el.dataset.val!;
         if (name === 'screenShake') patchAndApply({ screenShake: Number(val) });
+        else if (name === 'graphicsQuality') patchAndApply({ graphicsQuality: val as GameSettings['graphicsQuality'] });
+        else if (name === 'reduceFlash') patchAndApply({ reduceFlash: val === 'true' });
         else if (name === 'showDamageNumbers') patchAndApply({ showDamageNumbers: val === 'true' });
         else if (name === 'slotsMode') patchAndApply({ slotsMode: val as GameSettings['slotsMode'] });
         else if (name === 'stickMode') patchAndApply({ stickMode: val as GameSettings['stickMode'] });

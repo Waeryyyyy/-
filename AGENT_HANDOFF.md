@@ -230,3 +230,20 @@ project/
   - 技能栏冷却期间自动将图标/名称/快捷键淡出至 `opacity: 0.22`，避免遮挡居中倒计时数字；
   - 黑市/祭坛弹窗增加 `max-height: 92vh; overflow-y: auto` 与紧凑间距排版。
 - **构建验证**：`npx tsc --noEmit`、`npm run build`、`npm run build:single` 全部零报错通过；单文件离线包 `dist-single/暗夜星烬-EmberSurvivors.html` 体积 **1200.59 KB**。
+
+### V4.5 精品化打磨：修复石窟侧墙损坏伪影、PixiJS 画质档位、全场景可读性与 UI 重构（2026-12-24，基于 `dc6fb2a`）
+- **核心修复与美术跃升**：
+  - **修复 [cryptV4Assets.ts](src/game/assets/cryptV4Assets.ts) 损坏覆盖 Bug**：移除第 28~29 行误覆盖的 `CRYPT_V4_URIS.crypt_floor_tile`（普通小砖块）与 `CRYPT_V4_URIS.crypt_wall`（损坏紫白晶石伪影），恢复 `512×512` 精雕哥特不规则石板地砖（含苔藓与暗纹）与 `128×384` 正交冷灰青石扶壁侧墙，包体同时净减 ~48 KB。
+  - **第 2~4 层主题中央法阵与地面对比度优化**：在 `GameEngine.ts` `renderExtraThemeV4Floor` 的离屏 `floorCacheCanvas` 中为寒霜骨牢（八芒冰骨罗盘）、深渊魔殿（六芒圣印）、群星裂隙（五芒浑天仪）烘焙定制中央浮雕法阵，并柔化过亮砖缝以突出弹幕与怪物可读性（零每帧开销）。
+  - **PixiJS v8 光影画质档位 + 无障碍舒适度开关**：`types.ts` / `saveManager.ts` / `UIManager.ts` / `GameEngine.ts` / `pixiWebGLStage.ts` 新增 `graphicsQuality`（`auto` / `high` / `balanced` / `low`）与 `reduceFlash`（减少强闪光）。`auto` 在 PC 默认高画质（2x DPR、Sobel 法线、16 动态光源、双环 Bloom + GPU 粒子池），触屏默认均衡（1.25x DPR、8 光源、跳过 Sobel），`low` 自动回退纯 Canvas 2D。
+  - **营地大厅（[campRenderer.ts](src/game/render/campRenderer.ts)）**：新增 `drawWorldLabel` 深色半透明金边背板标签，全面消除 `猫窝` / `试剑假人` / NPC 标签压字与白底隐身；移除红毯上突兀的纯黑大椭圆块并改为织金暗纹与柔和落灰；将生硬黑折线地裂改为双层冷暗蚀刻石缝；为营地飘字补齐深色描边。
+  - **地牢战斗视觉与 HUD（[GameEngine.ts](src/game/engine/GameEngine.ts)、[UIManager.ts](src/game/ui/UIManager.ts)、[style.css](src/style.css)）**：
+    - `.boss-banner` 移至顶部 HUD 栏下方（桌面 `top: 98px`，窄屏 `138px`，横屏 `76px`），彻底告别横切房间标题；并区分危险警示（暗绯）与探索/楼层提示（`is-info` 黑曜金边）。
+    - 统一左上 `LV.X` 鎏金徽章与顶部经验条；起点房操作提示增加半透明暗底背板并下移避开木箱；微调桌面/中宽视口缩放，确保左右高清侧墙完整入镜。
+    - 重绘 `poison_pool` 为多层有机翻涌毒液洼地与气泡；重绘警示圈为虚线仪式符文圈；移除地刺 `trap_extended` 生硬 1px 调试红框改用柔和地晕；升级小怪微血条与可破坏木箱微金边晕；微提第 1~4 层暗部环境底光以增强角落敌人可读性；全局飘字补齐深色描边（确保粉色幻梦猫窝同样清晰）。
+- **构建与验证**：`npx tsc --noEmit`、`npm run build`、`npm run build:single` 均零报错；`http://localhost:5173/` 实机截图验收营地、设置页、幽暗石窟起始大厅与战斗房均零控制台报错。
+- **推荐下一步（可交由 Gemini 桌面端继续出图）**：
+  - 将默认主角 `knight`（艾伦 · 守夜人）从 `52×52` PNG 升级为 `128×128×4` HD WebP 图集，与 `ranger`/`mage` 对齐；
+  - 将第 2~4 层 `floor_tile` 从 `224×168` 升级为 `512×512` 高清低噪无缝地砖（并保留已烘焙的主题中央法阵）；
+  - 长期工程重构：拆分 `GameEngine.ts`（当前约 9,000 行）为 `EnemyAI.ts`、`BossController.ts`、`DungeonRenderer.ts`；
+  - 未来独立小游戏打包阶段再将 Base64 图集拆为独立静态资源按需加载以瘦身首屏。

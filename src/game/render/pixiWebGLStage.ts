@@ -135,13 +135,17 @@ void main() {
     baseRgb = vec3(rCh, baseRgb.g, bCh);
   }
 
-  // 2. PC 高品质 4-tap Sobel 2.5D 表面微法线（石砖缝隙、宝箱金属边、商铺轮廓实时吃出立体光影）
+  // 2. 4-tap Sobel 2.5D 表面微法线（仅高画质启用；均衡档通过 uTexel.w = 0 跳过 4 次额外纹理采样）
   float baseLuma = getLuma(baseRgb);
-  float lR = getLuma(texture(uTexture, clamp(uv + vec2(px.x * 1.4, 0.0), uvMin, uvMax)).rgb);
-  float lL = getLuma(texture(uTexture, clamp(uv - vec2(px.x * 1.4, 0.0), uvMin, uvMax)).rgb);
-  float lD = getLuma(texture(uTexture, clamp(uv + vec2(0.0, px.y * 1.4), uvMin, uvMax)).rgb);
-  float lU = getLuma(texture(uTexture, clamp(uv - vec2(0.0, px.y * 1.4), uvMin, uvMax)).rgb);
-  vec3 surfaceNormal = normalize(vec3((lL - lR) * 3.6, (lU - lD) * 3.6, 0.85));
+  float reliefStrength = uTexel.w;
+  vec3 surfaceNormal = vec3(0.0, 0.0, 1.0);
+  if (reliefStrength > 0.01) {
+    float lR = getLuma(texture(uTexture, clamp(uv + vec2(px.x * 1.4, 0.0), uvMin, uvMax)).rgb);
+    float lL = getLuma(texture(uTexture, clamp(uv - vec2(px.x * 1.4, 0.0), uvMin, uvMax)).rgb);
+    float lD = getLuma(texture(uTexture, clamp(uv + vec2(0.0, px.y * 1.4), uvMin, uvMax)).rgb);
+    float lU = getLuma(texture(uTexture, clamp(uv - vec2(0.0, px.y * 1.4), uvMin, uvMax)).rgb);
+    surfaceNormal = normalize(vec3((lL - lR) * 3.6, (lU - lD) * 3.6, 0.85));
+  }
 
   // 3. PC 高品质 16 盏实时动态多点光照（冷靛暗部可读 + 暖琥珀火光池 + 方向金属/石边高光）
   vec3 lightAccum = uAmbient.rgb;
@@ -258,13 +262,38 @@ export class PixiWebGLStage {
   private viewH = 720;
   private lastSrcW = 0;
   private lastSrcH = 0;
+  private qualityTier: 'high' | 'balanced' | 'low' = 'high';
 
   constructor(sourceCanvas: HTMLCanvasElement) {
     this.sourceCanvas = sourceCanvas;
     void this.init();
   }
 
+  public setQualityTier(tier: 'high' | 'balanced' | 'low'): void {
+    if (this.qualityTier === tier) return;
+    this.qualityTier = tier;
+    if (this.app) {
+      if (tier === 'low') {
+        this.app.canvas.style.display = 'none';
+        this.sourceCanvas.style.opacity = '1';
+      } else {
+        this.app.canvas.style.display = 'block';
+        this.sourceCanvas.style.opacity = '0';
+        this.resize(this.viewW, this.viewH);
+      }
+    } else if (tier === 'low') {
+      this.sourceCanvas.style.opacity = '1';
+    }
+  }
+
+  public getQualityTier(): 'high' | 'balanced' | 'low' {
+    return this.qualityTier;
+  }
+
   private getTargetResolution(): number {
+    if (this.qualityTier === 'balanced') {
+      return Math.min(window.devicePixelRatio || 1, 1.25);
+    }
     return Math.min(window.devicePixelRatio || 1, 2);
   }
 
@@ -334,7 +363,9 @@ export class PixiWebGLStage {
       webglCanvas.style.imageRendering = 'pixelated';
 
       this.sourceCanvas.insertAdjacentElement('afterend', webglCanvas);
-      this.sourceCanvas.style.opacity = '0';
+      const useLow = this.qualityTier === 'low';
+      webglCanvas.style.display = useLow ? 'none' : 'block';
+      this.sourceCanvas.style.opacity = useLow ? '1' : '0';
 
       const sceneSource = new CanvasSource({
         resource: this.sourceCanvas,
@@ -396,7 +427,7 @@ export class PixiWebGLStage {
   }
 
   public isReady(): boolean {
-    return this.ready && !this.destroyed && this.app !== null;
+    return this.ready && !this.destroyed && this.app !== null && this.qualityTier !== 'low';
   }
 
   public resize(viewW: number, viewH: number): void {
@@ -419,14 +450,21 @@ export class PixiWebGLStage {
     nowSec: number,
     vfx?: WebGLVfxFrameInput
   ): void {
-    if (!this.ready || !this.app || !this.sceneSprite || !this.postFilter) {
+    if (
+      this.qualityTier === 'low' ||
+      !this.ready ||
+      !this.app ||
+      !this.sceneSprite ||
+      !this.postFilter
+    ) {
       return;
     }
 
     this.syncSourceTextureIfNeeded();
     if (!this.sceneSource) return;
 
-    const count = Math.min(MAX_LIGHTS, lights.length);
+    const isBalanced = this.qualityTier === 'balanced';
+    const count = Math.min(isBalanced ? 8 : MAX_LIGHTS, lights.length);
     for (let i = 0; i < count; i++) {
       const l = lights[i];
       const base = i * 4;
@@ -446,19 +484,19 @@ export class PixiWebGLStage {
     this.ambientArr[2] = mood.ambientB;
     this.ambientArr[3] = mood.vignette;
 
-    // 仅在重击/高 trauma 时触发瞬时微色差
-    const chroma = trauma > 0.24 ? Math.min(0.01, (trauma - 0.24) * 0.015) : 0;
+    // 仅在重击/高 trauma 时触发瞬时微色差（均衡档关闭以节省采样带宽）
+    const chroma = !isBalanced && trauma > 0.24 ? Math.min(0.01, (trauma - 0.24) * 0.015) : 0;
     this.paramsArr[0] = count;
     this.paramsArr[1] = this.viewW / Math.max(1, this.viewH);
-    this.paramsArr[2] = mood.bloomStrength;
+    this.paramsArr[2] = isBalanced ? mood.bloomStrength * 0.55 : mood.bloomStrength;
     this.paramsArr[3] = chroma;
 
     const srcW = Math.max(1, this.sourceCanvas.width);
     const srcH = Math.max(1, this.sourceCanvas.height);
     this.texelArr[0] = 1 / srcW;
     this.texelArr[1] = 1 / srcH;
-    this.texelArr[2] = mood.bloomThreshold;
-    this.texelArr[3] = nowSec;
+    this.texelArr[2] = isBalanced ? Math.max(0.76, mood.bloomThreshold) : mood.bloomThreshold;
+    this.texelArr[3] = isBalanced ? 0.0 : 1.0;
 
     if (this.vfxLayer && vfx) {
       this.vfxLayer.update(vfx.particles, vfx.camera, vfx.theme, vfx.isCatDen, nowSec, vfx.emitters);

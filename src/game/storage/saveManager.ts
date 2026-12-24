@@ -176,6 +176,8 @@ export function getDefaultSettings(): GameSettings {
   return {
     version: 1,
     zoomMultiplier: 1.0,
+    graphicsQuality: 'auto',
+    reduceFlash: false,
     screenShake: 1.0,
     showDamageNumbers: true,
     slotsMode: 'auto',
@@ -210,6 +212,14 @@ export function loadSettings(): GameSettings {
     return {
       version: 1,
       zoomMultiplier: clampNum(p.zoomMultiplier, 0.5, 1.35, def.zoomMultiplier),
+      graphicsQuality:
+        p.graphicsQuality === 'high' ||
+        p.graphicsQuality === 'balanced' ||
+        p.graphicsQuality === 'low' ||
+        p.graphicsQuality === 'auto'
+          ? p.graphicsQuality
+          : 'auto',
+      reduceFlash: typeof p.reduceFlash === 'boolean' ? p.reduceFlash : false,
       screenShake: clampNum(p.screenShake, 0, 1.2, def.screenShake),
       showDamageNumbers: typeof p.showDamageNumbers === 'boolean' ? p.showDamageNumbers : def.showDamageNumbers,
       slotsMode: p.slotsMode === 'expanded' || p.slotsMode === 'hidden' || p.slotsMode === 'auto' ? p.slotsMode : def.slotsMode,
