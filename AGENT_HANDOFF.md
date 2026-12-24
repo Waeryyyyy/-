@@ -280,3 +280,21 @@ project/
   - 为 `rail_capacitor` 贯通磁轨增加枪口星芒与沿线火花，微提 6 张科技图标在 `32~40px` 小尺寸下的蓝光对比度；
   - 继续推进「科技支线房 / 禁械遗物台」专属事件与 `GameEngine.ts` 进一步模块化拆分；
   - 实机抽检第 2~4 层新精雕地砖 + 新中央法阵战斗画面。
+
+### V4.9 双线协作完成：DPR/文字锐化修复、独立「禁械脉冲」Q 主动技与零延迟技能衔接（2026-12-24，基于 `91d025e`）
+- **核心修复与功能（已于 `91d025e` 提交）**：
+  - **根治「越玩越糊 / 文字模糊」**（[pixiWebGLStage.ts](src/game/render/pixiWebGLStage.ts)、[GameEngine.ts](src/game/engine/GameEngine.ts)）：
+    - 统一 2D 源画布、WebGL 输出层及 `CanvasSource` 的物理 DPR（`balanced` 1.5x、`high` 2.0x 严格 1:1 对齐，切换画质立即重建）；
+    - 收敛 `trauma` 色差触发阈值（`0.24→0.58`）与上限（`0.01→0.0024`），保护高亮白字/标签免受 Sobel 浮雕与 Bloom 泛雾影响，收紧双环 Bloom 半径（`3/9.5→2/6.5`）；
+    - 每帧 `render()` 开头强制校验 DPR 并重置 `setTransform`，收敛 `hitZoom` 幅度防止连续暴击小数缩放抖动。
+  - **新增独立「禁械脉冲」主动技按钮（`Q` 键 / 黄铜钴蓝第三键）**（[techSystem.ts](src/game/engine/techSystem.ts)、[GameEngine.ts](src/game/engine/GameEngine.ts)、[UIManager.ts](src/game/ui/UIManager.ts)、[style.css](src/style.css)）：
+    - 装备任意科技遗物自动解锁显示，基础 CD `8s`（受 `overclock_core` 缩减）；按已装备科技组合释放强化断咒 EMP、电弧布阵、奇点投锚、磁轨满充与浮游观测机齐射。
+  - **彻底修复技能衔接卡顿**：
+    - 技能按钮从 `click` 改为 `pointerdown` + `touchstart` 零延迟瞬发（75ms 去重防双触发，多指摇杆并发不吞键）；
+    - 新增 `0.18s` 技能输入缓冲、主动放技立即打断微顿帧（`hitStopUntilMs = 0`）、补全 `ShiftLeft`/`ShiftRight`/`KeyQ`/`KeyF`/`KeyR` `codeMap` 并过滤长按 `e.repeat`；骑士「守誓举盾」移速从 `0.5` 上调至 `0.72`。
+- **Gemini 桌面端（Neon）出图 + 我方审查合入**：
+  - 更新 [techV4Assets.ts](src/game/assets/techV4Assets.ts) 合入 `v49_tech_hud_pack.zip` 全部 8 张透明底 WebP 资产（四角 Alpha 全 `0`、零白边紫边）：`tech_active_btn`（`128×128` 主动技星盘按钮图标）、`rail_muzzle_flare`（`128×128` 磁轨枪口十字星芒）及 6 张高对比提亮版科技道具图标（`96×96`）。
+  - 接入 [UIManager.ts](src/game/ui/UIManager.ts) `#btn-tech-skill` 与 [techSystem.ts](src/game/engine/techSystem.ts) 磁轨发射端（保留几何兜底）。
+- **构建与实机验收**：
+  - `npx tsc --noEmit`、`node scripts/balance-sim.mjs`（32 道具 / 11 协同 / `500/500` 种子 `DAY-20261224`）、`npm run build`（主包 `2,233.08 kB`）、`npm run build:single`（`2627.12 KB`）均零报错通过。
+  - 内置浏览器实机验收通过：营地与地牢文字锐利无重影、`balanced`/`high` 切换均清晰、图鉴 6 张提亮图标通透、`#btn-tech-skill` 显现并加载星盘图标、按住移动与射击同时瞬发 `Q`/`Shift`/`Space` 无卡顿、磁轨十字星芒正常触发、全程 **0 控制台报错**。

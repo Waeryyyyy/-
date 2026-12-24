@@ -665,7 +665,8 @@ export class TechSystem {
       ctx.restore();
     }
 
-    // 2. 磁轨贯通光束（含发射端炽白电青十字星芒，消除圆头钝感）
+    // 2. 磁轨贯通光束（含发射端高清十字星芒贴图，未就绪回退几何星芒）
+    const flareImg = getTechSpriteImage('flare');
     for (const b of this.railBeams) {
       const a = Math.max(0, b.life / b.maxLife);
       ctx.save();
@@ -685,28 +686,34 @@ export class TechSystem {
       ctx.lineTo(b.x2, b.y2);
       ctx.stroke();
 
-      // 发射端十字电弧星芒（待 V4.9 rail_muzzle_flare 图包就绪后升级为高清贴图）
       const ang = Math.atan2(b.y2 - b.y1, b.x2 - b.x1);
       ctx.translate(b.x1, b.y1);
       ctx.rotate(ang);
-      ctx.globalAlpha = a * 0.95;
-      ctx.fillStyle = b.collapsed ? '#f3dcff' : '#e8fbff';
-      const starLong = 28 * a + 10;
-      const starWide = 16 * a + 6;
-      ctx.beginPath();
-      ctx.moveTo(-starLong * 0.45, 0);
-      ctx.lineTo(0, -3.6 * a - 1);
-      ctx.lineTo(starLong, 0);
-      ctx.lineTo(0, 3.6 * a + 1);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(0, -starWide);
-      ctx.lineTo(3.2 * a + 1, 0);
-      ctx.lineTo(0, starWide);
-      ctx.lineTo(-3.2 * a - 1, 0);
-      ctx.closePath();
-      ctx.fill();
+      if (flareImg) {
+        const size = Math.round(58 + 38 * a);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = Math.min(1, a * 1.05);
+        ctx.drawImage(flareImg, -size * 0.5, -size * 0.5, size, size);
+      } else {
+        ctx.globalAlpha = a * 0.95;
+        ctx.fillStyle = b.collapsed ? '#f3dcff' : '#e8fbff';
+        const starLong = 28 * a + 10;
+        const starWide = 16 * a + 6;
+        ctx.beginPath();
+        ctx.moveTo(-starLong * 0.45, 0);
+        ctx.lineTo(0, -3.6 * a - 1);
+        ctx.lineTo(starLong, 0);
+        ctx.lineTo(0, 3.6 * a + 1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(0, -starWide);
+        ctx.lineTo(3.2 * a + 1, 0);
+        ctx.lineTo(0, starWide);
+        ctx.lineTo(-3.2 * a - 1, 0);
+        ctx.closePath();
+        ctx.fill();
+      }
       ctx.restore();
     }
 

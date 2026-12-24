@@ -1,5 +1,5 @@
 import { createSpriteIconCanvas } from '../assets/pixelSprites';
-import { getTechItemIconUri } from '../assets/techV4Assets';
+import { TECH_ACTIVE_BTN_URI, getTechItemIconUri } from '../assets/techV4Assets';
 import { HERO_CONFIGS, SYNERGY_CONFIGS, UPGRADE_ITEM_CONFIGS, UPGRADE_ITEM_IDS } from '../config/weapons';
 import { BESTIARY_LORE, getEndingEpitaph, LORE_PAGES, WORLD_CHRONICLES } from '../config/lore';
 import type { GameEngine } from '../engine/GameEngine';
@@ -288,11 +288,8 @@ export class UIManager {
     this.pendingPillEl = this.hudContainer.querySelector('#hud-pending')!;
     this.pendingNumEl = this.hudContainer.querySelector('#hud-pending-num')!;
     this.techSkillBtn = this.skillBarEl.querySelector('#btn-tech-skill')!;
-    const techIconUri = getTechItemIconUri('emp_pulse');
-    if (techIconUri) {
-      const face = this.techSkillBtn.querySelector('.skill-face')!;
-      face.innerHTML = `<img class="tech-skill-icon" src="${techIconUri}" alt="" draggable="false" />`;
-    }
+    const techIconFace = this.techSkillBtn.querySelector('.skill-face')!;
+    techIconFace.innerHTML = `<img class="tech-skill-icon" src="${TECH_ACTIVE_BTN_URI}" alt="" draggable="false" />`;
     this.heroSkillBtn = this.skillBarEl.querySelector('#btn-hero-skill')!;
     this.catSkillBtn = this.skillBarEl.querySelector('#btn-cat-skill')!;
 
