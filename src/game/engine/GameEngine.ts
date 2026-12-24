@@ -42,6 +42,7 @@ import {
   type WebGLMoodProfile
 } from '../render/pixiWebGLStage';
 import { renderCampLobby } from '../render/campRenderer';
+import { renderEnemyMicroHpBar, renderGroundHazards } from '../render/hazardRenderer';
 import {
   CAT_DEN_VOID_BG,
   renderCatDenAmbientParticles,
@@ -5500,130 +5501,8 @@ export class GameEngine {
       drawPixelSprite(ctx, item.kind, item.x, item.y + bob, scale);
     }
 
-    // 7.5 地面危险预警与毒液洼地
-    for (const h of this.hazards) {
-      ctx.save();
-      if (h.kind === 'ember_trail') {
-        // 友方燃烧火线：橙红余烬地面 + 跳动的小火苗
-        const fade = Math.min(1, h.timer / 0.6);
-        ctx.globalAlpha = 0.22 + fade * 0.45;
-        ctx.fillStyle = '#ff7a1a';
-        ctx.beginPath();
-        ctx.ellipse(h.x, h.y + 2, h.radius, h.radius * 0.62, 0, 0, Math.PI * 2);
-        ctx.fill();
-        const flick = (nowSec * 9 + h.uid) % 1;
-        ctx.globalAlpha = fade * (1 - flick);
-        ctx.fillStyle = '#ffe066';
-        ctx.beginPath();
-        ctx.arc(h.x + Math.sin(h.uid) * 6, h.y - flick * 8, 3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-        continue;
-      }
-      if (h.kind === 'poison_pool') {
-        const fade = Math.min(1, h.timer / 0.8);
-        const rx = h.radius;
-        const ry = h.radius * 0.66;
-        const pulse = 1 + Math.sin(nowSec * 4.5 + h.uid) * 0.03;
-        ctx.save();
-        ctx.translate(h.x, h.y + 4);
-
-        // 柔和毒雾外晕（去调试椭圆硬边感）
-        const mistGrad = ctx.createRadialGradient(0, 0, rx * 0.15, 0, 0, rx * 1.18);
-        mistGrad.addColorStop(0, `rgba(38, 178, 118, ${(0.34 * fade).toFixed(3)})`);
-        mistGrad.addColorStop(0.7, `rgba(18, 92, 68, ${(0.22 * fade).toFixed(3)})`);
-        mistGrad.addColorStop(1, 'rgba(10, 42, 34, 0)');
-        ctx.fillStyle = mistGrad;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, rx * 1.18, ry * 1.18, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        // 有机不规则液态轮廓（12 控制点随 uid 偏移起伏）
-        const drawBlob = (sx: number, sy: number, wobble: number) => {
-          ctx.beginPath();
-          const pts = 12;
-          for (let i = 0; i <= pts; i++) {
-            const a = (i / pts) * Math.PI * 2;
-            const n =
-              1 +
-              Math.sin(a * 3 + h.uid * 1.3 + nowSec * 1.8) * wobble +
-              Math.cos(a * 5 - h.uid * 0.7) * (wobble * 0.55);
-            const px = Math.cos(a) * rx * sx * pulse * n;
-            const py = Math.sin(a) * ry * sy * pulse * n;
-            if (i === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
-          }
-          ctx.closePath();
-        };
-
-        // 深墨绿腐液底层 + 暗影边缘
-        ctx.globalAlpha = fade * 0.84;
-        drawBlob(1.0, 1.0, 0.08);
-        ctx.fillStyle = '#0c2e26';
-        ctx.fill();
-
-        // 中层毒液酸池（柔和湿润光泽）
-        ctx.globalAlpha = fade * 0.88;
-        drawBlob(0.84, 0.82, 0.07);
-        ctx.fillStyle = '#156b4d';
-        ctx.fill();
-
-        // 内层荧光酸液核心（清晰可读危险边界，但不刺眼）
-        ctx.globalAlpha = fade * 0.56;
-        drawBlob(0.56, 0.52, 0.09);
-        ctx.fillStyle = '#38d39a';
-        ctx.fill();
-
-        // 多颗翻涌气泡与高光点
-        for (let bi = 0; bi < 3; bi++) {
-          const bp = (nowSec * (1.8 + bi * 0.45) + h.uid * 0.6 + bi * 0.37) % 1;
-          const bx = Math.sin(h.uid * 2.1 + bi * 2.4) * rx * 0.45;
-          const by = Math.cos(h.uid * 1.7 + bi * 2.9) * ry * 0.36 - bp * 4;
-          const br = 1.6 + Math.sin(bp * Math.PI) * (2.6 + bi * 0.6);
-          ctx.globalAlpha = fade * Math.sin(bp * Math.PI) * 0.85;
-          ctx.fillStyle = '#1e8d65';
-          ctx.beginPath();
-          ctx.arc(bx, by, br, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#b4ffe0';
-          ctx.beginPath();
-          ctx.arc(bx - br * 0.3, by - br * 0.3, Math.max(0.8, br * 0.32), 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.restore();
-      } else {
-        const progress = Math.max(0, Math.min(1, 1 - h.timer / Math.max(0.01, h.maxTimer)));
-        const isDoom = h.kind === 'doom_blast';
-        const rgb = isDoom ? '196, 114, 255' : '255, 148, 52';
-        ctx.save();
-        ctx.translate(h.x, h.y);
-        // 柔和径向警示圈 + 内扩充能
-        const fillGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, h.radius);
-        fillGrad.addColorStop(0, `rgba(${rgb}, ${(0.08 + progress * 0.22).toFixed(3)})`);
-        fillGrad.addColorStop(0.85, `rgba(${rgb}, ${(0.22 + progress * 0.26).toFixed(3)})`);
-        fillGrad.addColorStop(1, `rgba(${rgb}, 0)`);
-        ctx.fillStyle = fillGrad;
-        ctx.beginPath();
-        ctx.arc(0, 0, h.radius, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = `rgba(${rgb}, ${(0.20 + progress * 0.24).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(0, 0, h.radius * progress, 0, Math.PI * 2);
-        ctx.fill();
-
-        // 虚线古铜/霓虹外环 + 旋转十字刻痕（清晰且有仪式感）
-        ctx.strokeStyle = isDoom ? 'rgba(220, 148, 255, 0.82)' : 'rgba(255, 186, 88, 0.82)';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([8, 5]);
-        ctx.beginPath();
-        ctx.arc(0, 0, h.radius, nowSec * 1.4, nowSec * 1.4 + Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-      }
-      ctx.restore();
-    }
+    // 7.5 地面危险预警、燃烧火线与有机毒液洼地（已拆至 hazardRenderer.ts）
+    renderGroundHazards(ctx, this.hazards, nowSec);
 
     // 7.8 守护目标：房间中央的圣烛（魔物会靠近啃噬，血条见底即熄灭）
     if (this.roomCandle) {
@@ -5929,24 +5808,17 @@ export class GameEngine {
         ctx.restore();
       }
 
-      if (enemy.hp < enemy.maxHp && !enemy.isBoss) {
-        const bw = Math.max(26, Math.round(enemy.radius * 2.15));
-        const bx = Math.round(enemy.x - bw / 2);
-        const by = Math.round(enemy.y - enemy.radius - 18);
-        const pct = Math.max(0, Math.min(1, enemy.hp / enemy.maxHp));
-        // 复古凹槽铁框血条（带微高光与受击高亮底衬）
-        ctx.fillStyle = 'rgba(6, 9, 13, 0.92)';
-        ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
-        ctx.fillStyle = 'rgba(34, 24, 28, 0.85)';
-        ctx.fillRect(bx, by, bw, 4);
-        if (enemy.hitFlashTimer > 0) {
-          ctx.fillStyle = 'rgba(255, 236, 188, 0.88)';
-          ctx.fillRect(bx, by, Math.min(bw, bw * pct + 3), 4);
-        }
-        ctx.fillStyle = enemy.isElite ? '#e6bc5a' : '#d93d5a';
-        ctx.fillRect(bx, by, Math.max(2, bw * pct), 4);
-        ctx.fillStyle = enemy.isElite ? '#fff1b8' : '#ff8aa0';
-        ctx.fillRect(bx, by, Math.max(2, bw * pct), 1);
+      if (!enemy.isBoss) {
+        renderEnemyMicroHpBar(
+          ctx,
+          enemy.x,
+          enemy.y,
+          enemy.radius,
+          enemy.hp,
+          enemy.maxHp,
+          enemy.isElite,
+          enemy.hitFlashTimer > 0
+        );
       }
     }
 
