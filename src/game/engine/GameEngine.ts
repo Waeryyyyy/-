@@ -6969,7 +6969,8 @@ export class GameEngine {
     if (!floorPattern) return false;
     const hw = room.width / 2;
     const hh = room.height / 2;
-    const cacheKey = `extra:${theme}:${room.width}x${room.height}`;
+    const sealImg = getThemeV4Image(theme, 'floor_seal');
+    const cacheKey = `extra:${theme}:${room.width}x${room.height}:${room.type}:${sealImg ? 1 : 0}`;
     const cacheCtx = this.ensureFloorCache(room.width, room.height);
 
     if (cacheCtx && this.floorCacheCanvas) {
@@ -6998,7 +6999,17 @@ export class GameEngine {
         bctx.fillStyle = toneTint;
         bctx.fillRect(-hw, -hh, room.width, room.height);
 
-        // 中央主题浮雕法阵（骸骨罗盘 / 深渊圣印 / 星界浑天仪，与第 1 层法阵形成完整系列感）
+        // 中央高清主题浮雕法阵（优先使用 V4.7 480x480 精雕透明石刻；未加载时回退几何刻纹）
+        if (sealImg) {
+          const aspect = sealImg.naturalHeight / Math.max(1, sealImg.naturalWidth);
+          const sealW = aspect > 0.85
+            ? Math.min(room.width * 0.42, room.height * 0.56, 310)
+            : Math.min(room.width * 0.54, 420);
+          const sealH = sealW * aspect;
+          bctx.globalAlpha = room.type === 'boss' ? 0.96 : 0.88;
+          bctx.drawImage(sealImg, Math.round(-sealW / 2), Math.round(-sealH / 2), Math.round(sealW), Math.round(sealH));
+          bctx.globalAlpha = 1;
+        } else {
         const sealR = Math.min(room.width * 0.21, room.height * 0.28, 138);
         bctx.save();
         bctx.globalAlpha = room.type === 'boss' ? 0.85 : 0.62;
@@ -7006,7 +7017,6 @@ export class GameEngine {
           theme === 'ossuary' ? '#8ec9d4' : theme === 'abyss' ? '#c97949' : '#b7a0e8';
         const secondaryStroke =
           theme === 'ossuary' ? '#4a6e82' : theme === 'abyss' ? '#6e2824' : '#5e7fb8';
-        // 外环刻槽与暗底托盘
         bctx.fillStyle = 'rgba(6, 10, 16, 0.34)';
         bctx.beginPath();
         bctx.arc(0, 0, sealR + 6, 0, Math.PI * 2);
@@ -7024,7 +7034,6 @@ export class GameEngine {
         bctx.beginPath();
         bctx.arc(0, 0, sealR * 0.62, 0, Math.PI * 2);
         bctx.stroke();
-        // 八方位刻纹与内星芒
         for (let i = 0; i < 8; i++) {
           const a = (i * Math.PI) / 4;
           const isCard = i % 2 === 0;
@@ -7035,7 +7044,6 @@ export class GameEngine {
           bctx.lineTo(Math.cos(a) * (isCard ? sealR + 12 : sealR - 10), Math.sin(a) * (isCard ? sealR + 12 : sealR - 10));
           bctx.stroke();
         }
-        // 主题几何内核
         bctx.strokeStyle = primaryStroke;
         bctx.lineWidth = 1.8;
         bctx.beginPath();
@@ -7051,7 +7059,6 @@ export class GameEngine {
         }
         bctx.closePath();
         bctx.stroke();
-        // 中心微弱宝石印记
         bctx.fillStyle = `rgba(${centerRgb}, 0.24)`;
         bctx.beginPath();
         bctx.arc(0, 0, sealR * 0.14, 0, Math.PI * 2);
@@ -7060,6 +7067,7 @@ export class GameEngine {
         bctx.lineWidth = 1.4;
         bctx.stroke();
         bctx.restore();
+        }
 
         // 中央微弱主题氛围光晕（一次性烘焙）
         const glow = bctx.createRadialGradient(0, 0, 20, 0, 0, Math.min(room.width, room.height) * 0.48);

@@ -253,3 +253,13 @@ project/
   - **`src/game/engine/GameEngine.ts`**：下调第 2~4 层 `toneTint` 压暗层透明度（`0.06~0.10`），完整呈现新高清地砖雕刻细节。
 - **我方并行线（已于 `c240950` 提交）**：移动端均衡档 GPU 粒子降载（`pixiGpuVfx.ts` / `pixiWebGLStage.ts`）+ 幻梦猫窝地面对比度柔化（`catDenRenderer.ts`）。
 - **构建与验证**：`npx tsc --noEmit`、`npm run build`、`npm run build:single`（`2294.42 KB`）均零报错通过。
+
+### V4.7 双线协作完成：全四层精雕中央法阵齐平 + `hazardRenderer.ts` 模块化拆分（2026-12-24，基于 `4bb3a3e`）
+- **Gemini 桌面端（Neon）出图 + 我方审查合入**：
+  - **`src/game/assets/themeV4Assets.ts` & `src/game/assets/themes_v4/*`**：新增 `ThemeV4Kind: 'floor_seal'`，干净合入第 2~4 层 3 张 `480×480` 透明底高清中央地面法阵浮雕（零覆盖行、四角 Alpha 全 `0`、零白边紫边）：
+    - `ossuary_floor_seal`（寒霜骨牢 · 八芒冰骨银纹罗盘法阵，63,460 B WebP）
+    - `abyss_floor_seal`（深渊魔殿 · 黑曜暗金六芒圣印与暗绯锁链，59,610 B WebP）
+    - `rift_floor_seal`（群星裂隙 · 五芒古铜星界浑天仪，48,922 B WebP）
+  - **`src/game/engine/GameEngine.ts`**：`renderExtraThemeV4Floor` 优先烘焙 `480×480` 高清法阵（未加载时保留几何法阵兜底），`cacheKey` 纳入 `sealImg` 就绪状态。
+- **我方并行线（已于 `4bb3a3e` 提交）**：拆出独立 [hazardRenderer.ts](src/game/render/hazardRenderer.ts)（`GameEngine.ts` 净减 128 行），并完成 `ranger`（琳）、`mage`（索菲亚）及 3 列选人弹窗实机验收（0 报错）。
+- **构建与验证**：`npx tsc --noEmit`、`npm run build`、`npm run build:single`（`2518.82 KB`）均零报错通过。
