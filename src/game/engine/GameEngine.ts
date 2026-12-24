@@ -44,7 +44,8 @@ import {
 import { renderCampLobby } from '../render/campRenderer';
 import { renderEnemyMicroHpBar, renderGroundHazards } from '../render/hazardRenderer';
 import { TechSystem } from './techSystem';
-import { EldritchSystem } from './eldritchSystem';
+import { EldritchSystem, setAbyssSpriteProvider } from './eldritchSystem';
+import { getAbyssV5Image, preloadAbyssV5Assets } from '../assets/abyssV5Assets';
 import {
   CAT_DEN_VOID_BG,
   renderCatDenAmbientParticles,
@@ -304,6 +305,8 @@ export class GameEngine {
     preloadShopV4Assets();
     preloadSpecialRoomV4Assets();
     preloadDungeonPropsV4Assets();
+    preloadAbyssV5Assets();
+    setAbyssSpriteProvider(getAbyssV5Image);
 
     this.sound.setMuted(this.settings.muted);
     this.sound.setMusicMuted(Boolean(this.settings.musicMuted));

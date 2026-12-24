@@ -1,5 +1,6 @@
 import { createSpriteIconCanvas } from '../assets/pixelSprites';
 import { TECH_ACTIVE_BTN_URI, getTechItemIconUri } from '../assets/techV4Assets';
+import { ABYSS_V5_URIS } from '../assets/abyssV5Assets';
 import { HERO_CONFIGS, SYNERGY_CONFIGS, UPGRADE_ITEM_CONFIGS, UPGRADE_ITEM_IDS } from '../config/weapons';
 import { BESTIARY_LORE, getEndingEpitaph, LORE_PAGES, WORLD_CHRONICLES } from '../config/lore';
 import type { GameEngine } from '../engine/GameEngine';
@@ -297,6 +298,7 @@ export class UIManager {
     this.alignmentPillEl = this.hudContainer.querySelector('#hud-alignment')!;
     this.alignmentTextEl = this.hudContainer.querySelector('#hud-alignment-text')!;
     this.alignmentEyeEl = this.hudContainer.querySelector('#hud-alignment-eye')!;
+    this.alignmentEyeEl.innerHTML = `<img src="${ABYSS_V5_URIS.eye}" alt="" draggable="false" />`;
     this.techSkillBtn = this.skillBarEl.querySelector('#btn-tech-skill')!;
     const techIconFace = this.techSkillBtn.querySelector('.skill-face')!;
     techIconFace.innerHTML = `<img class="tech-skill-icon" src="${TECH_ACTIVE_BTN_URI}" alt="" draggable="false" />`;
