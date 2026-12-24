@@ -1,4 +1,5 @@
 import { createSpriteIconCanvas } from '../assets/pixelSprites';
+import { getTechItemIconUri } from '../assets/techV4Assets';
 import { HERO_CONFIGS, SYNERGY_CONFIGS, UPGRADE_ITEM_CONFIGS, UPGRADE_ITEM_IDS } from '../config/weapons';
 import { BESTIARY_LORE, getEndingEpitaph, LORE_PAGES, WORLD_CHRONICLES } from '../config/lore';
 import type { GameEngine } from '../engine/GameEngine';
@@ -532,8 +533,9 @@ export class UIManager {
       for (const item of s.upgrades) {
         const box = document.createElement('div');
         box.className = 'slot-box';
+        if (getTechItemIconUri(item.id)) box.classList.add('is-tech-slot');
         box.title = `${item.name} Lv.${item.level}`;
-        box.appendChild(createSpriteIconCanvas(item.icon, 2));
+        box.appendChild(this.createItemIconNode(item.id, item.icon, 2));
         const lv = document.createElement('span');
         lv.className = 'slot-level';
         lv.textContent = `${item.level}`;
@@ -542,6 +544,20 @@ export class UIManager {
       }
       this.applySlotsVisibility();
     }
+  }
+
+  /** 创建道具图标节点：禁械科技道具优先使用 96×96 高清 WebP，其余沿用点阵 Canvas */
+  private createItemIconNode(itemId: string | undefined | null, fallbackSprite: SpriteId, scale: number): HTMLElement {
+    const hdUri = getTechItemIconUri(itemId);
+    if (hdUri) {
+      const img = document.createElement('img');
+      img.className = 'tech-hd-icon';
+      img.src = hdUri;
+      img.alt = '';
+      img.draggable = false;
+      return img;
+    }
+    return createSpriteIconCanvas(fallbackSprite, scale);
   }
 
   /** 刷新一个技能按钮的名称、冷却遮罩与剩余秒数 */
@@ -985,7 +1001,7 @@ export class UIManager {
           ${lockedByUnlock ? '' : cfg.cons ? `<div class="upgrade-con" style="font-size:11px;">－ ${cfg.cons}</div>` : ''}
           ${lockedByUnlock ? '' : cfg.lore ? `<div class="lore-quote" style="font-size:11px; margin-top:2px;">${cfg.lore}</div>` : ''}
         `;
-        card.querySelector('.upgrade-icon-box')!.appendChild(createSpriteIconCanvas(cfg.icon, 2));
+        card.querySelector('.upgrade-icon-box')!.appendChild(this.createItemIconNode(cfg.id, cfg.icon, 2));
         if (lockedByUnlock) card.style.opacity = '0.62';
         grid.appendChild(card);
       }
@@ -1155,7 +1171,7 @@ export class UIManager {
       `;
 
       const iconBox = card.querySelector('.upgrade-icon-box')!;
-      iconBox.appendChild(createSpriteIconCanvas(opt.icon, 3));
+      iconBox.appendChild(this.createItemIconNode(opt.itemId, opt.icon, 3));
 
       card.addEventListener('click', () => {
         this.currentChoices = [];

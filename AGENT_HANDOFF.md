@@ -263,3 +263,20 @@ project/
   - **`src/game/engine/GameEngine.ts`**：`renderExtraThemeV4Floor` 优先烘焙 `480×480` 高清法阵（未加载时保留几何法阵兜底），`cacheKey` 纳入 `sealImg` 就绪状态。
 - **我方并行线（已于 `4bb3a3e` 提交）**：拆出独立 [hazardRenderer.ts](src/game/render/hazardRenderer.ts)（`GameEngine.ts` 净减 128 行），并完成 `ranger`（琳）、`mage`（索菲亚）及 3 列选人弹窗实机验收（0 报错）。
 - **构建与验证**：`npx tsc --noEmit`、`npm run build`、`npm run build:single`（`2518.82 KB`）均零报错通过。
+
+### V4.8 双线协作完成：「逆星科技 · 禁械遗物」支线与 8 张高清资产上线（2026-12-24，基于 `5d46569`）
+- **玩法底座（已于 `5d46569` 提交）**：
+  - 新增 6 件「禁械·科技」支线道具（总道具 `26→32`）：电弧信标（`tesla_pylon`）、电磁蓄能轨（`rail_capacitor`）、奇点引力锚（`gravity_well`）、断咒电磁脉冲（`emp_pulse`）、浮游观测机（`drone_turret`）、超频冷却芯（`overclock_core`）。
+  - 新增 3 组科技×古神协同（总协同 `8→11`）：`星轨磁暴网`、`奇点磁轨炮`、`第九目观测协议`，并补充 2 篇科技支线档案（`tech_branch_1`、`tech_branch_2`）。
+  - 新增独立运行时模块 [techSystem.ts](src/game/engine/techSystem.ts) 并接入 [GameEngine.ts](src/game/engine/GameEngine.ts)，升级三选一增加构筑分化权重（已选科技保底 1 张，未入流 55% 概率推荐支线入口）。
+- **Gemini 桌面端（Neon）出图 + 我方审查合入**：
+  - **`src/game/assets/techV4Assets.ts`**：合入 `v48_tech_pack.zip` 全部 8 张 RGBA 透明底 WebP 高清资产（6 张 `96×96` 道具图标 + 2 张 `128×128` 场景实体精灵 `sprite_tech_pylon` / `sprite_tech_drone`），四角 Alpha 全 `0`、零白边紫边。
+  - **[techSystem.ts](src/game/engine/techSystem.ts)**：优先绘制高清特斯拉电弧塔与蝠翼浑天仪浮游观测机（未解码完回退几何绘制），电弧连线同步上移至塔顶玻璃球心。
+  - **[UIManager.ts](src/game/ui/UIManager.ts) & [style.css](src/style.css)**：新增 `createItemIconNode`，在圣物图鉴、升级三选一与 HUD 道具槽优先渲染 `img.tech-hd-icon` 并为科技槽位加装 `.is-tech-slot` 钴蓝光边。
+- **构建与实机验收**：
+  - `npx tsc --noEmit`、`node scripts/balance-sim.mjs`（32 道具 / 11 协同 / `500/500` 种子 `DAY-20261224`）、`npm run build`（主包 `2,203.99 kB`）、`npm run build:single`（`2598.25 KB`）均零报错通过。
+  - 内置浏览器实机验收通过：图鉴「禁械·科技」6 张卡片全部加载清晰、升级三选一刷出 `.is-tech` 浮游观测机与电磁蓄能轨、实机战斗触发贯通磁轨光束与浮游观测机、清房全程 **0 控制台报错**。
+- **后续可选打磨**：
+  - 为 `rail_capacitor` 贯通磁轨增加枪口星芒与沿线火花，微提 6 张科技图标在 `32~40px` 小尺寸下的蓝光对比度；
+  - 继续推进「科技支线房 / 禁械遗物台」专属事件与 `GameEngine.ts` 进一步模块化拆分；
+  - 实机抽检第 2~4 层新精雕地砖 + 新中央法阵战斗画面。

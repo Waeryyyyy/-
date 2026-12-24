@@ -1,3 +1,4 @@
+import { getTechSpriteImage } from '../assets/techV4Assets';
 import type { EnemyInstance } from '../types';
 
 export interface TechPylon {
@@ -450,19 +451,23 @@ export class TechSystem {
       ctx.restore();
     }
 
-    // 2. 电弧信标连线（高压电弧链）
+    // 2. 电弧信标连线（高压电弧链：优先从高清塔顶玻璃球心引出）
     if (this.pylons.length > 0) {
+      const hasPylonSprite = getTechSpriteImage('pylon') !== null;
+      const arcOffsetY = hasPylonSprite ? 36 : 12;
       ctx.save();
       for (let i = 0; i < this.pylons.length; i++) {
         const a = this.pylons[i];
         const b =
           this.pylons.length > 1 ? this.pylons[(i + 1) % this.pylons.length] : { x: px, y: py };
-        drawLightningArc(ctx, a.x, a.y - 12, b.x, b.y - 12, nowSec, a.uid);
+        const bOffsetY = this.pylons.length > 1 ? arcOffsetY : 12;
+        drawLightningArc(ctx, a.x, a.y - arcOffsetY, b.x, b.y - bOffsetY, nowSec, a.uid);
       }
       ctx.restore();
     }
 
-    // 3. 黄铜电弧信标塔本体
+    // 3. 黄铜电弧信标塔本体（优先高清 128×128 哥特特斯拉精灵，未就绪回退几何绘制）
+    const pylonImg = getTechSpriteImage('pylon');
     for (const p of this.pylons) {
       const fade = Math.min(1, p.life / 0.8);
       ctx.save();
@@ -470,27 +475,36 @@ export class TechSystem {
       ctx.globalAlpha = fade;
       ctx.fillStyle = 'rgba(8, 12, 18, 0.55)';
       ctx.beginPath();
-      ctx.ellipse(0, 4, 13, 5, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 4, pylonImg ? 18 : 13, pylonImg ? 6 : 5, 0, 0, Math.PI * 2);
       ctx.fill();
-      // 底座与黄铜塔身
-      ctx.fillStyle = '#2d3744';
-      ctx.fillRect(-9, -4, 18, 8);
-      ctx.fillStyle = '#b08a4c';
-      ctx.fillRect(-5, -18, 10, 14);
-      ctx.fillStyle = '#d9b56e';
-      ctx.fillRect(-3, -17, 2.5, 12);
-      ctx.fillStyle = '#364454';
-      ctx.fillRect(-7, -14, 14, 3);
-      // 顶部钴蓝电容球
-      const pulse = 1 + Math.sin(nowSec * 14 + p.uid) * 0.16;
-      ctx.fillStyle = 'rgba(86, 224, 255, 0.35)';
-      ctx.beginPath();
-      ctx.arc(0, -21, 9 * pulse, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#9ef4ff';
-      ctx.beginPath();
-      ctx.arc(0, -21, 4.2, 0, Math.PI * 2);
-      ctx.fill();
+      if (pylonImg) {
+        const pulse = 1 + Math.sin(nowSec * 14 + p.uid) * 0.16;
+        ctx.fillStyle = 'rgba(86, 224, 255, 0.24)';
+        ctx.beginPath();
+        ctx.arc(0, -36, 13 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.drawImage(pylonImg, -27, -49, 54, 54);
+      } else {
+        // 底座与黄铜塔身（兜底）
+        ctx.fillStyle = '#2d3744';
+        ctx.fillRect(-9, -4, 18, 8);
+        ctx.fillStyle = '#b08a4c';
+        ctx.fillRect(-5, -18, 10, 14);
+        ctx.fillStyle = '#d9b56e';
+        ctx.fillRect(-3, -17, 2.5, 12);
+        ctx.fillStyle = '#364454';
+        ctx.fillRect(-7, -14, 14, 3);
+        // 顶部钴蓝电容球
+        const pulse = 1 + Math.sin(nowSec * 14 + p.uid) * 0.16;
+        ctx.fillStyle = 'rgba(86, 224, 255, 0.35)';
+        ctx.beginPath();
+        ctx.arc(0, -21, 9 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#9ef4ff';
+        ctx.beginPath();
+        ctx.arc(0, -21, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
 
@@ -581,8 +595,9 @@ export class TechSystem {
       ctx.restore();
     }
 
-    // 4. 悬浮黄铜棱镜观测机本体
+    // 4. 悬浮黄铜棱镜观测机本体（优先高清 128×128 蝠翼浑天仪精灵，未就绪回退几何绘制）
     if (droneLv > 0) {
+      const droneImg = getTechSpriteImage('drone');
       const count = droneLv >= 3 ? 2 : 1;
       for (let d = 0; d < count; d++) {
         const ang = nowSec * 1.9 + d * Math.PI;
@@ -590,32 +605,41 @@ export class TechSystem {
         const dy = py - 22 + Math.sin(ang) * 12 + Math.sin(nowSec * 5 + d) * 3;
         ctx.save();
         ctx.translate(dx, dy);
-        // 黄铜菱形机翼
-        ctx.fillStyle = '#0e1620';
-        ctx.beginPath();
-        ctx.moveTo(0, -10);
-        ctx.lineTo(10, 0);
-        ctx.lineTo(0, 10);
-        ctx.lineTo(-10, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#cfa75d';
-        ctx.beginPath();
-        ctx.moveTo(0, -8);
-        ctx.lineTo(8, 0);
-        ctx.lineTo(0, 8);
-        ctx.lineTo(-8, 0);
-        ctx.closePath();
-        ctx.fill();
-        // 钴蓝观测核心
-        ctx.fillStyle = '#18384f';
-        ctx.beginPath();
-        ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#8ef8ff';
-        ctx.beginPath();
-        ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
-        ctx.fill();
+        if (droneImg) {
+          const glow = 1 + Math.sin(nowSec * 9 + d) * 0.12;
+          ctx.fillStyle = 'rgba(92, 228, 255, 0.22)';
+          ctx.beginPath();
+          ctx.arc(0, 0, 12 * glow, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.drawImage(droneImg, -19, -19, 38, 38);
+        } else {
+          // 黄铜菱形机翼（兜底）
+          ctx.fillStyle = '#0e1620';
+          ctx.beginPath();
+          ctx.moveTo(0, -10);
+          ctx.lineTo(10, 0);
+          ctx.lineTo(0, 10);
+          ctx.lineTo(-10, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#cfa75d';
+          ctx.beginPath();
+          ctx.moveTo(0, -8);
+          ctx.lineTo(8, 0);
+          ctx.lineTo(0, 8);
+          ctx.lineTo(-8, 0);
+          ctx.closePath();
+          ctx.fill();
+          // 钴蓝观测核心
+          ctx.fillStyle = '#18384f';
+          ctx.beginPath();
+          ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#8ef8ff';
+          ctx.beginPath();
+          ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       }
     }
