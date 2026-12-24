@@ -4,6 +4,8 @@
 
 export type GamePhase = 'lobby' | 'playing' | 'levelup' | 'event' | 'paused' | 'gameover' | 'victory';
 
+export type SaveSlotId = 'normal' | 'daily';
+
 export type LobbySpotId =
   | 'hero_knight'
   | 'hero_ranger'
@@ -621,6 +623,7 @@ export interface MetaSaveData {
 export interface RunSaveData {
   version: number;
   savedAt: number;
+  slot?: SaveSlotId;
   heroId: string;
   catVariant: CatVariant;
   elapsedSeconds: number;
@@ -631,6 +634,32 @@ export interface RunSaveData {
   stage: StageData;
   player: PlayerState;
   cat: CatCompanionState;
+  roomTimer?: number;
+  roomDamaged?: boolean;
+  roomObjectiveFailed?: boolean;
+  roomCandle?: { x: number; y: number; hp: number; maxHp: number; flash: number } | null;
+  moonSealUsed?: boolean;
+  echoBellTimer?: number;
+  heroSkillCd?: number;
+  catSkillCd?: number;
+  techSkillCd?: number;
+  heroGuardTimer?: number;
+  dashTimer?: number;
+  alignment?: number;
+  alignmentTier?: 0 | 1 | 2 | 3;
+  obelisk?: {
+    x: number;
+    y: number;
+    hp: number;
+    maxHp: number;
+    state: 'active' | 'cleansed' | 'shattered';
+    suppressProgress: number;
+    hitFlash: number;
+    pulseSeed: number;
+  } | null;
+  phaseBeforeSave?: GamePhase;
+  pendingChoices?: UpgradeOption[];
+  runFlags?: Record<string, boolean | number | string>;
   enemies: Array<{
     configId: EnemyId;
     x: number;
@@ -645,8 +674,8 @@ export interface RunSaveData {
     knockbackResist: number;
     isBoss: boolean;
     isElite: boolean;
-  /** V5.0 克苏鲁降临精英词缀 */
-  affix?: 'frenzy' | 'frost' | 'void';
+    /** V5.0 克苏鲁降临精英词缀 */
+    affix?: 'frenzy' | 'frost' | 'void';
   }>;
   pickups: Array<{
     kind: PickupKind;

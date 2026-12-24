@@ -312,3 +312,16 @@ project/
 - **构建与验证状态**：
   - **已通过**：`npx tsc --noEmit`（0 错误）、`node scripts/balance-sim.mjs`（32 道具 / 11 协同 / `500/500` 种子 `DAY-20261224`）、`npm run build`（主包 `2,298.73 kB`）、`npm run build:single`（`2692.50 KB`）。
   - **待实机抽检**：内置浏览器验收子代理因额度限制（429）中断，尚未完成 V5.0 新贴图与星碑/黑洞/降临度跃迁的线上实机截图抽检（建议在本地打开预览或额度恢复后重试）。
+
+### R1 修地基（本地分支 `feat/r1-save-foundation`，暂未推云，2026-12-24）
+- **Gemini 桌面端（Helium）主力施工（5 个文件）**：
+  - [types.ts](src/game/types.ts)：新增 `SaveSlotId = 'normal' | 'daily'`，扩展 `RunSaveData`（写入 `version: 2`，兼容读取 `1 | 2`）：`slot`、`roomTimer`、`roomDamaged`、`roomObjectiveFailed`、`roomCandle`、`moonSealUsed`、`echoBellTimer`、`heroSkillCd`/`catSkillCd`/`techSkillCd`、`heroGuardTimer`/`dashTimer`、`alignment`/`alignmentTier`/`obelisk`、`phaseBeforeSave`/`pendingChoices`、`runFlags`、`enemies[].affix`。
+  - [eldritchSystem.ts](src/game/engine/eldritchSystem.ts)：新增 `getSnapshot()` / `restoreSnapshot()` 完整保存与恢复降临度、阶位与星碑状态（含 `roomObeliskUsed`）。
+  - [saveManager.ts](src/game/storage/saveManager.ts)：实现双槽独立存储（普通槽 `ember_survivors_run_v1` / 每日槽 `ember_survivors_run_daily_v1`）、`loadAllRunSlots()`、`clearAllRunSlots()`，导出/导入支持双槽并向后兼容旧版单槽。
+  - [GameEngine.ts](src/game/engine/GameEngine.ts)：移除虚假 `80/80` 圣烛中间态；`startNewGame` 只清理对应槽；`saveCurrentRun`/`resumeSavedRun` 完整往返全部新字段与 `levelup` 三选一 `pendingChoices`。
+  - [UIManager.ts](src/game/ui/UIManager.ts)：营地与「圣卷/存档」支持双槽各自续玩；开新局/今日挑战遇同槽未完局弹二次确认框。
+- **Antigravity Code Review 补洞**：
+  - 发现并修复营地北门传送门 `portal_new`（`activateLobbySpot`）绕过覆盖确认直接 `startNewGame` 的漏洞，通过 `EngineCallbacks.onRequestStartNewGame`（[main.ts](src/main.ts)）统一走 `requestStartWithOverwriteCheck('normal')`。
+- **已知留存问题（交 R2/R3 跟进）**：
+  - `resumeSavedRun()` 中无尽模式 `if (this.endlessMode) this.rollStageModifier()` 续玩会重骰当层挑战规则，建议 R2 随 `seededRng.fork()` 一并固定；
+  - 本次尚未完成浏览器 `file://` 断网双击交互实测（仅完成 `dist-single` 零外链静态审计与内存 `localStorage` 单元测试），建议用户本地双击 [暗夜星烬-EmberSurvivors.html](dist-single/暗夜星烬-EmberSurvivors.html) 体验双槽切换与续玩。

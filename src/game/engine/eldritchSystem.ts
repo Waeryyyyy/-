@@ -122,6 +122,38 @@ export class EldritchSystem {
     this.roomObeliskUsed = false;
   }
 
+  public getSnapshot(): {
+    alignment: number;
+    lastTier: 0 | 1 | 2 | 3;
+    obelisk: RitualObelisk | null;
+  } {
+    return {
+      alignment: this.alignment,
+      lastTier: this.lastTier,
+      obelisk: this.obelisk ? { ...this.obelisk } : null
+    };
+  }
+
+  public restoreSnapshot(snap: {
+    alignment?: number;
+    lastTier?: 0 | 1 | 2 | 3;
+    obelisk?: RitualObelisk | null;
+  }): void {
+    this.alignment =
+      typeof snap.alignment === 'number' && Number.isFinite(snap.alignment)
+        ? Math.max(0, Math.min(100, snap.alignment))
+        : 0;
+    const derivedTier = this.getTierInfo().tier;
+    this.lastTier =
+      snap.lastTier === 0 || snap.lastTier === 1 || snap.lastTier === 2 || snap.lastTier === 3
+        ? snap.lastTier
+        : derivedTier;
+    this.obelisk = snap.obelisk ? { ...snap.obelisk } : null;
+    this.roomObeliskUsed = this.obelisk ? this.obelisk.state !== 'active' : false;
+    this.gazeZones.length = 0;
+    this.gazeCooldown = 3.2;
+  }
+
   public getTierInfo(): AlignmentTierInfo {
     if (this.alignment >= 75) return ALIGNMENT_TIERS[3];
     if (this.alignment >= 50) return ALIGNMENT_TIERS[2];

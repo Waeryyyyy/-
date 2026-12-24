@@ -38,6 +38,9 @@ function bootstrap(): void {
     },
     onChestOpened: (msg) => {
       uiManager?.showToast(msg);
+    },
+    onRequestStartNewGame: (slot) => {
+      uiManager?.requestStartWithOverwriteCheck(slot);
     }
   });
 

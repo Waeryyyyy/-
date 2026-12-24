@@ -1,8 +1,22 @@
-import type { GameSettings, MetaSaveData, MetaTalentId, RunSaveData } from '../types';
+import type { GameSettings, MetaSaveData, MetaTalentId, RunSaveData, SaveSlotId } from '../types';
 
 const META_STORAGE_KEY = 'ember_survivors_meta_v1';
-const RUN_STORAGE_KEY = 'ember_survivors_run_v1';
+const RUN_STORAGE_KEY_NORMAL = 'ember_survivors_run_v1';
+const RUN_STORAGE_KEY_DAILY = 'ember_survivors_run_daily_v1';
 const SETTINGS_STORAGE_KEY = 'ember_survivors_settings_v1';
+
+function getRunStorageKey(slot: SaveSlotId = 'normal'): string {
+  return slot === 'daily' ? RUN_STORAGE_KEY_DAILY : RUN_STORAGE_KEY_NORMAL;
+}
+
+function isValidRunSaveData(parsed: unknown): parsed is RunSaveData {
+  if (!parsed || typeof parsed !== 'object') return false;
+  const data = parsed as RunSaveData;
+  if (data.version !== 1 && data.version !== 2) return false;
+  if (!data.player || !data.cat || !data.stage) return false;
+  if (typeof data.player.hp !== 'number' || !Number.isFinite(data.player.hp) || data.player.hp <= 0) return false;
+  return true;
+}
 
 export interface MetaTalentConfig {
   id: MetaTalentId;
@@ -126,11 +140,12 @@ export function getTalentUpgradeCost(cfg: MetaTalentConfig, currentLevel: number
 }
 
 /**
- * 保存当前进行中的战局存档
+ * 保存当前进行中的战局存档到指定槽位
  */
-export function saveRunData(data: RunSaveData): boolean {
+export function saveRunData(data: RunSaveData, slot: SaveSlotId = 'normal'): boolean {
   try {
-    localStorage.setItem(RUN_STORAGE_KEY, JSON.stringify(data));
+    const payload: RunSaveData = { ...data, slot };
+    localStorage.setItem(getRunStorageKey(slot), JSON.stringify(payload));
     return true;
   } catch {
     return false;
@@ -138,26 +153,44 @@ export function saveRunData(data: RunSaveData): boolean {
 }
 
 /**
- * 读取未结束的战局存档
+ * 读取指定槽位未结束的战局存档（兼容 version 1 / 2，严禁伪造中间态）
  */
-export function loadRunData(): RunSaveData | null {
+export function loadRunData(slot: SaveSlotId = 'normal'): RunSaveData | null {
   try {
-    const raw = localStorage.getItem(RUN_STORAGE_KEY);
+    const raw = localStorage.getItem(getRunStorageKey(slot));
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as RunSaveData;
-    if (!parsed || parsed.version !== 1 || !parsed.player || !parsed.cat || !parsed.stage) {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!isValidRunSaveData(parsed)) {
       return null;
     }
-    if (parsed.player.hp <= 0) return null;
     return parsed;
   } catch {
     return null;
   }
 }
 
-export function clearRunData(): void {
+/**
+ * 读取全部双槽战局存档
+ */
+export function loadAllRunSlots(): { normal: RunSaveData | null; daily: RunSaveData | null } {
+  return {
+    normal: loadRunData('normal'),
+    daily: loadRunData('daily')
+  };
+}
+
+export function clearRunData(slot: SaveSlotId = 'normal'): void {
   try {
-    localStorage.removeItem(RUN_STORAGE_KEY);
+    localStorage.removeItem(getRunStorageKey(slot));
+  } catch {
+    // 忽略存储异常
+  }
+}
+
+export function clearAllRunSlots(): void {
+  try {
+    localStorage.removeItem(RUN_STORAGE_KEY_NORMAL);
+    localStorage.removeItem(RUN_STORAGE_KEY_DAILY);
   } catch {
     // 忽略存储异常
   }
@@ -166,7 +199,8 @@ export function clearRunData(): void {
 export function clearAllSaves(): void {
   try {
     localStorage.removeItem(META_STORAGE_KEY);
-    localStorage.removeItem(RUN_STORAGE_KEY);
+    localStorage.removeItem(RUN_STORAGE_KEY_NORMAL);
+    localStorage.removeItem(RUN_STORAGE_KEY_DAILY);
   } catch {
     // 忽略存储异常
   }
@@ -252,33 +286,38 @@ export function saveSettings(settings: GameSettings): void {
   }
 }
 
-/** 导出全部存档（永久档案 + 当前战局 + 设置）为 JSON 文本 */
+/** 导出全部存档（永久档案 + 双槽战局 + 设置）为 JSON 文本 */
 export function exportSaveBundle(): string {
   const payload = {
     app: 'ember-survivors',
     exportedAt: new Date().toISOString(),
     meta: loadMetaSave(),
-    run: loadRunData(),
+    run: loadRunData('normal'),
+    runDaily: loadRunData('daily'),
     settings: loadSettings()
   };
   return JSON.stringify(payload);
 }
 
-/** 导入 JSON 存档包并写入 localStorage */
+/** 导入 JSON 存档包并写入 localStorage（兼容旧版单槽 { run } 与新版双槽 { run, runDaily }） */
 export function importSaveBundle(jsonText: string): { ok: boolean; message: string } {
   try {
     const parsed = JSON.parse(jsonText.trim()) as {
       app?: string;
       meta?: MetaSaveData;
       run?: RunSaveData | null;
+      runDaily?: RunSaveData | null;
       settings?: GameSettings;
     };
     if (!parsed || parsed.app !== 'ember-survivors' || !parsed.meta) {
       return { ok: false, message: '存档格式无效：请粘贴从本游戏导出的完整存档文本。' };
     }
     saveMetaData(parsed.meta);
-    if (parsed.run && parsed.run.version === 1 && parsed.run.player && parsed.run.stage) {
-      saveRunData(parsed.run);
+    if (isValidRunSaveData(parsed.run)) {
+      saveRunData(parsed.run, 'normal');
+    }
+    if (isValidRunSaveData(parsed.runDaily)) {
+      saveRunData(parsed.runDaily, 'daily');
     }
     if (parsed.settings && parsed.settings.version === 1) {
       saveSettings(parsed.settings);

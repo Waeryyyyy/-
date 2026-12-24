@@ -20,6 +20,7 @@ import type {
   RoomEventChoice,
   RoomEventModalData,
   RoomType,
+  SaveSlotId,
   SpriteId,
   UpgradeOption
 } from '../types';
@@ -87,6 +88,7 @@ export class UIManager {
   private lobbyLoadoutTextEl!: HTMLElement;
   private lobbyPromptBtn!: HTMLButtonElement;
   private lobbyResumeBtn!: HTMLButtonElement;
+  private lobbyResumeDailyBtn!: HTMLButtonElement;
 
   private hudContainer!: HTMLElement;
   private modalContainer!: HTMLElement;
@@ -162,6 +164,7 @@ export class UIManager {
         <button id="lobby-prompt-btn" class="lobby-prompt-btn" style="display:none;"></button>
         <div class="lobby-cta-row">
           <button class="primary-btn lobby-cta-btn lobby-cta-resume" id="lobby-btn-resume" style="display:none;">${UI_SVG.resume}<span>继续上次冒险</span></button>
+          <button class="primary-btn lobby-cta-btn lobby-cta-resume-daily" id="lobby-btn-resume-daily" style="display:none; background:linear-gradient(180deg, #b48cff 0%, #7b4ce2 100%);">${UI_SVG.resume}<span>继续每日挑战</span></button>
           <button class="primary-btn lobby-cta-btn" id="lobby-btn-enter">${UI_SVG.portal}<span>进入地牢（第1层）</span></button>
           <button class="icon-btn" id="lobby-btn-daily" title="今日挑战（全球同日同种子地牢）" style="padding:10px 14px; font-weight:800;">✦ 今日种子</button>
         </div>
@@ -270,6 +273,7 @@ export class UIManager {
     this.lobbyLoadoutTextEl = this.lobbyHudContainer.querySelector('#lobby-loadout')!;
     this.lobbyPromptBtn = this.lobbyHudContainer.querySelector('#lobby-prompt-btn')!;
     this.lobbyResumeBtn = this.lobbyHudContainer.querySelector('#lobby-btn-resume')!;
+    this.lobbyResumeDailyBtn = this.lobbyHudContainer.querySelector('#lobby-btn-resume-daily')!;
     this.lobbyMuteBtn = this.lobbyHudContainer.querySelector('#lobby-btn-mute')!;
 
     this.xpFillEl = this.hudContainer.querySelector('#hud-xp-fill')!;
@@ -334,15 +338,20 @@ export class UIManager {
       }
     });
     this.lobbyResumeBtn.addEventListener('click', () => {
-      if (!this.engine.resumeSavedRun()) {
-        this.showToast('⚠ 未找到有效存档');
+      if (!this.engine.resumeSavedRun('normal')) {
+        this.showToast('⚠ 未找到有效的普通冒险存档');
+      }
+    });
+    this.lobbyResumeDailyBtn.addEventListener('click', () => {
+      if (!this.engine.resumeSavedRun('daily')) {
+        this.showToast('⚠ 未找到有效的今日挑战存档');
       }
     });
     this.lobbyHudContainer.querySelector('#lobby-btn-enter')!.addEventListener('click', () => {
-      this.engine.startNewGame();
+      this.requestStartWithOverwriteCheck('normal');
     });
     this.lobbyHudContainer.querySelector('#lobby-btn-daily')!.addEventListener('click', () => {
-      this.engine.startDailyChallenge();
+      this.requestStartWithOverwriteCheck('daily');
     });
 
     // 地牢 HUD 交互绑定
@@ -649,15 +658,25 @@ export class UIManager {
     const meta = this.engine.getMetaSave();
     this.lobbyLoadoutTextEl.textContent = `出战：${hero.name.split('·')[0].trim()}（${hero.shotStyleName}） · ${catName} · 魂晶 ${meta.shards}`;
 
-    const saved = this.engine.hasSavedRun();
-    if (saved) {
-      const savedHero = HERO_CONFIGS.find((h) => h.id === saved.heroId);
+    const slots = this.engine.loadAllRunSlots();
+    if (slots.normal) {
+      const savedHero = HERO_CONFIGS.find((h) => h.id === slots.normal!.heroId);
       this.lobbyResumeBtn.style.display = 'inline-flex';
-      this.lobbyResumeBtn.innerHTML = `${UI_SVG.resume}<span>继续冒险 (第${saved.stage.stageNumber}层 · ${
+      this.lobbyResumeBtn.innerHTML = `${UI_SVG.resume}<span>继续冒险 (第${slots.normal.stage.stageNumber}层 · ${
         savedHero?.name.split('·')[0].trim() ?? '冒险者'
-      } · LV.${saved.player.level})</span>`;
+      } · LV.${slots.normal.player.level})</span>`;
     } else {
       this.lobbyResumeBtn.style.display = 'none';
+    }
+
+    if (slots.daily) {
+      const dailyHero = HERO_CONFIGS.find((h) => h.id === slots.daily!.heroId);
+      this.lobbyResumeDailyBtn.style.display = 'inline-flex';
+      this.lobbyResumeDailyBtn.innerHTML = `${UI_SVG.resume}<span>继续每日 (第${slots.daily.stage.stageNumber}层 · ${
+        dailyHero?.name.split('·')[0].trim() ?? '冒险者'
+      } · LV.${slots.daily.player.level})</span>`;
+    } else {
+      this.lobbyResumeDailyBtn.style.display = 'none';
     }
 
     if (s.lobbyPrompt && !this.activeLobbyModal) {
@@ -669,6 +688,58 @@ export class UIManager {
       this.activeLobbySpotId = null;
       this.lobbyPromptBtn.style.display = 'none';
     }
+  }
+
+  /** 若对应槽位已有未完局，弹出轻量确认框避免静默覆盖 */
+  public requestStartWithOverwriteCheck(slot: SaveSlotId): void {
+    const existing = this.engine.hasSavedRun(slot);
+    if (!existing) {
+      if (slot === 'daily') this.engine.startDailyChallenge();
+      else this.engine.startNewGame();
+      return;
+    }
+
+    const hero = HERO_CONFIGS.find((h) => h.id === existing.heroId);
+    const slotLabel = slot === 'daily' ? '今日挑战' : '普通冒险';
+    const resumeLabel = slot === 'daily' ? '继续该每日存档' : '继续该存档';
+
+    this.engine.setLobbyModalOpen(true);
+    this.modalContainer.innerHTML = '';
+    this.modalContainer.style.display = 'flex';
+    const panel = document.createElement('div');
+    panel.className = 'pixel-panel';
+    panel.style.maxWidth = '460px';
+    panel.style.textAlign = 'center';
+    panel.innerHTML = `
+      <div class="panel-title" style="color:#f4c67a;">⚠ 已有未完局的${slotLabel}存档</div>
+      <div style="color:#d6cfc2; font-size:13px; line-height:1.7; margin:10px 0 16px;">
+        检测到第 <b>${existing.stage.stageNumber}</b> 层 · <b>${hero?.name.split('·')[0].trim() ?? '冒险者'}</b> · LV.<b>${existing.player.level}</b>（${this.formatTime(existing.elapsedSeconds)}）<br/>
+        开启新局将只覆盖<b>${slotLabel}</b>槽位，不影响另一槽位存档。
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:10px; justify-content:center;">
+        <button class="primary-btn" id="btn-ov-resume" style="background:linear-gradient(180deg, #06d6a0 0%, #059669 100%);">▶ ${resumeLabel}</button>
+        <button class="icon-btn" id="btn-ov-overwrite" style="border-color:#c94a5a; color:#ff9aa6; padding:10px 16px; font-weight:800;">覆盖并开新局</button>
+        <button class="icon-btn" id="btn-ov-cancel" style="padding:10px 16px;">取消</button>
+      </div>
+    `;
+    const close = () => {
+      this.modalContainer.innerHTML = '';
+      this.modalContainer.style.display = 'none';
+      this.engine.setLobbyModalOpen(false);
+    };
+    panel.querySelector('#btn-ov-resume')!.addEventListener('click', () => {
+      close();
+      if (!this.engine.resumeSavedRun(slot)) {
+        this.showToast('⚠ 未找到有效存档');
+      }
+    });
+    panel.querySelector('#btn-ov-overwrite')!.addEventListener('click', () => {
+      close();
+      if (slot === 'daily') this.engine.startDailyChallenge();
+      else this.engine.startNewGame();
+    });
+    panel.querySelector('#btn-ov-cancel')!.addEventListener('click', close);
+    this.modalContainer.appendChild(panel);
   }
 
   private drawMinimap(rooms: MinimapRoomInfo[]): void {
@@ -860,8 +931,6 @@ export class UIManager {
     const meta = this.engine.getMetaSave();
     const discoveredSet = new Set(meta.discoveredItems ?? []);
     const unlockSet = new Set(meta.unlocks ?? []);
-    const savedRun = this.engine.hasSavedRun();
-    const savedHero = savedRun ? HERO_CONFIGS.find((h) => h.id === savedRun.heroId) : null;
 
     panel.innerHTML = `
       <div class="panel-title" style="color:#7bf5ff;">📜 暗夜圣卷 · 编年史与存档</div>
@@ -1068,6 +1137,40 @@ export class UIManager {
       }
       body.appendChild(grid);
     } else {
+      const slots = this.engine.loadAllRunSlots();
+      const renderSlotCard = (
+        slot: SaveSlotId,
+        label: string,
+        accent: string,
+        resumeText: string,
+        data: ReturnType<GameEngine['hasSavedRun']>
+      ): string => {
+        if (!data) {
+          return `
+            <div style="background:#141a21; border:2px solid #3f464d; padding:10px 14px; font-size:13px;">
+              <div style="color:${accent}; font-weight:900; margin-bottom:4px;">${label}</div>
+              <div style="color:#9e95b5;">当前没有进行中的${slot === 'daily' ? '每日挑战' : '普通冒险'}存档。</div>
+            </div>
+          `;
+        }
+        const hero = HERO_CONFIGS.find((h) => h.id === data.heroId);
+        const btnId = slot === 'daily' ? 'btn-archive-resume-daily' : 'btn-archive-resume-normal';
+        return `
+          <div style="background:#141a21; border:2px solid ${accent}; padding:10px 14px; font-size:13px;">
+            <div style="color:${accent}; font-weight:900; margin-bottom:6px;">💾 ${label}：第 ${
+              data.stage.stageNumber
+            } 层 · ${hero?.name.split('·')[0].trim() ?? '冒险者'} · LV.${data.player.level} · ${this.formatTime(
+              data.elapsedSeconds
+            )}</div>
+            <button class="primary-btn" id="${btnId}" style="background:${
+              slot === 'daily'
+                ? 'linear-gradient(180deg, #b48cff 0%, #7b4ce2 100%)'
+                : 'linear-gradient(180deg, #06d6a0 0%, #059669 100%)'
+            }; padding:8px 18px; font-size:13px;">▶ ${resumeText}</button>
+          </div>
+        `;
+      };
+
       body.innerHTML = `
         <div class="summary-grid">
           <div class="summary-item"><span>最高到达层数</span><span class="summary-value">第 ${meta.bestStage} 层</span></div>
@@ -1075,17 +1178,9 @@ export class UIManager {
           <div class="summary-item"><span>累计击杀魔物</span><span class="summary-value">${meta.totalKills}</span></div>
           <div class="summary-item"><span>通关 / 魂晶</span><span class="summary-value">🏆${meta.victories} · 💎${meta.shards}</span></div>
         </div>
-        <div style="background:#141a21; border:2px solid #54595c; padding:12px 14px; font-size:13px; margin-top:10px;">
-          ${
-            savedRun
-              ? `<div style="color:#06d6a0; font-weight:900; margin-bottom:8px;">💾 发现本地战局存档：第 ${
-                  savedRun.stage.stageNumber
-                } 层 · ${savedHero?.name ?? '冒险者'} · LV.${savedRun.player.level} · ${this.formatTime(
-                  savedRun.elapsedSeconds
-                )}</div>
-                 <button class="primary-btn" id="btn-archive-resume" style="background:linear-gradient(180deg, #06d6a0 0%, #059669 100%); padding:9px 20px; font-size:14px;">▶ 立即继续上次冒险</button>`
-              : `<div style="color:#9e95b5;">当前没有进行中的战局存档。进入地牢后会自动每 10 秒存档，也可随时手动存档。</div>`
-          }
+        <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
+          ${renderSlotCard('normal', '普通冒险存档', '#06d6a0', '继续冒险', slots.normal)}
+          ${renderSlotCard('daily', '今日挑战存档', '#c4a1ff', '继续每日', slots.daily)}
         </div>
         <div style="margin-top:12px;">
           <button class="icon-btn" id="btn-reset-save" style="border-color:#9e192a; color:#ff8fa3;">
@@ -1094,11 +1189,18 @@ export class UIManager {
         </div>
       `;
 
-      const resumeBtn = body.querySelector('#btn-archive-resume');
-      if (resumeBtn) {
-        resumeBtn.addEventListener('click', () => {
+      const resumeNormalBtn = body.querySelector('#btn-archive-resume-normal');
+      if (resumeNormalBtn) {
+        resumeNormalBtn.addEventListener('click', () => {
           this.closeLobbyModal();
-          this.engine.resumeSavedRun();
+          this.engine.resumeSavedRun('normal');
+        });
+      }
+      const resumeDailyBtn = body.querySelector('#btn-archive-resume-daily');
+      if (resumeDailyBtn) {
+        resumeDailyBtn.addEventListener('click', () => {
+          this.closeLobbyModal();
+          this.engine.resumeSavedRun('daily');
         });
       }
 

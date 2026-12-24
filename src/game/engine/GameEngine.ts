@@ -60,6 +60,7 @@ import {
   clearRunData,
   getDefaultSettings,
   getTalentUpgradeCost,
+  loadAllRunSlots,
   loadMetaSave,
   loadRunData,
   loadSettings,
@@ -100,6 +101,7 @@ import type {
   RoomEventModalData,
   RoomType,
   RunSaveData,
+  SaveSlotId,
   SlashArcInstance,
   SpriteId,
   StageData,
@@ -115,6 +117,8 @@ export interface EngineCallbacks {
   onOpenLobbyModal: (kind: 'heroes' | 'altar' | 'archive') => void;
   onPhaseChange: (phase: GamePhase) => void;
   onChestOpened: (message: string) => void;
+  /** 营地传送门等非按钮入口发起新开局时回调（用于触发双槽覆盖确认） */
+  onRequestStartNewGame?: (slot: SaveSlotId) => void;
 }
 
 interface LobbyDummy {
@@ -170,6 +174,8 @@ export class GameEngine {
   private hitZoom = 0;
   private runSeed = generateRunSeed();
   private isDailyRun = false;
+  private activeSaveSlot: SaveSlotId = 'normal';
+  private currentLevelChoices: UpgradeOption[] = [];
   // 本局重随计数与 Boss 破防转阶段进度（60% / 30%）
   private levelRerollCount = 0;
   private bossPhaseMap = new Map<number, number>();
@@ -590,6 +596,7 @@ export class GameEngine {
     this.player.pendingLevelUps = (this.player.pendingLevelUps ?? 0) - 1;
     this.sound.playLevelUp();
     const choices = this.generateUpgradeOptions();
+    this.currentLevelChoices = choices;
     this.setPhase('levelup');
     this.callbacks.onLevelUpChoices(choices);
     this.saveCurrentRun();
@@ -1063,7 +1070,10 @@ export class GameEngine {
     else if (spotId === 'cat_nest') this.toggleLobbyCatVariant();
     else if (spotId === 'altar') this.callbacks.onOpenLobbyModal('altar');
     else if (spotId === 'archive') this.callbacks.onOpenLobbyModal('archive');
-    else if (spotId === 'portal_new') this.startNewGame(this.selectedHeroId, this.selectedCatVariant);
+    else if (spotId === 'portal_new') {
+      if (this.callbacks.onRequestStartNewGame) this.callbacks.onRequestStartNewGame('normal');
+      else this.startNewGame(this.selectedHeroId, this.selectedCatVariant);
+    }
     else if (spotId === 'portal_resume') this.resumeSavedRun();
   }
 
@@ -1083,7 +1093,10 @@ export class GameEngine {
     isDaily = false
   ): void {
     this.sound.unlock();
-    clearRunData();
+    const slot: SaveSlotId = isDaily ? 'daily' : 'normal';
+    this.activeSaveSlot = slot;
+    this.currentLevelChoices = [];
+    clearRunData(slot);
     this.lobbyModalOpen = false;
     this.selectedHeroId = heroId;
     this.selectedCatVariant = catVariant;
@@ -1111,20 +1124,25 @@ export class GameEngine {
     return this.isDailyRun;
   }
 
-  public hasSavedRun(): RunSaveData | null {
-    return loadRunData();
+  public hasSavedRun(slot: SaveSlotId = 'normal'): RunSaveData | null {
+    return loadRunData(slot);
   }
 
-  public resumeSavedRun(): boolean {
-    const saved = loadRunData();
+  public loadAllRunSlots(): { normal: RunSaveData | null; daily: RunSaveData | null } {
+    return loadAllRunSlots();
+  }
+
+  public resumeSavedRun(slot: SaveSlotId = 'normal'): boolean {
+    const saved = loadRunData(slot);
     if (!saved) return false;
     this.sound.unlock();
 
+    this.activeSaveSlot = slot;
     this.selectedCatVariant = saved.catVariant;
     this.elapsedSeconds = saved.elapsedSeconds;
     this.endlessMode = saved.endlessMode;
     this.runSeed = saved.runSeed || saved.stage.seed || generateRunSeed();
-    this.isDailyRun = Boolean(saved.isDailyRun);
+    this.isDailyRun = slot === 'daily' ? true : Boolean(saved.isDailyRun);
     this.hitStopUntilMs = 0;
     this.trauma = 0;
     this.stage = saved.stage;
@@ -1141,14 +1159,18 @@ export class GameEngine {
     this.portalArmTimer = 0.6;
     this.roomTransitionGrace = 0.3;
 
+    const restoredHeroSkillCd = Number.isFinite(saved.heroSkillCd) ? Math.max(0, saved.heroSkillCd!) : 0;
+    const restoredCatSkillCd = Number.isFinite(saved.catSkillCd) ? Math.max(0, saved.catSkillCd!) : 0;
+    const restoredTechSkillCd = Number.isFinite(saved.techSkillCd) ? Math.max(0, saved.techSkillCd!) : 0;
+
     this.player = {
       ...saved.player,
       hurtRageTimer: 0,
       gold: Number.isFinite(saved.player.gold) ? Math.max(0, Math.floor(saved.player.gold!)) : 0,
       keys: Number.isFinite(saved.player.keys) ? Math.max(0, Math.floor(saved.player.keys!)) : 1,
       pendingLevelUps: Number.isFinite(saved.player.pendingLevelUps) ? Math.max(0, Math.floor(saved.player.pendingLevelUps!)) : 0,
-      skillCooldown: 0,
-      catSkillCooldown: 0,
+      skillCooldown: restoredHeroSkillCd,
+      catSkillCooldown: restoredCatSkillCd,
       upgrades: {
         ...this.createEmptyUpgrades(),
         ...(saved.player.upgrades ?? {})
@@ -1188,7 +1210,8 @@ export class GameEngine {
       hitFlashTimer: 0,
       animOffset: Math.random() * 10,
       isBoss: e.isBoss,
-      isElite: e.isElite
+      isElite: e.isElite,
+      ...(e.affix ? { affix: e.affix } : {})
     }));
 
     this.pickups = saved.pickups.map((p) => ({
@@ -1206,31 +1229,59 @@ export class GameEngine {
     // 恢复本局机制状态
     this.activeSynergyIds = [];
     this.checkSynergies();
-    this.heroGuardTimer = 0;
-    this.heroSkillCd = 0;
-    this.dashTimer = 0;
-    this.catSkillCd = 0;
-    this.techSkillCd = 0;
+    this.heroGuardTimer = Number.isFinite(saved.heroGuardTimer) ? Math.max(0, saved.heroGuardTimer!) : 0;
+    this.heroSkillCd = restoredHeroSkillCd;
+    this.dashTimer = Number.isFinite(saved.dashTimer) ? Math.max(0, saved.dashTimer!) : 0;
+    this.catSkillCd = restoredCatSkillCd;
+    this.techSkillCd = restoredTechSkillCd;
     this.heroSkillBuffer = 0;
     this.catSkillBuffer = 0;
     this.techSkillBuffer = 0;
-    this.roomDamaged = false;
+    this.roomDamaged = Boolean(saved.roomDamaged);
+    this.roomObjectiveFailed = Boolean(saved.roomObjectiveFailed);
     this.techSystem.reset();
-    this.eldritchSystem.resetRun();
-    this.roomTimer = 0;
-    this.moonSealUsed = false;
-    this.echoBellTimer = 0;
+    if (saved.alignment !== undefined || saved.alignmentTier !== undefined || saved.obelisk !== undefined) {
+      this.eldritchSystem.restoreSnapshot({
+        alignment: saved.alignment,
+        lastTier: saved.alignmentTier,
+        obelisk: saved.obelisk ?? null
+      });
+    } else {
+      this.eldritchSystem.resetRun();
+    }
+    this.roomTimer = Number.isFinite(saved.roomTimer) ? Math.max(0, saved.roomTimer!) : 0;
+    this.moonSealUsed = Boolean(saved.moonSealUsed);
+    this.echoBellTimer = Number.isFinite(saved.echoBellTimer) ? Math.max(0, saved.echoBellTimer!) : 0;
     this.bossPhaseMap.clear();
     this.victoryAfterLevelUps = false;
     this.stageModifier = null;
     if (this.endlessMode) this.rollStageModifier();
-    this.roomCandle = null;
+
+    // 复原圣烛状态：严禁伪造 80/80 中间态
     const resumedRoom = this.getCurrentRoom();
-    if (!resumedRoom.cleared && resumedRoom.objective?.kind === 'guard') {
-      this.roomCandle = { x: 0, y: 0, hp: 80, maxHp: 80, flash: 0 };
+    if (saved.roomCandle !== undefined) {
+      this.roomCandle = saved.roomCandle ? { ...saved.roomCandle } : null;
+    } else if (this.roomObjectiveFailed) {
+      this.roomCandle = null;
+    } else if (!resumedRoom.cleared && resumedRoom.objective?.kind === 'guard') {
+      this.roomCandle = { x: 0, y: 0, hp: 110, maxHp: 110, flash: 0 };
+    } else {
+      this.roomCandle = null;
     }
-    this.setPhase('playing');
-    this.sayCat('喵~继续探险!');
+
+    if (
+      saved.phaseBeforeSave === 'levelup' &&
+      Array.isArray(saved.pendingChoices) &&
+      saved.pendingChoices.length > 0
+    ) {
+      this.currentLevelChoices = saved.pendingChoices.map((c) => ({ ...c }));
+      this.setPhase('levelup');
+      this.callbacks.onLevelUpChoices(this.currentLevelChoices);
+    } else {
+      this.currentLevelChoices = [];
+      this.setPhase('playing');
+      this.sayCat('喵~继续探险!');
+    }
     this.emitHud();
     return true;
   }
@@ -1260,9 +1311,16 @@ export class GameEngine {
       value: p.value
     }));
 
+    const eldritchSnap = this.eldritchSystem.getSnapshot();
+    const pendingChoices =
+      this.phase === 'levelup' && this.currentLevelChoices.length > 0
+        ? this.currentLevelChoices.map((c) => ({ ...c }))
+        : undefined;
+
     const payload: RunSaveData = {
-      version: 1,
+      version: 2,
       savedAt: Date.now(),
+      slot: this.activeSaveSlot,
       heroId: this.player.heroId,
       catVariant: this.cat.variant,
       elapsedSeconds: this.elapsedSeconds,
@@ -1273,6 +1331,22 @@ export class GameEngine {
       stage: this.stage,
       player: { ...this.player },
       cat: { ...this.cat },
+      roomTimer: this.roomTimer,
+      roomDamaged: this.roomDamaged,
+      roomObjectiveFailed: this.roomObjectiveFailed,
+      roomCandle: this.roomCandle ? { ...this.roomCandle } : null,
+      moonSealUsed: this.moonSealUsed,
+      echoBellTimer: this.echoBellTimer,
+      heroSkillCd: this.heroSkillCd,
+      catSkillCd: this.catSkillCd,
+      techSkillCd: this.techSkillCd,
+      heroGuardTimer: this.heroGuardTimer,
+      dashTimer: this.dashTimer,
+      alignment: eldritchSnap.alignment,
+      alignmentTier: eldritchSnap.lastTier,
+      obelisk: eldritchSnap.obelisk,
+      phaseBeforeSave: this.phase,
+      pendingChoices,
       enemies: this.enemies.slice(0, 120).map((e) => ({
         configId: e.configId,
         x: Math.round(e.x),
@@ -1286,11 +1360,12 @@ export class GameEngine {
         xpValue: e.xpValue,
         knockbackResist: e.knockbackResist,
         isBoss: e.isBoss,
-        isElite: e.isElite
+        isElite: e.isElite,
+        ...(e.affix ? { affix: e.affix } : {})
       })),
       pickups: curRoom.savedPickups
     };
-    return saveRunData(payload);
+    return saveRunData(payload, this.activeSaveSlot);
   }
 
   public getMetaSave(): MetaSaveData {
@@ -1339,7 +1414,7 @@ export class GameEngine {
   }
 
   public returnToMenu(): void {
-    if (this.phase === 'playing' || this.phase === 'paused') {
+    if (this.phase === 'playing' || this.phase === 'paused' || this.phase === 'levelup') {
       this.saveCurrentRun();
     }
     this.enterLobby();
@@ -1361,7 +1436,9 @@ export class GameEngine {
     this.levelRerollCount += 1;
     this.sound.playUiClick();
     const fresh = this.generateUpgradeOptions();
+    this.currentLevelChoices = fresh;
     this.callbacks.onLevelUpChoices(fresh);
+    this.saveCurrentRun();
     this.emitHud();
     return true;
   }
@@ -1373,6 +1450,7 @@ export class GameEngine {
     this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
     this.player.gold = (this.player.gold ?? 0) + 10;
     this.spawnFloatingText(this.player.x, this.player.y - 26, `+${heal} 生命 / +10 金币`, '#e6c67c', 1.15);
+    this.currentLevelChoices = [];
     this.setPhase('playing');
     if ((this.player.pendingLevelUps ?? 0) > 0 && this.victoryAfterLevelUps) {
       this.tryOpenPendingLevelUps();
@@ -1404,6 +1482,7 @@ export class GameEngine {
       this.spawnFloatingText(this.player.x, this.player.y - 26, '+回复生命', '#06d6a0', 1.2);
     }
 
+    this.currentLevelChoices = [];
     this.setPhase('playing');
 
     // 还有攒着的升级就继续发；全部发完后若在等待通关结算，则进入结算
@@ -1445,7 +1524,7 @@ export class GameEngine {
       this.metaSave.victories += 1;
     }
     saveMetaData(this.metaSave);
-    clearRunData();
+    clearRunData(this.activeSaveSlot);
     return earnedShards;
   }
 
