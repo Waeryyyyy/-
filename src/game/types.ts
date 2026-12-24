@@ -2,7 +2,7 @@
  * 游戏核心数据类型定义（以撒式地牢关卡闯关 + 随机房间 + 狸花猫伙伴版）
  */
 
-export type GamePhase = 'lobby' | 'playing' | 'levelup' | 'event' | 'paused' | 'gameover' | 'victory';
+export type GamePhase = 'lobby' | 'playing' | 'levelup' | 'event' | 'paused' | 'act1_clear' | 'gameover' | 'victory';
 
 export type SaveSlotId = 'normal' | 'daily';
 
@@ -14,7 +14,8 @@ export type LobbySpotId =
   | 'altar'
   | 'archive'
   | 'portal_new'
-  | 'portal_resume';
+  | 'portal_resume'
+  | 'portal_rift';
 
 export interface LobbyInteractPrompt {
   spotId: LobbySpotId;
@@ -622,6 +623,14 @@ export interface MetaSaveData {
   techBlueprints?: number;
   /** R2.5 禁械局外等级（0=未解锁，1~3=已解锁并强化等级） */
   techLevels?: Partial<Record<UpgradeItemId, number>>;
+  /** R3 第一幕通关标记（首次击败第 3 层卡尔萨斯置 true，点亮营地裂隙之门） */
+  act1Cleared?: boolean;
+  /** R3 预留主线标记：第 6 层逆星观测站抉择（null=尚未触发） */
+  observatorySpared?: boolean | null;
+  /** R3 预留主线标记：已解锁结局 ID 列表 */
+  endingsUnlocked?: string[];
+  /** R3 营地猫窝互动累计次数（满 5 次解锁残页 XI） */
+  catPetCount?: number;
 }
 
 export interface RunSaveData {

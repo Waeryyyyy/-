@@ -32,7 +32,7 @@ import {
   UPGRADE_ITEM_CONFIGS,
   UPGRADE_ITEM_IDS
 } from '../config/weapons';
-import { getStageEpitaph, LORE_PAGES } from '../config/lore';
+import { BOSS_PHASE_LINES, getStageEpitaph, LORE_PAGES } from '../config/lore';
 import { generateStage, roomKey } from '../dungeon/dungeonGenerator';
 import {
   drawAmbientVignette,
@@ -128,6 +128,8 @@ export interface EngineCallbacks {
   onChestOpened: (message: string) => void;
   /** 营地传送门等非按钮入口发起新开局时回调（用于触发双槽覆盖确认） */
   onRequestStartNewGame?: (slot: SaveSlotId) => void;
+  /** 营地裂隙之门直入第 4 层前回调（用于触发普通槽覆盖确认） */
+  onRequestStartRift?: () => void;
 }
 
 interface LobbyDummy {
@@ -295,6 +297,8 @@ export class GameEngine {
   private stageModifier: StageModifier | null = null;
   // 通关结算被推迟：先把清房后待选的升级发完
   private victoryAfterLevelUps = false;
+  // 第一幕终（第 3 层）幕间结算被推迟：先发完清房待选升级
+  private act1ClearAfterLevelUps = false;
 
   /** [PLACEHOLDER · 待试玩] 猫扑技能冷却（秒），假设：每间房可用 1 次左右 */
   private static readonly CAT_SKILL_COOLDOWN = 6;
@@ -488,13 +492,13 @@ export class GameEngine {
     return out;
   }
 
-  private unlockLorePage(pageId: string): void {
+  private unlockLorePage(pageId: string, notifyOutsideDungeon = false): void {
     if (!this.metaSave.discoveredPages) this.metaSave.discoveredPages = [];
     if (this.metaSave.discoveredPages.includes(pageId)) return;
     this.metaSave.discoveredPages.push(pageId);
     saveMetaData(this.metaSave);
     const page = LORE_PAGES.find((p) => p.id === pageId);
-    if (page && this.phase === 'playing') {
+    if (page && (this.phase === 'playing' || notifyOutsideDungeon)) {
       this.callbacks.onChestOpened(`📜 拾获圣卷残页 ${page.numeral} · 《${page.title}》`);
     }
   }
@@ -556,6 +560,7 @@ export class GameEngine {
     if (amount <= 0) return;
     this.metaSave.techBlueprints = (this.metaSave.techBlueprints ?? 0) + amount;
     saveMetaData(this.metaSave);
+    this.unlockLorePage('page_9', true);
     this.sound.playSparkle();
     const msg = `📜 获得禁械蓝图 ×${amount}（${sourceLabel}）`;
     this.spawnFloatingText(this.player.x, this.player.y - 54, `📜 禁械蓝图 ×${amount}`, '#7cf6ff', 1.25);
@@ -594,6 +599,9 @@ export class GameEngine {
       this.spawnParticles(this.player.x, this.player.y, '#ffe066', 20, 170);
       this.spawnFloatingText(this.player.x, this.player.y - 46, `✨ 协同觉醒：${cfg.name}`, '#ffe066', 1.25);
       this.callbacks.onChestOpened(`✨ 道具协同觉醒【${cfg.name}】：${cfg.desc}`);
+      if (id === 'coil_grid' || id === 'singularity_rail' || id === 'ninth_eye_protocol') {
+        this.unlockLorePage('page_12');
+      }
     }
     this.activeSynergyIds = this.activeSynergyIds.filter((id) => active.includes(id));
   }
@@ -1116,6 +1124,11 @@ export class GameEngine {
     this.selectedCatVariant =
       variant ?? (this.selectedCatVariant === 'classic_tabby' ? 'orange_tabby' : 'classic_tabby');
     this.cat.variant = this.selectedCatVariant;
+    this.metaSave.catPetCount = (this.metaSave.catPetCount ?? 0) + 1;
+    saveMetaData(this.metaSave);
+    if (this.metaSave.catPetCount >= 5) {
+      this.unlockLorePage('page_11', true);
+    }
     this.sound.playCatMeow();
     this.sound.playChest();
     this.spawnParticles(this.cat.x, this.cat.y, '#ff94ad', 12, 110);
@@ -1143,6 +1156,16 @@ export class GameEngine {
       else this.startNewGame(this.selectedHeroId, this.selectedCatVariant);
     }
     else if (spotId === 'portal_resume') this.resumeSavedRun();
+    else if (spotId === 'portal_rift') {
+      if (!this.metaSave.act1Cleared) {
+        this.sound.playUiClick();
+        this.spawnFloatingText(this.player.x, this.player.y - 36, '🔒 通关第一幕后开启', '#b8a8d9', 1.15);
+        this.sayCat('喵~先打赢第3层卡尔萨斯!');
+        return;
+      }
+      if (this.callbacks.onRequestStartRift) this.callbacks.onRequestStartRift();
+      else this.startRiftRun(this.selectedHeroId, this.selectedCatVariant);
+    }
   }
 
   public destroy(): void {
@@ -1182,6 +1205,32 @@ export class GameEngine {
 
   public startDailyChallenge(): void {
     this.startNewGame(this.selectedHeroId, this.selectedCatVariant, getDailySeed(), true);
+  }
+
+  /** R3 营地「裂隙之门」直入第 4 层群星裂隙（仅清理普通槽，保持双槽隔离） */
+  public startRiftRun(
+    heroId: string = this.selectedHeroId,
+    catVariant: CatVariant = this.selectedCatVariant,
+    customSeed?: string
+  ): void {
+    this.sound.unlock();
+    this.activeSaveSlot = 'normal';
+    this.currentLevelChoices = [];
+    clearRunData('normal');
+    this.lobbyModalOpen = false;
+    this.selectedHeroId = heroId;
+    this.selectedCatVariant = catVariant;
+    const normalized = normalizeSeedInput(customSeed);
+    this.runSeed = normalized || generateRunSeed();
+    this.isDailyRun = false;
+    this.hitStopUntilMs = 0;
+    this.trauma = 0;
+    const hero = HERO_CONFIGS.find((h) => h.id === heroId) ?? HERO_CONFIGS[0];
+    this.initNewRun(hero, catVariant, 4);
+    this.setPhase('playing');
+    this.tryOpenPendingLevelUps();
+    this.saveCurrentRun();
+    this.emitHud();
   }
 
   public getRunSeed(): string {
@@ -1346,6 +1395,7 @@ export class GameEngine {
     this.echoBellTimer = Number.isFinite(saved.echoBellTimer) ? Math.max(0, saved.echoBellTimer!) : 0;
     this.bossPhaseMap.clear();
     this.victoryAfterLevelUps = false;
+    this.act1ClearAfterLevelUps = false;
     this.stageModifier = null;
     if (this.endlessMode) this.rollStageModifier();
 
@@ -1369,6 +1419,9 @@ export class GameEngine {
       this.currentLevelChoices = saved.pendingChoices.map((c) => ({ ...c }));
       this.setPhase('levelup');
       this.callbacks.onLevelUpChoices(this.currentLevelChoices);
+    } else if (saved.phaseBeforeSave === 'act1_clear') {
+      this.currentLevelChoices = [];
+      this.setPhase('act1_clear');
     } else {
       this.currentLevelChoices = [];
       this.setPhase('playing');
@@ -1391,7 +1444,12 @@ export class GameEngine {
   }
 
   public saveCurrentRun(): boolean {
-    if (this.phase !== 'playing' && this.phase !== 'paused' && this.phase !== 'levelup') {
+    if (
+      this.phase !== 'playing' &&
+      this.phase !== 'paused' &&
+      this.phase !== 'levelup' &&
+      this.phase !== 'act1_clear'
+    ) {
       return false;
     }
     if (!this.player || this.player.hp <= 0) return false;
@@ -1516,6 +1574,7 @@ export class GameEngine {
     if (!this.metaSave.techLevels) this.metaSave.techLevels = {};
     this.metaSave.techLevels[id] = curLv + 1;
     saveMetaData(this.metaSave);
+    this.unlockLorePage('page_9', true);
     this.sound.playLevelUp();
     return true;
   }
@@ -1541,13 +1600,35 @@ export class GameEngine {
     room.hasPortal = true;
     this.portalArmTimer = 0.8;
     this.setPhase('playing');
-    this.triggerAlert('✨ 传送门已开启！走入中央前往第 4 层');
+    this.triggerAlert(`✨ 无尽传送门已开启！走入中央前往第 ${this.stage.stageNumber + 1} 层`);
     this.saveCurrentRun();
     this.emitHud();
   }
 
+  /** R3 第一幕终结算 → 继续主线深入第 4 层群星裂隙（不强制开启无尽模式） */
+  public continueIntoRift(): void {
+    const room = this.getCurrentRoom();
+    room.hasPortal = true;
+    this.portalArmTimer = 0.8;
+    this.setPhase('playing');
+    this.triggerAlert('🌌 裂隙传送门已开启！踏入中央前往第 4 层 · 群星裂隙');
+    this.saveCurrentRun();
+    this.emitHud();
+  }
+
+  /** R3 第一幕终结算 → 发放魂晶、清理当前槽存档并返回已点亮裂隙之门的营地 */
+  public settleAct1AndReturnLobby(): void {
+    this.commitRunRewards(true);
+    this.enterLobby();
+  }
+
   public returnToMenu(): void {
-    if (this.phase === 'playing' || this.phase === 'paused' || this.phase === 'levelup') {
+    if (
+      this.phase === 'playing' ||
+      this.phase === 'paused' ||
+      this.phase === 'levelup' ||
+      this.phase === 'act1_clear'
+    ) {
       this.saveCurrentRun();
     }
     this.enterLobby();
@@ -1585,13 +1666,18 @@ export class GameEngine {
     this.spawnFloatingText(this.player.x, this.player.y - 26, `+${heal} 生命 / +10 金币`, '#e6c67c', 1.15);
     this.currentLevelChoices = [];
     this.setPhase('playing');
-    if ((this.player.pendingLevelUps ?? 0) > 0 && this.victoryAfterLevelUps) {
+    const pendingFinale = this.victoryAfterLevelUps || this.act1ClearAfterLevelUps;
+    if ((this.player.pendingLevelUps ?? 0) > 0 && pendingFinale) {
       this.tryOpenPendingLevelUps();
       if (this.phase === 'levelup') {
         this.saveCurrentRun();
         this.emitHud();
         return;
       }
+    }
+    if (this.act1ClearAfterLevelUps) {
+      this.finishAct1Clear();
+      return;
     }
     if (this.victoryAfterLevelUps) {
       this.finishVictory();
@@ -1618,14 +1704,19 @@ export class GameEngine {
     this.currentLevelChoices = [];
     this.setPhase('playing');
 
-    // 还有攒着的升级就继续发；全部发完后若在等待通关结算，则进入结算
-    if ((this.player.pendingLevelUps ?? 0) > 0 && this.victoryAfterLevelUps) {
+    // 还有攒着的升级就继续发；全部发完后若在等待第一幕终或通关结算，则进入结算
+    const pendingFinale = this.victoryAfterLevelUps || this.act1ClearAfterLevelUps;
+    if ((this.player.pendingLevelUps ?? 0) > 0 && pendingFinale) {
       this.tryOpenPendingLevelUps();
       if (this.phase === 'levelup') {
         this.saveCurrentRun();
         this.emitHud();
         return;
       }
+    }
+    if (this.act1ClearAfterLevelUps) {
+      this.finishAct1Clear();
+      return;
     }
     if (this.victoryAfterLevelUps) {
       this.finishVictory();
@@ -1661,7 +1752,8 @@ export class GameEngine {
     return earnedShards;
   }
 
-  private initNewRun(hero: HeroConfig, catVariant: CatVariant): void {
+  private initNewRun(hero: HeroConfig, catVariant: CatVariant, startStage = 1): void {
+    const isRiftStart = startStage >= 4;
     this.elapsedSeconds = 0;
     this.endlessMode = false;
     this.runEndedCommitted = false;
@@ -1672,11 +1764,11 @@ export class GameEngine {
     this.portalArmTimer = 0;
     this.roomTransitionGrace = 0;
 
-    this.stage = generateStage(1, this.runSeed);
+    this.stage = generateStage(startStage, this.runSeed);
     this.runRng = createSeededRng(this.runSeed);
     this.rngCounters = { chest: 0, crate: 0, drop: 0, combat: 0, gaze: 0, event: 0, levelup: 0 };
     this.firstFloorCombatHintShown = false;
-    this.combatRng = this.forkRng('combat:1:0,0');
+    this.combatRng = this.forkRng(`combat:${startStage}:0,0`);
     this.enemies = [];
     this.projectiles = [];
     this.lightnings = [];
@@ -1701,8 +1793,8 @@ export class GameEngine {
       hp: hero.maxHp + bonusHp,
       maxHp: hero.maxHp + bonusHp,
       xp: 0,
-      xpToNext: 20,
-      level: 1,
+      xpToNext: isRiftStart ? 90 : 20,
+      level: isRiftStart ? 6 : 1,
       baseMoveSpeed: hero.moveSpeed,
       basePickupRadius: 68 + hero.pickupRadiusBonus + bonusCatMagnet,
       invulnTimer: 0,
@@ -1714,9 +1806,9 @@ export class GameEngine {
       upgrades: this.createEmptyUpgrades(),
       kills: 0,
       totalDamageDealt: 0,
-      gold: 0,
+      gold: isRiftStart ? 30 : 0,
       keys: 1,
-      pendingLevelUps: 0,
+      pendingLevelUps: isRiftStart ? 2 : 0,
       skillCooldown: 0,
       catSkillCooldown: 0
     };
@@ -1748,9 +1840,12 @@ export class GameEngine {
     this.bossPhaseMap.clear();
     this.stageModifier = null;
     this.victoryAfterLevelUps = false;
+    this.act1ClearAfterLevelUps = false;
     this.levelRerollCount = 0;
-    this.bossPhaseMap.clear();
     this.unlockLorePage('page_1');
+    if (isRiftStart) {
+      this.unlockLorePage('page_8', true);
+    }
 
     this.cat = {
       variant: catVariant,
@@ -2348,6 +2443,24 @@ export class GameEngine {
           actionText: '进入地牢冒险',
           accentColor: '#ffe066'
         }
+      },
+      {
+        x: -145,
+        y: -238,
+        r: 64,
+        prompt: this.metaSave.act1Cleared
+          ? {
+              spotId: 'portal_rift',
+              label: '裂隙之门（直入第 4 层 · 群星裂隙）',
+              actionText: '踏入群星裂隙',
+              accentColor: '#c77dff'
+            }
+          : {
+              spotId: 'portal_rift',
+              label: '裂隙之门（封印中）',
+              actionText: '通关第一幕后开启',
+              accentColor: '#7b6f99'
+            }
       }
     ];
 
@@ -3520,6 +3633,9 @@ export class GameEngine {
     if (nextNum > this.metaSave.bestStage) {
       this.metaSave.bestStage = nextNum;
       saveMetaData(this.metaSave);
+    }
+    if (nextNum === 4) {
+      this.unlockLorePage('page_8');
     }
     this.stage = generateStage(nextNum, this.runSeed);
     this.sound.playPortal();
@@ -5105,6 +5221,12 @@ export class GameEngine {
       if ((stageDone === 0 && ratio <= 0.6) || (stageDone === 1 && ratio <= 0.3)) {
         const nextStage = stageDone + 1;
         this.bossPhaseMap.set(enemy.uid, nextStage);
+        if (nextStage === 1) {
+          const phaseLine = BOSS_PHASE_LINES[enemy.configId];
+          if (phaseLine) {
+            this.triggerAlert(phaseLine);
+          }
+        }
         enemy.aiState = 'recover';
         enemy.aiTimer = 2.2;
         enemy.stunned = true;
@@ -5312,12 +5434,29 @@ export class GameEngine {
           this.bossEchoes.push('warden_frost');
           this.callbacks.onChestOpened('❄ 铭刻联动印记【碎冠寒印】！死神将在终战唤醒双亡魂');
         }
-      } else if (this.stage.stageNumber >= 3) {
+      } else if (this.stage.stageNumber === 3) {
         this.unlockLorePage('page_7');
+      } else if (this.stage.stageNumber === 4) {
+        this.unlockLorePage('page_10');
       }
 
       if (this.stage.stageNumber === 3 && !this.endlessMode) {
-        // 先把清房后待选的升级发完，再进入通关结算
+        // R3 第一幕终：先发完清房待选升级，再弹出第一幕终幕间抉择（不直接结束游戏）
+        if ((this.player.pendingLevelUps ?? 0) > 0) {
+          this.act1ClearAfterLevelUps = true;
+          this.tryOpenPendingLevelUps();
+          if (this.phase === 'levelup') {
+            this.saveCurrentRun();
+            this.emitHud();
+            return;
+          }
+        }
+        this.finishAct1Clear();
+        return;
+      }
+
+      if (this.stage.stageNumber === 4 && !this.endlessMode) {
+        // R3 第 4 层「群星裂隙」转正：先发完待选升级，再进入第一幕完全突破结算
         if ((this.player.pendingLevelUps ?? 0) > 0) {
           this.victoryAfterLevelUps = true;
           this.tryOpenPendingLevelUps();
@@ -5380,7 +5519,27 @@ export class GameEngine {
     this.sayCat('喵!干得漂亮!');
   }
 
-  /** 第 3 层通关结算：写入战绩并解锁无尽挑战规则与新道具 */
+  /** R3 第一幕终（第 3 层卡尔萨斯击败后）幕间结算：点亮营地裂隙之门，交由玩家抉择继续深潜或回营 */
+  private finishAct1Clear(): void {
+    this.act1ClearAfterLevelUps = false;
+    this.metaSave.act1Cleared = true;
+    if (this.stage.stageNumber > this.metaSave.bestStage) {
+      this.metaSave.bestStage = this.stage.stageNumber;
+    }
+    saveMetaData(this.metaSave);
+    if (this.player.heroId === 'ranger') {
+      this.unlockLorePage('page_11', true);
+    }
+    this.grantUnlock(
+      'first_victory',
+      '🔓 第一幕突破！永久解锁新道具【回响钟铛】，并点亮营地「裂隙之门」与无尽挑战规则'
+    );
+    this.setPhase('act1_clear');
+    this.saveCurrentRun();
+    this.emitHud();
+  }
+
+  /** 第 4 层群星裂隙突破结算：写入战绩并保留开启无尽模式（第 5 层+）入口 */
   private finishVictory(): void {
     this.victoryAfterLevelUps = false;
     this.commitRunRewards(true);

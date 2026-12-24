@@ -472,7 +472,7 @@ export function renderCampLobby(camp: CampRenderState): void {
     }
 
     // 2. 立体石砌营地城墙、壁挂火把、干枯藤蔓与残破战旗
-    camp.renderDetailedWalls(ctx, lobbyW, lobbyH, wallPal, nowSec, [0, 155]);
+    camp.renderDetailedWalls(ctx, lobbyW, lobbyH, wallPal, nowSec, [0, 155, -145]);
 
     // 墙面自然垂落的干枯灰绿藤蔓（末日风蚀感）
     const drawIvy = (ix: number, iy: number, len: number) => {
@@ -1092,6 +1092,96 @@ export function renderCampLobby(camp: CampRenderState): void {
       ctx.fill();
       }
       drawWorldLabel(ctx, '继续上次冒险', rx, -281, '#9be0d4', 11);
+    }
+
+    // 5b. 北墙左侧 (-145, -238)：R3「裂隙之门」（与右侧时空回溯对称）
+    {
+      const lx = -145;
+      const ly = -238;
+      const unlocked = Boolean(camp.metaSave.act1Cleared);
+      ctx.save();
+      // 门前投影
+      ctx.fillStyle = 'rgba(6, 10, 14, 0.55)';
+      ctx.beginPath();
+      ctx.ellipse(lx, ly + 12, 36, 20, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 像素感石拱底座与拱框
+      ctx.fillStyle = unlocked ? '#1b1329' : '#121318';
+      ctx.beginPath();
+      ctx.arc(lx, ly, 33, Math.PI, 0);
+      ctx.lineTo(lx + 33, ly + 16);
+      ctx.lineTo(lx - 33, ly + 16);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = unlocked ? '#b584ff' : '#4a4858';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 31, Math.PI, 0);
+      ctx.lineTo(lx + 31, ly + 15);
+      ctx.lineTo(lx - 31, ly + 15);
+      ctx.closePath();
+      ctx.stroke();
+
+      // 外环暗金纹边
+      ctx.strokeStyle = unlocked ? 'rgba(230, 198, 124, 0.78)' : 'rgba(110, 104, 126, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 26, Math.PI, 0);
+      ctx.stroke();
+
+      if (unlocked) {
+        // 已解锁：深渊紫金星辉微旋光幕 + 漂浮星尘
+        drawSteppedLightPool(ctx, lx, ly - 2, 36 * flicker, '190, 118, 255', 0.2 * flicker, {
+          steps: 3,
+          softRimAlpha: 0.05
+        });
+        drawEtherealPortalVortex(ctx, lx, ly - 1, 22, 24, '182, 110, 255', '238, 198, 112', nowSec, {
+          groundSpillOffsetY: 16,
+          groundSpillRadius: 24,
+          moteCount: 6
+        });
+        // 确定性漂浮星尘粒子（零 Math.random）
+        for (let i = 0; i < 6; i++) {
+          const phase = nowSec * 1.6 + i * 1.05;
+          const px = lx + Math.cos(phase * 1.1 + i) * (15 + (i % 3) * 5);
+          const py = ly + 6 - ((nowSec * 14 + i * 7) % 34);
+          const alpha = 0.45 + 0.45 * Math.sin(phase * 2.1);
+          ctx.fillStyle = i % 2 === 0 ? `rgba(244, 212, 134, ${alpha.toFixed(2)})` : `rgba(214, 162, 255, ${alpha.toFixed(2)})`;
+          ctx.fillRect(Math.round(px), Math.round(py), 2.5, 2.5);
+        }
+      } else {
+        // 未解锁：暗沉内腔 + 黯淡锁印徽记
+        ctx.fillStyle = '#0a0b10';
+        ctx.beginPath();
+        ctx.arc(lx, ly, 23, Math.PI, 0);
+        ctx.lineTo(lx + 23, ly + 13);
+        ctx.lineTo(lx - 23, ly + 13);
+        ctx.closePath();
+        ctx.fill();
+        // 交叉封印纹
+        ctx.strokeStyle = 'rgba(130, 118, 156, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(lx - 14, ly - 10);
+        ctx.lineTo(lx + 14, ly + 10);
+        ctx.moveTo(lx + 14, ly - 10);
+        ctx.lineTo(lx - 14, ly + 10);
+        ctx.stroke();
+        // 居中锁印
+        ctx.strokeStyle = '#7e7496';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(lx, ly - 4, 5, Math.PI, 0);
+        ctx.stroke();
+        ctx.fillStyle = '#5c5472';
+        ctx.fillRect(lx - 7, ly - 4, 14, 11);
+        ctx.fillStyle = '#181520';
+        ctx.fillRect(lx - 1.5, ly - 1, 3, 5);
+      }
+      ctx.restore();
+      drawWorldLabel(ctx, unlocked ? '裂隙之门 · 第4层' : '裂隙之门 (封印)', lx, -281, unlocked ? '#d8a6ff' : '#8d84a6', 11);
     }
 
     // 6. 左上角：胡桃木弧形腿抄经存档桌 (-250, -200) — 读经架 / 古铜烛台 / 绕金环存档晶石
@@ -1741,7 +1831,8 @@ export function renderCampLobby(camp: CampRenderState): void {
         archive: { x: -250, y: -200, r: 38 },
         altar: { x: 255, y: -190, r: 38 },
         portal_new: { x: 0, y: -248, r: 44 },
-        portal_resume: { x: 155, y: -238, r: 36 }
+        portal_resume: { x: 155, y: -238, r: 36 },
+        portal_rift: { x: -145, y: -238, r: 36 }
       };
       const target = ringMap[camp.currentLobbyPrompt.spotId];
       ctx.strokeStyle = camp.currentLobbyPrompt.accentColor;

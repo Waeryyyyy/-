@@ -41,6 +41,9 @@ function bootstrap(): void {
     },
     onRequestStartNewGame: (slot) => {
       uiManager?.requestStartWithOverwriteCheck(slot);
+    },
+    onRequestStartRift: () => {
+      uiManager?.requestStartRiftWithOverwriteCheck();
     }
   });
 

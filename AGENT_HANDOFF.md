@@ -389,3 +389,19 @@ project/
   - `npm run build`（主包 `2,328.53 kB`）与 `npm run build:single`（[暗夜星烬-EmberSurvivors.html](dist-single/暗夜星烬-EmberSurvivors.html) `2721.93 KB`）均零报错通过。
 - **已知限制**：
   - 尚未在内置浏览器做自动实机动画截图验收，建议用户双击本地单文件版体验三职业挥砍/拉弓/施法、倒步撤射与朝上/朝下纵深层级表现。
+
+### R3 第一幕终改造 & 完整剧情大纲定稿（本地分支 `feat/r3-act1-finale-and-rift`，暂未推云，2026-12-24）
+- **正式剧情母本**：新增 [STORY_OUTLINE.md](STORY_OUTLINE.md)（约 59 KB，含核心立意、三大终极真相、编年史、角色小传、三幕九层主线、中篇小说正稿《九目之外的篝火》、三真结局+隐藏猫彩蛋与 21 张残页/存档标记/台词池映射）。
+- **Gemini 桌面端（Neon）主力施工（7 个文件）**：
+  - [types.ts](src/game/types.ts) & [saveManager.ts](src/game/storage/saveManager.ts)：`GamePhase` 新增 `'act1_clear'`，`LobbySpotId` 新增 `'portal_rift'`；`MetaSaveData` 增量扩展可选字段 `act1Cleared`（默认 `false`）、`observatorySpared`（默认 `null`）、`endingsUnlocked`（默认 `[]`）、`catPetCount`（默认 `0`），旧档安全迁移且不影响 R1 双槽隔离。
+  - [lore.ts](src/game/config/lore.ts)：保留 `page_1~page_7` 零矛盾，新增 `page_8~page_12`（`VIII《裂隙边缘的星图》` / `IX《奥古斯特的铜片》` / `X《失明唱诗班的乐谱》` / `XI《黑松村的最后灶火》` / `XII《第九目观测协议 · 残章》`），新增 `BOSS_PHASE_LINES`（第 1~4 层 Boss 破防短台词）与 `ACT1_FINALE_INFO`。
+  - [GameEngine.ts](src/game/engine/GameEngine.ts)：第 3 层卡尔萨斯击败后改为触发 `'act1_clear'` 幕间结算（点亮 `act1Cleared`、保留 `first_victory` 兼容奖励、琳通关解锁 `page_11`），提供 `continueIntoRift()`（不强制进无尽）与 `settleAct1AndReturnLobby()`（发魂晶并清当前槽）；第 4 层「群星裂隙」转正为正式层（踏入解锁 `page_8`、击败投影解锁 `page_10`，不干扰无尽模式）；补齐 `page_9`（获蓝图/强化）、`page_11`（营地猫窝互动满 5 次）、`page_12`（激活科技协同）；接入 Boss 首次转阶段短台词；新增营地 `portal_rift` 互动与 `startRiftRun()`（直入第 4 层：Lv.6、满血、30 金币、2 次待选升级，仅清理普通槽）。
+  - [campRenderer.ts](src/game/render/campRenderer.ts)：北墙豁口扩展为 `[0, 155, -145]`，在 `(-145, -238)` 绘制与右侧回溯裂隙对称的暗紫金「裂隙之门」（未解锁暗石封印锁印 / 已解锁紫金星辉微旋光幕与确定性星尘粒子，零 `Math.random()`）及热区。
+  - [UIManager.ts](src/game/ui/UIManager.ts) & [main.ts](src/main.ts)：新增 `renderAct1ClearMenu()`（绝笔引语 + 统计 + 深入第 4 层/返回营地双按钮）、`requestStartRiftWithOverwriteCheck()` 与 `onRequestStartRift` 回调；圣卷页动态显示 `X/12`；第 4 层胜利标题更新为「群星裂隙 · 第一幕完全突破」并保留无尽入口（前往第 5 层+）。
+- **Antigravity Code Review 与验收结果**：
+  - 审查确认 `act1_clear` 可完整进出存档续玩、`settleAct1AndReturnLobby()` 只清当前槽且保留 `act1Cleared`、`campRenderer.ts` 零裸 `Math.random()`；`cua-driver` 会话已释放。
+  - `npx tsc --noEmit` / `test_r3_act1.mjs`（12 张残页 / 4 Boss 台词 / 第 4 层同种子 `10/10` 一致 / 旧档默认迁移） / `test_r25_rail_and_meta.mjs` / `test_r1_save.mjs`（6/6） / `node scripts/balance-sim.mjs` / `node scripts/check-dungeon-fairness.mjs` / `check_single_syntax.mjs` 全部通过。
+  - `npm run build`（主包 `2,341.53 kB`）与 `npm run build:single`（[暗夜星烬-EmberSurvivors.html](dist-single/暗夜星烬-EmberSurvivors.html) `2738.08 KB`）均零报错通过。
+- **已知限制**：
+  - 尚未在内置浏览器做自动实机截图验收，建议双击本地单文件版体验营地北墙对称「裂隙之门」（封印态）、圣卷 `X/12` 残页与第 3 层「第一幕终」结算演出。
+  - R3 中 `startRiftRun` 以 Lv.6 + 2 次待选升级开局，后续实测第 4 层难度偏紧时可微调初始升级次数或血量补偿。

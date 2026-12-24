@@ -12,7 +12,7 @@ import {
   UPGRADE_ITEM_CONFIGS,
   UPGRADE_ITEM_IDS
 } from '../config/weapons';
-import { BESTIARY_LORE, getEndingEpitaph, LORE_PAGES, WORLD_CHRONICLES } from '../config/lore';
+import { ACT1_FINALE_INFO, BESTIARY_LORE, getEndingEpitaph, LORE_PAGES, WORLD_CHRONICLES } from '../config/lore';
 import type { GameEngine } from '../engine/GameEngine';
 import {
   exportSaveBundle,
@@ -753,6 +753,53 @@ export class UIManager {
     this.modalContainer.appendChild(panel);
   }
 
+  /** R3 裂隙之门直入第 4 层前检查普通槽是否已有未完局，防止静默覆盖 */
+  public requestStartRiftWithOverwriteCheck(): void {
+    const existing = this.engine.hasSavedRun('normal');
+    if (!existing) {
+      this.engine.startRiftRun();
+      return;
+    }
+
+    const hero = HERO_CONFIGS.find((h) => h.id === existing.heroId);
+    this.engine.setLobbyModalOpen(true);
+    this.modalContainer.innerHTML = '';
+    this.modalContainer.style.display = 'flex';
+    const panel = document.createElement('div');
+    panel.className = 'pixel-panel';
+    panel.style.maxWidth = '460px';
+    panel.style.textAlign = 'center';
+    panel.innerHTML = `
+      <div class="panel-title" style="color:#d8a6ff;">🌌 踏入裂隙之门前确认</div>
+      <div style="color:#d6cfc2; font-size:13px; line-height:1.7; margin:10px 0 16px;">
+        检测到普通冒险槽存在未完局：第 <b>${existing.stage.stageNumber}</b> 层 · <b>${hero?.name.split('·')[0].trim() ?? '冒险者'}</b> · LV.<b>${existing.player.level}</b>（${this.formatTime(existing.elapsedSeconds)}）<br/>
+        直入第 4 层「群星裂隙」将只覆盖<b>普通冒险</b>槽位，不影响今日挑战存档。
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:10px; justify-content:center;">
+        <button class="primary-btn" id="btn-rift-resume" style="background:linear-gradient(180deg, #06d6a0 0%, #059669 100%);">▶ 继续普通存档</button>
+        <button class="icon-btn" id="btn-rift-overwrite" style="border-color:#c77dff; color:#e0b8ff; padding:10px 16px; font-weight:800;">覆盖并直入第 4 层</button>
+        <button class="icon-btn" id="btn-rift-cancel" style="padding:10px 16px;">取消</button>
+      </div>
+    `;
+    const close = () => {
+      this.modalContainer.innerHTML = '';
+      this.modalContainer.style.display = 'none';
+      this.engine.setLobbyModalOpen(false);
+    };
+    panel.querySelector('#btn-rift-resume')!.addEventListener('click', () => {
+      close();
+      if (!this.engine.resumeSavedRun('normal')) {
+        this.showToast('⚠ 未找到有效存档');
+      }
+    });
+    panel.querySelector('#btn-rift-overwrite')!.addEventListener('click', () => {
+      close();
+      this.engine.startRiftRun();
+    });
+    panel.querySelector('#btn-rift-cancel')!.addEventListener('click', close);
+    this.modalContainer.appendChild(panel);
+  }
+
   private drawMinimap(rooms: MinimapRoomInfo[]): void {
     const ctx = this.minimapCtx;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -843,6 +890,8 @@ export class UIManager {
     this.modalContainer.style.display = 'flex';
     if (phase === 'paused') {
       this.renderPauseMenu();
+    } else if (phase === 'act1_clear') {
+      this.renderAct1ClearMenu(latestHud);
     } else if (phase === 'gameover' || phase === 'victory') {
       this.renderEndMenu(phase === 'victory', latestHud);
     }
@@ -970,7 +1019,7 @@ export class UIManager {
       const wrap = document.createElement('div');
       wrap.className = 'lore-scroll';
 
-      // 可收集的 7 张隐藏主线残页拼图区
+      // 可收集的 12 张隐藏主线残页拼图区
       const discoveredPages = new Set(meta.discoveredPages ?? []);
       const pagesHeader = document.createElement('div');
       pagesHeader.className = 'lore-section-title';
@@ -1880,6 +1929,45 @@ export class UIManager {
     this.modalContainer.appendChild(panel);
   }
 
+  /** R3 第一幕终（击败第 3 层卡尔萨斯后）幕间结算弹窗 */
+  private renderAct1ClearMenu(hud?: HudSnapshot): void {
+    this.modalContainer.innerHTML = '';
+    const panel = document.createElement('div');
+    panel.className = 'pixel-panel';
+    panel.style.maxWidth = '560px';
+
+    const alignmentPct = hud?.alignment?.pct ?? 0;
+    const alignmentName = hud?.alignment?.name ?? '星沉静夜';
+    const alignmentColor = hud?.alignment?.color ?? '#9fd4ff';
+
+    panel.innerHTML = `
+      <div class="panel-title" style="color:#e6c67c;">🕯️ ${ACT1_FINALE_INFO.title}</div>
+      <div class="panel-subtitle" style="color:#d6cfc2;">${ACT1_FINALE_INFO.subtitle}</div>
+      <div style="background:#141a21; border:2px solid #b584ff; padding:12px 15px; display:flex; flex-direction:column; gap:6px;">
+        <div style="font-size:12px; font-weight:800; color:#d8a6ff; text-align:center;">—— 盲眼大主教 · 卡尔萨斯绝笔 ——</div>
+        <div class="lore-quote" style="text-align:center; font-size:12.5px; line-height:1.65;">${ACT1_FINALE_INFO.quote}</div>
+      </div>
+      <div class="summary-grid">
+        <div class="summary-item"><span>击杀魔物</span><span class="summary-value">${hud?.kills ?? 0}</span></div>
+        <div class="summary-item"><span>探索耗时</span><span class="summary-value">${this.formatTime(hud?.elapsedSeconds ?? 0)}</span></div>
+        <div class="summary-item"><span>当前等级</span><span class="summary-value">LV.${hud?.level ?? 1}</span></div>
+        <div class="summary-item"><span>群星降临度</span><span class="summary-value" style="color:${alignmentColor};">${alignmentPct}% · ${alignmentName}</span></div>
+      </div>
+      <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:4px;">
+        <button class="primary-btn" id="btn-act1-rift" style="background:linear-gradient(180deg, #9b5de5 0%, #6d28d9 100%);">🌌 深入第 4 层 · 群星裂隙</button>
+        <button class="icon-btn" id="btn-act1-lobby" style="padding:12px 18px; font-size:14px; border-color:#e6c67c; color:#f4d58d; font-weight:800;">🔥 带回余烬 · 返回营地</button>
+      </div>
+    `;
+
+    panel.querySelector('#btn-act1-rift')!.addEventListener('click', () => {
+      this.engine.continueIntoRift();
+    });
+    panel.querySelector('#btn-act1-lobby')!.addEventListener('click', () => {
+      this.engine.settleAct1AndReturnLobby();
+    });
+    this.modalContainer.appendChild(panel);
+  }
+
   private renderEndMenu(isVictory: boolean, hud?: HudSnapshot): void {
     this.modalContainer.innerHTML = '';
     const panel = document.createElement('div');
@@ -1890,10 +1978,11 @@ export class UIManager {
     const ending = isVictory ? getEndingEpitaph(hud) : null;
     const runSeed = hud?.runSeed || this.engine.getRunSeed();
     const dailyTag = (hud?.isDailyRun ?? this.engine.getIsDailyRun()) ? ' · 今日挑战' : '';
+    const nextEndlessStage = (hud?.stageNumber ?? 4) + 1;
 
     panel.innerHTML = `
       <div class="panel-title" style="color:${isVictory ? '#06d6a0' : '#ef476f'}">
-        ${isVictory ? '🏆 深渊征服 · 讨伐成功！' : '💀 力竭倒下 · 探索结束'}
+        ${isVictory ? '🌌 群星裂隙 · 第一幕完全突破' : '💀 力竭倒下 · 探索结束'}
       </div>
       ${
         ending
@@ -1915,7 +2004,7 @@ export class UIManager {
         <button class="icon-btn" id="btn-replay-seed" style="padding:3px 9px; font-size:11px;">同种子重开</button>
       </div>
       <div style="display:flex; gap:14px; justify-content:center; flex-wrap:wrap;">
-        ${isVictory ? '<button class="primary-btn" id="btn-endless" style="background:linear-gradient(180deg, #06d6a0 0%, #059669 100%);">🔥 开启第 4 层传送门</button>' : ''}
+        ${isVictory ? `<button class="primary-btn" id="btn-endless" style="background:linear-gradient(180deg, #06d6a0 0%, #059669 100%);">🔥 开启无尽模式（前往第 ${nextEndlessStage} 层+）</button>` : ''}
         <button class="primary-btn" id="btn-retry">↻ 再来一局</button>
         <button class="icon-btn" id="btn-menu" style="padding:12px 20px; font-size:15px;">🏕 返回星烬营地</button>
       </div>

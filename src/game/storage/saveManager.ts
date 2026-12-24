@@ -94,7 +94,11 @@ export function getDefaultMetaSave(): MetaSaveData {
     discoveredPages: [],
     unlocks: [],
     techBlueprints: 0,
-    techLevels: {}
+    techLevels: {},
+    act1Cleared: false,
+    observatorySpared: null,
+    endingsUnlocked: [],
+    catPetCount: 0
   };
 }
 
@@ -132,7 +136,13 @@ export function loadMetaSave(): MetaSaveData {
       discoveredPages: Array.isArray(parsed.discoveredPages) ? parsed.discoveredPages : [],
       unlocks: Array.isArray(parsed.unlocks) ? parsed.unlocks.filter((u) => typeof u === 'string') : [],
       techBlueprints: Number.isFinite(parsed.techBlueprints) ? Math.max(0, Math.floor(parsed.techBlueprints!)) : 0,
-      techLevels: safeTechLevels
+      techLevels: safeTechLevels,
+      act1Cleared: typeof parsed.act1Cleared === 'boolean' ? parsed.act1Cleared : false,
+      observatorySpared: typeof parsed.observatorySpared === 'boolean' ? parsed.observatorySpared : null,
+      endingsUnlocked: Array.isArray(parsed.endingsUnlocked)
+        ? parsed.endingsUnlocked.filter((e) => typeof e === 'string')
+        : [],
+      catPetCount: Number.isFinite(parsed.catPetCount) ? Math.max(0, Math.floor(parsed.catPetCount!)) : 0
     };
   } catch {
     return getDefaultMetaSave();
