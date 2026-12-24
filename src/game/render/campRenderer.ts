@@ -6,6 +6,7 @@ import {
   type ThemeWallPalette
 } from '../assets/pixelSprites';
 import { HERO_CONFIGS } from '../config/weapons';
+import { PixiGpuVfxLayer } from './pixiGpuVfx';
 import type {
   CatCompanionState,
   CatVariant,
@@ -92,6 +93,7 @@ export interface CampRenderState {
   heroMuzzleFlash: number;
   heroRecoil: number;
   heroSwingSign: number;
+  skipVignette?: boolean;
   hasSavedRun: () => RunSaveData | null;
   getHeroConfig: () => HeroConfig;
   getStickAnchors: () => { moveX: number; moveY: number; aimX: number; aimY: number };
@@ -1753,6 +1755,7 @@ export function renderCampLobby(camp: CampRenderState): void {
       drawPixelSprite(ctx, p.spriteId, p.x, p.y, p.scale, false, false, p.angle);
     }
     for (const pt of camp.particles) {
+      if (camp.skipVignette && PixiGpuVfxLayer.isGpuHandledParticle(pt)) continue;
       ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
       ctx.fillStyle = pt.color;
       ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.size, pt.size);
@@ -1795,8 +1798,10 @@ export function renderCampLobby(camp: CampRenderState): void {
 
     ctx.restore();
 
-    // 末日冷灰暮雾暗角（突出中央篝火这一束最后的暖意）
-    drawAmbientVignette(ctx, camp.viewW, camp.viewH, '6, 10, 14', 0.50);
+    // 末日冷灰暮雾暗角（WebGL 接管时由 GPU 着色器统一渲染，避免双重暗角）
+    if (!camp.skipVignette) {
+      drawAmbientVignette(ctx, camp.viewW, camp.viewH, '6, 10, 14', 0.50);
+    }
 
     // 14. 桌面准星或移动端双摇杆
     if (!camp.lobbyModalOpen && camp.mouseInside && !camp.isTouchMode) {

@@ -276,11 +276,11 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
     else if (key === shrineKey) type = 'shrine';
     else if (key === cursedKey) type = 'cursed';
 
-    let width = 880;
-    let height = 600;
+    let width = 760;
+    let height = 520;
     if (type === 'start') {
-      width = 760;
-      height = 540;
+      width = 680;
+      height = 480;
     } else if (
       type === 'treasure' ||
       type === 'shrine' ||
@@ -290,16 +290,16 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
       type === 'secret' ||
       type === 'cursed'
     ) {
-      width = 680;
-      height = 500;
+      width = 620;
+      height = 450;
     } else if (type === 'boss') {
-      width = 1040;
-      height = 680;
+      width = 900;
+      height = 600;
     } else {
       const sizes = [
-        [860, 580],
-        [960, 620],
-        [780, 640]
+        [760, 520],
+        [840, 540],
+        [700, 560]
       ];
       const pick = sizes[Math.floor(roomRng.next() * sizes.length)];
       width = pick[0];

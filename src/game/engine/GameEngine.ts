@@ -27,11 +27,20 @@ import { getStageEpitaph, LORE_PAGES } from '../config/lore';
 import { generateStage, roomKey } from '../dungeon/dungeonGenerator';
 import {
   drawAmbientVignette,
+  drawCombatDoorSeal,
   drawDoorArchInteriorAndSpill,
+  drawDoorWayfinderEmblem,
   drawEtherealPortalVortex,
   drawKeystoneGem,
   drawSteppedLightPool
 } from '../render/lighting';
+import { PixiGpuVfxLayer } from '../render/pixiGpuVfx';
+import {
+  PixiWebGLStage,
+  type GpuEmitterPoint,
+  type WebGLLight,
+  type WebGLMoodProfile
+} from '../render/pixiWebGLStage';
 import { renderCampLobby } from '../render/campRenderer';
 import {
   CAT_DEN_VOID_BG,
@@ -221,6 +230,10 @@ export class GameEngine {
   private pickups: PickupInstance[] = [];
   private particles: ParticleInstance[] = [];
   private floatingTexts: FloatingText[] = [];
+  // 房间静态地板离屏烘焙缓存（消除每帧平铺地砖 + 5 次渐变重新分配与绘制）
+  private floorCacheCanvas: HTMLCanvasElement | null = null;
+  private floorCacheCtx: CanvasRenderingContext2D | null = null;
+  private floorCacheKey = '';
 
   // === 机制扩展状态 ===
   // 已激活的道具协同（本局内首次激活时播报）
@@ -256,6 +269,7 @@ export class GameEngine {
   private static readonly ACOLYTE_WARD_MULT = 0.75;
 
   private groundPatterns = new Map<string, CanvasPattern>();
+  private webglStage: PixiWebGLStage;
 
   constructor(canvas: HTMLCanvasElement, callbacks: EngineCallbacks) {
     this.canvas = canvas;
@@ -265,6 +279,7 @@ export class GameEngine {
     }
     this.ctx = ctx;
     this.callbacks = callbacks;
+    this.webglStage = new PixiWebGLStage(canvas);
     preloadCatAtlases();
     preloadEntityAtlases();
     preloadCampV4Assets();
@@ -1361,26 +1376,27 @@ export class GameEngine {
     }
 
     if (isShortLandscape) {
-      // 手机横屏按横向铺满视野为基线，叠加玩家自定义缩放倍率
+      // 手机横屏适度拉近镜头，配合平滑跟随相机让角色与怪物清晰有压迫感
       const fillWidthScale = this.viewW / sceneW;
-      const base = Math.max(0.68, Math.min(1.05, fillWidthScale));
-      this.worldScale = Math.max(0.38, Math.min(1.4, base * zoom));
+      const base = Math.max(0.88, Math.min(1.24, fillWidthScale * 1.18));
+      this.worldScale = Math.max(0.55, Math.min(1.6, base * zoom));
       this.camOffsetY = 0;
       return;
     }
 
-    const topPad = isNarrowPortrait ? 92 : 68;
+    const topPad = isNarrowPortrait ? 92 : 64;
     const bottomPad = isNarrowPortrait ? 128 : 14;
-    const sidePad = isNarrowPortrait ? 12 : 24;
+    const sidePad = isNarrowPortrait ? 12 : 20;
 
     const availW = Math.max(200, this.viewW - sidePad * 2);
     const availH = Math.max(180, this.viewH - topPad - bottomPad);
     const fitScale = Math.min(availW / sceneW, availH / sceneH);
 
+    // 精品俯视角动作肉鸽比例：拉近镜头突出主角与怪物细节，大房间由跟随相机平滑平移
     const base = isNarrowPortrait
-      ? Math.max(0.32, Math.min(1.05, fitScale))
-      : Math.max(0.72, Math.min(1.12, fitScale));
-    this.worldScale = Math.max(0.3, Math.min(1.45, base * zoom));
+      ? Math.max(0.64, Math.min(1.18, fitScale * 1.55))
+      : Math.max(1.04, Math.min(1.36, fitScale * 1.22));
+    this.worldScale = Math.max(0.5, Math.min(1.65, base * zoom));
     this.camOffsetY = Math.round((topPad - bottomPad) * 0.5);
   }
 
@@ -1395,6 +1411,7 @@ export class GameEngine {
     this.canvas.height = Math.floor(this.viewH * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.ctx.imageSmoothingEnabled = false;
+    this.webglStage?.resize(this.viewW, this.viewH);
   }
 
   private normalizeKey(e: KeyboardEvent): string {
@@ -3392,12 +3409,15 @@ export class GameEngine {
       }
 
       let removed = false;
-      const enemySnapshot = [...this.enemies];
-      for (const enemy of enemySnapshot) {
-        if (enemy.hp <= 0 || p.hitEnemyIds.has(enemy.uid)) continue;
+      const enemyLen = this.enemies.length;
+      for (let ei = 0; ei < enemyLen; ei++) {
+        const enemy = this.enemies[ei];
+        if (!enemy || enemy.hp <= 0 || p.hitEnemyIds.has(enemy.uid)) continue;
 
-        const dist = Math.hypot(enemy.x - p.x, enemy.y - p.y);
-        if (dist <= enemy.radius + p.radius) {
+        const hitDx = enemy.x - p.x;
+        const hitDy = enemy.y - p.y;
+        const hitR = enemy.radius + p.radius;
+        if (hitDx * hitDx + hitDy * hitDy <= hitR * hitR) {
           p.hitEnemyIds.add(enemy.uid);
           // 流星回旋锤：回程伤害 ×1.6
           const meteorMult = p.returning && this.hasSynergy('meteor_hammer') ? 1.6 : 1;
@@ -4904,43 +4924,63 @@ export class GameEngine {
     return picked;
   }
 
-  // === 特效与飘字 ===
+  // === 特效与飘字（O(1) swap-pop 原地回收，避免大量粒子 splice 造成的数组搬移）===
   private updateEffects(dt: number): void {
-    for (let i = this.lightnings.length - 1; i >= 0; i--) {
-      this.lightnings[i].timer -= dt;
-      if (this.lightnings[i].timer <= 0) this.lightnings.splice(i, 1);
+    const lightnings = this.lightnings;
+    for (let i = lightnings.length - 1; i >= 0; i--) {
+      lightnings[i].timer -= dt;
+      if (lightnings[i].timer <= 0) {
+        lightnings[i] = lightnings[lightnings.length - 1];
+        lightnings.pop();
+      }
     }
 
-    for (let i = this.novas.length - 1; i >= 0; i--) {
-      this.novas[i].timer -= dt;
-      if (this.novas[i].timer <= 0) this.novas.splice(i, 1);
+    const novas = this.novas;
+    for (let i = novas.length - 1; i >= 0; i--) {
+      novas[i].timer -= dt;
+      if (novas[i].timer <= 0) {
+        novas[i] = novas[novas.length - 1];
+        novas.pop();
+      }
     }
 
-    for (let i = this.slashArcs.length - 1; i >= 0; i--) {
-      this.slashArcs[i].timer -= dt;
-      if (this.slashArcs[i].timer <= 0) this.slashArcs.splice(i, 1);
+    const slashArcs = this.slashArcs;
+    for (let i = slashArcs.length - 1; i >= 0; i--) {
+      slashArcs[i].timer -= dt;
+      if (slashArcs[i].timer <= 0) {
+        slashArcs[i] = slashArcs[slashArcs.length - 1];
+        slashArcs.pop();
+      }
     }
 
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
+    const particles = this.particles;
+    const defaultDecay = Math.exp(-5 * dt);
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       if (p.gravity) {
         p.vy += p.gravity * dt;
       }
-      const drag = p.drag ?? 5;
-      const decay = Math.exp(-drag * dt);
+      const decay = p.drag === undefined || p.drag === 5 ? defaultDecay : Math.exp(-p.drag * dt);
       p.vx *= decay;
       p.vy *= decay;
       p.life -= dt;
-      if (p.life <= 0) this.particles.splice(i, 1);
+      if (p.life <= 0) {
+        particles[i] = particles[particles.length - 1];
+        particles.pop();
+      }
     }
 
-    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
-      const ft = this.floatingTexts[i];
+    const floatingTexts = this.floatingTexts;
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
       ft.y += ft.vy * dt;
       ft.life -= dt;
-      if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+      if (ft.life <= 0) {
+        floatingTexts[i] = floatingTexts[floatingTexts.length - 1];
+        floatingTexts.pop();
+      }
     }
   }
 
@@ -5693,16 +5733,16 @@ export class GameEngine {
         enemyFrameIdx = slimeSeq[((Math.floor(animPhase * 1.35) % 4) + 4) % 4];
       }
       const enemyDrawSize = enemy.isBoss
-        ? Math.round(enemy.radius * 3.55)
+        ? Math.round(enemy.radius * 4.15)
         : enemy.configId === 'acolyte'
-        ? Math.round(enemy.radius * 3.7)
+        ? Math.round(enemy.radius * 4.4)
         : enemy.configId === 'bat'
-        ? Math.round(enemy.radius * 3.55)
+        ? Math.round(enemy.radius * 4.25)
         : enemy.configId === 'skeleton'
-        ? Math.round(enemy.radius * 3.5)
+        ? Math.round(enemy.radius * 4.2)
         : enemy.configId === 'knight'
-        ? Math.round(enemy.radius * 3.3)
-        : Math.round(enemy.radius * 3.25);
+        ? Math.round(enemy.radius * 4.05)
+        : Math.round(enemy.radius * 4.0);
       const enemyAnchorY =
         enemy.configId === 'boss_eye' ? 0.5 : enemy.configId === 'bat' ? 0.54 : 0.64;
       const isHitFlashing = enemy.hitFlashTimer > 0;
@@ -5805,7 +5845,7 @@ export class GameEngine {
       facing: this.cat.facing,
       variant: this.cat.variant,
       animTimer: this.cat.animTimer,
-      scale: 2.15,
+      scale: 2.45,
       nowSec,
       pouncing: this.cat.pounceTimer > 0,
       speechText: this.cat.speechText,
@@ -6037,8 +6077,10 @@ export class GameEngine {
       ctx.restore();
     }
 
-    // 13. 分层战斗粒子（定向火花 / 瞬时斩击十字 / 冲击细环 / 重力余烬 / 尘雾 / 像素碎片）
+    // 13. 分层战斗粒子（WebGL 就绪时将发光火花/余烬/冲击环/斩击十字交由 PixiJS GPU 加法层原生渲染）
+    const useGpuVfx = this.webglStage.isReady();
     for (const pt of this.particles) {
+      if (useGpuVfx && PixiGpuVfxLayer.isGpuHandledParticle(pt)) continue;
       const ratio = Math.max(0, pt.life / pt.maxLife);
       const kind = pt.kind ?? 'pixel';
       ctx.save();
@@ -6151,36 +6193,40 @@ export class GameEngine {
         { softRimAlpha: 0.06, squashY: 0.86 }
       );
 
-      const ambientColor =
-        theme === 'ossuary'
-          ? '#b8e8f2'
-          : theme === 'abyss'
-          ? '#e88b45'
-          : theme === 'rift'
-          ? '#8fe6e8'
-          : '#e6bc6a';
-      const rHalfW = room.width / 2;
-      const rHalfH = room.height / 2;
-      for (let i = 0; i < 16; i++) {
-        const px = -rHalfW + ((i * 97 + nowSec * (6 + (i % 4) * 2.5)) % room.width);
-        const driftY = theme === 'ossuary' ? nowSec * (10 + (i % 3) * 4) : -nowSec * (7 + (i % 3) * 3);
-        const py = -rHalfH + ((((i * 61 + driftY) % room.height) + room.height) % room.height);
-        const alpha = 0.16 + Math.sin(nowSec * 2.6 + i * 1.4) * 0.12;
-        ctx.globalAlpha = Math.max(0.05, alpha);
-        ctx.fillStyle = ambientColor;
-        ctx.fillRect(Math.round(px), Math.round(py), i % 3 === 0 ? 3 : 2, i % 3 === 0 ? 3 : 2);
+      if (!this.webglStage.isReady()) {
+        const ambientColor =
+          theme === 'ossuary'
+            ? '#b8e8f2'
+            : theme === 'abyss'
+            ? '#e88b45'
+            : theme === 'rift'
+            ? '#8fe6e8'
+            : '#e6bc6a';
+        const rHalfW = room.width / 2;
+        const rHalfH = room.height / 2;
+        for (let i = 0; i < 16; i++) {
+          const px = -rHalfW + ((i * 97 + nowSec * (6 + (i % 4) * 2.5)) % room.width);
+          const driftY = theme === 'ossuary' ? nowSec * (10 + (i % 3) * 4) : -nowSec * (7 + (i % 3) * 3);
+          const py = -rHalfH + ((((i * 61 + driftY) % room.height) + room.height) % room.height);
+          const alpha = 0.16 + Math.sin(nowSec * 2.6 + i * 1.4) * 0.12;
+          ctx.globalAlpha = Math.max(0.05, alpha);
+          ctx.fillStyle = ambientColor;
+          ctx.fillRect(Math.round(px), Math.round(py), i % 3 === 0 ? 3 : 2, i % 3 === 0 ? 3 : 2);
+        }
       }
     }
     ctx.restore();
 
-    // 15. 冷峻板岩暗角（猫猫房改用温柔莓粉暮雾暗角）
-    drawAmbientVignette(
-      ctx,
-      this.viewW,
-      this.viewH,
-      isCatDen ? '148, 66, 104' : '8, 12, 17',
-      isCatDen ? 0.28 : 0.42
-    );
+    // 15. 冷峻板岩暗角（WebGL 就绪时交由 GPU 管线统一渲染，避免双重压暗）
+    if (!this.webglStage.isReady()) {
+      drawAmbientVignette(
+        ctx,
+        this.viewW,
+        this.viewH,
+        isCatDen ? '148, 66, 104' : '8, 12, 17',
+        isCatDen ? 0.28 : 0.42
+      );
+    }
 
     // 16. 桌面鼠标准星
     if (this.phase === 'playing' && this.mouseInside && !this.isTouchMode) {
@@ -6218,6 +6264,147 @@ export class GameEngine {
         'rgba(255, 209, 102, 0.88)',
         'rgba(255, 110, 102, 0.28)'
       );
+    }
+
+    // 18. PixiJS WebGL 实时暗场光照 + GPU 选择性 Bloom 辉光 + 重击色差后处理
+    if (this.webglStage.isReady()) {
+      const camWorldX = Math.round(this.camX - shakeX);
+      const camWorldY = Math.round(this.camY - shakeY);
+      const lights: WebGLLight[] = [];
+      const emitters: GpuEmitterPoint[] = [];
+
+      // 主角随身暖琥珀提灯 / 寒霜灯火（照亮四周砖石并拉出 2.5D 砖边立体高光，柔化中心峰值防止猫毛与剑锋过曝）
+      if (isCatDen) {
+        this.pushWorldLight(lights, this.player.x, this.player.y + 4, 305 * lanternFlicker, 1.0, 0.84, 0.90, 0.78, camWorldX, camWorldY, effectiveScale, 0.90);
+      } else if (theme === 'ossuary') {
+        this.pushWorldLight(lights, this.player.x, this.player.y + 4, 310 * lanternFlicker, 0.52, 0.90, 1.0, 0.90, camWorldX, camWorldY, effectiveScale, 0.90);
+      } else {
+        this.pushWorldLight(lights, this.player.x, this.player.y + 4, 310 * lanternFlicker, 1.0, 0.72, 0.34, 0.94, camWorldX, camWorldY, effectiveScale, 0.90);
+      }
+
+      // 特殊房间核心光源与 GPU 体积光晕（黑市双灯笼 / 契约祭坛 / 神龛）
+      if (room.type === 'shop') {
+        this.pushWorldLight(lights, -64, -34, 165 * lanternFlicker, 1.0, 0.64, 0.22, 1.25, camWorldX, camWorldY, effectiveScale, 0.88);
+        this.pushWorldLight(lights, 64, -34, 165 * lanternFlicker, 1.0, 0.64, 0.22, 1.25, camWorldX, camWorldY, effectiveScale, 0.88);
+        emitters.push(
+          { x: -64, y: -42, color: 0xffa838, radius: 74, intensity: 0.95, sparks: true, seed: 1.1 },
+          { x: 64, y: -42, color: 0xffa838, radius: 74, intensity: 0.95, sparks: true, seed: 2.7 }
+        );
+      } else if (room.type === 'altar' || room.type === 'shrine' || room.type === 'cursed') {
+        this.pushWorldLight(lights, 0, -24, 210 * lanternFlicker, 0.88, 0.44, 1.0, 1.18, camWorldX, camWorldY, effectiveScale, 0.88);
+        emitters.push({ x: 0, y: -28, color: 0xc978ff, radius: 92, intensity: 0.9, sparks: true, seed: 4.3 });
+      } else if (room.type === 'treasure') {
+        this.pushWorldLight(lights, 0, -18, 195 * lanternFlicker, 1.0, 0.80, 0.32, 1.15, camWorldX, camWorldY, effectiveScale, 0.88);
+        emitters.push({ x: 0, y: -22, color: 0xffd65c, radius: 85, intensity: 0.85, sparks: true, seed: 5.2 });
+      }
+
+      // 守护圣烛光源
+      if (this.roomCandle && this.roomCandle.hp > 0) {
+        this.pushWorldLight(lights, this.roomCandle.x, this.roomCandle.y - 6, 190 * lanternFlicker, 1.0, 0.78, 0.36, 1.18, camWorldX, camWorldY, effectiveScale, 0.88);
+        emitters.push({ x: this.roomCandle.x, y: this.roomCandle.y - 12, color: 0xffc65c, radius: 76, intensity: 0.9, sparks: true, seed: 3.3 });
+      }
+
+      // Boss 房通关下层传送门
+      if (room.type === 'boss' && room.cleared) {
+        this.pushWorldLight(lights, 0, -40, 240, 0.38, 0.92, 1.0, 1.4, camWorldX, camWorldY, effectiveScale, 0.9);
+        emitters.push({ x: 0, y: -44, color: 0x62f2ff, radius: 118, intensity: 1.05, sparks: true, seed: 6.1 });
+      }
+
+      // 房间火盆光源 + GPU 体积光晕 + 上升炽热火星
+      for (const box of room.obstacles) {
+        if (box.kind === 'brazier') {
+          const bf = 1 + Math.sin(nowSec * 9.5 + box.x * 0.1) * 0.06;
+          this.pushWorldLight(lights, box.x, box.y - 6, 230 * bf, 1.0, 0.56, 0.18, 1.38, camWorldX, camWorldY, effectiveScale, 0.86);
+          emitters.push({
+            x: box.x,
+            y: box.y - 14,
+            color: theme === 'ossuary' ? 0x6ce8ff : 0xff8b2b,
+            radius: 96,
+            intensity: 1.05,
+            sparks: true,
+            seed: box.x * 0.13 + box.y * 0.07
+          });
+        }
+      }
+
+      // 闪电链瞬时强光
+      for (const bolt of this.lightnings) {
+        const alpha = Math.max(0, bolt.timer / bolt.maxTimer);
+        this.pushWorldLight(lights, bolt.x, bolt.y, Math.max(165, bolt.radius * 2.4), 0.46, 0.96, 1.0, 1.5 * alpha, camWorldX, camWorldY, effectiveScale, 1.0);
+      }
+
+      // 武器挥砍刀光瞬时闪光
+      for (const arc of this.slashArcs) {
+        const ratio = Math.max(0, arc.timer / Math.max(0.001, arc.maxTimer));
+        const ax = arc.x + Math.cos(arc.angle) * (arc.radius * 0.48);
+        const ay = arc.y + Math.sin(arc.angle) * (arc.radius * 0.48);
+        const isArcane = arc.style === 'arcane';
+        this.pushWorldLight(
+          lights,
+          ax,
+          ay,
+          Math.max(135, arc.radius * 2.1),
+          isArcane ? 0.56 : 1.0,
+          isArcane ? 0.88 : 0.80,
+          isArcane ? 1.0 : 0.42,
+          1.15 * ratio,
+          camWorldX,
+          camWorldY,
+          effectiveScale,
+          1.0
+        );
+      }
+
+      // 房间通道门溢光（优先亮起特殊门与探索门）
+      const doorOffsets: Array<[Direction, number, number]> = [
+        ['up', 0, -halfH + 14],
+        ['down', 0, halfH - 14],
+        ['left', -halfW + 14, 0],
+        ['right', halfW - 14, 0]
+      ];
+      for (const [dir, dx, dy] of doorOffsets) {
+        if (!room.doors[dir]) continue;
+        const locked = !room.cleared;
+        if (locked) {
+          this.pushWorldLight(lights, dx, dy, 130, 1.0, 0.22, 0.28, 0.78, camWorldX, camWorldY, effectiveScale, 0.9);
+        } else {
+          const col: [number, number, number] =
+            theme === 'ossuary' ? [0.46, 0.88, 1.0] : theme === 'rift' ? [0.68, 0.54, 1.0] : [1.0, 0.70, 0.30];
+          this.pushWorldLight(lights, dx, dy, 152, col[0], col[1], col[2], 0.88, camWorldX, camWorldY, effectiveScale, 0.9);
+        }
+      }
+
+      // 玩家亮色投射物（火球 / 闪电 / 暴击弹幕）动态随行微光
+      for (let i = 0; i < this.projectiles.length && lights.length < 14; i++) {
+        const p = this.projectiles[i];
+        if (p.emberLevel > 0 || p.isCrit) {
+          this.pushWorldLight(lights, p.x, p.y, 108, 1.0, 0.66, 0.28, 0.78, camWorldX, camWorldY, effectiveScale, 1.0);
+        } else if (p.chainLevel > 0 || i % 2 === 0) {
+          this.pushWorldLight(lights, p.x, p.y, 88, 0.58, 0.92, 1.0, 0.58, camWorldX, camWorldY, effectiveScale, 1.0);
+        }
+      }
+
+      // 敌方高危弹幕微红/冰蓝警示光
+      for (let i = 0; i < this.enemyProjectiles.length && lights.length < 16; i += 2) {
+        const ep = this.enemyProjectiles[i];
+        const isFrost = ep.style === 'frost';
+        this.pushWorldLight(lights, ep.x, ep.y, 82, isFrost ? 0.46 : 1.0, isFrost ? 0.92 : 0.26, isFrost ? 1.0 : 0.38, 0.60, camWorldX, camWorldY, effectiveScale, 1.0);
+      }
+
+      this.webglStage.renderFrame(lights, this.getWebGLMoodProfile(theme, isCatDen), this.trauma, nowSec, {
+        particles: this.particles,
+        camera: {
+          camX: camWorldX,
+          camY: camWorldY,
+          camOffsetY: this.camOffsetY,
+          scale: effectiveScale,
+          viewW: this.viewW,
+          viewH: this.viewH
+        },
+        theme,
+        isCatDen,
+        emitters
+      });
     }
   }
 
@@ -6559,57 +6746,93 @@ export class GameEngine {
     }
   }
 
+  private ensureFloorCache(w: number, h: number): CanvasRenderingContext2D | null {
+    if (typeof document === 'undefined') return null;
+    const iw = Math.max(1, Math.ceil(w));
+    const ih = Math.max(1, Math.ceil(h));
+    if (!this.floorCacheCanvas) {
+      this.floorCacheCanvas = document.createElement('canvas');
+      this.floorCacheCtx = this.floorCacheCanvas.getContext('2d');
+    }
+    if (!this.floorCacheCanvas || !this.floorCacheCtx) return null;
+    if (this.floorCacheCanvas.width !== iw || this.floorCacheCanvas.height !== ih) {
+      this.floorCacheCanvas.width = iw;
+      this.floorCacheCanvas.height = ih;
+      this.floorCacheKey = '';
+    }
+    return this.floorCacheCtx;
+  }
+
   private renderCryptV4Floor(ctx: CanvasRenderingContext2D, room: RoomData): boolean {
     const floorPattern = getCryptFloorPattern(ctx);
     if (!floorPattern) return false;
     const hw = room.width / 2;
     const hh = room.height / 2;
-
-    // 1. 冷青灰破损石板无缝平铺（手绘高细节底图启用高质量采样，避免非整数缩放摩尔纹/发糊）
-    ctx.save();
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.fillStyle = '#25333a';
-    ctx.fillRect(-hw, -hh, room.width, room.height);
-    ctx.fillStyle = floorPattern;
-    ctx.fillRect(-hw, -hh, room.width, room.height);
-
-    // 2. 中央氧化铜罗盘法阵徽记（边缘羽化融入石板）
     const sealImg = getCryptV4Image('crypt_floor_seal');
-    if (sealImg) {
-      const sealW = Math.min(room.width * 0.54, 420);
-      const sealH = sealW * (sealImg.naturalHeight / sealImg.naturalWidth);
-      ctx.globalAlpha = room.type === 'boss' ? 0.96 : 0.88;
-      ctx.drawImage(sealImg, Math.round(-sealW / 2), Math.round(-sealH / 2), Math.round(sealW), Math.round(sealH));
-      ctx.globalAlpha = 1;
+    const cacheKey = `crypt:${room.width}x${room.height}:${room.type}:${sealImg ? 1 : 0}`;
+    const cacheCtx = this.ensureFloorCache(room.width, room.height);
+
+    if (cacheCtx && this.floorCacheCanvas) {
+      if (this.floorCacheKey !== cacheKey) {
+        const bctx = cacheCtx;
+        bctx.save();
+        bctx.setTransform(1, 0, 0, 1, hw, hh);
+        bctx.imageSmoothingEnabled = true;
+        bctx.imageSmoothingQuality = 'high';
+        bctx.fillStyle = '#25333a';
+        bctx.fillRect(-hw, -hh, room.width, room.height);
+        const bakedPattern = getCryptFloorPattern(bctx) ?? floorPattern;
+        bctx.fillStyle = bakedPattern;
+        bctx.fillRect(-hw, -hh, room.width, room.height);
+
+        // 中央高清哥特浮雕法阵（圆形比例完美居中，不遮挡四角火盆）
+        if (sealImg) {
+          const aspect = sealImg.naturalHeight / Math.max(1, sealImg.naturalWidth);
+          const sealW = aspect > 0.85
+            ? Math.min(room.width * 0.42, room.height * 0.56, 310)
+            : Math.min(room.width * 0.54, 420);
+          const sealH = sealW * aspect;
+          bctx.globalAlpha = room.type === 'boss' ? 0.96 : 0.90;
+          bctx.drawImage(sealImg, Math.round(-sealW / 2), Math.round(-sealH / 2), Math.round(sealW), Math.round(sealH));
+          bctx.globalAlpha = 1;
+        }
+
+        // 四周墙角柔和环境遮蔽（AO）一次性烘焙进离屏缓存
+        const topGrad = bctx.createLinearGradient(0, -hh, 0, -hh + 44);
+        topGrad.addColorStop(0, 'rgba(9, 14, 18, 0.68)');
+        topGrad.addColorStop(1, 'rgba(9, 14, 18, 0)');
+        bctx.fillStyle = topGrad;
+        bctx.fillRect(-hw, -hh, room.width, 44);
+
+        const botGrad = bctx.createLinearGradient(0, hh, 0, hh - 34);
+        botGrad.addColorStop(0, 'rgba(9, 14, 18, 0.52)');
+        botGrad.addColorStop(1, 'rgba(9, 14, 18, 0)');
+        bctx.fillStyle = botGrad;
+        bctx.fillRect(-hw, hh - 34, room.width, 34);
+
+        const leftGrad = bctx.createLinearGradient(-hw, 0, -hw + 28, 0);
+        leftGrad.addColorStop(0, 'rgba(9, 14, 18, 0.55)');
+        leftGrad.addColorStop(1, 'rgba(9, 14, 18, 0)');
+        bctx.fillStyle = leftGrad;
+        bctx.fillRect(-hw, -hh, 28, room.height);
+
+        const rightGrad = bctx.createLinearGradient(hw, 0, hw - 28, 0);
+        rightGrad.addColorStop(0, 'rgba(9, 14, 18, 0.55)');
+        rightGrad.addColorStop(1, 'rgba(9, 14, 18, 0)');
+        bctx.fillStyle = rightGrad;
+        bctx.fillRect(hw - 28, -hh, 28, room.height);
+        bctx.restore();
+        this.floorCacheKey = cacheKey;
+      }
+
+      const prevSmooth = ctx.imageSmoothingEnabled;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(this.floorCacheCanvas, -hw, -hh, room.width, room.height);
+      ctx.imageSmoothingEnabled = prevSmooth;
+      return true;
     }
-
-    // 3. 四周墙角柔和环境遮蔽（AO），增强地下修道院立体空间感
-    const topGrad = ctx.createLinearGradient(0, -hh, 0, -hh + 44);
-    topGrad.addColorStop(0, 'rgba(9, 14, 18, 0.68)');
-    topGrad.addColorStop(1, 'rgba(9, 14, 18, 0)');
-    ctx.fillStyle = topGrad;
-    ctx.fillRect(-hw, -hh, room.width, 44);
-
-    const botGrad = ctx.createLinearGradient(0, hh, 0, hh - 34);
-    botGrad.addColorStop(0, 'rgba(9, 14, 18, 0.52)');
-    botGrad.addColorStop(1, 'rgba(9, 14, 18, 0)');
-    ctx.fillStyle = botGrad;
-    ctx.fillRect(-hw, hh - 34, room.width, 34);
-
-    const leftGrad = ctx.createLinearGradient(-hw, 0, -hw + 28, 0);
-    leftGrad.addColorStop(0, 'rgba(9, 14, 18, 0.55)');
-    leftGrad.addColorStop(1, 'rgba(9, 14, 18, 0)');
-    ctx.fillStyle = leftGrad;
-    ctx.fillRect(-hw, -hh, 28, room.height);
-
-    const rightGrad = ctx.createLinearGradient(hw, 0, hw - 28, 0);
-    rightGrad.addColorStop(0, 'rgba(9, 14, 18, 0.55)');
-    rightGrad.addColorStop(1, 'rgba(9, 14, 18, 0)');
-    ctx.fillStyle = rightGrad;
-    ctx.fillRect(hw - 28, -hh, 28, room.height);
-    ctx.restore();
-    return true;
+    return false;
   }
 
   private renderCryptV4Walls(ctx: CanvasRenderingContext2D, room: RoomData, nowSec: number): boolean {
@@ -6649,6 +6872,17 @@ export class GameEngine {
     ctx.scale(-1, 1);
     this.drawVertTiled(ctx, wallImg, 0, 0, wt + 3, room.height);
     ctx.restore();
+
+    // 1b. 左右侧墙内沿地面投影（三阶暗影过渡，消除墙地硬割裂并增强立体纵深）
+    ctx.fillStyle = 'rgba(8, 12, 16, 0.42)';
+    ctx.fillRect(-hw + 3, -hh, 5, room.height);
+    ctx.fillRect(hw - 8, -hh, 5, room.height);
+    ctx.fillStyle = 'rgba(8, 12, 16, 0.22)';
+    ctx.fillRect(-hw + 8, -hh, 6, room.height);
+    ctx.fillRect(hw - 14, -hh, 6, room.height);
+    ctx.fillStyle = 'rgba(8, 12, 16, 0.10)';
+    ctx.fillRect(-hw + 14, -hh, 7, room.height);
+    ctx.fillRect(hw - 21, -hh, 7, room.height);
 
     // 2. 顶部哥特墙带（拱门铜钟 + 烛龛 + 红旗），与房间同宽按原始比例绘制
     const frameH = Math.max(wt + 28, Math.round(totalW * (frameImg.naturalHeight / frameImg.naturalWidth)));
@@ -6747,52 +6981,68 @@ export class GameEngine {
     if (!floorPattern) return false;
     const hw = room.width / 2;
     const hh = room.height / 2;
+    const cacheKey = `extra:${theme}:${room.width}x${room.height}`;
+    const cacheCtx = this.ensureFloorCache(room.width, room.height);
 
-    const baseFill = theme === 'ossuary' ? '#1a2736' : theme === 'abyss' ? '#1c1218' : '#14182a';
-    const centerRgb =
-      theme === 'ossuary' ? '143, 230, 232' : theme === 'abyss' ? '232, 92, 56' : '123, 245, 255';
+    if (cacheCtx && this.floorCacheCanvas) {
+      if (this.floorCacheKey !== cacheKey) {
+        const baseFill = theme === 'ossuary' ? '#1a2736' : theme === 'abyss' ? '#1c1218' : '#14182a';
+        const centerRgb =
+          theme === 'ossuary' ? '143, 230, 232' : theme === 'abyss' ? '232, 92, 56' : '123, 245, 255';
+        const bctx = cacheCtx;
+        bctx.save();
+        bctx.setTransform(1, 0, 0, 1, hw, hh);
+        bctx.imageSmoothingEnabled = true;
+        bctx.imageSmoothingQuality = 'high';
+        bctx.fillStyle = baseFill;
+        bctx.fillRect(-hw, -hh, room.width, room.height);
+        const bakedPattern = getThemeV4FloorPattern(bctx, theme) ?? floorPattern;
+        bctx.fillStyle = bakedPattern;
+        bctx.fillRect(-hw, -hh, room.width, room.height);
 
-    ctx.save();
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.fillStyle = baseFill;
-    ctx.fillRect(-hw, -hh, room.width, room.height);
-    ctx.fillStyle = floorPattern;
-    ctx.fillRect(-hw, -hh, room.width, room.height);
+        // 中央微弱主题氛围光晕（一次性烘焙）
+        const glow = bctx.createRadialGradient(0, 0, 20, 0, 0, Math.min(room.width, room.height) * 0.48);
+        glow.addColorStop(0, `rgba(${centerRgb}, ${theme === 'abyss' ? 0.08 : 0.06})`);
+        glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        bctx.fillStyle = glow;
+        bctx.fillRect(-hw, -hh, room.width, room.height);
 
-    // 中央微弱主题氛围光晕（不遮挡弹幕辨识度）
-    const glow = ctx.createRadialGradient(0, 0, 20, 0, 0, Math.min(room.width, room.height) * 0.48);
-    glow.addColorStop(0, `rgba(${centerRgb}, ${theme === 'abyss' ? 0.08 : 0.06})`);
-    glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(-hw, -hh, room.width, room.height);
+        // 四周墙角柔和环境遮蔽（AO）
+        const topGrad = bctx.createLinearGradient(0, -hh, 0, -hh + 44);
+        topGrad.addColorStop(0, 'rgba(6, 8, 16, 0.66)');
+        topGrad.addColorStop(1, 'rgba(6, 8, 16, 0)');
+        bctx.fillStyle = topGrad;
+        bctx.fillRect(-hw, -hh, room.width, 44);
 
-    // 四周墙角柔和环境遮蔽（AO）
-    const topGrad = ctx.createLinearGradient(0, -hh, 0, -hh + 44);
-    topGrad.addColorStop(0, 'rgba(6, 8, 16, 0.66)');
-    topGrad.addColorStop(1, 'rgba(6, 8, 16, 0)');
-    ctx.fillStyle = topGrad;
-    ctx.fillRect(-hw, -hh, room.width, 44);
+        const botGrad = bctx.createLinearGradient(0, hh, 0, hh - 34);
+        botGrad.addColorStop(0, 'rgba(6, 8, 16, 0.48)');
+        botGrad.addColorStop(1, 'rgba(6, 8, 16, 0)');
+        bctx.fillStyle = botGrad;
+        bctx.fillRect(-hw, hh - 34, room.width, 34);
 
-    const botGrad = ctx.createLinearGradient(0, hh, 0, hh - 34);
-    botGrad.addColorStop(0, 'rgba(6, 8, 16, 0.48)');
-    botGrad.addColorStop(1, 'rgba(6, 8, 16, 0)');
-    ctx.fillStyle = botGrad;
-    ctx.fillRect(-hw, hh - 34, room.width, 34);
+        const leftGrad = bctx.createLinearGradient(-hw, 0, -hw + 28, 0);
+        leftGrad.addColorStop(0, 'rgba(6, 8, 16, 0.50)');
+        leftGrad.addColorStop(1, 'rgba(6, 8, 16, 0)');
+        bctx.fillStyle = leftGrad;
+        bctx.fillRect(-hw, -hh, 28, room.height);
 
-    const leftGrad = ctx.createLinearGradient(-hw, 0, -hw + 28, 0);
-    leftGrad.addColorStop(0, 'rgba(6, 8, 16, 0.50)');
-    leftGrad.addColorStop(1, 'rgba(6, 8, 16, 0)');
-    ctx.fillStyle = leftGrad;
-    ctx.fillRect(-hw, -hh, 28, room.height);
+        const rightGrad = bctx.createLinearGradient(hw, 0, hw - 28, 0);
+        rightGrad.addColorStop(0, 'rgba(6, 8, 16, 0.50)');
+        rightGrad.addColorStop(1, 'rgba(6, 8, 16, 0)');
+        bctx.fillStyle = rightGrad;
+        bctx.fillRect(hw - 28, -hh, 28, room.height);
+        bctx.restore();
+        this.floorCacheKey = cacheKey;
+      }
 
-    const rightGrad = ctx.createLinearGradient(hw, 0, hw - 28, 0);
-    rightGrad.addColorStop(0, 'rgba(6, 8, 16, 0.50)');
-    rightGrad.addColorStop(1, 'rgba(6, 8, 16, 0)');
-    ctx.fillStyle = rightGrad;
-    ctx.fillRect(hw - 28, -hh, 28, room.height);
-    ctx.restore();
-    return true;
+      const prevSmooth = ctx.imageSmoothingEnabled;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(this.floorCacheCanvas, -hw, -hh, room.width, room.height);
+      ctx.imageSmoothingEnabled = prevSmooth;
+      return true;
+    }
+    return false;
   }
 
   private renderExtraThemeV4TopWall(
@@ -7071,34 +7321,8 @@ export class GameEngine {
         );
 
         if (!room.cleared) {
-          // 战斗封门：重型红光铁栅（严格收在拱洞内）
-          ctx.fillStyle = '#4a1826';
-          ctx.fillRect(innerX + 2, innerY + 2, innerW - 4, innerH - 4);
-          if (d.dir === 'up' || d.dir === 'down') {
-            ctx.fillStyle = '#ff4769';
-            for (let bx = innerX + 8; bx < innerX + innerW - 6; bx += 12) {
-              ctx.fillRect(bx, innerY + 2, 4, innerH - 4);
-              ctx.fillStyle = '#ffb3c1';
-              ctx.fillRect(bx + 1, innerY + 2, 1, innerH - 4);
-              ctx.fillStyle = '#ff4769';
-            }
-            ctx.fillStyle = '#2b2640';
-            ctx.fillRect(innerX + 2, cy - 3, innerW - 4, 6);
-            ctx.fillStyle = '#ffe066';
-            ctx.fillRect(cx - 4, cy - 4, 8, 8);
-          } else {
-            ctx.fillStyle = '#ff4769';
-            for (let by = innerY + 8; by < innerY + innerH - 6; by += 12) {
-              ctx.fillRect(innerX + 2, by, innerW - 4, 4);
-              ctx.fillStyle = '#ffb3c1';
-              ctx.fillRect(innerX + 2, by + 1, innerW - 4, 1);
-              ctx.fillStyle = '#ff4769';
-            }
-            ctx.fillStyle = '#2b2640';
-            ctx.fillRect(cx - 3, innerY + 2, 6, innerH - 4);
-            ctx.fillStyle = '#ffe066';
-            ctx.fillRect(cx - 4, cy - 4, 8, 8);
-          }
+          // 战斗封门：暗铁锻造闸门与中央猩红符文封印（严格收在拱洞内）
+          drawCombatDoorSeal(ctx, d.dir, innerX, innerY, innerW, innerH, nowSec, doorPhase);
         }
 
         // 覆盖哥特尖拱门框（北门高耸融入北墙带；南/左/右门收紧外突高度，稳固贴合石墙）
@@ -7130,15 +7354,12 @@ export class GameEngine {
         ctx.restore();
 
         if (room.cleared) {
-          const label = iconText || (!neighbor?.visited ? '?' : '');
-          if (label) {
-            ctx.save();
-            ctx.font = '900 14px "Noto Sans SC", sans-serif';
-            ctx.fillStyle = label === '?' ? '#c8d6ea' : frameColor;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(label, cx, cy);
-            ctx.restore();
+          if (revealed && nType === 'secret') {
+            drawDoorWayfinderEmblem(ctx, cx, cy, 'secret', '', frameColor, nowSec, doorPhase);
+          } else if (iconText) {
+            drawDoorWayfinderEmblem(ctx, cx, cy, 'special', iconText, frameColor, nowSec, doorPhase);
+          } else if (!neighbor?.visited) {
+            drawDoorWayfinderEmblem(ctx, cx, cy, 'unexplored', '', frameColor, nowSec, doorPhase);
           }
         }
         continue;
@@ -7181,47 +7402,15 @@ export class GameEngine {
         d.dx * 1.4 + d.dy * 2.1
       );
 
+      const fallbackPhase = d.dx * 1.4 + d.dy * 2.1;
       if (!room.cleared) {
-        // 战斗封门：带横梁与铆钉的重型红光铁栅
-        ctx.fillStyle = '#4a1826';
-        ctx.fillRect(d.x + 2, d.y + 2, d.w - 4, d.h - 4);
-        if (d.dir === 'up' || d.dir === 'down') {
-          ctx.fillStyle = '#ff4769';
-          for (let bx = d.x + 11; bx < d.x + d.w - 8; bx += 15) {
-            ctx.fillRect(bx, d.y + 3, 4, d.h - 6);
-            ctx.fillStyle = '#ffb3c1';
-            ctx.fillRect(bx + 1, d.y + 3, 1, d.h - 6);
-            ctx.fillStyle = '#ff4769';
-          }
-          ctx.fillStyle = '#2b2640';
-          ctx.fillRect(d.x + 2, d.y + d.h / 2 - 3, d.w - 4, 6);
-          ctx.fillStyle = '#ffe066';
-          ctx.fillRect(d.x + d.w / 2 - 4, d.y + d.h / 2 - 4, 8, 8);
-        } else {
-          ctx.fillStyle = '#ff4769';
-          for (let by = d.y + 11; by < d.y + d.h - 8; by += 15) {
-            ctx.fillRect(d.x + 3, by, d.w - 6, 4);
-            ctx.fillStyle = '#ffb3c1';
-            ctx.fillRect(d.x + 3, by + 1, d.w - 6, 1);
-            ctx.fillStyle = '#ff4769';
-          }
-          ctx.fillStyle = '#2b2640';
-          ctx.fillRect(d.x + d.w / 2 - 3, d.y + 2, 6, d.h - 4);
-          ctx.fillStyle = '#ffe066';
-          ctx.fillRect(d.x + d.w / 2 - 4, d.y + d.h / 2 - 4, 8, 8);
-        }
-      } else {
-        // 门开启时提示特殊房间图标；未探索的房间只显示问号
-        const label = iconText || (!neighbor?.visited ? '?' : '');
-        if (label) {
-          ctx.save();
-          ctx.font = '900 14px "Noto Sans SC", sans-serif';
-          ctx.fillStyle = label === '?' ? '#aab8d4' : frameColor;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(label, d.x + d.w / 2, d.y + d.h / 2);
-          ctx.restore();
-        }
+        drawCombatDoorSeal(ctx, d.dir, d.x, d.y, d.w, d.h, nowSec, fallbackPhase);
+      } else if (revealed && nType === 'secret') {
+        drawDoorWayfinderEmblem(ctx, d.x + d.w / 2, d.y + d.h / 2, 'secret', '', frameColor, nowSec, fallbackPhase);
+      } else if (iconText) {
+        drawDoorWayfinderEmblem(ctx, d.x + d.w / 2, d.y + d.h / 2, 'special', iconText, frameColor, nowSec, fallbackPhase);
+      } else if (!neighbor?.visited) {
+        drawDoorWayfinderEmblem(ctx, d.x + d.w / 2, d.y + d.h / 2, 'unexplored', '', frameColor, nowSec, fallbackPhase);
       }
     }
   }
@@ -8257,7 +8446,7 @@ export class GameEngine {
         heroFrameIdx,
         drawX,
         drawY,
-        Math.round(62 * scaleRatio),
+        Math.round(76 * scaleRatio),
         opts.facing < 0,
         opts.hitFlash,
         heroTilt,
@@ -8269,8 +8458,8 @@ export class GameEngine {
     if (heroAtlasDrawn) {
       // 保留开火瞬间极简利落的枪口/剑芒星光点缀
       if (opts.muzzleFlash > 0) {
-        const fx = drawX + Math.cos(opts.muzzleAngle) * 24 * scaleRatio;
-        const fy = drawY + Math.sin(opts.muzzleAngle) * 18 * scaleRatio - 2 * scaleRatio;
+        const fx = drawX + Math.cos(opts.muzzleAngle) * 28 * scaleRatio;
+        const fy = drawY + Math.sin(opts.muzzleAngle) * 20 * scaleRatio - 2 * scaleRatio;
         ctx.save();
         ctx.translate(Math.round(fx), Math.round(fy));
         ctx.fillStyle = opts.hero.id === 'mage' ? '#8fe6e8' : '#ffe6a3';
@@ -8505,6 +8694,7 @@ export class GameEngine {
       heroMuzzleFlash: this.heroMuzzleFlash,
       heroRecoil: this.heroRecoil,
       heroSwingSign: this.heroSwingSign,
+      skipVignette: this.webglStage.isReady(),
       hasSavedRun: () => this.hasSavedRun(),
       getHeroConfig: () => this.getHeroConfig(),
       getStickAnchors: () => this.getStickAnchors(),
@@ -8518,5 +8708,99 @@ export class GameEngine {
       renderVirtualStick: (ctx, stick, dx, dy, label, knob, fill) =>
         this.renderVirtualStick(ctx, stick, dx, dy, label, knob, fill)
     });
+
+    // PixiJS WebGL 营地实时暖炉光照与星门辉光
+    if (this.webglStage.isReady()) {
+      const nowSec = performance.now() / 1000;
+      const flicker = 1 + Math.sin(nowSec * 7.2) * 0.045 + Math.sin(nowSec * 14.3) * 0.025;
+      const lights: WebGLLight[] = [];
+      const emitters: GpuEmitterPoint[] = [];
+      const camX = Math.round(this.camX);
+      const camY = Math.round(this.camY);
+      const scale = this.worldScale;
+
+      // 中央石砌大营火（炽热暖橙核心光 + 上升火星雨）
+      this.pushWorldLight(lights, -245, -15, 330 * flicker, 1.0, 0.58, 0.20, 1.48, camX, camY, scale, 0.84);
+      emitters.push({ x: -245, y: -22, color: 0xff8a2b, radius: 130, intensity: 1.15, sparks: true, seed: 1.2 });
+      // 北侧地牢传送门（青蓝星界辉光 + 星屑）
+      this.pushWorldLight(lights, 0, -254, 240, 0.38, 0.88, 1.0, 1.25, camX, camY, scale, 0.88);
+      emitters.push({ x: 0, y: -258, color: 0x5aeaff, radius: 112, intensity: 1.0, sparks: true, seed: 2.4 });
+      // 主角随身提灯微光
+      this.pushWorldLight(lights, this.player.x, this.player.y + 4, 225 * flicker, 1.0, 0.74, 0.38, 1.02, camX, camY, scale, 0.88);
+      // 右上角星烬祭坛
+      this.pushWorldLight(lights, 255, -190, 195 * flicker, 1.0, 0.72, 0.32, 1.08, camX, camY, scale, 0.86);
+      emitters.push({ x: 255, y: -196, color: 0xffc44d, radius: 84, intensity: 0.85, sparks: true, seed: 3.6 });
+      // 左上角存档水晶桌
+      this.pushWorldLight(lights, -230, -214, 150, 0.52, 0.90, 1.0, 0.88, camX, camY, scale, 0.9);
+      emitters.push({ x: -230, y: -220, color: 0x70f0ff, radius: 68, intensity: 0.78, sparks: true, seed: 4.8 });
+      // 步道两侧四盏锻铁风烛台
+      for (const [lx, ly] of [[-102, -160], [102, -156], [-98, -26], [104, -34]]) {
+        this.pushWorldLight(lights, lx, ly - 10, 145 * flicker, 1.0, 0.68, 0.28, 0.92, camX, camY, scale, 0.88);
+        emitters.push({ x: lx, y: ly - 16, color: 0xffa838, radius: 58, intensity: 0.72, sparks: true, seed: lx * 0.1 });
+      }
+      // 营地试刀弹幕微光
+      for (let i = 0; i < this.projectiles.length && lights.length < 16; i++) {
+        const p = this.projectiles[i];
+        this.pushWorldLight(lights, p.x, p.y, 92, 1.0, 0.74, 0.38, 0.70, camX, camY, scale, 1.0);
+      }
+
+      this.webglStage.renderFrame(lights, this.getWebGLMoodProfile('lobby', false), 0, nowSec, {
+        particles: this.particles,
+        camera: {
+          camX,
+          camY,
+          camOffsetY: this.camOffsetY,
+          scale,
+          viewW: this.viewW,
+          viewH: this.viewH
+        },
+        theme: 'lobby',
+        isCatDen: false,
+        emitters
+      });
+    }
+  }
+
+  private pushWorldLight(
+    lights: WebGLLight[],
+    wx: number,
+    wy: number,
+    worldRadius: number,
+    r: number,
+    g: number,
+    b: number,
+    intensity: number,
+    camX: number,
+    camY: number,
+    scale: number,
+    squashY = 0.88
+  ): void {
+    if (lights.length >= 16 || this.viewW <= 0 || this.viewH <= 0) return;
+    const sx = this.viewW * 0.5 + (wx - camX) * scale;
+    const sy = this.viewH * 0.5 + this.camOffsetY + (wy - camY) * scale;
+    const u = sx / this.viewW;
+    const v = sy / this.viewH;
+    const uvRadius = (worldRadius * scale) / this.viewH;
+    if (u < -uvRadius || u > 1 + uvRadius || v < -uvRadius || v > 1 + uvRadius) return;
+    lights.push({ u, v, radius: uvRadius, intensity, r, g, b, squashY });
+  }
+
+  private getWebGLMoodProfile(theme: string, isCatDen: boolean): WebGLMoodProfile {
+    if (isCatDen) {
+      return { ambientR: 0.82, ambientG: 0.76, ambientB: 0.84, vignette: 0.16, bloomStrength: 0.55, bloomThreshold: 0.76 };
+    }
+    switch (theme) {
+      case 'lobby':
+        return { ambientR: 0.52, ambientG: 0.56, ambientB: 0.72, vignette: 0.22, bloomStrength: 0.72, bloomThreshold: 0.72 };
+      case 'ossuary':
+        return { ambientR: 0.44, ambientG: 0.58, ambientB: 0.78, vignette: 0.24, bloomStrength: 0.78, bloomThreshold: 0.70 };
+      case 'abyss':
+        return { ambientR: 0.54, ambientG: 0.40, ambientB: 0.52, vignette: 0.26, bloomStrength: 0.82, bloomThreshold: 0.68 };
+      case 'rift':
+        return { ambientR: 0.46, ambientG: 0.46, ambientB: 0.74, vignette: 0.24, bloomStrength: 0.84, bloomThreshold: 0.68 };
+      case 'crypt':
+      default:
+        return { ambientR: 0.46, ambientG: 0.56, ambientB: 0.74, vignette: 0.24, bloomStrength: 0.74, bloomThreshold: 0.70 };
+    }
   }
 }

@@ -52,9 +52,109 @@ export function hexToRgbStr(hex: string): string {
   return result;
 }
 
+const LIGHT_STAMP_SIZE = 128;
+const CORE_STAMP_SIZE = 64;
+const SHADOW_STAMP_SIZE = 128;
+const MAX_STAMP_CACHE = 64;
+
+const lightStampCache = new Map<string, HTMLCanvasElement>();
+const coreStampCache = new Map<string, HTMLCanvasElement>();
+let contactShadowStamp: HTMLCanvasElement | null = null;
+
+function createOffscreenCanvas(size: number): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  return c;
+}
+
+function getLightStamp(r: number, g: number, b: number): HTMLCanvasElement | null {
+  const key = `${r},${g},${b}`;
+  const cached = lightStampCache.get(key);
+  if (cached) return cached;
+
+  const canvas = createOffscreenCanvas(LIGHT_STAMP_SIZE);
+  if (!canvas) return null;
+  const sctx = canvas.getContext('2d');
+  if (!sctx) return null;
+
+  const half = LIGHT_STAMP_SIZE / 2;
+  const hotR = Math.min(255, Math.round(r + (255 - r) * 0.42));
+  const hotG = Math.min(255, Math.round(g + (248 - g) * 0.34));
+  const hotB = Math.min(255, Math.round(b + (228 - b) * 0.22));
+  const tailR = Math.round(r * 0.84);
+  const tailG = Math.round(g * 0.72);
+  const tailB = Math.round(b * 0.76);
+
+  const grad = sctx.createRadialGradient(half, half, 0, half, half, half);
+  grad.addColorStop(0, `rgba(${hotR}, ${hotG}, ${hotB}, 1)`);
+  grad.addColorStop(0.18, `rgba(${r}, ${g}, ${b}, 0.66)`);
+  grad.addColorStop(0.42, `rgba(${r}, ${g}, ${b}, 0.27)`);
+  grad.addColorStop(0.7, `rgba(${tailR}, ${tailG}, ${tailB}, 0.075)`);
+  grad.addColorStop(1, `rgba(${tailR}, ${tailG}, ${tailB}, 0)`);
+  sctx.fillStyle = grad;
+  sctx.fillRect(0, 0, LIGHT_STAMP_SIZE, LIGHT_STAMP_SIZE);
+
+  if (lightStampCache.size >= MAX_STAMP_CACHE) {
+    const firstKey = lightStampCache.keys().next().value;
+    if (firstKey !== undefined) lightStampCache.delete(firstKey);
+  }
+  lightStampCache.set(key, canvas);
+  return canvas;
+}
+
+function getCoreStamp(r: number, g: number, b: number): HTMLCanvasElement | null {
+  const key = `${r},${g},${b}`;
+  const cached = coreStampCache.get(key);
+  if (cached) return cached;
+
+  const canvas = createOffscreenCanvas(CORE_STAMP_SIZE);
+  if (!canvas) return null;
+  const sctx = canvas.getContext('2d');
+  if (!sctx) return null;
+
+  const half = CORE_STAMP_SIZE / 2;
+  const hotR = Math.min(255, Math.round(r + (255 - r) * 0.42));
+  const hotG = Math.min(255, Math.round(g + (248 - g) * 0.34));
+  const hotB = Math.min(255, Math.round(b + (228 - b) * 0.22));
+
+  const grad = sctx.createRadialGradient(half, half, 0, half, half, half);
+  grad.addColorStop(0, 'rgba(255, 248, 228, 1)');
+  grad.addColorStop(0.45, `rgba(${hotR}, ${hotG}, ${hotB}, 0.42)`);
+  grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+  sctx.fillStyle = grad;
+  sctx.fillRect(0, 0, CORE_STAMP_SIZE, CORE_STAMP_SIZE);
+
+  if (coreStampCache.size >= MAX_STAMP_CACHE) {
+    const firstKey = coreStampCache.keys().next().value;
+    if (firstKey !== undefined) coreStampCache.delete(firstKey);
+  }
+  coreStampCache.set(key, canvas);
+  return canvas;
+}
+
+function getContactShadowStamp(): HTMLCanvasElement | null {
+  if (contactShadowStamp) return contactShadowStamp;
+  const canvas = createOffscreenCanvas(SHADOW_STAMP_SIZE);
+  if (!canvas) return null;
+  const sctx = canvas.getContext('2d');
+  if (!sctx) return null;
+
+  const half = SHADOW_STAMP_SIZE / 2;
+  const grad = sctx.createRadialGradient(half, half, half * 0.1, half, half, half);
+  grad.addColorStop(0, 'rgba(4, 5, 10, 1)');
+  grad.addColorStop(0.58, 'rgba(5, 6, 12, 0.54)');
+  grad.addColorStop(1, 'rgba(5, 6, 12, 0)');
+  sctx.fillStyle = grad;
+  sctx.fillRect(0, 0, SHADOW_STAMP_SIZE, SHADOW_STAMP_SIZE);
+  contactShadowStamp = canvas;
+  return canvas;
+}
+
 /**
  * 绘制自然物理衰减的点光源光晕（Inverse-Square Atmospheric Light Pool）
- * 保留 drawSteppedLightPool 导出名以无缝升级全游戏所有火把、提灯、火盆、篝火与道具光源。
+ * 使用离屏印章缓存替代每帧 createRadialGradient 分配，保持像素级一致观感的同时大幅降低 CPU/GC 开销。
  */
 export function drawSteppedLightPool(
   ctx: CanvasRenderingContext2D,
@@ -70,55 +170,45 @@ export function drawSteppedLightPool(
   const softRimBoost = Math.min(0.28, Math.max(0, options.softRimAlpha ?? 0));
   const [r, g, b] = parseRgb(rgb);
 
-  // 色温微调：中心偏炽热暖白，中段呈现本色，外围略微加深饱和度以贴合暗黑氛围
-  const hotR = Math.min(255, Math.round(r + (255 - r) * 0.42));
-  const hotG = Math.min(255, Math.round(g + (248 - g) * 0.34));
-  const hotB = Math.min(255, Math.round(b + (228 - b) * 0.22));
-  const tailR = Math.round(r * 0.84);
-  const tailG = Math.round(g * 0.72);
-  const tailB = Math.round(b * 0.76);
-
   // screen 混色在深色石砖上比 source-over 更通透，适当克制峰值避免发白
   const peak = Math.min(0.72, maxAlpha * 0.92 + softRimBoost * 0.35);
   const outerR = radius * (softRimBoost > 0.01 ? 1.14 : 1.04);
+  const outerRy = outerR * squashY;
 
-  ctx.save();
-  ctx.translate(x, y);
-  if (squashY !== 1) ctx.scale(1, squashY);
+  const prevAlpha = ctx.globalAlpha;
+  const prevComp = ctx.globalCompositeOperation;
+  const prevSmooth = ctx.imageSmoothingEnabled;
 
+  ctx.imageSmoothingEnabled = true;
   ctx.globalCompositeOperation = options.blendMode ?? 'screen';
-  const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, outerR);
-  grad.addColorStop(0, `rgba(${hotR}, ${hotG}, ${hotB}, ${peak.toFixed(3)})`);
-  grad.addColorStop(0.18, `rgba(${r}, ${g}, ${b}, ${(peak * 0.66).toFixed(3)})`);
-  grad.addColorStop(0.42, `rgba(${r}, ${g}, ${b}, ${(peak * 0.27).toFixed(3)})`);
-  grad.addColorStop(0.7, `rgba(${tailR}, ${tailG}, ${tailB}, ${(peak * 0.075).toFixed(3)})`);
-  grad.addColorStop(1, `rgba(${tailR}, ${tailG}, ${tailB}, 0)`);
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.arc(0, 0, outerR, 0, Math.PI * 2);
-  ctx.fill();
+
+  const lightStamp = getLightStamp(r, g, b);
+  if (lightStamp) {
+    ctx.globalAlpha = prevAlpha * peak;
+    ctx.drawImage(lightStamp, x - outerR, y - outerRy, outerR * 2, outerRy * 2);
+  }
 
   // 可选中心火心柔光核（使用柔和径向叠加而非硬边圆片）
   if (options.drawCore) {
     const coreR = Math.max(5, radius * (options.coreRatio ?? 0.14) * 1.55);
+    const coreRy = coreR * squashY;
     const corePeak = Math.min(0.55, maxAlpha * 0.9);
-    ctx.globalCompositeOperation = 'lighter';
-    const coreGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, coreR);
-    coreGrad.addColorStop(0, `rgba(255, 248, 228, ${corePeak.toFixed(3)})`);
-    coreGrad.addColorStop(0.45, `rgba(${hotR}, ${hotG}, ${hotB}, ${(corePeak * 0.42).toFixed(3)})`);
-    coreGrad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
-    ctx.fillStyle = coreGrad;
-    ctx.beginPath();
-    ctx.arc(0, 0, coreR, 0, Math.PI * 2);
-    ctx.fill();
+    const coreStamp = getCoreStamp(r, g, b);
+    if (coreStamp) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = prevAlpha * corePeak;
+      ctx.drawImage(coreStamp, x - coreR, y - coreRy, coreR * 2, coreRy * 2);
+    }
   }
 
-  ctx.restore();
+  ctx.globalAlpha = prevAlpha;
+  ctx.globalCompositeOperation = prevComp;
+  ctx.imageSmoothingEnabled = prevSmooth;
 }
 
 /**
  * 绘制柔和羽化的接触阴影（Contact Shadow）
- * 模拟左上主光源的轻微偏移与脚底环境光遮蔽（AO），无生硬椭圆边缘
+ * 复用预烘焙离屏柔化阴影印章，避免每帧每个实体触发 save/restore + createRadialGradient。
  */
 export function drawContactShadow(
   ctx: CanvasRenderingContext2D,
@@ -128,19 +218,18 @@ export function drawContactShadow(
   ry: number,
   alpha = 0.46
 ): void {
-  if (rx <= 1 || ry <= 1) return;
-  ctx.save();
-  ctx.translate(x + 1.5, y + 1);
-  ctx.scale(1, ry / rx);
-  const grad = ctx.createRadialGradient(0, 0, rx * 0.12, 0, 0, rx * 1.18);
-  grad.addColorStop(0, `rgba(4, 5, 10, ${Math.min(0.85, alpha).toFixed(3)})`);
-  grad.addColorStop(0.58, `rgba(5, 6, 12, ${(alpha * 0.54).toFixed(3)})`);
-  grad.addColorStop(1, 'rgba(5, 6, 12, 0)');
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.arc(0, 0, rx * 1.18, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+  if (rx <= 1 || ry <= 1 || alpha <= 0.002) return;
+  const stamp = getContactShadowStamp();
+  if (!stamp) return;
+  const prevAlpha = ctx.globalAlpha;
+  const prevSmooth = ctx.imageSmoothingEnabled;
+  const drawRx = rx * 1.18;
+  const drawRy = ry * 1.18;
+  ctx.imageSmoothingEnabled = true;
+  ctx.globalAlpha = prevAlpha * Math.min(0.85, alpha);
+  ctx.drawImage(stamp, x + 1.5 - drawRx, y + 1 - drawRy, drawRx * 2, drawRy * 2);
+  ctx.globalAlpha = prevAlpha;
+  ctx.imageSmoothingEnabled = prevSmooth;
 }
 
 /**
@@ -316,6 +405,272 @@ export function drawKeystoneGem(
   ctx.moveTo(0, -arm * 1.1);
   ctx.lineTo(0, arm * 1.1);
   ctx.stroke();
+
+  ctx.restore();
+}
+
+/**
+ * 绘制战斗封门时的暗铁锻造闸门与猩红符文封印（替代廉价红线条与黄方块）
+ */
+export function drawCombatDoorSeal(
+  ctx: CanvasRenderingContext2D,
+  dir: 'up' | 'down' | 'left' | 'right',
+  innerX: number,
+  innerY: number,
+  innerW: number,
+  innerH: number,
+  nowSec: number,
+  phase = 0
+): void {
+  const cx = innerX + innerW * 0.5;
+  const cy = innerY + innerH * 0.5;
+  const pulse = 0.8 + Math.sin(nowSec * 3.8 + phase) * 0.2;
+  const isHorizDoor = dir === 'up' || dir === 'down';
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(innerX + 1, innerY + 1, innerW - 2, innerH - 2);
+  ctx.clip();
+
+  // 1. 铁栅后方的暗红结界幽雾（克制透出，不铺满死红矩形）
+  const mistGrad = ctx.createRadialGradient(cx, cy, 3, cx, cy, Math.max(innerW, innerH) * 0.65);
+  mistGrad.addColorStop(0, `rgba(220, 38, 72, ${(0.28 * pulse).toFixed(3)})`);
+  mistGrad.addColorStop(0.65, `rgba(110, 16, 36, ${(0.18 * pulse).toFixed(3)})`);
+  mistGrad.addColorStop(1, 'rgba(18, 6, 12, 0.25)');
+  ctx.fillStyle = mistGrad;
+  ctx.fillRect(innerX + 1, innerY + 1, innerW - 2, innerH - 2);
+
+  // 2. 暗色锻铁栅栏（带投影、冷铁高光与微弱红光反射）
+  if (isHorizDoor) {
+    const spacing = 12;
+    for (let bx = innerX + 7; bx < innerX + innerW - 5; bx += spacing) {
+      ctx.fillStyle = 'rgba(4, 5, 10, 0.72)';
+      ctx.fillRect(bx + 2, innerY + 1, 4, innerH - 2);
+      ctx.fillStyle = '#202533';
+      ctx.fillRect(bx, innerY + 1, 4.5, innerH - 2);
+      ctx.fillStyle = '#4e5b74';
+      ctx.fillRect(bx + 0.8, innerY + 1, 1.2, innerH - 2);
+      ctx.fillStyle = `rgba(255, 76, 106, ${(0.28 * pulse).toFixed(3)})`;
+      ctx.fillRect(bx + 3.4, innerY + 1, 1, innerH - 2);
+    }
+    // 锻铁铆钉横梁
+    ctx.fillStyle = '#0d1018';
+    ctx.fillRect(innerX + 1, cy - 4.5, innerW - 2, 9);
+    ctx.fillStyle = '#2a3042';
+    ctx.fillRect(innerX + 1, cy - 3.2, innerW - 2, 6.4);
+    ctx.fillStyle = '#5a6884';
+    ctx.fillRect(innerX + 1, cy - 3.2, innerW - 2, 1.1);
+    for (let rx = innerX + 9; rx < innerX + innerW - 7; rx += 12) {
+      ctx.fillStyle = '#73829e';
+      ctx.fillRect(rx, cy - 1, 2, 2);
+    }
+  } else {
+    const spacing = 12;
+    for (let by = innerY + 7; by < innerY + innerH - 5; by += spacing) {
+      ctx.fillStyle = 'rgba(4, 5, 10, 0.72)';
+      ctx.fillRect(innerX + 1, by + 2, innerW - 2, 4);
+      ctx.fillStyle = '#202533';
+      ctx.fillRect(innerX + 1, by, innerW - 2, 4.5);
+      ctx.fillStyle = '#4e5b74';
+      ctx.fillRect(innerX + 1, by + 0.8, innerW - 2, 1.2);
+      ctx.fillStyle = `rgba(255, 76, 106, ${(0.28 * pulse).toFixed(3)})`;
+      ctx.fillRect(innerX + 1, by + 3.4, innerW - 2, 1);
+    }
+    // 锻铁铆钉竖梁
+    ctx.fillStyle = '#0d1018';
+    ctx.fillRect(cx - 4.5, innerY + 1, 9, innerH - 2);
+    ctx.fillStyle = '#2a3042';
+    ctx.fillRect(cx - 3.2, innerY + 1, 6.4, innerH - 2);
+    ctx.fillStyle = '#5a6884';
+    ctx.fillRect(cx - 3.2, innerY + 1, 1.1, innerH - 2);
+    for (let ry = innerY + 9; ry < innerY + innerH - 7; ry += 12) {
+      ctx.fillStyle = '#73829e';
+      ctx.fillRect(cx - 1, ry, 2, 2);
+    }
+  }
+
+  // 3. 沿铁梁蔓延的猩红封印能量丝
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const beamSpan = (isHorizDoor ? innerW : innerH) * 0.36;
+  const beamGrad = isHorizDoor
+    ? ctx.createLinearGradient(cx - beamSpan, cy, cx + beamSpan, cy)
+    : ctx.createLinearGradient(cx, cy - beamSpan, cx, cy + beamSpan);
+  beamGrad.addColorStop(0, 'rgba(255, 58, 92, 0)');
+  beamGrad.addColorStop(0.5, `rgba(255, 68, 102, ${(0.58 * pulse).toFixed(3)})`);
+  beamGrad.addColorStop(1, 'rgba(255, 58, 92, 0)');
+  ctx.strokeStyle = beamGrad;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  if (isHorizDoor) {
+    ctx.moveTo(cx - beamSpan, cy);
+    ctx.lineTo(cx + beamSpan, cy);
+  } else {
+    ctx.moveTo(cx, cy - beamSpan);
+    ctx.lineTo(cx, cy + beamSpan);
+  }
+  ctx.stroke();
+  ctx.restore();
+
+  // 4. 中央暗铁菱形锁印 + 呼吸猩红符文核
+  ctx.translate(cx, cy);
+  ctx.fillStyle = '#0b0d14';
+  ctx.beginPath();
+  ctx.moveTo(0, -8.5);
+  ctx.lineTo(8.5, 0);
+  ctx.lineTo(0, 8.5);
+  ctx.lineTo(-8.5, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#525f7a';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  ctx.globalCompositeOperation = 'lighter';
+  const sealGlow = ctx.createRadialGradient(0, 0, 1, 0, 0, 11 * pulse);
+  sealGlow.addColorStop(0, `rgba(255, 92, 122, ${(0.52 * pulse).toFixed(3)})`);
+  sealGlow.addColorStop(1, 'rgba(255, 58, 92, 0)');
+  ctx.fillStyle = sealGlow;
+  ctx.beginPath();
+  ctx.arc(0, 0, 11 * pulse, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#ff4769';
+  ctx.beginPath();
+  ctx.moveTo(0, -4.4);
+  ctx.lineTo(4.4, 0);
+  ctx.lineTo(0, 4.4);
+  ctx.lineTo(-4.4, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#ffe5ec';
+  ctx.fillRect(-1.2, -1.2, 2.4, 2.4);
+
+  ctx.restore();
+}
+
+/**
+ * 绘制已开启门洞的引导徽记：
+ * - 未探索未知房间：用流动微雾 + 悬浮银蓝星芒罗盘纹章，彻底取代廉价的 '?' 文本
+ * - 隐藏密室：神秘紫辉星眼纹章
+ * - 特殊房间（首领/宝箱/商店/祭坛等）：暗黑金属浮雕底托 + 轻盈浮动徽标
+ */
+export function drawDoorWayfinderEmblem(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  mode: 'unexplored' | 'secret' | 'special',
+  iconText: string,
+  frameColor: string,
+  nowSec: number,
+  phase = 0
+): void {
+  const bob = Math.sin(nowSec * 2.4 + phase) * 1.6;
+  const pulse = 0.82 + Math.sin(nowSec * 2.8 + phase) * 0.18;
+  const rgb = hexToRgbStr(mode === 'unexplored' ? '#9bc2ea' : frameColor);
+
+  ctx.save();
+  ctx.translate(cx, cy + bob);
+
+  if (mode === 'unexplored') {
+    // 1. 门洞内柔和银蓝微雾（暗示前方未知空间，而非生硬问号）
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const drift = Math.sin(nowSec * 1.4 + phase) * 4;
+    const fog = ctx.createRadialGradient(drift * 0.5, 0, 1, 0, 0, 18);
+    fog.addColorStop(0, `rgba(162, 198, 238, ${(0.22 * pulse).toFixed(3)})`);
+    fog.addColorStop(0.55, `rgba(116, 152, 198, ${(0.09 * pulse).toFixed(3)})`);
+    fog.addColorStop(1, 'rgba(116, 152, 198, 0)');
+    ctx.fillStyle = fog;
+    ctx.beginPath();
+    ctx.arc(0, 0, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 2. 极细双层菱形星图框
+    ctx.strokeStyle = `rgba(184, 212, 244, ${(0.34 * pulse).toFixed(3)})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, -8.5);
+    ctx.lineTo(8.5, 0);
+    ctx.lineTo(0, 8.5);
+    ctx.lineTo(-8.5, 0);
+    ctx.closePath();
+    ctx.stroke();
+
+    // 3. 中央四芒探索星标
+    ctx.globalCompositeOperation = 'lighter';
+    const arm = 5.4 * (0.92 + pulse * 0.12);
+    ctx.fillStyle = `rgba(218, 236, 255, ${(0.82 * pulse).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.moveTo(0, -arm);
+    ctx.lineTo(1.5, -1.5);
+    ctx.lineTo(arm, 0);
+    ctx.lineTo(1.5, 1.5);
+    ctx.lineTo(0, arm);
+    ctx.lineTo(-1.5, 1.5);
+    ctx.lineTo(-arm, 0);
+    ctx.lineTo(-1.5, -1.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-1, -1, 2, 2);
+
+    ctx.restore();
+    return;
+  }
+
+  if (mode === 'secret') {
+    // 秘境/隐藏房：紫辉星眼菱形纹章
+    drawSteppedLightPool(ctx, 0, 0, 17 * pulse, rgb, 0.28 * pulse, { blendMode: 'screen' });
+    ctx.fillStyle = 'rgba(12, 8, 24, 0.78)';
+    ctx.beginPath();
+    ctx.moveTo(0, -9);
+    ctx.lineTo(9, 0);
+    ctx.lineTo(0, 9);
+    ctx.lineTo(-9, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = `rgba(220, 140, 255, ${(0.72 * pulse).toFixed(3)})`;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // 神秘星眼轮廓
+    ctx.strokeStyle = '#f0ccff';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-5.5, 0);
+    ctx.quadraticCurveTo(0, -4.5, 5.5, 0);
+    ctx.quadraticCurveTo(0, 4.5, -5.5, 0);
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+    return;
+  }
+
+  // 特殊房间（首领/宝箱/商店/圣坛/上锁等）：暗黑纹章底托 + 精致发光图标
+  drawSteppedLightPool(ctx, 0, 0, 16 * pulse, rgb, 0.24 * pulse, { blendMode: 'screen' });
+  ctx.fillStyle = 'rgba(8, 10, 18, 0.76)';
+  ctx.beginPath();
+  ctx.arc(0, 0, 10.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = frameColor;
+  ctx.globalAlpha = 0.65 * pulse;
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  ctx.font = '900 12px "Noto Sans SC", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(6, 7, 12, 0.85)';
+  ctx.fillText(iconText, 0.8, 1);
+  ctx.fillStyle = frameColor;
+  ctx.fillText(iconText, 0, 0);
 
   ctx.restore();
 }
