@@ -768,6 +768,72 @@ const SPRITE_MATRICES: Record<SpriteId, SpriteMatrix> = {
     ]
   },
 
+  // === Boss 6（沉眠之茧）：茧壳织梦者 · 玛拉 (28x28 回退精灵) ===
+  boss_mara_0: {
+    rows: [
+      '..........##YYYY##..........',
+      '.......##Y##pppp##Y##.......',
+      '.....##Y#ppYYYYYYpp#Y##.....',
+      '....#Y#pp#YWWWWWWY#pp#Y#....',
+      '...#Y#p#Y#WWppppWW#Y#p#Y#...',
+      '..#Y#p#Y#Wp#YYYY#pW#Y#p#Y#..',
+      '.#Y#p#Y#Wp#YWWWWY#pW#Y#p#Y#.',
+      '.#Y#p##Wp#Y#Y##Y#Y#pW##p#Y#.',
+      '..##Y#Wp##YYYYYYYY##pW#Y##..',
+      '...##Wp#pp#mYYYYm#pp#pW##...',
+      '..##pp#ppp#mmYYmm#ppp#pp##..',
+      '.#YY##pppp#mmYYmm#pppp##YY#.',
+      '.#pp#ppppp#mYWWYm#ppppp#pp#.',
+      '..###ppppp#mYWWYm#ppppp###..',
+      '.....#pppp#mYWWYm#pppp#.....',
+      '....#ppppp#mYWWYm#ppppp#....',
+      '....#ppppp#mmYYmm#ppppp#....',
+      '...#pppppp#mmYYmm#pppppp#...',
+      '...#pYYppp#mmYYmm#pppYYp#...',
+      '..#ppYYYYpp#mYYm#ppYYYYpp#..',
+      '..#ppp##ppp#mYYm#ppp##ppp#..',
+      '..##pp..#pp#mYYm#pp#..pp##..',
+      '...##....#p##mm##p#....##...',
+      '..........#..##..#..........',
+      '....##................##....',
+      '...#YY#..............#YY#...',
+      '....##................##....',
+      '............................'
+    ]
+  },
+  boss_mara_1: {
+    rows: [
+      '............................',
+      '..........##YYYY##..........',
+      '.......##Y##pppp##Y##.......',
+      '.....##Y#ppYYYYYYpp#Y##.....',
+      '....#Y#pp#YWWWWWWY#pp#Y#....',
+      '...#Y#p#Y#WWppppWW#Y#p#Y#...',
+      '..#Y#p#Y#Wp#YYYY#pW#Y#p#Y#..',
+      '.#Y#p#Y#Wp#YWWWWY#pW#Y#p#Y#.',
+      '.#Y#p##Wp#Y#YWWY#Y#pW##p#Y#.',
+      '..##Y#Wp##YYYYYYYY##pW#Y##..',
+      '...##Wp#pp#mYYYYm#pp#pW##...',
+      '.##ppp#ppp#mmYYmm#ppp#ppp##.',
+      '#YY###pppp#mmYYmm#pppp###YY#',
+      '.##.#ppppp#mYWWYm#ppppp#.##.',
+      '.....#pppp#mYWWYm#pppp#.....',
+      '....#ppppp#mYWWYm#ppppp#....',
+      '...#pppppp#mYWWYm#pppppp#...',
+      '...#pppppp#mmYYmm#pppppp#...',
+      '..#ppYYppp#mmYYmm#pppYYpp#..',
+      '..#ppYYYYpp#mYYm#ppYYYYpp#..',
+      '..#ppp##ppp#mYYm#ppp##ppp#..',
+      '...#pp..#pp#mYYm#pp#..pp#...',
+      '....#....#p##mm##p#....#....',
+      '..........#..##..#..........',
+      '...##..................##...',
+      '..#YY#................#YY#..',
+      '...##..................##...',
+      '............................'
+    ]
+  },
+
   boss_reaper_1: {
     rows: [
       '...........######...........',
@@ -1582,6 +1648,17 @@ export const THEME_WALL_PALETTES: Record<StageThemeId, ThemeWallPalette> = {
     mortar: '#071018',
     accentGlow: '#5eead4',
     torchFlame: 'soul'
+  },
+  cocoon: {
+    voidBg: '#110a16',
+    wallTop: '#4a2c44',
+    wallTopHi: '#704364',
+    wallFace: '#2b182a',
+    wallFaceLo: '#190d1a',
+    wallBorder: '#e2a856',
+    mortar: '#110814',
+    accentGlow: '#f6c46d',
+    torchFlame: 'fire'
   }
 };
 
@@ -1667,6 +1744,17 @@ export function getGroundTileCanvas(theme: StageThemeId = 'crypt'): HTMLCanvasEl
       accent1: '#18424d',
       accent2: '#2d7a85',
       accent3: '#5eead4'
+    },
+    cocoon: {
+      mortar: '#140b18',
+      stones: ['#301c2f', '#271627', '#3a2338', '#211222'],
+      hi: '#593654',
+      lo: '#1a0e1b',
+      speck1: '#492b45',
+      speck2: '#231324',
+      accent1: '#5c3b20',
+      accent2: '#b37a3a',
+      accent3: '#f6c46d'
     }
   };
 

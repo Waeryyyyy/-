@@ -101,7 +101,8 @@ export type EnemyId =
   | 'boss_warden'
   | 'boss_reaper'
   | 'boss_eye'
-  | 'boss_sirena';
+  | 'boss_sirena'
+  | 'boss_mara';
 
 export type BossEchoId = 'bell_echo' | 'warden_frost';
 
@@ -122,7 +123,7 @@ export interface RoomObjective {
   timeLimit?: number;
 }
 
-export type StageThemeId = 'crypt' | 'ossuary' | 'abyss' | 'rift' | 'tide';
+export type StageThemeId = 'crypt' | 'ossuary' | 'abyss' | 'rift' | 'tide' | 'cocoon';
 
 /** R5a 第 5 层「潮汐回廊」专属涨落潮相位 */
 export type TidePhase = 'ebb' | 'rising' | 'high';
@@ -157,7 +158,7 @@ export interface RoomEventChoice {
 }
 
 export interface RoomEventModalData {
-  roomType: 'altar' | 'cat_den' | 'shop';
+  roomType: 'altar' | 'cat_den' | 'shop' | 'observatory';
   title: string;
   subtitle: string;
   choices: RoomEventChoice[];
@@ -237,6 +238,8 @@ export type SpriteId =
   | 'boss_eye_1'
   | 'boss_sirena_0'
   | 'boss_sirena_1'
+  | 'boss_mara_0'
+  | 'boss_mara_1'
   | 'xp_small'
   | 'xp_medium'
   | 'xp_large'
@@ -642,6 +645,8 @@ export interface HudSnapshot {
   bannedArchetype?: { id: ItemArchetype; name: string; color: string } | null;
   /** R5a 第 5 层潮汐回廊涨落潮相位（非潮汐层为 null） */
   tideState?: { phase: TidePhase; timer: number; duration: number } | null;
+  /** R5b 第 6 层沉眠之茧活体墙愈合倒计时与封门膜状态 */
+  cocoonState?: { active: boolean; sealed: boolean; timer: number; hp: number; maxHp: number } | null;
 }
 
 export type MetaTalentId = 'meta_hp' | 'meta_might' | 'meta_speed' | 'meta_xp' | 'meta_cat';
@@ -666,7 +671,9 @@ export interface MetaSaveData {
   techLevels?: Partial<Record<UpgradeItemId, number>>;
   /** R3 第一幕通关标记（首次击败第 3 层卡尔萨斯置 true，点亮营地裂隙之门） */
   act1Cleared?: boolean;
-  /** R3 预留主线标记：第 6 层逆星观测站抉择（null=尚未触发） */
+  /** R5b 第二幕通关标记（首次击败第 6 层茧壳织梦者·玛拉置 true） */
+  act2Cleared?: boolean;
+  /** R5b 主线关键抉择：第 6 层逆星观测站抉择（true=保留重启 / false=断电拆解 / null=尚未触发） */
   observatorySpared?: boolean | null;
   /** R3 预留主线标记：已解锁结局 ID 列表 */
   endingsUnlocked?: string[];

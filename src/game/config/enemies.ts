@@ -129,6 +129,19 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     xpValue: 420,
     knockbackResist: 0.96,
     isBoss: true
+  },
+  boss_mara: {
+    id: 'boss_mara',
+    name: '茧壳织梦者 · 玛拉',
+    spriteFrames: ['boss_mara_0', 'boss_mara_1'],
+    baseHp: 6800,
+    speed: 108,
+    damage: 31,
+    radius: 35,
+    scale: 3.7,
+    xpValue: 500,
+    knockbackResist: 0.96,
+    isBoss: true
   }
 };
 
@@ -262,34 +275,65 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
     };
   }
 
-  const endlessSirena = stageNumber % 2 === 1;
+  if (stageNumber === 6) {
+    return {
+      enemyCountMin: 15, 
+      enemyCountMax: 20,
+      hpMultiplier: scaleFactor * 1.26,
+      pool: [
+        { id: 'bat', weight: 4 },
+        { id: 'skeleton', weight: 5 },
+        { id: 'knight', weight: 4 },
+        { id: 'acolyte', weight: 2 }
+      ],
+      bossConfig: {
+        id: 'boss_mara',
+        name: '茧壳织梦者 · 玛拉',
+        hp: 6800,
+        scale: 3.7,
+        radius: 35,
+        adds: ['bat', 'acolyte']
+      }
+    };
+  }
+
+  const endlessMod = stageNumber % 3;
   return {
     enemyCountMin: Math.min(18, 9 + stageNumber),
     enemyCountMax: Math.min(24, 14 + stageNumber),
-    hpMultiplier: scaleFactor * 1.24,
+    hpMultiplier: scaleFactor * 1.26,
     pool: [
       { id: 'bat', weight: 3 },
       { id: 'skeleton', weight: 5 },
       { id: 'knight', weight: 4 },
       { id: 'acolyte', weight: 2 }
     ],
-    bossConfig: endlessSirena
+    bossConfig: endlessMod === 0
       ? {
-          id: 'boss_sirena',
-          name: `溺海唱诗长 · 深潮回响 (${stageNumber}层)`,
-          hp: Math.round(5600 + (stageNumber - 5) * 1650),
+          id: 'boss_mara',
+          name: `茧壳织梦者 · 织梦回响 (${stageNumber}层)`,
+          hp: Math.round(6800 + (stageNumber - 6) * 1750),
           scale: 3.7,
           radius: 35,
           adds: ['bat', 'acolyte']
         }
-      : {
-          id: 'boss_eye',
-          name: `尤格之瞳 · 深潮显形 (${stageNumber}层)`,
-          hp: Math.round(5600 + (stageNumber - 5) * 1650),
-          scale: 3.7,
-          radius: 36,
-          adds: ['skeleton', 'knight']
-        }
+      : endlessMod === 1
+        ? {
+            id: 'boss_sirena',
+            name: `溺海唱诗长 · 深潮回响 (${stageNumber}层)`,
+            hp: Math.round(6800 + (stageNumber - 6) * 1750),
+            scale: 3.7,
+            radius: 35,
+            adds: ['bat', 'acolyte']
+          }
+        : {
+            id: 'boss_eye',
+            name: `尤格之瞳 · 深潮显形 (${stageNumber}层)`,
+            hp: Math.round(6800 + (stageNumber - 6) * 1750),
+            scale: 3.7,
+            radius: 36,
+            adds: ['skeleton', 'knight']
+          }
   };
 }
 

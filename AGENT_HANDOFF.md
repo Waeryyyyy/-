@@ -1,6 +1,6 @@
 # 《暗夜星烬 · Ember Survivors》Agent 协作对接文档
 
-> 最后更新：2026-12-24（基于最新远端提交 `2f2c3c5`：R1~R3 全部已合并推云；最新接班总览见 [GEMINI_HANDOFF_CURRENT.md](./GEMINI_HANDOFF_CURRENT.md)）
+> 最后更新：2026-12-24（本地演进基线：R1~R4 已推云；R5a `backup-r5a` 潮汐回廊与 R5b `backup-r5b` 沉眠之茧已本地提交并备份单文件，待验收后推云；最新接班总览见 [GEMINI_HANDOFF_CURRENT.md](./GEMINI_HANDOFF_CURRENT.md)）
 > **整合推进路线与双线分工大纲**：请先阅读 [ROADMAP_SYNC.md](./ROADMAP_SYNC.md)（R1~R7 批次排期、验收标准；**自 R1 起 Gemini 桌面端负责主力代码施工与美术出图，Antigravity 负责架构把关、审查验收、构建测试与同步推送**）。
 > 交流与注释规范：简体中文（代码标识符保持标准英文命名，注释与文档使用简体中文）
 > 线上地址（GitHub Pages）：`https://waeryyyyy.github.io/-/`

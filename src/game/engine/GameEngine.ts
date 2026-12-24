@@ -245,7 +245,7 @@ export class GameEngine {
   private roomTransitionGrace = 0;
   private eventCooldown = 0;
   private enemyTrapTick = 0;
-  private activeEventType: 'altar' | 'cat_den' | 'shop' | null = null;
+  private activeEventType: 'altar' | 'cat_den' | 'shop' | 'observatory' | null = null;
   private bossEchoes: BossEchoId[] = [];
   private runEndedCommitted = false;
   private metaSave: MetaSaveData = loadMetaSave();
@@ -313,6 +313,16 @@ export class GameEngine {
   private tidePhase: TidePhase = 'ebb';
   private tideTimer = 0;
   private static readonly TIDE_DURATIONS: Record<TidePhase, number> = { ebb: 11, rising: 3, high: 9 };
+  // R5b 第 6 层「沉眠之茧」活体墙愈合封门与逆星中枢抉择
+  private cocoonSealActive = false;
+  private cocoonSealed = false;
+  private cocoonSealTimer = 0;
+  private cocoonSealHp = 0;
+  private cocoonSealMaxHp = 120;
+  private cocoonHitCooldown = 0;
+  private observatorySpared: boolean | null = null;
+  private observatoryEventDone = false;
+  private static readonly COCOON_SEAL_TIME = 18;
 
   /** [PLACEHOLDER · 待试玩] 猫扑技能冷却（秒），假设：每间房可用 1 次左右 */
   private static readonly CAT_SKILL_COOLDOWN = 6;
@@ -1306,6 +1316,18 @@ export class GameEngine {
     this.tidePhase = rawTide === 'ebb' || rawTide === 'rising' || rawTide === 'high' ? rawTide : 'ebb';
     const rawTideTimer = Number(flags.tideTimer);
     this.tideTimer = Number.isFinite(rawTideTimer) && rawTideTimer >= 0 ? rawTideTimer : 0;
+    // R5b 沉眠之茧活体墙与逆星中枢抉择复原（旧档缺失时明确给默认值）
+    this.cocoonSealActive = Boolean(flags.cocoonSealActive);
+    this.cocoonSealed = Boolean(flags.cocoonSealed);
+    const rawCocoonTimer = Number(flags.cocoonSealTimer);
+    this.cocoonSealTimer = Number.isFinite(rawCocoonTimer) && rawCocoonTimer >= 0 ? rawCocoonTimer : 0;
+    const rawCocoonMax = Number(flags.cocoonSealMaxHp);
+    this.cocoonSealMaxHp = Number.isFinite(rawCocoonMax) && rawCocoonMax > 0 ? rawCocoonMax : 120;
+    const rawCocoonHp = Number(flags.cocoonSealHp);
+    this.cocoonSealHp = Number.isFinite(rawCocoonHp) && rawCocoonHp >= 0 ? rawCocoonHp : (this.cocoonSealed ? this.cocoonSealMaxHp : 0);
+    this.cocoonHitCooldown = 0;
+    this.observatorySpared = typeof flags.observatorySpared === 'boolean' ? flags.observatorySpared : null;
+    this.observatoryEventDone = Boolean(flags.observatoryEventDone);
     this.isDailyRun = slot === 'daily' ? true : Boolean(saved.isDailyRun);
     this.hitStopUntilMs = 0;
     this.trauma = 0;
@@ -1537,7 +1559,14 @@ export class GameEngine {
         activeVow: this.activeVowId,
         ...(this.bannedArchetype ? { bannedArchetype: this.bannedArchetype } : {}),
         tidePhase: this.tidePhase,
-        tideTimer: Number(this.tideTimer.toFixed(2))
+        tideTimer: Number(this.tideTimer.toFixed(2)),
+        cocoonSealActive: this.cocoonSealActive,
+        cocoonSealed: this.cocoonSealed,
+        cocoonSealTimer: Number(this.cocoonSealTimer.toFixed(2)),
+        cocoonSealHp: Math.round(this.cocoonSealHp),
+        cocoonSealMaxHp: this.cocoonSealMaxHp,
+        ...(this.observatorySpared !== null ? { observatorySpared: this.observatorySpared } : {}),
+        observatoryEventDone: this.observatoryEventDone
       },
       enemies: this.enemies.slice(0, 120).map((e) => ({
         configId: e.configId,
@@ -1617,6 +1646,84 @@ export class GameEngine {
       } else {
         this.tidePhase = 'ebb';
         this.triggerAlert('✦ 落潮退去！移速 +8%，科技强度 +18%');
+      }
+    }
+  }
+
+  private isCocoonStage(): boolean {
+    return this.stage.theme === 'cocoon';
+  }
+
+  private resetRoomCocoon(room: RoomData): void {
+    if (this.isCocoonStage() && room.type === 'combat' && !room.cleared) {
+      this.cocoonSealActive = true;
+      this.cocoonSealed = false;
+      this.cocoonSealTimer = GameEngine.COCOON_SEAL_TIME;
+      this.cocoonSealHp = 0;
+    } else {
+      this.cocoonSealActive = false;
+      this.cocoonSealed = false;
+      this.cocoonSealTimer = 0;
+      this.cocoonSealHp = 0;
+    }
+    this.cocoonHitCooldown = 0;
+  }
+
+  private triggerCocoonSeal(alertText?: string): void {
+    this.cocoonSealActive = true;
+    this.cocoonSealed = true;
+    this.cocoonSealTimer = 0;
+    this.cocoonSealHp = this.cocoonSealMaxHp;
+    this.sound.playNova();
+    this.triggerAlert(alertText ?? '🕸 活体岩壁已愈合出口！攻击或按 E 撕开琥珀茧膜！');
+  }
+
+  private updateCocoonSeal(dt: number): void {
+    if (!this.isCocoonStage()) return;
+    if (this.cocoonHitCooldown > 0) {
+      this.cocoonHitCooldown = Math.max(0, this.cocoonHitCooldown - dt);
+    }
+    const room = this.getCurrentRoom();
+    if (this.cocoonSealActive && !this.cocoonSealed) {
+      if (room.cleared) {
+        this.cocoonSealActive = false;
+        this.cocoonSealTimer = 0;
+        return;
+      }
+      this.cocoonSealTimer = Math.max(0, this.cocoonSealTimer - dt);
+      if (this.cocoonSealTimer <= 0) {
+        this.triggerCocoonSeal();
+      }
+      return;
+    }
+    if (this.cocoonSealed) {
+      const halfW = room.width / 2;
+      const halfH = room.height / 2;
+      const nearDoor =
+        (room.doors.up && Math.abs(this.player.x) <= DOOR_HALF_WIDTH + 56 && this.player.y <= -halfH + 110) ||
+        (room.doors.down && Math.abs(this.player.x) <= DOOR_HALF_WIDTH + 56 && this.player.y >= halfH - 110) ||
+        (room.doors.left && Math.abs(this.player.y) <= DOOR_HALF_WIDTH + 56 && this.player.x <= -halfW + 110) ||
+        (room.doors.right && Math.abs(this.player.y) <= DOOR_HALF_WIDTH + 56 && this.player.x >= halfW - 110);
+      const nearCenter = Math.hypot(this.player.x, this.player.y) <= 105;
+      const pressingTear = this.keys.has('e') || this.isPlayerFiringNow || this.mouseFiring;
+      if (pressingTear && (nearDoor || (room.cleared && nearCenter)) && this.cocoonHitCooldown <= 0) {
+        this.cocoonHitCooldown = 0.28;
+        this.cocoonSealHp = Math.max(0, this.cocoonSealHp - 40);
+        this.sound.playHit();
+        this.spawnParticles(this.player.x, this.player.y - 12, '#f59e0b', 10, 140);
+        this.spawnFloatingText(
+          this.player.x,
+          this.player.y - 34,
+          this.cocoonSealHp > 0 ? `撕裂茧膜 -40 (${this.cocoonSealHp})` : '茧膜破裂！',
+          '#fcd34d',
+          1.12
+        );
+        if (this.cocoonSealHp <= 0) {
+          this.cocoonSealed = false;
+          this.cocoonSealActive = false;
+          this.sound.playChest();
+          this.triggerAlert('✨ 琥珀茧膜已撕裂，出口重新开启！');
+        }
       }
     }
   }
@@ -1926,6 +2033,13 @@ export class GameEngine {
     this.act1ClearAfterLevelUps = false;
     this.tidePhase = 'ebb';
     this.tideTimer = 0;
+    this.cocoonSealActive = false;
+    this.cocoonSealed = false;
+    this.cocoonSealTimer = 0;
+    this.cocoonSealHp = 0;
+    this.cocoonHitCooldown = 0;
+    this.observatorySpared = null;
+    this.observatoryEventDone = false;
     this.levelRerollCount = 0;
     this.unlockLorePage('page_1');
     if (isRiftStart) {
@@ -2662,6 +2776,7 @@ export class GameEngine {
     }
 
     this.updateTideCycle(dt);
+    this.updateCocoonSeal(dt);
     this.updatePlayer(dt);
     this.updateManualShooting(dt);
     this.updateCatCompanion(dt);
@@ -2877,6 +2992,16 @@ export class GameEngine {
           this.sound.playHit();
           this.triggerAlert('🔒 这扇门上了锁：需要 1 把钥匙（木箱与精英守卫可能掉落，黑市也有售）');
         }
+      } else if (this.cocoonSealed) {
+        const atDoor =
+          (room.doors.up && Math.abs(this.player.x) <= DOOR_HALF_WIDTH - 6 && this.player.y <= -halfH + r + 4) ||
+          (room.doors.down && Math.abs(this.player.x) <= DOOR_HALF_WIDTH - 6 && this.player.y >= halfH - r - 4) ||
+          (room.doors.left && Math.abs(this.player.y) <= DOOR_HALF_WIDTH - 6 && this.player.x <= -halfW + r + 4) ||
+          (room.doors.right && Math.abs(this.player.y) <= DOOR_HALF_WIDTH - 6 && this.player.x >= halfW - r - 4);
+        if (atDoor && this.bossAlertTimer <= 0) {
+          this.sound.playHit();
+          this.triggerAlert(`🕸 出口被琥珀茧膜封堵！攻击或按 E 撕开茧膜（剩余 ${Math.ceil(this.cocoonSealHp)} HP）`);
+        }
       } else if (room.doors.up && Math.abs(this.player.x) <= DOOR_HALF_WIDTH - 6 && this.player.y <= -halfH + r + 2) {
         if (this.player.y <= -halfH + 4) {
           this.transitionToAdjacentRoom('up');
@@ -2901,8 +3026,9 @@ export class GameEngine {
     }
 
     // 边界墙限位（在可通行门洞范围外阻挡）
-    const inHorzDoor = room.cleared && Math.abs(this.player.x) <= DOOR_HALF_WIDTH - 10;
-    const inVertDoor = room.cleared && Math.abs(this.player.y) <= DOOR_HALF_WIDTH - 10;
+    const doorsOpen = room.cleared && !this.cocoonSealed;
+    const inHorzDoor = doorsOpen && Math.abs(this.player.x) <= DOOR_HALF_WIDTH - 10;
+    const inVertDoor = doorsOpen && Math.abs(this.player.y) <= DOOR_HALF_WIDTH - 10;
 
     if (!(inHorzDoor && room.doors.up)) {
       this.player.y = Math.max(-halfH + r, this.player.y);
@@ -3052,6 +3178,7 @@ export class GameEngine {
     this.camY = this.player.y;
     this.roomTransitionGrace = 0.35;
     this.resetRailCharge();
+    this.resetRoomCocoon(nextRoom);
     this.eldritchSystem.enterRoom(
       nextRoom.type,
       nextRoom.cleared,
@@ -3233,6 +3360,9 @@ export class GameEngine {
       } else if (b.id === 'boss_sirena') {
         this.triggerAlert(`🌊 「${b.name}」轻声吟唱：“……嘘，别怕，潮水会把所有钟声都吞没。”`);
         this.sayCat('喵呜!!别唱催眠曲!');
+      } else if (b.id === 'boss_mara') {
+        this.triggerAlert(`🦋 「${b.name}」轻声低语：“……外面那么冷，让我替你们缝一床不会醒来的梦吧。”`);
+        this.sayCat('喵呜!!别把我包进茧里!');
       } else {
         this.triggerAlert(`☠ 本层首领「${b.name}」挡住了去路！`);
         this.sayCat('喵!!大Boss!');
@@ -3444,7 +3574,51 @@ export class GameEngine {
 
   private checkRoomEventTrigger(): void {
     const room = this.getCurrentRoom();
-    if (room.eventUsed || this.eventCooldown > 0) return;
+    if (this.eventCooldown > 0) return;
+    // R5b 第 6 层起始房北侧：逆星中枢密室 · 零号差分机「赫耳墨斯」关键抉择
+    if (
+      this.isCocoonStage() &&
+      room.type === 'start' &&
+      !this.observatoryEventDone &&
+      Math.hypot(this.player.x, this.player.y - -140) <= 54
+    ) {
+      this.activeEventType = 'observatory';
+      const choices: RoomEventChoice[] = [
+        {
+          id: 'observatory_spare',
+          title: '保留并重启「零号差分机 · 赫耳墨斯」',
+          badge: '主线抉择 · 观测',
+          badgeColor: '#6ce8ff',
+          description:
+            '保留逆星观测站核心，获得 +1 禁械蓝图与 +15 生命，并在后续第 7~9 层开启「黄铜观测」主线分支。'
+        },
+        {
+          id: 'observatory_destroy',
+          title: '彻底断电拆解逆星中枢',
+          badge: '主线抉择 · 篝火',
+          badgeColor: '#ffd166',
+          description:
+            '拆解黄铜主机，立刻获得 +2 禁械蓝图、💎 80 星烬魂晶与 +25 生命，由人间篝火独自面对终幕。'
+        },
+        {
+          id: 'leave',
+          title: '暂缓决定，稍后再回来查看',
+          badge: '稍后抉择',
+          badgeColor: '#9e95b5',
+          description: '离开黄铜控制台，稍后仍可在第 6 层起始房北侧再次互动。'
+        }
+      ];
+      this.setPhase('event');
+      this.callbacks.onRoomEvent({
+        roomType: 'observatory',
+        title: '⚙ 逆星中枢密室 · 零号差分机「赫耳墨斯」',
+        subtitle:
+          '半埋在琥珀茧壁中的黄铜主机仍在微弱滴答作响：“后来者，请决定观测站的去留——你的选择将改写终幕。”',
+        choices
+      });
+      return;
+    }
+    if (room.eventUsed) return;
     if (room.type !== 'altar' && room.type !== 'cat_den' && room.type !== 'shop') return;
     if (Math.hypot(this.player.x, this.player.y) > 48) return;
 
@@ -3716,6 +3890,32 @@ export class GameEngine {
       }
       this.emitHud();
       this.setPhase('playing');
+    } else if (this.activeEventType === 'observatory') {
+      this.activeEventType = null;
+      this.observatoryEventDone = true;
+      this.unlockLorePage('page_16');
+      this.sound.playChest();
+      if (choiceId === 'observatory_spare') {
+        this.observatorySpared = true;
+        this.metaSave.observatorySpared = true;
+        saveMetaData(this.metaSave);
+        this.grantTechBlueprint(1, '重启零号差分机');
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.applyVowHeal(15));
+        this.sayCat('喵~黄铜机器醒过来啦!');
+        this.callbacks.onChestOpened('⚙ 已保留并重启逆星观测站：获得 1 份禁械蓝图与 15 生命！');
+      } else if (choiceId === 'observatory_destroy') {
+        this.observatorySpared = false;
+        this.metaSave.observatorySpared = false;
+        saveMetaData(this.metaSave);
+        this.grantTechBlueprint(2, '拆解逆星中枢');
+        this.metaSave.shards += 80;
+        saveMetaData(this.metaSave);
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.applyVowHeal(25));
+        this.sayCat('喵!烤火才最暖和!');
+        this.callbacks.onChestOpened('🔥 已断电拆解逆星中枢：获得 2 份禁械蓝图、💎 80 魂晶与 25 生命！');
+      }
+      this.emitHud();
+      this.setPhase('playing');
     }
 
     this.saveCurrentRun();
@@ -3733,9 +3933,16 @@ export class GameEngine {
       this.unlockLorePage('page_8');
     } else if (nextNum === 5) {
       this.unlockLorePage('page_13');
+    } else if (nextNum === 6) {
+      this.unlockLorePage('page_15');
     }
     this.tidePhase = 'ebb';
     this.tideTimer = 0;
+    this.cocoonSealActive = false;
+    this.cocoonSealed = false;
+    this.cocoonSealTimer = 0;
+    this.cocoonSealHp = 0;
+    this.cocoonHitCooldown = 0;
     this.stage = generateStage(nextNum, this.runSeed);
     this.sound.playPortal();
     this.enemies = [];
@@ -4976,6 +5183,15 @@ export class GameEngine {
                 this.spawnEnemyProjectile(e.x, e.y, baseAng + k * 0.22, 230, e.damage * 0.76, 'orb', 6.8);
               }
               this.spawnHazard('shock_ring', e.x, e.y, 128, e.damage * 0.7, 0.55);
+            } else if (e.configId === 'boss_mara') {
+              const wingSpin = (this.elapsedSeconds % 1.8) * 0.6;
+              for (let s = 0; s < 12; s++) {
+                const ang = baseAng + (s * Math.PI * 2) / 12 + wingSpin;
+                this.spawnEnemyProjectile(e.x, e.y, ang, 188, e.damage * 0.74, 'orb', 7.2);
+              }
+              this.spawnHazard('poison_pool', this.player.x + 28, this.player.y - 18, 66, e.damage * 0.52, 4.2);
+              this.spawnHazard('poison_pool', this.player.x - 28, this.player.y + 22, 66, e.damage * 0.52, 4.2);
+              this.spawnHazard('shock_ring', e.x, e.y, 134, e.damage * 0.72, 0.55);
             } else if (e.configId === 'boss_reaper') {
               for (let s = 0; s < 12; s++) {
                 const ang = baseAng + (s * Math.PI * 2) / 12;
@@ -5347,6 +5563,20 @@ export class GameEngine {
           if (nextStage === 2) {
             this.triggerAlert('🌊 塞壬娜拉动星潮！回廊潮汐相位强行逆转！');
           }
+        } else if (enemy.configId === 'boss_mara' && this.isCocoonStage()) {
+          this.triggerCocoonSeal(
+            nextStage === 1
+              ? BOSS_PHASE_LINES.boss_mara
+              : '🕸 玛拉再次织下厚重琥珀茧膜封锁出口！'
+          );
+          this.novas.push({
+            x: enemy.x,
+            y: enemy.y,
+            maxRadius: 210,
+            timer: 0.5,
+            maxTimer: 0.5,
+            color: '#f59e0b'
+          });
         }
         if (nextStage === 1) {
           const phaseLine = BOSS_PHASE_LINES[enemy.configId];
@@ -5567,6 +5797,12 @@ export class GameEngine {
         this.unlockLorePage('page_10');
       } else if (this.stage.stageNumber === 5) {
         this.unlockLorePage('page_14');
+      } else if (this.stage.stageNumber === 6) {
+        this.unlockLorePage('page_17');
+        if (!this.metaSave.act2Cleared) {
+          this.metaSave.act2Cleared = true;
+          saveMetaData(this.metaSave);
+        }
       }
 
       if (this.stage.stageNumber === 3 && !this.endlessMode) {
@@ -5584,8 +5820,8 @@ export class GameEngine {
         return;
       }
 
-      if (this.stage.stageNumber === 5 && !this.endlessMode) {
-        // R5a 第 5 层「潮汐回廊」通关：先发完待选升级，再进入第二幕上突破结算
+      if (this.stage.stageNumber === 6 && !this.endlessMode) {
+        // R5b 第 6 层「沉眠之茧」第二幕通关：先发完待选升级，再进入突破结算
         if ((this.player.pendingLevelUps ?? 0) > 0) {
           this.victoryAfterLevelUps = true;
           this.tryOpenPendingLevelUps();
@@ -5602,6 +5838,8 @@ export class GameEngine {
       this.portalArmTimer = 1.0;
       if (this.stage.stageNumber === 4 && !this.endlessMode) {
         this.triggerAlert('✨ 击破裂隙投影！踏入中央传送门深入第 5 层「潮汐回廊」');
+      } else if (this.stage.stageNumber === 5 && !this.endlessMode) {
+        this.triggerAlert('✨ 平息潮汐安眠曲！踏入中央传送门深入第 6 层「沉眠之茧」');
       } else {
         this.triggerAlert(`✨ 击败首领！踏入中央传送门前往第 ${this.stage.stageNumber + 1} 层`);
       }
@@ -6541,6 +6779,16 @@ export class GameEngine {
             duration: this.getTidePhaseDuration(this.tidePhase)
           }
         : null,
+      cocoonState:
+        this.isCocoonStage() && (this.cocoonSealActive || this.cocoonSealed)
+          ? {
+              active: this.cocoonSealActive,
+              sealed: this.cocoonSealed,
+              timer: this.cocoonSealTimer,
+              hp: this.cocoonSealHp,
+              maxHp: this.cocoonSealMaxHp
+            }
+          : null,
       activeBoss: boss
         ? {
             name: bossTitle,
@@ -7005,7 +7253,7 @@ export class GameEngine {
         ? Math.round(enemy.radius * 4.05)
         : Math.round(enemy.radius * 4.0);
       const enemyAnchorY =
-        enemy.configId === 'boss_eye' || enemy.configId === 'boss_sirena' ? 0.5 : enemy.configId === 'bat' ? 0.54 : 0.64;
+        enemy.configId === 'boss_eye' || enemy.configId === 'boss_sirena' || enemy.configId === 'boss_mara' ? 0.5 : enemy.configId === 'bat' ? 0.54 : 0.64;
       const isHitFlashing = enemy.hitFlashTimer > 0;
       const isWindupFlashing = enemy.aiState === 'windup' && enemy.configId !== 'acolyte';
       const enemyFlashColor = isHitFlashing
@@ -7535,6 +7783,62 @@ export class GameEngine {
         ctx.restore();
       }
 
+      // R5b 第 6 层「沉眠之茧」逆星中枢黄铜控制台与活体茧膜封门渲染
+      if (theme === 'cocoon') {
+        const rHalfW = room.width / 2;
+        const rHalfH = room.height / 2;
+        ctx.save();
+        if (room.type === 'start') {
+          const cx = 0;
+          const cy = -140;
+          const pulse = 0.72 + Math.sin(nowSec * 4.2) * 0.25;
+          ctx.fillStyle = this.observatoryEventDone ? 'rgba(110, 128, 148, 0.35)' : `rgba(108, 232, 255, ${(0.22 * pulse).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 38, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = this.observatoryEventDone ? '#788496' : '#f59e0b';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(cx - 24, cy - 18, 48, 36);
+          ctx.fillStyle = this.observatoryEventDone ? '#262d38' : '#2a2216';
+          ctx.fillRect(cx - 22, cy - 16, 44, 32);
+          ctx.fillStyle = this.observatoryEventDone ? '#8fa1b5' : '#6ce8ff';
+          ctx.fillRect(cx - 14, cy - 9, 28, 12);
+          ctx.fillStyle = this.observatoryEventDone ? '#9ca3af' : '#fcd34d';
+          ctx.font = 'bold 12px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(
+            this.observatoryEventDone
+              ? this.observatorySpared ? '⚙ 赫耳墨斯 · 已重启' : '🔥 逆星中枢 · 已拆解'
+              : '⚙ 零号差分机 · 走近抉择',
+            cx,
+            cy - 26
+          );
+        }
+        if (this.cocoonSealed) {
+          const sealPulse = 0.65 + Math.sin(nowSec * 6.5) * 0.25;
+          ctx.fillStyle = `rgba(217, 119, 6, ${(0.42 * sealPulse).toFixed(3)})`;
+          ctx.strokeStyle = '#fcd34d';
+          ctx.lineWidth = 3;
+          if (room.doors.up) {
+            ctx.fillRect(-DOOR_HALF_WIDTH, -rHalfH - 6, DOOR_HALF_WIDTH * 2, 22);
+            ctx.strokeRect(-DOOR_HALF_WIDTH, -rHalfH - 6, DOOR_HALF_WIDTH * 2, 22);
+          }
+          if (room.doors.down) {
+            ctx.fillRect(-DOOR_HALF_WIDTH, rHalfH - 16, DOOR_HALF_WIDTH * 2, 22);
+            ctx.strokeRect(-DOOR_HALF_WIDTH, rHalfH - 16, DOOR_HALF_WIDTH * 2, 22);
+          }
+          if (room.doors.left) {
+            ctx.fillRect(-rHalfW - 6, -DOOR_HALF_WIDTH, 22, DOOR_HALF_WIDTH * 2);
+            ctx.strokeRect(-rHalfW - 6, -DOOR_HALF_WIDTH, 22, DOOR_HALF_WIDTH * 2);
+          }
+          if (room.doors.right) {
+            ctx.fillRect(rHalfW - 16, -DOOR_HALF_WIDTH, 22, DOOR_HALF_WIDTH * 2);
+            ctx.strokeRect(rHalfW - 16, -DOOR_HALF_WIDTH, 22, DOOR_HALF_WIDTH * 2);
+          }
+        }
+        ctx.restore();
+      }
+
       if (!this.webglStage.isReady()) {
         const ambientColor =
           theme === 'ossuary'
@@ -7545,6 +7849,8 @@ export class GameEngine {
             ? '#8fe6e8'
             : theme === 'tide'
             ? '#5eead4'
+            : theme === 'cocoon'
+            ? '#fbbf24'
             : '#e6bc6a';
         const rHalfW = room.width / 2;
         const rHalfH = room.height / 2;
@@ -7719,6 +8025,8 @@ export class GameEngine {
               ? [0.68, 0.54, 1.0]
               : theme === 'tide'
               ? [0.36, 0.92, 0.84]
+              : theme === 'cocoon'
+              ? [0.96, 0.68, 0.24]
               : [1.0, 0.70, 0.30];
           this.pushWorldLight(lights, dx, dy, 152, col[0], col[1], col[2], 0.88, camWorldX, camWorldY, effectiveScale, 0.9);
         }
@@ -8325,7 +8633,7 @@ export class GameEngine {
   private renderExtraThemeV4Floor(
     ctx: CanvasRenderingContext2D,
     room: RoomData,
-    theme: 'ossuary' | 'abyss' | 'rift' | 'tide'
+    theme: 'ossuary' | 'abyss' | 'rift' | 'tide' | 'cocoon'
   ): boolean {
     const floorPattern = getThemeV4FloorPattern(ctx, theme);
     if (!floorPattern) return false;
@@ -8338,7 +8646,7 @@ export class GameEngine {
     if (cacheCtx && this.floorCacheCanvas) {
       if (this.floorCacheKey !== cacheKey) {
         const baseFill =
-          theme === 'ossuary' ? '#1a2736' : theme === 'abyss' ? '#1c1218' : theme === 'tide' ? '#0c1a26' : '#14182a';
+          theme === 'ossuary' ? '#1a2736' : theme === 'abyss' ? '#1c1218' : theme === 'tide' ? '#0c1a26' : theme === 'cocoon' ? '#1c1510' : '#14182a';
         const centerRgb =
           theme === 'ossuary'
             ? '143, 230, 232'
@@ -8346,6 +8654,8 @@ export class GameEngine {
             ? '232, 92, 56'
             : theme === 'tide'
             ? '94, 234, 212'
+            : theme === 'cocoon'
+            ? '245, 178, 72'
             : '123, 245, 255';
         const bctx = cacheCtx;
         bctx.save();
@@ -8486,7 +8796,7 @@ export class GameEngine {
   private renderExtraThemeV4TopWall(
     ctx: CanvasRenderingContext2D,
     room: RoomData,
-    theme: 'ossuary' | 'abyss' | 'rift' | 'tide',
+    theme: 'ossuary' | 'abyss' | 'rift' | 'tide' | 'cocoon',
     nowSec: number
   ): void {
     const frameImg = getThemeV4Image(theme, 'frame');
@@ -8509,7 +8819,7 @@ export class GameEngine {
     this.drawHorizMirrorTiled(ctx, frameImg, -hw - wt, hw + wt, frameTopY, frameH);
     ctx.restore();
 
-    // 墙龛动态微光（魂火 / 血焰 / 星灯）
+    // 墙龛动态微光（魂火 / 血焰 / 星灯 / 琥珀）
     const glowRgb =
       theme === 'ossuary'
         ? '143, 230, 232'
@@ -8517,6 +8827,8 @@ export class GameEngine {
         ? '255, 92, 56'
         : theme === 'tide'
         ? '94, 234, 212'
+        : theme === 'cocoon'
+        ? '245, 178, 72'
         : '123, 245, 255';
     const ratios =
       theme === 'ossuary'
@@ -8538,7 +8850,7 @@ export class GameEngine {
   private renderExtraThemeV4Walls(
     ctx: CanvasRenderingContext2D,
     room: RoomData,
-    theme: 'ossuary' | 'abyss' | 'rift' | 'tide',
+    theme: 'ossuary' | 'abyss' | 'rift' | 'tide' | 'cocoon',
     nowSec: number
   ): boolean {
     const frameImg = getThemeV4Image(theme, 'frame');
@@ -8552,13 +8864,13 @@ export class GameEngine {
     const flicker = 0.88 + Math.sin(nowSec * 8.2) * 0.12;
 
     const underlayColor =
-      theme === 'ossuary' ? '#111a24' : theme === 'abyss' ? '#160d12' : theme === 'tide' ? '#08121b' : '#101222';
+      theme === 'ossuary' ? '#111a24' : theme === 'abyss' ? '#160d12' : theme === 'tide' ? '#08121b' : theme === 'cocoon' ? '#140e0a' : '#101222';
     const bottomBaseColor =
-      theme === 'ossuary' ? '#172330' : theme === 'abyss' ? '#1c1015' : theme === 'tide' ? '#0f202e' : '#15182e';
+      theme === 'ossuary' ? '#172330' : theme === 'abyss' ? '#1c1015' : theme === 'tide' ? '#0f202e' : theme === 'cocoon' ? '#241910' : '#15182e';
     const bottomRimColor =
-      theme === 'ossuary' ? '#2c4154' : theme === 'abyss' ? '#3d1d22' : theme === 'tide' ? '#254a61' : '#2e335c';
+      theme === 'ossuary' ? '#2c4154' : theme === 'abyss' ? '#3d1d22' : theme === 'tide' ? '#254a61' : theme === 'cocoon' ? '#5c3c1b' : '#2e335c';
     const bottomEdgeColor =
-      theme === 'ossuary' ? '#090f16' : theme === 'abyss' ? '#0b0608' : theme === 'tide' ? '#060c12' : '#090a14';
+      theme === 'ossuary' ? '#090f16' : theme === 'abyss' ? '#0b0608' : theme === 'tide' ? '#060c12' : theme === 'cocoon' ? '#0d0805' : '#090a14';
     const glowRgb =
       theme === 'ossuary'
         ? '143, 230, 232'
@@ -8566,6 +8878,8 @@ export class GameEngine {
         ? '255, 92, 56'
         : theme === 'tide'
         ? '94, 234, 212'
+        : theme === 'cocoon'
+        ? '245, 178, 72'
         : '123, 245, 255';
 
     ctx.save();
@@ -8637,7 +8951,7 @@ export class GameEngine {
   private renderExtraThemeV4Foreground(
     ctx: CanvasRenderingContext2D,
     room: RoomData,
-    theme: 'ossuary' | 'abyss' | 'rift' | 'tide'
+    theme: 'ossuary' | 'abyss' | 'rift' | 'tide' | 'cocoon'
   ): void {
     const fgFull = getThemeWallV4Image(theme, 'fg_full');
     if (!fgFull) return;
@@ -10595,6 +10909,8 @@ export class GameEngine {
         return { ambientR: 0.52, ambientG: 0.52, ambientB: 0.78, vignette: 0.22, bloomStrength: 0.82, bloomThreshold: 0.70 };
       case 'tide':
         return { ambientR: 0.44, ambientG: 0.64, ambientB: 0.74, vignette: 0.22, bloomStrength: 0.80, bloomThreshold: 0.70 };
+      case 'cocoon':
+        return { ambientR: 0.62, ambientG: 0.52, ambientB: 0.40, vignette: 0.23, bloomStrength: 0.82, bloomThreshold: 0.70 };
       case 'crypt':
       default:
         return { ambientR: 0.53, ambientG: 0.63, ambientB: 0.80, vignette: 0.22, bloomStrength: 0.72, bloomThreshold: 0.72 };

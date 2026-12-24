@@ -554,8 +554,8 @@ export class UIManager {
       this.alignmentEyeEl.style.transform = `scale(${(0.95 + s.alignment.tier * 0.08).toFixed(2)})`;
     }
 
-    // R4/R5a 顶部状态栏：誓约 + 今日星象禁用流派 + 潮汐相位微徽章
-    if (s.activeVow || s.bannedArchetype || s.tideState) {
+    // R4/R5a/R5b 顶部状态栏：誓约 + 今日星象禁用流派 + 潮汐相位 / 沉眠之茧活体墙倒计时徽章
+    if (s.activeVow || s.bannedArchetype || s.tideState || s.cocoonState) {
       this.vowStarRowEl.style.display = 'flex';
       if (s.activeVow) {
         this.vowBadgeEl.style.display = 'inline-flex';
@@ -588,6 +588,18 @@ export class UIManager {
           this.tideBadgeEl.textContent = `✦ 落潮 ${rem}s`;
           this.tideBadgeEl.title = '落潮相位：玩家移速 +8%，科技强度 +18%';
           this.tideBadgeEl.style.setProperty('--badge-color', '#5eead4');
+        }
+      } else if (s.cocoonState) {
+        this.tideBadgeEl.style.display = 'inline-flex';
+        if (s.cocoonState.sealed) {
+          this.tideBadgeEl.textContent = `🕸 茧膜封门 ${Math.ceil(s.cocoonState.hp)}/${s.cocoonState.maxHp}`;
+          this.tideBadgeEl.title = '活体岩壁已封门：靠近出口攻击或按 E 撕开琥珀茧膜';
+          this.tideBadgeEl.style.setProperty('--badge-color', '#f59e0b');
+        } else {
+          const rem = Math.max(1, Math.ceil(s.cocoonState.timer));
+          this.tideBadgeEl.textContent = `⏳ 活体封门 ${rem}s`;
+          this.tideBadgeEl.title = '沉眠之茧活体岩壁正在愈合：倒计时归零前清房可免封门';
+          this.tideBadgeEl.style.setProperty('--badge-color', '#fbbf24');
         }
       } else {
         this.tideBadgeEl.style.display = 'none';

@@ -96,6 +96,7 @@ export function getDefaultMetaSave(): MetaSaveData {
     techBlueprints: 0,
     techLevels: {},
     act1Cleared: false,
+    act2Cleared: false,
     observatorySpared: null,
     endingsUnlocked: [],
     catPetCount: 0
@@ -138,6 +139,7 @@ export function loadMetaSave(): MetaSaveData {
       techBlueprints: Number.isFinite(parsed.techBlueprints) ? Math.max(0, Math.floor(parsed.techBlueprints!)) : 0,
       techLevels: safeTechLevels,
       act1Cleared: typeof parsed.act1Cleared === 'boolean' ? parsed.act1Cleared : false,
+      act2Cleared: typeof parsed.act2Cleared === 'boolean' ? parsed.act2Cleared : false,
       observatorySpared: typeof parsed.observatorySpared === 'boolean' ? parsed.observatorySpared : null,
       endingsUnlocked: Array.isArray(parsed.endingsUnlocked)
         ? parsed.endingsUnlocked.filter((e) => typeof e === 'string')
