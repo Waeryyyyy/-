@@ -1,4 +1,5 @@
 import { getTechSpriteImage } from '../assets/techV4Assets';
+import { getAbyssSprite } from './eldritchSystem';
 import type { EnemyInstance } from '../types';
 
 export interface TechPylon {
@@ -528,35 +529,128 @@ export class TechSystem {
     nowSec: number
   ): void {
     // 1. 奇点引力锚
+    // 1. V5.0 重制版「奇点引力锚」黑洞特效（多层深渊暗井 + 反向旋转黄铜星轨 + 吸积盘涡旋 + 24颗向心坍缩星尘 + 纯黑事件视界光子环）
+    const singImg = getAbyssSprite('singularity');
     for (const w of this.gravityWells) {
-      const fade = Math.min(1, w.life / 0.5);
+      const age = w.maxLife - w.life;
+      const enter = Math.min(1, age / 0.24);
+      const enterEase = 1 - (1 - enter) * (1 - enter);
+      const fade = Math.min(1, w.life / 0.45);
+      const scalePop = age < 0.24 ? 0.35 + 0.65 * enterEase : w.life < 0.25 ? 0.55 + 0.45 * (w.life / 0.25) : 1;
+      const r = w.radius * scalePop;
+      const eventR = Math.max(10, Math.min(20, r * 0.19));
+
       ctx.save();
       ctx.translate(w.x, w.y);
       ctx.globalAlpha = fade;
-      const g = ctx.createRadialGradient(0, 0, 4, 0, 0, w.radius);
-      g.addColorStop(0, 'rgba(6, 12, 26, 0.92)');
-      g.addColorStop(0.28, 'rgba(32, 118, 178, 0.45)');
-      g.addColorStop(0.72, 'rgba(92, 214, 255, 0.14)');
-      g.addColorStop(1, 'rgba(32, 118, 178, 0)');
-      ctx.fillStyle = g;
+
+      // (a) 空间凹陷深渊引力井暗影（自然融进暗黑哥特石板）
+      const wellGrad = ctx.createRadialGradient(0, 0, eventR * 0.6, 0, 0, r * 1.08);
+      wellGrad.addColorStop(0, 'rgba(2, 2, 8, 0.96)');
+      wellGrad.addColorStop(0.32, 'rgba(18, 12, 42, 0.66)');
+      wellGrad.addColorStop(0.68, 'rgba(28, 72, 132, 0.22)');
+      wellGrad.addColorStop(1, 'rgba(16, 40, 88, 0)');
+      ctx.fillStyle = wellGrad;
       ctx.beginPath();
-      ctx.arc(0, 0, w.radius, 0, Math.PI * 2);
+      ctx.arc(0, 0, r * 1.08, 0, Math.PI * 2);
       ctx.fill();
 
-      // 旋转黄铜星环
-      ctx.rotate(nowSec * 3.2 + w.uid);
-      ctx.strokeStyle = 'rgba(224, 186, 108, 0.72)';
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash([12, 8]);
+      // (b) 缓慢反向旋转的外层暗金黄铜蚀刻星轨环
+      ctx.save();
+      ctx.rotate(-nowSec * 0.9 + w.uid);
+      ctx.strokeStyle = 'rgba(218, 180, 102, 0.52)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([14, 10]);
       ctx.beginPath();
-      ctx.arc(0, 0, w.radius * 0.42, 0, Math.PI * 2);
+      ctx.arc(0, 0, r * 0.84, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.strokeStyle = 'rgba(116, 234, 255, 0.75)';
-      ctx.lineWidth = 1.4;
+      // 4 枚黄铜星盘刻度芒刺
+      ctx.fillStyle = 'rgba(232, 198, 114, 0.72)';
+      for (let k = 0; k < 4; k++) {
+        ctx.rotate(Math.PI * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(r * 0.78, -2.2);
+        ctx.lineTo(r * 0.9, 0);
+        ctx.lineTo(r * 0.78, 2.2);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // (c) 高速旋转的吸积盘（优先叠加 V5.0 高清 singularity_disk 贴图，未就绪则绘 6 条螺旋能量丝带）
+      if (singImg) {
+        ctx.save();
+        ctx.rotate(nowSec * 2.8 + w.uid);
+        const diskSize = r * 1.56;
+        ctx.drawImage(singImg, -diskSize * 0.5, -diskSize * 0.5, diskSize, diskSize);
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.rotate(nowSec * 2.6 + w.uid);
+        ctx.globalCompositeOperation = 'lighter';
+        for (let arm = 0; arm < 6; arm++) {
+          const baseA = (arm / 6) * Math.PI * 2;
+          ctx.strokeStyle = arm % 2 === 0 ? 'rgba(92, 224, 255, 0.42)' : 'rgba(176, 112, 255, 0.36)';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          for (let s = 0; s <= 12; s++) {
+            const t = s / 12;
+            const sr = eventR * 1.05 + t * (r * 0.66 - eventR);
+            const sa = baseA + t * 2.2;
+            const sx = Math.cos(sa) * sr;
+            const sy = Math.sin(sa) * sr;
+            if (s === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // (d) 24 颗沿对数螺旋向中心高速坍缩的引力星尘粒子
+      ctx.save();
+      for (let i = 0; i < 24; i++) {
+        const phase = (nowSec * (1.2 + (i % 4) * 0.25) + i * 0.41 + w.uid * 0.13) % 1;
+        const dist = (1 - phase) * r * 0.92 + eventR * 0.9;
+        const ang = i * 2.39996 + (1 - phase) * 2.8 - nowSec * 1.4;
+        const px0 = Math.cos(ang) * dist;
+        const py0 = Math.sin(ang) * dist;
+        const tailAng = ang - 0.18;
+        const tx = Math.cos(tailAng) * (dist + 6);
+        const ty = Math.sin(tailAng) * (dist + 6);
+        const pa = Math.sin(phase * Math.PI);
+        ctx.strokeStyle = i % 3 === 0 ? `rgba(232, 198, 114, ${(0.65 * pa).toFixed(3)})` : i % 2 === 0 ? `rgba(128, 240, 255, ${(0.72 * pa).toFixed(3)})` : `rgba(196, 134, 255, ${(0.68 * pa).toFixed(3)})`;
+        ctx.lineWidth = 1.4 + (i % 2) * 0.8;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(px0, py0);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // (e) 最中心锐利纯黑事件视界与炽亮光子环（Photon Ring）
+      const pulse = 1 + Math.sin(nowSec * 11 + w.uid) * 0.06;
+      const haloGrad = ctx.createRadialGradient(0, 0, eventR * 0.85, 0, 0, eventR * 1.9 * pulse);
+      haloGrad.addColorStop(0, 'rgba(182, 248, 255, 0.95)');
+      haloGrad.addColorStop(0.28, 'rgba(104, 196, 255, 0.62)');
+      haloGrad.addColorStop(0.65, 'rgba(154, 88, 255, 0.24)');
+      haloGrad.addColorStop(1, 'rgba(120, 68, 220, 0)');
+      ctx.fillStyle = haloGrad;
       ctx.beginPath();
-      ctx.arc(0, 0, 14, 0, Math.PI * 1.4);
+      ctx.arc(0, 0, eventR * 1.9 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#03040a';
+      ctx.beginPath();
+      ctx.arc(0, 0, eventR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(218, 250, 255, 0.92)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, eventR + 0.8, 0, Math.PI * 2);
       ctx.stroke();
+
       ctx.restore();
     }
 

@@ -385,6 +385,8 @@ export interface EnemyInstance {
   animOffset: number;
   isBoss: boolean;
   isElite: boolean;
+  /** V5.0 克苏鲁降临精英词缀 */
+  affix?: 'frenzy' | 'frost' | 'void';
   aiState?: 'chase' | 'windup' | 'dash' | 'recover' | 'shoot_windup';
   aiTimer?: number;
   aiCooldown?: number;
@@ -584,6 +586,8 @@ export interface HudSnapshot {
   catSkill?: { name: string; cooldown: number; maxCooldown: number };
   /** 禁械科技主动技能（拥有任意科技遗物后解锁） */
   techSkill?: { active: boolean; name: string; cooldown: number; maxCooldown: number };
+  /** V5.0 主线核心进度：「群星归位」降临度（0~100%） */
+  alignment?: { pct: number; tier: 0 | 1 | 2 | 3; name: string; desc: string; color: string };
   /** 当前战斗房的额外目标与进度文本 */
   roomObjective?: string | null;
   /** 已激活的道具协同名称 */
@@ -641,6 +645,8 @@ export interface RunSaveData {
     knockbackResist: number;
     isBoss: boolean;
     isElite: boolean;
+  /** V5.0 克苏鲁降临精英词缀 */
+  affix?: 'frenzy' | 'frost' | 'void';
   }>;
   pickups: Array<{
     kind: PickupKind;

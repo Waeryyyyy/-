@@ -124,6 +124,9 @@ export class UIManager {
   private keysNumEl!: HTMLElement;
   private pendingPillEl!: HTMLElement;
   private pendingNumEl!: HTMLElement;
+  private alignmentPillEl!: HTMLElement;
+  private alignmentTextEl!: HTMLElement;
+  private alignmentEyeEl!: HTMLElement;
 
   constructor(root: HTMLElement, engine: GameEngine) {
     this.root = root;
@@ -199,6 +202,10 @@ export class UIManager {
           </div>
         </div>
         <div class="hud-right">
+          <div class="stat-pill alignment-pill" id="hud-alignment" title="群星归位 · 克苏鲁降临度">
+            <span class="alignment-eye-slot" id="hud-alignment-eye">👁</span>
+            <span id="hud-alignment-text">微澜 0%</span>
+          </div>
           <div class="stat-pill">❤️ <span id="hud-hp">100/100</span></div>
           <div class="stat-pill">💀 <span id="hud-kills">0</span></div>
           <div class="stat-pill" id="hud-gold" style="display:none; border-color:#8c7250; color:#e6c67c;">🪙 <span id="hud-gold-num">0</span></div>
@@ -287,6 +294,9 @@ export class UIManager {
     this.keysNumEl = this.hudContainer.querySelector('#hud-keys-num')!;
     this.pendingPillEl = this.hudContainer.querySelector('#hud-pending')!;
     this.pendingNumEl = this.hudContainer.querySelector('#hud-pending-num')!;
+    this.alignmentPillEl = this.hudContainer.querySelector('#hud-alignment')!;
+    this.alignmentTextEl = this.hudContainer.querySelector('#hud-alignment-text')!;
+    this.alignmentEyeEl = this.hudContainer.querySelector('#hud-alignment-eye')!;
     this.techSkillBtn = this.skillBarEl.querySelector('#btn-tech-skill')!;
     const techIconFace = this.techSkillBtn.querySelector('.skill-face')!;
     techIconFace.innerHTML = `<img class="tech-skill-icon" src="${TECH_ACTIVE_BTN_URI}" alt="" draggable="false" />`;
@@ -500,6 +510,14 @@ export class UIManager {
     this.keysPillEl.style.display = (s.keys ?? 0) > 0 ? 'flex' : 'none';
     this.pendingNumEl.textContent = `${s.pendingLevelUps ?? 0}`;
     this.pendingPillEl.style.display = (s.pendingLevelUps ?? 0) > 0 ? 'flex' : 'none';
+
+    if (s.alignment) {
+      this.alignmentTextEl.textContent = `${s.alignment.name} ${s.alignment.pct}%`;
+      this.alignmentPillEl.title = `群星归位（${s.alignment.pct}% · ${s.alignment.name}）：${s.alignment.desc}`;
+      this.alignmentPillEl.style.setProperty('--align-color', s.alignment.color);
+      this.alignmentPillEl.dataset.tier = `${s.alignment.tier}`;
+      this.alignmentEyeEl.style.transform = `scale(${(0.95 + s.alignment.tier * 0.08).toFixed(2)})`;
+    }
 
     // 房间目标 / 已激活协同
     if (s.roomObjective) {

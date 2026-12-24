@@ -44,6 +44,7 @@ import {
 import { renderCampLobby } from '../render/campRenderer';
 import { renderEnemyMicroHpBar, renderGroundHazards } from '../render/hazardRenderer';
 import { TechSystem } from './techSystem';
+import { EldritchSystem } from './eldritchSystem';
 import {
   CAT_DEN_VOID_BG,
   renderCatDenAmbientParticles,
@@ -282,6 +283,7 @@ export class GameEngine {
   private groundPatterns = new Map<string, CanvasPattern>();
   private webglStage: PixiWebGLStage;
   private techSystem = new TechSystem();
+  private eldritchSystem = new EldritchSystem();
   private isPlayerFiringNow = false;
 
   constructor(canvas: HTMLCanvasElement, callbacks: EngineCallbacks) {
@@ -845,11 +847,61 @@ export class GameEngine {
       }),
       (e, dmg) => this.damageEnemy(e, dmg, this.player.x, this.player.y, 190)
     );
+    // 科技反制克苏鲁主线：禁械脉冲推进附近禁封星碑镇压并小幅回退群星归位度
+    const obRes = this.eldritchSystem.techPulseSuppressObelisk(this.player.x, this.player.y);
+    if (obRes === 'cleansed') {
+      this.handleObeliskCleansed(this.eldritchSystem.obelisk?.x ?? this.player.x, this.eldritchSystem.obelisk?.y ?? this.player.y);
+    } else if (obRes === 'boosted') {
+      this.spawnFloatingText(this.player.x, this.player.y - 66, '禁械锁碑 +55%!', '#8ef8ff', 0.96);
+    }
+    if (this.eldritchSystem.alignment > 0) {
+      this.shiftAlignmentAndNotify(-4);
+    }
     this.sound.playNova();
     this.addShake(0.14, 3.8);
     this.spawnParticles(this.player.x, this.player.y, '#7bf5ff', 16, 175);
     const label = triggered.length > 0 ? `禁械脉冲 · ${triggered[0]}!` : '逆星脉冲!';
     this.spawnFloatingText(this.player.x, this.player.y - 46, label, '#7bf5ff', 1.15);
+    this.emitHud();
+  }
+
+  /** V5.0 调整「群星归位」降临度，跨阶位时弹出克苏鲁主线叙事横幅 */
+  private shiftAlignmentAndNotify(delta: number, quiet = false): void {
+    const crossed = this.eldritchSystem.shiftAlignment(delta);
+    if (crossed && !quiet) {
+      this.sound.playLevelUp();
+      this.addShake(0.22, 5.2);
+      this.triggerAlert(`${crossed.bannerTitle} ${crossed.bannerQuote}`);
+      this.sayCat(crossed.tier >= 2 ? '喵呜! 天顶的眼睛睁开了!' : '喵...风里好冷');
+    }
+  }
+
+  private handleObeliskCleansed(ox: number, oy: number): void {
+    this.sound.playLevelUp();
+    this.sound.playSparkle();
+    this.shiftAlignmentAndNotify(-15, true);
+    this.player.hp = Math.min(this.player.maxHp, this.player.hp + 16);
+    this.spawnPickup('gold', ox - 20, oy + 18, 12);
+    this.spawnPickup('xp_large', ox + 20, oy + 18, 22);
+    this.novas.push({ x: ox, y: oy, maxRadius: 210, timer: 0.45, maxTimer: 0.45, color: '#7bf5ff' });
+    this.spawnParticles(ox, oy, '#7bf5ff', 22, 180);
+    this.spawnFloatingText(ox, oy - 36, '星碑镇压! 归位-15% · HP+16', '#8ef8ff', 1.15);
+    this.triggerAlert('✦ 成功镇压禁封星碑！群星归位度 -15%，恢复 16 生命');
+    this.emitHud();
+  }
+
+  private handleObeliskShattered(ox: number, oy: number): void {
+    this.sound.playNova();
+    this.addShake(0.24, 6.5);
+    this.shiftAlignmentAndNotify(18);
+    this.novas.push({ x: ox, y: oy, maxRadius: 175, timer: 0.42, maxTimer: 0.42, color: '#ff5982' });
+    this.spawnParticles(ox, oy, '#ff5982', 26, 200);
+    this.spawnFloatingText(ox, oy - 36, '逆星暴走! 裂隙精英现身!', '#ff6e8a', 1.2);
+    this.triggerAlert('⚠ 星碑碎裂！降临度 +18%，高赏金裂隙精英已被唤醒！');
+    const pool: EnemyId[] = this.stage.stageNumber >= 2 ? ['knight', 'skeleton', 'acolyte'] : ['skeleton', 'bat', 'slime'];
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const encounter = getStageEncounterConfig(this.stage.stageNumber);
+    this.spawnRoomEnemyAt(pick, ox, oy, encounter.hpMultiplier, true, this.getCurrentRoom());
     this.emitHud();
   }
 
@@ -1161,6 +1213,7 @@ export class GameEngine {
     this.techSkillBuffer = 0;
     this.roomDamaged = false;
     this.techSystem.reset();
+    this.eldritchSystem.resetRun();
     this.roomTimer = 0;
     this.moonSealUsed = false;
     this.echoBellTimer = 0;
@@ -1470,6 +1523,7 @@ export class GameEngine {
     this.techSkillBuffer = 0;
     this.moonSealUsed = false;
     this.techSystem.reset();
+    this.eldritchSystem.resetRun();
     this.echoBellTimer = 0;
     this.bossPhaseMap.clear();
     this.stageModifier = null;
@@ -2193,6 +2247,24 @@ export class GameEngine {
       },
       (e, dmg) => this.damageEnemy(e, dmg, this.player.x, this.player.y, 30)
     );
+    // V5.0 克苏鲁降临系统：禁封星碑驻留镇压 & 高降临度「古神凝视」裂隙扫射眼
+    const activeRoom = this.getCurrentRoom();
+    this.eldritchSystem.update(
+      dt,
+      activeRoom.type === 'combat' && !activeRoom.cleared,
+      this.player.x,
+      this.player.y,
+      this.keys.has('e'),
+      activeRoom.width,
+      activeRoom.height,
+      (ox, oy) => this.handleObeliskCleansed(ox, oy),
+      (gx, gy, rad, dmg) => {
+        if (Math.hypot(this.player.x - gx, this.player.y - gy) <= rad + this.player.radius * 0.6) {
+          this.damagePlayer(dmg);
+        }
+        this.spawnParticles(gx, gy, '#cf8aff', 14, 150);
+      }
+    );
     this.checkPortalEntry();
     this.checkRoomEventTrigger();
 
@@ -2511,6 +2583,13 @@ export class GameEngine {
     this.camX = this.player.x;
     this.camY = this.player.y;
     this.roomTransitionGrace = 0.35;
+    this.eldritchSystem.enterRoom(
+      nextRoom.type,
+      nextRoom.cleared,
+      nextRoom.width,
+      nextRoom.height,
+      nextRoom.gx * 31 + nextRoom.gy * 17 + this.stage.stageNumber * 13 + (this.runSeed.charCodeAt(0) || 7)
+    );
 
     // 恢复房间地面道具
     this.sound.setScene(
@@ -2782,6 +2861,8 @@ export class GameEngine {
     const eliteHpFactor = isElite ? (stageNum >= 5 ? 2.0 : 2.4) : 1;
     const mult = hpMultWithModifier * eliteHpFactor;
     const maxHp = Math.round(cfg.baseHp * mult);
+    const alignTier = this.eldritchSystem.getTierInfo();
+    const affix = this.eldritchSystem.rollAffix(isElite, Math.random());
     const enemy: EnemyInstance = {
       uid: this.uidCounter++,
       configId: id,
@@ -2792,16 +2873,17 @@ export class GameEngine {
       facing: 1,
       hp: maxHp,
       maxHp,
-      speed: cfg.speed * (isElite ? 1.12 : 0.94 + Math.random() * 0.12),
-      damage: Math.round(cfg.damage * (isElite ? 1.25 : 1) * dmgMultWithModifier),
+      speed: cfg.speed * (isElite ? 1.12 : 0.94 + Math.random() * 0.12) * alignTier.enemySpeedMult,
+      damage: Math.round(cfg.damage * (isElite ? 1.25 : 1) * dmgMultWithModifier * alignTier.enemyDmgMult),
       radius: cfg.radius * (isElite ? 1.3 : 1),
       scale: cfg.scale * (isElite ? 1.3 : 1),
-      xpValue: cfg.xpValue * (isElite ? 3 : 1),
+      xpValue: Math.round(cfg.xpValue * (isElite ? 3 : 1) * alignTier.rewardMult),
       knockbackResist: isElite ? Math.min(0.85, cfg.knockbackResist + 0.25) : cfg.knockbackResist,
       hitFlashTimer: 0,
       animOffset: Math.random() * 10,
       isBoss: false,
       isElite,
+      affix,
       aiState: 'chase',
       aiTimer: 0,
       aiCooldown: id === 'skeleton' ? 1.4 + Math.random() * 1.2 : 1.8 + Math.random() * 1.6,
@@ -3038,6 +3120,7 @@ export class GameEngine {
           gained.push(`${UPGRADE_ITEM_CONFIGS[id].name} Lv.${this.player.upgrades[id]}`);
         }
         this.checkSynergies();
+        this.shiftAlignmentAndNotify(10);
         this.sound.playChest();
         const msg = gained.length > 0 ? `契约达成：获得 ${gained.join(' + ')}！` : '契约达成：获得 100 经验！';
         if (gained.length === 0) this.gainXp(100);
@@ -3057,6 +3140,9 @@ export class GameEngine {
       room.eventUsed = true;
       this.activeEventType = null;
       this.unlockLorePage('page_2');
+      // 幻梦猫窝呼噜声安抚：大幅压制母神凝视，群星归位度 -18%
+      this.shiftAlignmentAndNotify(-18, true);
+      this.spawnFloatingText(this.player.x, this.player.y - 52, '喵灵安抚 · 归位-18%', '#ff94ad', 1.05);
       this.sound.playChest();
       if (choiceId === 'cat_party') {
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + 50);
@@ -3163,6 +3249,8 @@ export class GameEngine {
     this.roomObjectiveFailed = false;
     this.roomCandle = null;
     this.moonSealUsed = false;
+    this.eldritchSystem.clearRoomEffects();
+    this.shiftAlignmentAndNotify(10);
     this.echoBellTimer = 0;
     this.bossPhaseMap.clear();
 
@@ -3573,6 +3661,24 @@ export class GameEngine {
         Math.random() < dt * 16
       ) {
         this.spawnHazard('ember_trail', p.x, p.y, 16, p.damage * 0.25, 1.8, true);
+      }
+
+      // V5.0 击中禁封星碑：激进打碎引发「逆星暴走」召唤高赏金裂隙精英
+      const ob = this.eldritchSystem.obelisk;
+      if (ob && ob.state === 'active' && Math.hypot(p.x - ob.x, p.y - (ob.y - 14)) <= 26 + p.radius * 0.6) {
+        const res = this.eldritchSystem.damageObelisk(p.damage);
+        if (res !== 'ignored') {
+          this.sound.playHit();
+          this.spawnParticles(p.x, p.y, '#cf8aff', 5, 95);
+          if (res === 'shattered') {
+            this.handleObeliskShattered(ob.x, ob.y);
+          }
+          if (p.pierceLeft <= 1) {
+            this.projectiles.splice(i, 1);
+            continue;
+          }
+          p.pierceLeft -= 1;
+        }
       }
 
       // 检测撞墙或撞障碍物（含可破坏木箱受击与破碎掉落）
@@ -4745,6 +4851,31 @@ export class GameEngine {
       // 精英守卫必掉 1 把钥匙，并额外散落金币
       this.spawnPickup('key', enemy.x + 26, enemy.y + 10, 1);
       this.spawnPickup('gold', enemy.x - 26, enemy.y + 10, 12);
+      if (enemy.affix) {
+        // 镇星微尘：击杀词缀精英压制降临度 -8% 并小幅回血
+        this.shiftAlignmentAndNotify(-8, true);
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + 8);
+        this.spawnFloatingText(enemy.x, enemy.y - 26, '镇星微尘 · 归位-8%', '#8ef8ff', 1.0);
+        if (enemy.affix === 'frenzy') {
+          // 狂热词缀临终十字骨弹
+          for (let k = 0; k < 4; k++) {
+            const a = (k * Math.PI) / 2;
+            this.enemyProjectiles.push({
+              uid: this.uidCounter++,
+              x: enemy.x,
+              y: enemy.y,
+              vx: Math.cos(a) * 145,
+              vy: Math.sin(a) * 145,
+              radius: 7,
+              damage: 10,
+              life: 3.2,
+              maxLife: 3.2,
+              style: 'orb',
+              angle: a
+            });
+          }
+        }
+      }
     } else if (!enemy.isMini) {
       const roll = Math.random();
       const meatChance = 0.03 * (1 + greedLv * 1.4);
@@ -4777,6 +4908,8 @@ export class GameEngine {
     room.cleared = true;
     this.sound.playChest();
     this.roomCandle = null;
+    this.eldritchSystem.clearRoomEffects();
+    this.shiftAlignmentAndNotify(room.type === 'boss' ? 12 : 5);
 
     // 自动吸附地面散落的经验宝石
     for (const p of this.pickups) {
@@ -5588,6 +5721,16 @@ export class GameEngine {
         cooldown: this.techSkillCd,
         maxCooldown: Math.max(2.5, GameEngine.TECH_SKILL_COOLDOWN * Math.pow(0.7, this.player.upgrades.overclock_core ?? 0))
       },
+      alignment: (() => {
+        const info = this.eldritchSystem.getTierInfo();
+        return {
+          pct: Math.round(this.eldritchSystem.alignment),
+          tier: info.tier,
+          name: info.name,
+          desc: info.shortDesc,
+          color: info.color
+        };
+      })(),
       roomObjective: this.getRoomObjectiveHudText(),
       synergies: SYNERGY_CONFIGS.filter((s) => this.activeSynergyIds.includes(s.id)).map((s) => s.name),
       stageModifier: this.stageModifier?.name ?? null,
@@ -5794,6 +5937,9 @@ export class GameEngine {
     renderGroundHazards(ctx, this.hazards, nowSec);
     // 7.6 禁械科技底层：奇点引力锚、黄铜电弧信标塔、高压电弧链与 EMP 环
     this.techSystem.renderBackLayer(ctx, this.player.x, this.player.y, nowSec);
+    // 7.7 V5.0 克苏鲁降临底层：古神凝视巨眼警示区 & 禁封星碑底座引导圈
+    this.eldritchSystem.renderBackLayer(ctx, nowSec);
+    this.eldritchSystem.renderObeliskBody(ctx, nowSec);
 
     // 7.8 守护目标：房间中央的圣烛（魔物会靠近啃噬，血条见底即熄灭）
     if (this.roomCandle) {
@@ -6111,6 +6257,7 @@ export class GameEngine {
           enemy.hitFlashTimer > 0
         );
       }
+      this.eldritchSystem.renderEnemyAffix(ctx, enemy, nowSec);
     }
 
     // 9. 狸花猫伙伴（动态摇摆长尾 + 灵动眨眼 + 跳跃）
