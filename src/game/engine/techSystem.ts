@@ -1,0 +1,689 @@
+import type { EnemyInstance } from '../types';
+
+export interface TechPylon {
+  uid: number;
+  x: number;
+  y: number;
+  life: number;
+  maxLife: number;
+  tickTimer: number;
+}
+
+export interface TechGravityWell {
+  uid: number;
+  x: number;
+  y: number;
+  radius: number;
+  life: number;
+  maxLife: number;
+  tickTimer: number;
+}
+
+export interface TechEmpRing {
+  x: number;
+  y: number;
+  maxRadius: number;
+  life: number;
+  maxLife: number;
+}
+
+export interface TechRailBeam {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  width: number;
+  life: number;
+  maxLife: number;
+  collapsed?: boolean;
+}
+
+export interface TechDroneShot {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  life: number;
+  maxLife: number;
+}
+
+/**
+ * 逆星科技 · 禁械遗物独立运行时模块（V4.8）
+ * 包含 6 种差异化玩法机制：电弧信标布阵 / 电磁蓄能磁轨 / 奇点引力锚 / 断咒EMP脉冲 / 浮游观测机弱点标记 / 超频散热芯
+ */
+export class TechSystem {
+  public pylons: TechPylon[] = [];
+  public gravityWells: TechGravityWell[] = [];
+  public empRings: TechEmpRing[] = [];
+  public railBeams: TechRailBeam[] = [];
+  public droneShots: TechDroneShot[] = [];
+  public markedEnemyIds = new Map<number, number>(); // uid -> 剩余易伤秒数
+  public empStunTimer = 0; // 全局侍僧光环瘫痪倒计时
+
+  public railCharge = 0; // 0 ~ 1（停火时充能，开火瞬间消耗）
+  public volleyCount = 0;
+  private pylonDeployTimer = 0;
+  private droneFireTimers: number[] = [0.2, 0.5];
+  private uidSeq = 1;
+
+  public reset(): void {
+    this.pylons.length = 0;
+    this.gravityWells.length = 0;
+    this.empRings.length = 0;
+    this.railBeams.length = 0;
+    this.droneShots.length = 0;
+    this.markedEnemyIds.clear();
+    this.empStunTimer = 0;
+    this.railCharge = 0;
+    this.volleyCount = 0;
+    this.pylonDeployTimer = 0;
+    this.droneFireTimers = [0.2, 0.5];
+  }
+
+  public getMarkedDamageMult(enemyUid: number): number {
+    return (this.markedEnemyIds.get(enemyUid) ?? 0) > 0 ? 1.25 : 1.0;
+  }
+
+  public isAcolyteAuraSuppressed(): boolean {
+    return this.empStunTimer > 0;
+  }
+
+  public deployPylon(x: number, y: number, level: number): void {
+    if (level <= 0) return;
+    const maxCount = Math.min(4, 1 + level);
+    while (this.pylons.length >= maxCount) {
+      this.pylons.shift();
+    }
+    this.pylons.push({
+      uid: this.uidSeq++,
+      x,
+      y,
+      life: 11 + level * 2.5,
+      maxLife: 11 + level * 2.5,
+      tickTimer: 0.1
+    });
+  }
+
+  public spawnGravityWell(x: number, y: number, level: number): void {
+    if (level <= 0) return;
+    while (this.gravityWells.length >= 2) {
+      this.gravityWells.shift();
+    }
+    this.gravityWells.push({
+      uid: this.uidSeq++,
+      x,
+      y,
+      radius: 105 + level * 26,
+      life: 2.6 + level * 0.7,
+      maxLife: 2.6 + level * 0.7,
+      tickTimer: 0.1
+    });
+  }
+
+  public triggerEmp(
+    x: number,
+    y: number,
+    level: number,
+    enemyProjectiles: Array<{ x: number; y: number }>,
+    enemies: EnemyInstance[],
+    onHitEnemy: (e: EnemyInstance, dmg: number) => void
+  ): void {
+    if (level <= 0) return;
+    const radius = 155 + level * 52;
+    this.empRings.push({
+      x,
+      y,
+      maxRadius: radius,
+      life: 0.42,
+      maxLife: 0.42
+    });
+    this.empStunTimer = Math.max(this.empStunTimer, 1.8 + level * 0.7);
+    const rSq = radius * radius;
+    for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
+      const ep = enemyProjectiles[i];
+      const dx = ep.x - x;
+      const dy = ep.y - y;
+      if (dx * dx + dy * dy <= rSq) {
+        enemyProjectiles.splice(i, 1);
+      }
+    }
+    for (const e of enemies) {
+      if (e.hp <= 0) continue;
+      const dx = e.x - x;
+      const dy = e.y - y;
+      if (dx * dx + dy * dy <= rSq) {
+        e.hitFlashTimer = Math.max(e.hitFlashTimer, 0.12);
+        onHitEnemy(e, 14 + level * 10);
+      }
+    }
+  }
+
+  public fireRailBeam(
+    px: number,
+    py: number,
+    angle: number,
+    level: number,
+    baseDamage: number,
+    hasSingularitySynergy: boolean,
+    enemies: EnemyInstance[],
+    onHitEnemy: (e: EnemyInstance, dmg: number, isCrit: boolean, nx: number, ny: number) => void
+  ): void {
+    const length = 540;
+    const x2 = px + Math.cos(angle) * length;
+    const y2 = py + Math.sin(angle) * length;
+    const halfW = 14 + level * 5;
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    const dmg = Math.round(baseDamage * (2.2 + level * 0.65));
+
+    let collapsed = false;
+    // 协同「奇点磁轨炮」：磁轨穿入任意奇点时引发全范围虚空坍缩！
+    if (hasSingularitySynergy && this.gravityWells.length > 0) {
+      for (let i = this.gravityWells.length - 1; i >= 0; i--) {
+        const w = this.gravityWells[i];
+        const dist = pointToSegmentDist(w.x, w.y, px, py, x2, y2);
+        if (dist <= w.radius * 0.62) {
+          collapsed = true;
+          const blastR = w.radius * 1.45;
+          this.empRings.push({ x: w.x, y: w.y, maxRadius: blastR, life: 0.5, maxLife: 0.5 });
+          for (const e of enemies) {
+            if (e.hp <= 0) continue;
+            const ed = Math.hypot(e.x - w.x, e.y - w.y);
+            if (ed <= blastR) {
+              const enx = ed > 0.1 ? (e.x - w.x) / ed : dx;
+              const eny = ed > 0.1 ? (e.y - w.y) / ed : dy;
+              onHitEnemy(e, Math.round(dmg * 0.95), true, enx, eny);
+            }
+          }
+          this.gravityWells.splice(i, 1);
+        }
+      }
+    }
+
+    this.railBeams.push({
+      x1: px + dx * 12,
+      y1: py + dy * 12,
+      x2,
+      y2,
+      width: halfW * 2,
+      life: 0.34,
+      maxLife: 0.34,
+      collapsed
+    });
+
+    for (const e of enemies) {
+      if (e.hp <= 0) continue;
+      const d = pointToSegmentDist(e.x, e.y, px, py, x2, y2);
+      if (d <= halfW + e.radius) {
+        onHitEnemy(e, dmg, true, dx, dy);
+      }
+    }
+    this.railCharge = 0;
+  }
+
+  public fireDroneSalvoAtTarget(
+    px: number,
+    py: number,
+    droneLv: number,
+    baseDamage: number,
+    enemies: EnemyInstance[],
+    onHitEnemy: (e: EnemyInstance, dmg: number) => void
+  ): void {
+    const alive = enemies.filter((e) => e.hp > 0);
+    if (alive.length === 0) return;
+    alive.sort((a, b) => {
+      const pa = (a.configId === 'acolyte' ? 10000 : 0) + a.hp;
+      const pb = (b.configId === 'acolyte' ? 10000 : 0) + b.hp;
+      return pb - pa;
+    });
+    const shots = Math.min(3, alive.length);
+    for (let i = 0; i < shots; i++) {
+      const t = alive[i];
+      this.markedEnemyIds.set(t.uid, 3.6);
+      this.droneShots.push({
+        x1: px - 22,
+        y1: py - 24,
+        x2: t.x,
+        y2: t.y,
+        life: 0.24,
+        maxLife: 0.24
+      });
+      onHitEnemy(t, Math.round(baseDamage * (0.65 + droneLv * 0.2)));
+    }
+  }
+
+  public update(
+    dt: number,
+    nowSec: number,
+    inCombat: boolean,
+    isFiring: boolean,
+    px: number,
+    py: number,
+    baseDamage: number,
+    levels: {
+      pylon: number;
+      rail: number;
+      gravity: number;
+      drone: number;
+      hasCoilGridSynergy: boolean;
+    },
+    enemies: EnemyInstance[],
+    enemyProjectiles: Array<{ x: number; y: number; vx: number; vy: number }>,
+    onArcHit: (e: EnemyInstance, dmg: number, stun: boolean) => void,
+    onDroneHit: (e: EnemyInstance, dmg: number) => void
+  ): void {
+    if (this.empStunTimer > 0) this.empStunTimer = Math.max(0, this.empStunTimer - dt);
+
+    // 易伤标记衰减
+    for (const [uid, t] of this.markedEnemyIds) {
+      if (t - dt <= 0) this.markedEnemyIds.delete(uid);
+      else this.markedEnemyIds.set(uid, t - dt);
+    }
+
+    // 磁轨电容蓄能（停火自动充能，0.55s 满格）
+    if (levels.rail > 0) {
+      if (!isFiring) {
+        this.railCharge = Math.min(1, this.railCharge + dt / 0.55);
+      }
+    } else {
+      this.railCharge = 0;
+    }
+
+    // 战斗中周期部署电弧信标
+    if (inCombat && levels.pylon > 0 && isFiring) {
+      this.pylonDeployTimer -= dt;
+      if (this.pylonDeployTimer <= 0) {
+        this.pylonDeployTimer = Math.max(2.4, 4.2 - levels.pylon * 0.5);
+        this.deployPylon(px, py + 6, levels.pylon);
+      }
+    }
+
+    // 更新电弧信标生命周期与切割伤害
+    for (let i = this.pylons.length - 1; i >= 0; i--) {
+      const p = this.pylons[i];
+      p.life -= dt;
+      p.tickTimer -= dt;
+      if (p.tickTimer <= 0) {
+        p.tickTimer = 0.28;
+        const linkDmg = Math.round(
+          (12 + levels.pylon * 6) * (levels.hasCoilGridSynergy ? 1.45 : 1)
+        );
+        // 与下一座信标连线（若只有 1 座则与玩家连线）
+        const next = this.pylons.length > 1 ? this.pylons[(i + 1) % this.pylons.length] : { x: px, y: py };
+        for (const e of enemies) {
+          if (e.hp <= 0) continue;
+          const dist = pointToSegmentDist(e.x, e.y, p.x, p.y - 12, next.x, next.y - 12);
+          if (dist <= e.radius + 14) {
+            onArcHit(e, linkDmg, levels.hasCoilGridSynergy);
+          }
+        }
+      }
+      if (p.life <= 0) this.pylons.splice(i, 1);
+    }
+
+    // 更新奇点引力锚（吸附敌人与敌方弹幕）
+    for (let i = this.gravityWells.length - 1; i >= 0; i--) {
+      const w = this.gravityWells[i];
+      w.life -= dt;
+      w.tickTimer -= dt;
+      for (const e of enemies) {
+        if (e.hp <= 0) continue;
+        const dx = w.x - e.x;
+        const dy = w.y - e.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 6 && d < w.radius) {
+          const pull = (e.isBoss ? 48 : 135) * (1 - d / w.radius) * dt;
+          e.x += (dx / d) * pull;
+          e.y += (dy / d) * pull;
+        }
+      }
+      for (const ep of enemyProjectiles) {
+        const dx = w.x - ep.x;
+        const dy = w.y - ep.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 4 && d < w.radius * 0.92) {
+          ep.vx += (dx / d) * 280 * dt;
+          ep.vy += (dy / d) * 280 * dt;
+        }
+      }
+      if (w.tickTimer <= 0) {
+        w.tickTimer = 0.4;
+        for (const e of enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.hypot(e.x - w.x, e.y - w.y) <= w.radius * 0.55) {
+            onArcHit(e, 7 + levels.gravity * 4, false);
+          }
+        }
+      }
+      if (w.life <= 0) this.gravityWells.splice(i, 1);
+    }
+
+    // 浮游观测机编队自动索敌与弱点标记
+    if (inCombat && levels.drone > 0) {
+      const droneCount = levels.drone >= 3 ? 2 : 1;
+      for (let d = 0; d < droneCount; d++) {
+        this.droneFireTimers[d] = (this.droneFireTimers[d] ?? 0.3) - dt;
+        if (this.droneFireTimers[d] <= 0) {
+          this.droneFireTimers[d] = Math.max(0.45, 0.95 - levels.drone * 0.14);
+          let target: EnemyInstance | null = null;
+          let bestScore = -1;
+          for (const e of enemies) {
+            if (e.hp <= 0) continue;
+            const dist = Math.hypot(e.x - px, e.y - py);
+            if (dist > 440) continue;
+            const score = (e.configId === 'acolyte' ? 5000 : 0) + (e.isBoss ? 1200 : 0) + e.hp - dist * 0.5;
+            if (score > bestScore) {
+              bestScore = score;
+              target = e;
+            }
+          }
+          if (target) {
+            const ang = nowSec * 1.9 + d * Math.PI;
+            const dx = px + Math.cos(ang) * 34;
+            const dy = py - 20 + Math.sin(ang) * 14;
+            this.markedEnemyIds.set(target.uid, 3.2);
+            this.droneShots.push({
+              x1: dx,
+              y1: dy,
+              x2: target.x,
+              y2: target.y,
+              life: 0.18,
+              maxLife: 0.18
+            });
+            onDroneHit(target, Math.round(baseDamage * (0.42 + levels.drone * 0.12)));
+          }
+        }
+      }
+    }
+
+    // 衰减一次性光效
+    for (let i = this.empRings.length - 1; i >= 0; i--) {
+      this.empRings[i].life -= dt;
+      if (this.empRings[i].life <= 0) this.empRings.splice(i, 1);
+    }
+    for (let i = this.railBeams.length - 1; i >= 0; i--) {
+      this.railBeams[i].life -= dt;
+      if (this.railBeams[i].life <= 0) this.railBeams.splice(i, 1);
+    }
+    for (let i = this.droneShots.length - 1; i >= 0; i--) {
+      this.droneShots[i].life -= dt;
+      if (this.droneShots[i].life <= 0) this.droneShots.splice(i, 1);
+    }
+  }
+
+  public renderBackLayer(
+    ctx: CanvasRenderingContext2D,
+    px: number,
+    py: number,
+    nowSec: number
+  ): void {
+    // 1. 奇点引力锚
+    for (const w of this.gravityWells) {
+      const fade = Math.min(1, w.life / 0.5);
+      ctx.save();
+      ctx.translate(w.x, w.y);
+      ctx.globalAlpha = fade;
+      const g = ctx.createRadialGradient(0, 0, 4, 0, 0, w.radius);
+      g.addColorStop(0, 'rgba(6, 12, 26, 0.92)');
+      g.addColorStop(0.28, 'rgba(32, 118, 178, 0.45)');
+      g.addColorStop(0.72, 'rgba(92, 214, 255, 0.14)');
+      g.addColorStop(1, 'rgba(32, 118, 178, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, w.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 旋转黄铜星环
+      ctx.rotate(nowSec * 3.2 + w.uid);
+      ctx.strokeStyle = 'rgba(224, 186, 108, 0.72)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.arc(0, 0, w.radius * 0.42, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(116, 234, 255, 0.75)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, 0, Math.PI * 1.4);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 2. 电弧信标连线（高压电弧链）
+    if (this.pylons.length > 0) {
+      ctx.save();
+      for (let i = 0; i < this.pylons.length; i++) {
+        const a = this.pylons[i];
+        const b =
+          this.pylons.length > 1 ? this.pylons[(i + 1) % this.pylons.length] : { x: px, y: py };
+        drawLightningArc(ctx, a.x, a.y - 12, b.x, b.y - 12, nowSec, a.uid);
+      }
+      ctx.restore();
+    }
+
+    // 3. 黄铜电弧信标塔本体
+    for (const p of this.pylons) {
+      const fade = Math.min(1, p.life / 0.8);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.globalAlpha = fade;
+      ctx.fillStyle = 'rgba(8, 12, 18, 0.55)';
+      ctx.beginPath();
+      ctx.ellipse(0, 4, 13, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // 底座与黄铜塔身
+      ctx.fillStyle = '#2d3744';
+      ctx.fillRect(-9, -4, 18, 8);
+      ctx.fillStyle = '#b08a4c';
+      ctx.fillRect(-5, -18, 10, 14);
+      ctx.fillStyle = '#d9b56e';
+      ctx.fillRect(-3, -17, 2.5, 12);
+      ctx.fillStyle = '#364454';
+      ctx.fillRect(-7, -14, 14, 3);
+      // 顶部钴蓝电容球
+      const pulse = 1 + Math.sin(nowSec * 14 + p.uid) * 0.16;
+      ctx.fillStyle = 'rgba(86, 224, 255, 0.35)';
+      ctx.beginPath();
+      ctx.arc(0, -21, 9 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#9ef4ff';
+      ctx.beginPath();
+      ctx.arc(0, -21, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 4. EMP 反古神脉冲环
+    for (const r of this.empRings) {
+      const t = 1 - r.life / r.maxLife;
+      const rad = r.maxRadius * (0.12 + 0.88 * (1 - (1 - t) * (1 - t)));
+      ctx.save();
+      ctx.globalAlpha = (1 - t) * 0.9;
+      ctx.strokeStyle = '#6cf2ff';
+      ctx.lineWidth = 5 * (1 - t * 0.6);
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, rad, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(232, 198, 114, 0.8)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, Math.max(4, rad - 8), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  public renderFrontLayer(
+    ctx: CanvasRenderingContext2D,
+    px: number,
+    py: number,
+    droneLv: number,
+    railLv: number,
+    nowSec: number,
+    enemies: EnemyInstance[]
+  ): void {
+    // 1. 电磁磁轨蓄满提示环（围绕主角脚下）
+    if (railLv > 0 && this.railCharge > 0.12) {
+      ctx.save();
+      ctx.translate(px, py + 4);
+      const ready = this.railCharge >= 0.99;
+      ctx.strokeStyle = ready ? '#8ffaff' : 'rgba(116, 224, 255, 0.55)';
+      ctx.lineWidth = ready ? 2.6 : 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * this.railCharge);
+      ctx.stroke();
+      if (ready) {
+        ctx.fillStyle = 'rgba(122, 244, 255, 0.18)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 22 + Math.sin(nowSec * 14) * 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 2. 磁轨贯通光束
+    for (const b of this.railBeams) {
+      const a = Math.max(0, b.life / b.maxLife);
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.globalAlpha = a * 0.45;
+      ctx.strokeStyle = b.collapsed ? '#c698ff' : '#32c8ff';
+      ctx.lineWidth = b.width * 1.45 * a;
+      ctx.beginPath();
+      ctx.moveTo(b.x1, b.y1);
+      ctx.lineTo(b.x2, b.y2);
+      ctx.stroke();
+      ctx.globalAlpha = a * 0.96;
+      ctx.strokeStyle = '#e8fbff';
+      ctx.lineWidth = Math.max(2, b.width * 0.34 * a);
+      ctx.beginPath();
+      ctx.moveTo(b.x1, b.y1);
+      ctx.lineTo(b.x2, b.y2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3. 浮游观测机激光
+    for (const s of this.droneShots) {
+      const a = Math.max(0, s.life / s.maxLife);
+      ctx.save();
+      ctx.globalAlpha = a * 0.85;
+      ctx.strokeStyle = '#6ce8ff';
+      ctx.lineWidth = 2.6 * a;
+      ctx.beginPath();
+      ctx.moveTo(s.x1, s.y1);
+      ctx.lineTo(s.x2, s.y2);
+      ctx.stroke();
+      ctx.strokeStyle = '#f2fcff';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4. 悬浮黄铜棱镜观测机本体
+    if (droneLv > 0) {
+      const count = droneLv >= 3 ? 2 : 1;
+      for (let d = 0; d < count; d++) {
+        const ang = nowSec * 1.9 + d * Math.PI;
+        const dx = px + Math.cos(ang) * 34;
+        const dy = py - 22 + Math.sin(ang) * 12 + Math.sin(nowSec * 5 + d) * 3;
+        ctx.save();
+        ctx.translate(dx, dy);
+        // 黄铜菱形机翼
+        ctx.fillStyle = '#0e1620';
+        ctx.beginPath();
+        ctx.moveTo(0, -10);
+        ctx.lineTo(10, 0);
+        ctx.lineTo(0, 10);
+        ctx.lineTo(-10, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#cfa75d';
+        ctx.beginPath();
+        ctx.moveTo(0, -8);
+        ctx.lineTo(8, 0);
+        ctx.lineTo(0, 8);
+        ctx.lineTo(-8, 0);
+        ctx.closePath();
+        ctx.fill();
+        // 钴蓝观测核心
+        ctx.fillStyle = '#18384f';
+        ctx.beginPath();
+        ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#8ef8ff';
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // 5. 弱点解析准星标记（受击 +25% 伤害）
+    if (this.markedEnemyIds.size > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(116, 240, 255, 0.82)';
+      ctx.lineWidth = 1.5;
+      for (const e of enemies) {
+        if (e.hp <= 0 || !this.markedEnemyIds.has(e.uid)) continue;
+        const r = e.radius + 7 + Math.sin(nowSec * 10 + e.uid) * 1.5;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(e.x - r - 4, e.y);
+        ctx.lineTo(e.x - r + 4, e.y);
+        ctx.moveTo(e.x + r - 4, e.y);
+        ctx.lineTo(e.x + r + 4, e.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+}
+
+function pointToSegmentDist(
+  px: number,
+  py: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number
+): number {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq <= 0.001) return Math.hypot(px - x1, py - y1);
+  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+function drawLightningArc(
+  ctx: CanvasRenderingContext2D,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  nowSec: number,
+  seed: number
+): void {
+  const segs = 6;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  for (let i = 1; i < segs; i++) {
+    const t = i / segs;
+    const jitter = Math.sin(nowSec * 42 + seed * 3.1 + i * 2.7) * 7;
+    const nx = -(y2 - y1);
+    const ny = x2 - x1;
+    const nLen = Math.hypot(nx, ny) || 1;
+    ctx.lineTo(x1 + (x2 - x1) * t + (nx / nLen) * jitter, y1 + (y2 - y1) * t + (ny / nLen) * jitter);
+  }
+  ctx.lineTo(x2, y2);
+  ctx.strokeStyle = 'rgba(72, 212, 255, 0.42)';
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.strokeStyle = '#d6faff';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+}

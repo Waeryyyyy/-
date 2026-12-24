@@ -73,7 +73,7 @@ export class UIManager {
   private confirmResetPending = false;
   private activeLobbyModal: 'heroes' | 'altar' | 'archive' | null = null;
   private archiveTab: 'lore' | 'codex' | 'save' = 'lore';
-  private codexFilter: 'all' | 'tear_mod' | 'curse' | 'other' = 'all';
+  private codexFilter: 'all' | 'tech' | 'tear_mod' | 'curse' | 'other' = 'all';
   private activeLobbySpotId: LobbySpotId | null = null;
   private settingsOpen = false;
   private settingsTab: 'display' | 'controls' | 'audio' = 'display';
@@ -883,8 +883,9 @@ export class UIManager {
     } else if (this.archiveTab === 'codex') {
       const filterBar = document.createElement('div');
       filterBar.className = 'codex-filters';
-      const filters: Array<{ id: 'all' | 'tear_mod' | 'curse' | 'other'; label: string }> = [
+      const filters: Array<{ id: 'all' | 'tech' | 'tear_mod' | 'curse' | 'other'; label: string }> = [
         { id: 'all', label: `全部 (${UPGRADE_ITEM_IDS.length})` },
+        { id: 'tech', label: '禁械·科技' },
         { id: 'tear_mod', label: '机制改造' },
         { id: 'curse', label: '双刃剑·诅咒' },
         { id: 'other', label: '数值与伙伴' }
@@ -946,18 +947,26 @@ export class UIManager {
         const discovered = discoveredSet.has(id);
         const lockedByUnlock = Boolean(cfg.unlockId) && !unlockSet.has(cfg.unlockId!);
         const isCurse = cfg.category === 'curse';
-        const catLabel =
-          cfg.category === 'tear_mod'
-            ? '机制改造'
-            : isCurse
-            ? '双刃剑·诅咒'
-            : cfg.category === 'companion'
-            ? '猫猫伙伴'
-            : '数值强化';
-        const badgeCls = isCurse ? 'badge-curse' : cfg.category === 'tear_mod' ? 'badge-mech' : 'badge-lv';
+        const isTech = cfg.category === 'tech';
+        const catLabel = isTech
+          ? '禁械·科技'
+          : cfg.category === 'tear_mod'
+          ? '机制改造'
+          : isCurse
+          ? '双刃剑·诅咒'
+          : cfg.category === 'companion'
+          ? '猫猫伙伴'
+          : '数值强化';
+        const badgeCls = isTech
+          ? 'badge-tech'
+          : isCurse
+          ? 'badge-curse'
+          : cfg.category === 'tear_mod'
+          ? 'badge-mech'
+          : 'badge-lv';
 
         const card = document.createElement('div');
-        card.className = `codex-card ${isCurse ? 'is-curse' : ''}`;
+        card.className = `codex-card ${isTech ? 'is-tech' : isCurse ? 'is-curse' : ''}`;
         card.innerHTML = `
           <div class="codex-head">
             <div class="upgrade-icon-box" style="width:38px; height:38px;"></div>
@@ -1104,11 +1113,14 @@ export class UIManager {
 
     choices.forEach((opt, idx) => {
       const card = document.createElement('div');
-      card.className = `upgrade-card ${opt.isCurse ? 'is-curse' : opt.isNew ? 'is-new' : ''}`;
+      const isTech = opt.category === 'tech';
+      card.className = `upgrade-card ${isTech ? 'is-tech' : opt.isCurse ? 'is-curse' : opt.isNew ? 'is-new' : ''}`;
 
       const badgeClass =
         opt.kind === 'heal'
           ? 'badge-heal'
+          : isTech
+          ? 'badge-tech'
           : opt.isCurse
           ? 'badge-curse'
           : opt.category === 'tear_mod'

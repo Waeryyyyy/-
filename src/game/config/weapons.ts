@@ -145,6 +145,33 @@ export const SYNERGY_CONFIGS: SynergyConfig[] = [
       { id: 'chain_bolt', level: 1 }
     ],
     desc: '弹幕折射弹跳后触发落雷的概率翻倍（最高 95%）。'
+  },
+  {
+    id: 'star_coil_grid',
+    name: '星轨磁暴网',
+    requires: [
+      { id: 'tesla_pylon', level: 1 },
+      { id: 'chain_bolt', level: 1 }
+    ],
+    desc: '电弧信标与落雷共振：连线电弧伤害 +45%，每次电击额外附带短暂麻痹减速。'
+  },
+  {
+    id: 'singularity_rail',
+    name: '奇点磁轨炮',
+    requires: [
+      { id: 'rail_capacitor', level: 1 },
+      { id: 'gravity_well', level: 1 }
+    ],
+    desc: '蓄能磁轨光束穿入引力奇点时引发「虚空坍缩」，对范围内全部魔物造成高额撕裂伤害。'
+  },
+  {
+    id: 'ninth_eye_protocol',
+    name: '第九目观测协议',
+    requires: [
+      { id: 'drone_turret', level: 1 },
+      { id: 'cat_bond', level: 1 }
+    ],
+    desc: '黄铜观测机与狸花猫星链共振：每次触发猫扑时，观测机同步齐射 3 道弱点标记光束。'
   }
 ];
 
@@ -462,6 +489,75 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     unlockId: 'enter_cursed',
     unlockHint: '首次踏入「渎神密室」后解锁',
     lore: '“它把那枚沾着血的金币叼回来，轻轻放在你脚边——像在说，下次别一个人去。”'
+  },
+  // === 「逆星科技 · 禁械遗物」支线（以黄铜与钴蓝电弧对抗古神的异质构筑）===
+  tesla_pylon: {
+    id: 'tesla_pylon',
+    name: '电弧信标',
+    icon: 'icon_lightning',
+    maxLevel: 3,
+    category: 'tech',
+    summary: '【禁械·布阵】战斗中周期部署黄铜磁暴信标，与相邻信标及主角拉出高压电弧切割魔物！',
+    perLevelDesc: '每级上限 +1 座（最多 4 座）并提升电弧伤害；走位拉线即可清场。',
+    pros: '自动部署信标塔，双塔连线持续电击路径上的敌人',
+    lore: '“旧天文台拆下的铜制引雷桩。当信仰失效，学者们学会了用电压测量神明的痛觉。”'
+  },
+  rail_capacitor: {
+    id: 'rail_capacitor',
+    name: '电磁蓄能轨',
+    icon: 'icon_dagger',
+    maxLevel: 2,
+    category: 'tech',
+    summary: '【禁械·狙击】停火 0.55s 自动蓄满高压电容，下一发化为贯通全列的钴蓝磁轨光束并击穿盾牌！',
+    perLevelDesc: '每级磁轨伤害 +35% 并扩大光束宽度，蓄满时脚下出现青蓝充能环。',
+    pros: '停火蓄能 → 超长贯通磁轨光束，无视盾牌并必定高伤击退',
+    cons: '需要掌握“停火蓄力—瞬发贯通”的节奏，纯按住连射不会触发',
+    lore: '“两根平行的黑铁导轨。扣下扳机的半秒里，整间石窟的尘埃都会逆着弹道站直。”'
+  },
+  gravity_well: {
+    id: 'gravity_well',
+    name: '奇点引力锚',
+    icon: 'icon_magnet',
+    maxLevel: 2,
+    category: 'tech',
+    summary: '【禁械·聚怪】每第 4 次射击在落点张开微型奇点，吸附周围魔物并吞噬敌方弹幕！',
+    perLevelDesc: '每级扩大吸附半径并延长持续时间；极适合搭配火线、电弧或磁轨引爆。',
+    pros: '周期生成重力奇点，强力聚怪并拉偏敌方弹幕',
+    lore: '“一枚被封在黄铜陀螺仪里的微型黑洞。连不可名状的低语，也得沿着测地线弯腰。”'
+  },
+  emp_pulse: {
+    id: 'emp_pulse',
+    name: '断咒电磁脉冲',
+    icon: 'icon_ember_nova',
+    maxLevel: 2,
+    category: 'tech',
+    summary: '【禁械·反制】释放主动技或猫扑时爆发反古神 EMP 环，蒸发敌弹并瘫痪侍僧减伤光环！',
+    perLevelDesc: '每级扩大 EMP 半径并延长侍僧/精英瘫痪时间（最多 3.2s）。',
+    pros: '主动技附带清弹幕 EMP 冲击，直接破除执灯侍僧护盾光环',
+    lore: '“教会称之为亵渎的噪声；工程师称之为——‘给蜡烛和祷文做一次冷重启’。”'
+  },
+  drone_turret: {
+    id: 'drone_turret',
+    name: '浮游观测机',
+    icon: 'icon_orbit_blade',
+    maxLevel: 3,
+    category: 'tech',
+    summary: '【禁械·协战】肩侧悬浮黄铜棱镜观测机，优先锁定高威胁目标并施加「弱点解析」（易伤 +25%）。',
+    perLevelDesc: '每级提升观测机射速与激光伤害（最多解锁双机编队！）。',
+    pros: '自动锁定高血量/侍僧目标，标记弱点使全部攻击伤害 +25%',
+    lore: '“没有眼睑、不会发疯、也不相信噩梦。它只把古神拆解成一串待修正的坐标。”'
+  },
+  overclock_core: {
+    id: 'overclock_core',
+    name: '超频冷却芯',
+    icon: 'icon_haste',
+    maxLevel: 2,
+    category: 'tech',
+    summary: '【禁械·双刃剑】压榨炉心超频散热：主动技冷却大幅缩短、射速飙升，但每次放技能消耗少量过热生命。',
+    perLevelDesc: '每级主动技冷却 -30%、射速 +20% | 释放英雄主动技时承受 6 点过热伤害（不致死）。',
+    pros: '主动技冷却 -30%、射速 +20%，可与 EMP/信标形成高频连环',
+    cons: '每次释放英雄主动技消耗 6 点生命（最低保留 1 HP）',
+    lore: '“只要散热铜管还没融化，钟声就追不上这颗跳动得过快的铁心脏。”'
   }
 };
 

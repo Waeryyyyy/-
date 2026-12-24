@@ -55,7 +55,13 @@ export type UpgradeItemId =
   | 'vitality'
   | 'moon_seal'
   | 'echo_bell'
-  | 'greedy_paw';
+  | 'greedy_paw'
+  | 'tesla_pylon'
+  | 'rail_capacitor'
+  | 'gravity_well'
+  | 'emp_pulse'
+  | 'drone_turret'
+  | 'overclock_core';
 
 export type CatVariant = 'classic_tabby' | 'orange_tabby';
 
@@ -277,7 +283,7 @@ export interface UpgradeItemConfig {
   name: string;
   icon: SpriteId;
   maxLevel: number;
-  category: 'tear_mod' | 'curse' | 'stat' | 'companion';
+  category: 'tear_mod' | 'curse' | 'stat' | 'companion' | 'tech';
   summary: string;
   perLevelDesc: string;
   pros?: string;
@@ -532,7 +538,7 @@ export interface UpgradeOption {
   title: string;
   icon: SpriteId;
   categoryLabel: string;
-  category?: 'tear_mod' | 'curse' | 'stat' | 'companion';
+  category?: 'tear_mod' | 'curse' | 'stat' | 'companion' | 'tech';
   isCurse?: boolean;
   currentLevel: number;
   nextLevel: number;

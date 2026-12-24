@@ -43,6 +43,7 @@ import {
 } from '../render/pixiWebGLStage';
 import { renderCampLobby } from '../render/campRenderer';
 import { renderEnemyMicroHpBar, renderGroundHazards } from '../render/hazardRenderer';
+import { TechSystem } from './techSystem';
 import {
   CAT_DEN_VOID_BG,
   renderCatDenAmbientParticles,
@@ -271,6 +272,8 @@ export class GameEngine {
 
   private groundPatterns = new Map<string, CanvasPattern>();
   private webglStage: PixiWebGLStage;
+  private techSystem = new TechSystem();
+  private isPlayerFiringNow = false;
 
   constructor(canvas: HTMLCanvasElement, callbacks: EngineCallbacks) {
     this.canvas = canvas;
@@ -520,8 +523,9 @@ export class GameEngine {
     this.activeSynergyIds = this.activeSynergyIds.filter((id) => active.includes(id));
   }
 
-  /** 执灯侍僧光环：附近有存活的侍僧时，魔物受到的伤害降低 */
+  /** 执灯侍僧光环：附近有存活的侍僧时，魔物受到的伤害降低（EMP 瘫痪期间失效） */
   private isEnemyWarded(enemy: EnemyInstance): boolean {
+    if (this.techSystem.isAcolyteAuraSuppressed()) return false;
     for (const e of this.enemies) {
       if (e.configId !== 'acolyte' || e.hp <= 0) continue;
       if (Math.hypot(e.x - enemy.x, e.y - enemy.y) <= GameEngine.ACOLYTE_AURA_RADIUS) return true;
@@ -596,9 +600,35 @@ export class GameEngine {
   public triggerHeroSkill(): void {
     if (this.phase !== 'playing' || this.heroSkillCd > 0) return;
     const hero = this.getHeroConfig();
-    this.heroSkillCd = hero.skillCooldown;
-    this.player.skillCooldown = hero.skillCooldown;
+    const u = this.player.upgrades;
+    const overclockLv = u.overclock_core ?? 0;
+    const cdMult = Math.pow(0.7, overclockLv);
+    this.heroSkillCd = Math.max(0.8, hero.skillCooldown * cdMult);
+    this.player.skillCooldown = this.heroSkillCd;
     this.vibrate(18);
+
+    // 超频冷却芯代价：放技能消耗少量过热生命（最低保留 1 HP，绝不致死）
+    if (overclockLv > 0 && this.player.hp > 1) {
+      const heatCost = Math.min(this.player.hp - 1, overclockLv * 6);
+      this.player.hp -= heatCost;
+      this.spawnFloatingText(this.player.x, this.player.y - 48, `过热 -${heatCost}`, '#6ce8ff', 0.92);
+    }
+
+    // 禁械科技联动：断咒 EMP 脉冲 & 自动部署电弧信标
+    if ((u.emp_pulse ?? 0) > 0) {
+      this.techSystem.triggerEmp(
+        this.player.x,
+        this.player.y,
+        u.emp_pulse,
+        this.enemyProjectiles,
+        this.enemies,
+        (e, dmg) => this.damageEnemy(e, dmg, this.player.x, this.player.y, 180)
+      );
+      this.spawnFloatingText(this.player.x, this.player.y - 62, 'EMP 断咒!', '#7bf5ff', 1.0);
+    }
+    if ((u.tesla_pylon ?? 0) > 0) {
+      this.techSystem.deployPylon(this.player.x, this.player.y + 8, u.tesla_pylon);
+    }
 
     if (hero.id === 'knight') {
       this.heroGuardTimer = 1.2;
@@ -652,7 +682,9 @@ export class GameEngine {
   /** 猫扑技能：Space / HUD 技能按钮触发，小猫扑向瞄准方向并震开怪群 */
   public triggerCatPounce(): void {
     if (this.phase !== 'playing' || this.catSkillCd > 0) return;
-    this.catSkillCd = GameEngine.CAT_SKILL_COOLDOWN;
+    const u = this.player.upgrades;
+    const cdMult = Math.pow(0.7, u.overclock_core ?? 0);
+    this.catSkillCd = Math.max(1.2, GameEngine.CAT_SKILL_COOLDOWN * cdMult);
     this.player.catSkillCooldown = this.catSkillCd;
     this.vibrate(16);
 
@@ -688,6 +720,27 @@ export class GameEngine {
     this.addShake(0.14, 4);
     this.spawnFloatingText(tx, ty - 30, '猫爪扑击!', '#ffe066', 1.2);
     this.sayCat('喵呜!! 看我的猫爪!');
+    if ((this.player.upgrades.emp_pulse ?? 0) > 0) {
+      this.techSystem.triggerEmp(
+        tx,
+        ty,
+        this.player.upgrades.emp_pulse,
+        this.enemyProjectiles,
+        this.enemies,
+        (e, dmg) => this.damageEnemy(e, dmg, tx, ty, 160)
+      );
+    }
+    if ((this.player.upgrades.drone_turret ?? 0) > 0 && this.hasSynergy('ninth_eye_protocol')) {
+      this.techSystem.fireDroneSalvoAtTarget(
+        this.player.x,
+        this.player.y,
+        this.player.upgrades.drone_turret,
+        this.getHeroConfig().baseDamage * this.getDamageMultiplier(),
+        this.enemies,
+        (e, dmg) => this.damageEnemy(e, dmg, this.player.x, this.player.y, 90)
+      );
+      this.spawnFloatingText(this.player.x, this.player.y - 52, '第九目齐射!', '#7bf5ff', 1.05);
+    }
     this.emitHud();
   }
 
@@ -994,6 +1047,7 @@ export class GameEngine {
     this.dashTimer = 0;
     this.catSkillCd = 0;
     this.roomDamaged = false;
+    this.techSystem.reset();
     this.roomTimer = 0;
     this.moonSealUsed = false;
     this.echoBellTimer = 0;
@@ -1298,6 +1352,7 @@ export class GameEngine {
     this.dashTimer = 0;
     this.catSkillCd = 0;
     this.moonSealUsed = false;
+    this.techSystem.reset();
     this.echoBellTimer = 0;
     this.bossPhaseMap.clear();
     this.stageModifier = null;
@@ -1649,6 +1704,10 @@ export class GameEngine {
     if (this.echoBellTimer > 0) {
       mult *= 0.75;
     }
+    // 超频冷却芯：压榨炉心提升射速
+    if ((u.overclock_core ?? 0) > 0) {
+      mult *= Math.pow(0.8, u.overclock_core);
+    }
     return Math.max(0.11, hero.fireInterval * mult);
   }
 
@@ -1969,6 +2028,33 @@ export class GameEngine {
     this.updateTraps(dt);
     this.updatePickups(dt);
     this.updateEffects(dt);
+    const tu = this.player.upgrades;
+    this.techSystem.update(
+      dt,
+      performance.now() / 1000,
+      this.phase === 'playing',
+      this.isPlayerFiringNow,
+      this.player.x,
+      this.player.y,
+      this.getHeroConfig().baseDamage * this.getDamageMultiplier(),
+      {
+        pylon: tu.tesla_pylon ?? 0,
+        rail: tu.rail_capacitor ?? 0,
+        gravity: tu.gravity_well ?? 0,
+        drone: tu.drone_turret ?? 0,
+        hasCoilGridSynergy: this.hasSynergy('star_coil_grid')
+      },
+      this.enemies,
+      this.enemyProjectiles,
+      (e, dmg, stun) => {
+        this.damageEnemy(e, dmg, this.player.x, this.player.y, 40);
+        if (stun && e.hp > 0 && !e.isBoss) {
+          e.aiState = 'recover';
+          e.aiTimer = Math.max(e.aiTimer ?? 0, 0.35);
+        }
+      },
+      (e, dmg) => this.damageEnemy(e, dmg, this.player.x, this.player.y, 30)
+    );
     this.checkPortalEntry();
     this.checkRoomEventTrigger();
 
@@ -3002,6 +3088,7 @@ export class GameEngine {
     }
 
     if (!isFiring) {
+      this.isPlayerFiringNow = false;
       // 未开火时，桌面端若移动过鼠标则让手持武器与朝向自然追踪光标
       if (!this.isTouchMode && this.mouseInside && this.mouseAimActive) {
         const worldMouseX = this.camX + (this.mouseScreenX - this.viewW / 2) / this.worldScale;
@@ -3009,7 +3096,8 @@ export class GameEngine {
         const dx = worldMouseX - this.player.x;
         const dy = worldMouseY - this.player.y;
         if (Math.hypot(dx, dy) > 8) {
-          this.heroAimActive = true;
+          this.isPlayerFiringNow = true;
+    this.heroAimActive = true;
           this.player.aimAngle = Math.atan2(dy, dx);
           if (Math.abs(Math.cos(this.player.aimAngle)) > 0.25) {
             this.player.facing = Math.cos(this.player.aimAngle) >= 0 ? 1 : -1;
@@ -3021,6 +3109,7 @@ export class GameEngine {
       return;
     }
 
+    this.isPlayerFiringNow = true;
     this.heroAimActive = true;
     const cos = Math.cos(this.player.aimAngle);
     if (Math.abs(cos) > 0.15) {
@@ -3074,6 +3163,43 @@ export class GameEngine {
     const startOffset = -((count - 1) * spreadStep) / 2;
     const inheritVx = this.player.vx * 0.25;
     const inheritVy = this.player.vy * 0.25;
+
+    // 电磁蓄能轨：停火 0.55s 满格时，下一发释放全列贯通钴蓝磁轨光束（破盾+高伤）
+    if ((u.rail_capacitor ?? 0) > 0 && this.techSystem.railCharge >= 0.99) {
+      this.techSystem.fireRailBeam(
+        this.player.x,
+        this.player.y,
+        baseAngle,
+        u.rail_capacitor,
+        damage,
+        this.hasSynergy('singularity_rail'),
+        this.enemies,
+        (e, dmg, isCrit, nx, ny) => {
+          this.damageEnemy(
+            e,
+            dmg,
+            this.player.x - nx * 40,
+            this.player.y - ny * 40,
+            260,
+            isCrit
+          );
+        }
+      );
+      this.sound.playLightning();
+      this.addShake(0.18, 5.5);
+      this.spawnFloatingText(this.player.x, this.player.y - 44, '磁轨贯通!', '#7cf6ff', 1.08);
+    }
+
+    // 奇点引力锚：每第 4 次射击在瞄准方向张开微型奇点
+    if ((u.gravity_well ?? 0) > 0) {
+      this.techSystem.volleyCount++;
+      if (this.techSystem.volleyCount % 4 === 0) {
+        const room = this.getCurrentRoom();
+        const wx = Math.max(-room.width / 2 + 56, Math.min(room.width / 2 - 56, this.player.x + Math.cos(baseAngle) * 185));
+        const wy = Math.max(-room.height / 2 + 56, Math.min(room.height / 2 - 56, this.player.y + Math.sin(baseAngle) * 185));
+        this.techSystem.spawnGravityWell(wx, wy, u.gravity_well);
+      }
+    }
 
     for (let i = 0; i < count; i++) {
       if (this.projectiles.length >= 400) break;
@@ -4281,6 +4407,9 @@ export class GameEngine {
     let dmg = Math.max(1, Math.round(rawDamage));
     // 撞柱眩晕的敌人受到的伤害提高
     if (enemy.stunned) dmg = Math.max(1, Math.round(dmg * 1.5));
+    // 浮游观测机「弱点解析」标记：受击 +25% 伤害
+    const markMult = this.techSystem.getMarkedDamageMult(enemy.uid);
+    if (markMult > 1) dmg = Math.max(1, Math.round(dmg * markMult));
     // 执灯侍僧光环：附近的魔物受到的伤害降低（首领不受庇护）
     const warded =
       enemy.configId !== 'acolyte' && !enemy.isBoss && this.isEnemyWarded(enemy);
@@ -4859,17 +4988,22 @@ export class GameEngine {
 
   private generateUpgradeOptions(): UpgradeOption[] {
     const tearMods: UpgradeOption[] = [];
+    const techItems: UpgradeOption[] = [];
     const curses: UpgradeOption[] = [];
     const others: UpgradeOption[] = [];
 
+    let ownedTechCount = 0;
     for (const id of UPGRADE_ITEM_IDS) {
       const curLv = this.player.upgrades[id];
       const cfg = UPGRADE_ITEM_CONFIGS[id];
+      if (cfg.category === 'tech' && curLv > 0) ownedTechCount += curLv;
       if (curLv >= cfg.maxLevel) continue;
       if (!this.isItemUnlocked(id)) continue;
 
       const categoryLabel =
-        cfg.category === 'tear_mod'
+        cfg.category === 'tech'
+          ? '禁械·科技'
+          : cfg.category === 'tear_mod'
           ? '机制改造'
           : cfg.category === 'curse'
           ? '双刃剑·诅咒'
@@ -4895,7 +5029,8 @@ export class GameEngine {
         lore: cfg.lore
       };
 
-      if (cfg.category === 'tear_mod') tearMods.push(opt);
+      if (cfg.category === 'tech') techItems.push(opt);
+      else if (cfg.category === 'tear_mod') tearMods.push(opt);
       else if (cfg.category === 'curse') curses.push(opt);
       else others.push(opt);
     }
@@ -4908,17 +5043,21 @@ export class GameEngine {
       return arr;
     };
 
+    shuffle(techItems);
     shuffle(tearMods);
     shuffle(curses);
     shuffle(others);
 
-    // 尽量让每次三选一同时提供“机制改造 + 双刃剑/取舍 + 数值/伙伴”，增强决策感！
+    // 构筑分化权重：已选过禁械科技时保底刷出 1 张科技强化；未入流时 55% 概率推荐支线入口
     const picked: UpgradeOption[] = [];
-    if (tearMods.length > 0) picked.push(tearMods.shift()!);
-    if (curses.length > 0 && Math.random() < 0.78) picked.push(curses.shift()!);
+    if (techItems.length > 0 && (ownedTechCount > 0 || Math.random() < 0.55)) {
+      picked.push(techItems.shift()!);
+    }
+    if (tearMods.length > 0 && picked.length < 3) picked.push(tearMods.shift()!);
+    if (curses.length > 0 && Math.random() < 0.72 && picked.length < 3) picked.push(curses.shift()!);
     if (others.length > 0 && picked.length < 3) picked.push(others.shift()!);
 
-    const rest = shuffle([...tearMods, ...curses, ...others]);
+    const rest = shuffle([...techItems, ...tearMods, ...curses, ...others]);
     while (picked.length < 3 && rest.length > 0) {
       picked.push(rest.shift()!);
     }
@@ -5503,6 +5642,8 @@ export class GameEngine {
 
     // 7.5 地面危险预警、燃烧火线与有机毒液洼地（已拆至 hazardRenderer.ts）
     renderGroundHazards(ctx, this.hazards, nowSec);
+    // 7.6 禁械科技底层：奇点引力锚、黄铜电弧信标塔、高压电弧链与 EMP 环
+    this.techSystem.renderBackLayer(ctx, this.player.x, this.player.y, nowSec);
 
     // 7.8 守护目标：房间中央的圣烛（魔物会靠近啃噬，血条见底即熄灭）
     if (this.roomCandle) {
@@ -5860,6 +6001,16 @@ export class GameEngine {
       showRing: true,
       ringColor: (this.player.hurtRageTimer ?? 0) > 0 ? 'rgba(255, 71, 105, 0.85)' : 'rgba(123, 245, 255, 0.35)'
     });
+    // 10.1 禁械科技前景层：磁轨蓄能环、贯通光束、浮游观测机与弱点解析准星
+    this.techSystem.renderFrontLayer(
+      ctx,
+      this.player.x,
+      this.player.y,
+      this.player.upgrades.drone_turret ?? 0,
+      this.player.upgrades.rail_capacitor ?? 0,
+      nowSec,
+      this.enemies
+    );
 
     // 10.2 武器动态挥砍刀光 / 弓弦气浪 / 奥术施法弧光（月牙渐细刀痕）
     for (const arc of this.slashArcs) {

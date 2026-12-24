@@ -992,6 +992,23 @@ body {
   color: #dce9f2;
 }
 
+.badge-tech {
+  background: linear-gradient(90deg, #1b4f68 0%, #2a6e82 100%);
+  color: #a6f6ff;
+  border: 1px solid rgba(199, 162, 88, 0.6);
+}
+
+.upgrade-card.is-tech {
+  border-color: #3f9db8;
+  background: linear-gradient(180deg, #16242f 0%, #101922 100%);
+  box-shadow: inset 0 1px 0 rgba(126, 238, 255, 0.25), 0 0 14px rgba(56, 186, 224, 0.14);
+}
+
+.upgrade-card.is-tech:hover {
+  border-color: #d9b56e;
+  background: linear-gradient(180deg, #1c3140 0%, #13212d 100%);
+}
+
 .upgrade-card.is-curse {
   border-color: #8c3846;
   background: #24191e;
@@ -1170,6 +1187,11 @@ body {
 .codex-card.is-curse {
   border-color: #7d3440;
   background: #21181b;
+}
+
+.codex-card.is-tech {
+  border-color: #3a8da6;
+  background: #13202a;
 }
 
 .codex-head {
