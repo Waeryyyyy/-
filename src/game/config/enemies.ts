@@ -116,6 +116,19 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     xpValue: 360,
     knockbackResist: 0.96,
     isBoss: true
+  },
+  boss_sirena: {
+    id: 'boss_sirena',
+    name: '溺海唱诗长 · 塞壬娜',
+    spriteFrames: ['boss_sirena_0', 'boss_sirena_1'],
+    baseHp: 5600,
+    speed: 104,
+    damage: 29,
+    radius: 35,
+    scale: 3.7,
+    xpValue: 420,
+    knockbackResist: 0.96,
+    isBoss: true
   }
 };
 
@@ -205,24 +218,78 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
     };
   }
 
+  if (stageNumber === 4) {
+    return {
+      enemyCountMin: 13,
+      enemyCountMax: 18,
+      hpMultiplier: scaleFactor * 1.22,
+      pool: [
+        { id: 'bat', weight: 3 },
+        { id: 'skeleton', weight: 5 },
+        { id: 'knight', weight: 4 },
+        { id: 'acolyte', weight: 1 }
+      ],
+      bossConfig: {
+        id: 'boss_eye',
+        name: '尤格之瞳 · 裂隙投影',
+        hp: 4800,
+        scale: 3.7,
+        radius: 36,
+        adds: ['skeleton', 'knight']
+      }
+    };
+  }
+
+  if (stageNumber === 5) {
+    return {
+      enemyCountMin: 14,
+      enemyCountMax: 19,
+      hpMultiplier: scaleFactor * 1.24,
+      pool: [
+        { id: 'bat', weight: 4 },
+        { id: 'skeleton', weight: 5 },
+        { id: 'knight', weight: 4 },
+        { id: 'acolyte', weight: 2 }
+      ],
+      bossConfig: {
+        id: 'boss_sirena',
+        name: '溺海唱诗长 · 塞壬娜',
+        hp: 5600,
+        scale: 3.7,
+        radius: 35,
+        adds: ['bat', 'acolyte']
+      }
+    };
+  }
+
+  const endlessSirena = stageNumber % 2 === 1;
   return {
     enemyCountMin: Math.min(18, 9 + stageNumber),
     enemyCountMax: Math.min(24, 14 + stageNumber),
-    hpMultiplier: scaleFactor * 1.22,
+    hpMultiplier: scaleFactor * 1.24,
     pool: [
       { id: 'bat', weight: 3 },
       { id: 'skeleton', weight: 5 },
       { id: 'knight', weight: 4 },
-      { id: 'acolyte', weight: 1 }
+      { id: 'acolyte', weight: 2 }
     ],
-    bossConfig: {
-      id: 'boss_eye',
-      name: stageNumber === 4 ? '尤格之瞳 · 裂隙投影' : `尤格之瞳 · 深潮显形 (${stageNumber}层)`,
-      hp: Math.round(4800 + (stageNumber - 4) * 1650),
-      scale: 3.7,
-      radius: 36,
-      adds: ['skeleton', 'knight']
-    }
+    bossConfig: endlessSirena
+      ? {
+          id: 'boss_sirena',
+          name: `溺海唱诗长 · 深潮回响 (${stageNumber}层)`,
+          hp: Math.round(5600 + (stageNumber - 5) * 1650),
+          scale: 3.7,
+          radius: 35,
+          adds: ['bat', 'acolyte']
+        }
+      : {
+          id: 'boss_eye',
+          name: `尤格之瞳 · 深潮显形 (${stageNumber}层)`,
+          hp: Math.round(5600 + (stageNumber - 5) * 1650),
+          scale: 3.7,
+          radius: 36,
+          adds: ['skeleton', 'knight']
+        }
   };
 }
 

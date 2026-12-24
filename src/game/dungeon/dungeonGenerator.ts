@@ -25,7 +25,8 @@ const STAGE_THEMES: Array<{ id: StageThemeId; title: string }> = [
   { id: 'crypt', title: '幽暗石窟' },
   { id: 'ossuary', title: '寒霜骨牢' },
   { id: 'abyss', title: '深渊魔殿' },
-  { id: 'rift', title: '群星裂隙' }
+  { id: 'rift', title: '群星裂隙' },
+  { id: 'tide', title: '潮汐回廊' }
 ];
 
 function makeCrate(x: number, y: number, w = 36, h = 36): ObstacleBox {

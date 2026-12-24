@@ -702,6 +702,72 @@ const SPRITE_MATRICES: Record<SpriteId, SpriteMatrix> = {
     ]
   },
 
+  // === Boss 5（潮汐回廊）：溺海唱诗长 · 塞壬娜 (28x28 回退精灵) ===
+  boss_sirena_0: {
+    rows: [
+      '...........##YY##...........',
+      '........##Y#YIIY#Y##........',
+      '......#Y#I#Y#II#Y#I#Y#......',
+      '.....#Y#I#Y##cc##Y#I#Y#.....',
+      '....#Y#I###cccccc###I#Y#....',
+      '....#Y###ccWWWWWWcc###Y#....',
+      '....###ccW#cIIIIc#Wcc###....',
+      '.....##ccW#cWWWWc#Wcc##.....',
+      '......##cWWccccccWWc##......',
+      '....###cc#mYYYYYYm#cc###....',
+      '..##cc#ccc#mmRRmm#ccc#cc##..',
+      '.#WW##cccc#mmRRmm#cccc##WW#.',
+      '.#cc#ccccc#mYRRmY#ccccc#cc#.',
+      '..###ccccc#mYRRmY#ccccc###..',
+      '.....#cccc#mYRRmY#cccc#.....',
+      '....#ccccc#mYRRmY#ccccc#....',
+      '....#ccccc#mmRRmm#ccccc#....',
+      '...#cccccc#mmRRmm#cccccc#...',
+      '...#cIIccc#mmRRmm#cccIIc#...',
+      '..#ccIIIIcc#mRRm#ccIIIIcc#..',
+      '..#ccc##ccc#mRRm#ccc##ccc#..',
+      '..##cc..#cc#mRRm#cc#..cc##..',
+      '...##....#c##mm##c#....##...',
+      '..........#..##..#..........',
+      '....##................##....',
+      '...#II#..............#II#...',
+      '....##................##....',
+      '............................'
+    ]
+  },
+  boss_sirena_1: {
+    rows: [
+      '............................',
+      '...........##YY##...........',
+      '........##Y#YIIY#Y##........',
+      '......#Y#I#Y#II#Y#I#Y#......',
+      '.....#Y#I#Y##cc##Y#I#Y#.....',
+      '....#Y#I###cccccc###I#Y#....',
+      '....#Y###ccWWWWWWcc###Y#....',
+      '....###ccW#cIIIIc#Wcc###....',
+      '.....##ccW#cWWWWc#Wcc##.....',
+      '......##cWWccIIccWWc##......',
+      '....###cc#mYYYYYYm#cc###....',
+      '.##ccc#ccc#mmRRmm#ccc#ccc##.',
+      '#WW###cccc#mmRRmm#cccc###WW#',
+      '.##.#ccccc#mYRRmY#ccccc#.##.',
+      '.....#cccc#mYRRmY#cccc#.....',
+      '....#ccccc#mYRRmY#ccccc#....',
+      '...#cccccc#mYRRmY#cccccc#...',
+      '...#cccccc#mmRRmm#cccccc#...',
+      '..#ccIIccc#mmRRmm#cccIIcc#..',
+      '..#ccIIIIcc#mRRm#ccIIIIcc#..',
+      '..#ccc##ccc#mRRm#ccc##ccc#..',
+      '...#cc..#cc#mRRm#cc#..cc#...',
+      '....#....#c##mm##c#....#....',
+      '..........#..##..#..........',
+      '...##..................##...',
+      '..#II#................#II#..',
+      '...##..................##...',
+      '............................'
+    ]
+  },
+
   boss_reaper_1: {
     rows: [
       '...........######...........',
@@ -1505,6 +1571,17 @@ export const THEME_WALL_PALETTES: Record<StageThemeId, ThemeWallPalette> = {
     mortar: '#0d141c',
     accentGlow: '#7bf5ff',
     torchFlame: 'soul'
+  },
+  tide: {
+    voidBg: '#07111a',
+    wallTop: '#24465c',
+    wallTopHi: '#3d6f8a',
+    wallFace: '#142938',
+    wallFaceLo: '#0b1822',
+    wallBorder: '#b89452',
+    mortar: '#071018',
+    accentGlow: '#5eead4',
+    torchFlame: 'soul'
   }
 };
 
@@ -1579,6 +1656,17 @@ export function getGroundTileCanvas(theme: StageThemeId = 'crypt'): HTMLCanvasEl
       accent1: '#364d59',
       accent2: '#5e848f',
       accent3: '#8fe6e8'
+    },
+    tide: {
+      mortar: '#08121b',
+      stones: ['#162c3d', '#122433', '#1c364a', '#0f1f2c'],
+      hi: '#2f5873',
+      lo: '#0c1824',
+      speck1: '#23455c',
+      speck2: '#0f202e',
+      accent1: '#18424d',
+      accent2: '#2d7a85',
+      accent3: '#5eead4'
     }
   };
 

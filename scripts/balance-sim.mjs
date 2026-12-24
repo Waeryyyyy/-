@@ -52,8 +52,8 @@ const bundled = esbuild.buildSync({
       }
 
       console.log('\\n=== 3. 各层 Boss 血量与预估 TTK（假设平均 DPS 按层成长）===');
-      const assumedDps = [125, 220, 340, 480];
-      for (let s = 1; s <= 4; s++) {
+      const assumedDps = [125, 220, 340, 480, 620];
+      for (let s = 1; s <= 5; s++) {
         const cfg = getStageEncounterConfig(s);
         console.log(
           \`第\${s}层 \${cfg.bossConfig.name.padEnd(18)} | HP:\${String(cfg.bossConfig.hp).padStart(4)} | 预估TTK:\${(cfg.bossConfig.hp / assumedDps[s - 1]).toFixed(1)}s | 怪血倍率:x\${cfg.hpMultiplier.toFixed(2)}\`
@@ -68,7 +68,7 @@ const bundled = esbuild.buildSync({
       const rng = createSeededRng('BAL-SIM-500');
       let passed = 0;
       for (let i = 0; i < 500; i++) {
-        const st = generateStage((i % 4) + 1, 'SIM-' + rng.int(100000, 999999));
+        const st = generateStage((i % 5) + 1, 'SIM-' + rng.int(100000, 999999));
         const rooms = Object.values(st.rooms);
         const hasStart = rooms.some((r) => r.type === 'start');
         const hasBoss = rooms.some((r) => r.type === 'boss');

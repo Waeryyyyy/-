@@ -100,7 +100,8 @@ export type EnemyId =
   | 'boss_bell'
   | 'boss_warden'
   | 'boss_reaper'
-  | 'boss_eye';
+  | 'boss_eye'
+  | 'boss_sirena';
 
 export type BossEchoId = 'bell_echo' | 'warden_frost';
 
@@ -121,7 +122,10 @@ export interface RoomObjective {
   timeLimit?: number;
 }
 
-export type StageThemeId = 'crypt' | 'ossuary' | 'abyss' | 'rift';
+export type StageThemeId = 'crypt' | 'ossuary' | 'abyss' | 'rift' | 'tide';
+
+/** R5a 第 5 层「潮汐回廊」专属涨落潮相位 */
+export type TidePhase = 'ebb' | 'rising' | 'high';
 
 export interface ObstacleBox {
   x: number; // 相对房间中心坐标
@@ -231,6 +235,8 @@ export type SpriteId =
   | 'boss_reaper_1'
   | 'boss_eye_0'
   | 'boss_eye_1'
+  | 'boss_sirena_0'
+  | 'boss_sirena_1'
   | 'xp_small'
   | 'xp_medium'
   | 'xp_large'
@@ -634,6 +640,8 @@ export interface HudSnapshot {
   activeVow?: { id: VowId; name: string; color: string; shortDesc: string };
   /** R4 今日星象禁用的流派（旧档缺省为 null） */
   bannedArchetype?: { id: ItemArchetype; name: string; color: string } | null;
+  /** R5a 第 5 层潮汐回廊涨落潮相位（非潮汐层为 null） */
+  tideState?: { phase: TidePhase; timer: number; duration: number } | null;
 }
 
 export type MetaTalentId = 'meta_hp' | 'meta_might' | 'meta_speed' | 'meta_xp' | 'meta_cat';

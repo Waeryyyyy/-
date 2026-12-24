@@ -98,6 +98,7 @@ import type {
   ItemArchetype,
   LightningBoltEffect,
   LobbyInteractPrompt,
+  TidePhase,
   LobbySpotId,
   MetaSaveData,
   MetaTalentId,
@@ -308,6 +309,10 @@ export class GameEngine {
   // R4 本局誓约与今日星象（禁用流派）
   private activeVowId: VowId = 'none';
   private bannedArchetype: ItemArchetype | null = null;
+  // R5a 第 5 层「潮汐回廊」涨落潮相位
+  private tidePhase: TidePhase = 'ebb';
+  private tideTimer = 0;
+  private static readonly TIDE_DURATIONS: Record<TidePhase, number> = { ebb: 11, rising: 3, high: 9 };
 
   /** [PLACEHOLDER · 待试玩] 猫扑技能冷却（秒），假设：每间房可用 1 次左右 */
   private static readonly CAT_SKILL_COOLDOWN = 6;
@@ -1296,6 +1301,11 @@ export class GameEngine {
     const rawBan = flags.bannedArchetype;
     this.bannedArchetype =
       typeof rawBan === 'string' && rawBan in ARCHETYPE_META ? (rawBan as ItemArchetype) : null;
+    // R5a 潮汐相位复原（旧档缺失时明确默认 ebb / 0）
+    const rawTide = flags.tidePhase;
+    this.tidePhase = rawTide === 'ebb' || rawTide === 'rising' || rawTide === 'high' ? rawTide : 'ebb';
+    const rawTideTimer = Number(flags.tideTimer);
+    this.tideTimer = Number.isFinite(rawTideTimer) && rawTideTimer >= 0 ? rawTideTimer : 0;
     this.isDailyRun = slot === 'daily' ? true : Boolean(saved.isDailyRun);
     this.hitStopUntilMs = 0;
     this.trauma = 0;
@@ -1525,7 +1535,9 @@ export class GameEngine {
         rng_levelup: this.rngCounters.levelup,
         hint_f1_combat: this.firstFloorCombatHintShown,
         activeVow: this.activeVowId,
-        ...(this.bannedArchetype ? { bannedArchetype: this.bannedArchetype } : {})
+        ...(this.bannedArchetype ? { bannedArchetype: this.bannedArchetype } : {}),
+        tidePhase: this.tidePhase,
+        tideTimer: Number(this.tideTimer.toFixed(2))
       },
       enemies: this.enemies.slice(0, 120).map((e) => ({
         configId: e.configId,
@@ -1577,7 +1589,36 @@ export class GameEngine {
 
   public getTechMetaStrengthMult(id: UpgradeItemId): number {
     const vowMult = this.activeVowId === 'observatory' ? 1.15 : 1;
-    return getTechMetaMult(this.getTechMetaLevel(id)) * vowMult;
+    const tideTechMult = this.isTideStage() && this.tidePhase === 'ebb' ? 1.18 : 1;
+    return getTechMetaMult(this.getTechMetaLevel(id)) * vowMult * tideTechMult;
+  }
+
+  private isTideStage(): boolean {
+    return this.stage.theme === 'tide';
+  }
+
+  private getTidePhaseDuration(phase: TidePhase): number {
+    return GameEngine.TIDE_DURATIONS[phase];
+  }
+
+  private updateTideCycle(dt: number): void {
+    if (!this.isTideStage()) return;
+    this.tideTimer += dt;
+    const dur = this.getTidePhaseDuration(this.tidePhase);
+    if (this.tideTimer >= dur) {
+      this.tideTimer = 0;
+      if (this.tidePhase === 'ebb') {
+        this.tidePhase = 'rising';
+        this.triggerAlert('⚠ 潮水正在漫入回廊！3 秒后进入涨潮');
+        this.sound.playNova();
+      } else if (this.tidePhase === 'rising') {
+        this.tidePhase = 'high';
+        this.triggerAlert('🌊 涨潮降临！移速 -12%，敌方弹速 +18%');
+      } else {
+        this.tidePhase = 'ebb';
+        this.triggerAlert('✦ 落潮退去！移速 +8%，科技强度 +18%');
+      }
+    }
   }
 
   private getVowSkillCdMult(): number {
@@ -1883,6 +1924,8 @@ export class GameEngine {
     this.stageModifier = null;
     this.victoryAfterLevelUps = false;
     this.act1ClearAfterLevelUps = false;
+    this.tidePhase = 'ebb';
+    this.tideTimer = 0;
     this.levelRerollCount = 0;
     this.unlockLorePage('page_1');
     if (isRiftStart) {
@@ -2315,7 +2358,8 @@ export class GameEngine {
     const poisonSlow = this.playerInPoison ? 0.72 : 1;
     // 守誓举盾期间适度减速，保持边走边挡的流畅衔接
     const guardSlow = this.heroGuardTimer > 0 ? 0.72 : 1;
-    const val = this.player.baseMoveSpeed * metaSpeed * vowSpeed * Math.max(0.55, mult) * poisonSlow * guardSlow;
+    const tideSpeed = this.isTideStage() ? (this.tidePhase === 'high' ? 0.88 : this.tidePhase === 'ebb' ? 1.08 : 1) : 1;
+    const val = this.player.baseMoveSpeed * metaSpeed * vowSpeed * tideSpeed * Math.max(0.55, mult) * poisonSlow * guardSlow;
     return Number.isFinite(val) ? val : 195;
   }
 
@@ -2617,6 +2661,7 @@ export class GameEngine {
       }
     }
 
+    this.updateTideCycle(dt);
     this.updatePlayer(dt);
     this.updateManualShooting(dt);
     this.updateCatCompanion(dt);
@@ -3185,6 +3230,9 @@ export class GameEngine {
       } else if (b.id === 'boss_eye') {
         this.triggerAlert(`👁 「${b.name}」震颤低语：“……回来吧，我最小的那只眼……”`);
         this.sayCat('喵!!休想把我拉回去!');
+      } else if (b.id === 'boss_sirena') {
+        this.triggerAlert(`🌊 「${b.name}」轻声吟唱：“……嘘，别怕，潮水会把所有钟声都吞没。”`);
+        this.sayCat('喵呜!!别唱催眠曲!');
       } else {
         this.triggerAlert(`☠ 本层首领「${b.name}」挡住了去路！`);
         this.sayCat('喵!!大Boss!');
@@ -3683,7 +3731,11 @@ export class GameEngine {
     }
     if (nextNum === 4) {
       this.unlockLorePage('page_8');
+    } else if (nextNum === 5) {
+      this.unlockLorePage('page_13');
     }
+    this.tidePhase = 'ebb';
+    this.tideTimer = 0;
     this.stage = generateStage(nextNum, this.runSeed);
     this.sound.playPortal();
     this.enemies = [];
@@ -4517,12 +4569,14 @@ export class GameEngine {
     maxLife = 2.6
   ): void {
     if (this.enemyProjectiles.length >= 160) return;
+    const tideProjMult = this.isTideStage() && this.tidePhase === 'high' ? 1.18 : 1;
+    const effSpeed = speed * tideProjMult;
     this.enemyProjectiles.push({
       uid: this.uidCounter++,
       x,
       y,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
+      vx: Math.cos(angle) * effSpeed,
+      vy: Math.sin(angle) * effSpeed,
       radius,
       damage: Math.round(damage),
       life: maxLife,
@@ -4911,6 +4965,17 @@ export class GameEngine {
                 this.spawnEnemyProjectile(e.x, e.y, ang, 215, e.damage * 0.75, 'scythe', 7.5);
                 this.spawnEnemyProjectile(e.x, e.y, ang + 0.22, 160, e.damage * 0.65, 'orb', 6.5);
               }
+            } else if (e.configId === 'boss_sirena') {
+              const choirCount = this.tidePhase === 'high' ? 14 : 10;
+              const spiralSpin = (this.elapsedSeconds % 1.4) * 0.45;
+              for (let s = 0; s < choirCount; s++) {
+                const ang = baseAng + (s * Math.PI * 2) / choirCount + spiralSpin;
+                this.spawnEnemyProjectile(e.x, e.y, ang, 195, e.damage * 0.72, 'frost', 7.2);
+              }
+              for (let k = -2; k <= 2; k++) {
+                this.spawnEnemyProjectile(e.x, e.y, baseAng + k * 0.22, 230, e.damage * 0.76, 'orb', 6.8);
+              }
+              this.spawnHazard('shock_ring', e.x, e.y, 128, e.damage * 0.7, 0.55);
             } else if (e.configId === 'boss_reaper') {
               for (let s = 0; s < 12; s++) {
                 const ang = baseAng + (s * Math.PI * 2) / 12;
@@ -5268,6 +5333,21 @@ export class GameEngine {
       if ((stageDone === 0 && ratio <= 0.6) || (stageDone === 1 && ratio <= 0.3)) {
         const nextStage = stageDone + 1;
         this.bossPhaseMap.set(enemy.uid, nextStage);
+        if (enemy.configId === 'boss_sirena' && this.isTideStage()) {
+          this.tidePhase = this.tidePhase === 'high' ? 'ebb' : 'high';
+          this.tideTimer = 0;
+          this.novas.push({
+            x: enemy.x,
+            y: enemy.y,
+            maxRadius: 210,
+            timer: 0.5,
+            maxTimer: 0.5,
+            color: '#5eead4'
+          });
+          if (nextStage === 2) {
+            this.triggerAlert('🌊 塞壬娜拉动星潮！回廊潮汐相位强行逆转！');
+          }
+        }
         if (nextStage === 1) {
           const phaseLine = BOSS_PHASE_LINES[enemy.configId];
           if (phaseLine) {
@@ -5485,6 +5565,8 @@ export class GameEngine {
         this.unlockLorePage('page_7');
       } else if (this.stage.stageNumber === 4) {
         this.unlockLorePage('page_10');
+      } else if (this.stage.stageNumber === 5) {
+        this.unlockLorePage('page_14');
       }
 
       if (this.stage.stageNumber === 3 && !this.endlessMode) {
@@ -5502,8 +5584,8 @@ export class GameEngine {
         return;
       }
 
-      if (this.stage.stageNumber === 4 && !this.endlessMode) {
-        // R3 第 4 层「群星裂隙」转正：先发完待选升级，再进入第一幕完全突破结算
+      if (this.stage.stageNumber === 5 && !this.endlessMode) {
+        // R5a 第 5 层「潮汐回廊」通关：先发完待选升级，再进入第二幕上突破结算
         if ((this.player.pendingLevelUps ?? 0) > 0) {
           this.victoryAfterLevelUps = true;
           this.tryOpenPendingLevelUps();
@@ -5518,7 +5600,11 @@ export class GameEngine {
       }
       room.hasPortal = true;
       this.portalArmTimer = 1.0;
-      this.triggerAlert(`✨ 击败首领！踏入中央传送门前往第 ${this.stage.stageNumber + 1} 层`);
+      if (this.stage.stageNumber === 4 && !this.endlessMode) {
+        this.triggerAlert('✨ 击破裂隙投影！踏入中央传送门深入第 5 层「潮汐回廊」');
+      } else {
+        this.triggerAlert(`✨ 击败首领！踏入中央传送门前往第 ${this.stage.stageNumber + 1} 层`);
+      }
       this.sayCat('喵呜~打赢啦!');
     } else {
       // 战斗房的额外目标：达成则发放额外奖励（失败不影响开门）
@@ -6448,6 +6534,13 @@ export class GameEngine {
             color: ARCHETYPE_META[this.bannedArchetype].color
           }
         : null,
+      tideState: this.isTideStage()
+        ? {
+            phase: this.tidePhase,
+            timer: this.tideTimer,
+            duration: this.getTidePhaseDuration(this.tidePhase)
+          }
+        : null,
       activeBoss: boss
         ? {
             name: bossTitle,
@@ -6912,7 +7005,7 @@ export class GameEngine {
         ? Math.round(enemy.radius * 4.05)
         : Math.round(enemy.radius * 4.0);
       const enemyAnchorY =
-        enemy.configId === 'boss_eye' ? 0.5 : enemy.configId === 'bat' ? 0.54 : 0.64;
+        enemy.configId === 'boss_eye' || enemy.configId === 'boss_sirena' ? 0.5 : enemy.configId === 'bat' ? 0.54 : 0.64;
       const isHitFlashing = enemy.hitFlashTimer > 0;
       const isWindupFlashing = enemy.aiState === 'windup' && enemy.configId !== 'acolyte';
       const enemyFlashColor = isHitFlashing
@@ -7405,6 +7498,43 @@ export class GameEngine {
         { softRimAlpha: 0.06, squashY: 0.86 }
       );
 
+      // R5a 第 5 层「潮汐回廊」涨落潮星潮水纹覆层
+      if (theme === 'tide') {
+        const rHalfW = room.width / 2;
+        const rHalfH = room.height / 2;
+        ctx.save();
+        if (this.tidePhase === 'high') {
+          ctx.fillStyle = 'rgba(20, 128, 162, 0.14)';
+          ctx.fillRect(-rHalfW, -rHalfH, room.width, room.height);
+          ctx.strokeStyle = 'rgba(94, 234, 212, 0.34)';
+          ctx.lineWidth = 2;
+          for (let w = 0; w < 5; w++) {
+            const wy = -rHalfH + ((w * 118 + nowSec * 28) % room.height);
+            ctx.beginPath();
+            ctx.moveTo(-rHalfW + 12, wy);
+            for (let wx = -rHalfW + 32; wx <= rHalfW - 12; wx += 48) {
+              ctx.lineTo(wx, wy + Math.sin(wx * 0.03 + nowSec * 3.4 + w) * 4.5);
+            }
+            ctx.stroke();
+          }
+        } else if (this.tidePhase === 'rising') {
+          const pulse = 0.16 + Math.sin(nowSec * 8.5) * 0.1;
+          ctx.strokeStyle = `rgba(56, 189, 248, ${pulse.toFixed(3)})`;
+          ctx.lineWidth = 10;
+          ctx.strokeRect(-rHalfW + 5, -rHalfH + 5, room.width - 10, room.height - 10);
+        } else {
+          ctx.fillStyle = 'rgba(153, 246, 228, 0.28)';
+          for (let s = 0; s < 10; s++) {
+            const sx = -rHalfW + 36 + ((s * 137) % Math.max(40, room.width - 72));
+            const sy = -rHalfH + 36 + ((s * 89) % Math.max(40, room.height - 72));
+            const tw = 0.35 + Math.sin(nowSec * 4.2 + s * 1.7) * 0.3;
+            ctx.globalAlpha = Math.max(0.08, tw);
+            ctx.fillRect(Math.round(sx), Math.round(sy), 3, 3);
+          }
+        }
+        ctx.restore();
+      }
+
       if (!this.webglStage.isReady()) {
         const ambientColor =
           theme === 'ossuary'
@@ -7413,6 +7543,8 @@ export class GameEngine {
             ? '#e88b45'
             : theme === 'rift'
             ? '#8fe6e8'
+            : theme === 'tide'
+            ? '#5eead4'
             : '#e6bc6a';
         const rHalfW = room.width / 2;
         const rHalfH = room.height / 2;
@@ -7581,7 +7713,13 @@ export class GameEngine {
           this.pushWorldLight(lights, dx, dy, 130, 1.0, 0.22, 0.28, 0.78, camWorldX, camWorldY, effectiveScale, 0.9);
         } else {
           const col: [number, number, number] =
-            theme === 'ossuary' ? [0.46, 0.88, 1.0] : theme === 'rift' ? [0.68, 0.54, 1.0] : [1.0, 0.70, 0.30];
+            theme === 'ossuary'
+              ? [0.46, 0.88, 1.0]
+              : theme === 'rift'
+              ? [0.68, 0.54, 1.0]
+              : theme === 'tide'
+              ? [0.36, 0.92, 0.84]
+              : [1.0, 0.70, 0.30];
           this.pushWorldLight(lights, dx, dy, 152, col[0], col[1], col[2], 0.88, camWorldX, camWorldY, effectiveScale, 0.9);
         }
       }
@@ -8187,7 +8325,7 @@ export class GameEngine {
   private renderExtraThemeV4Floor(
     ctx: CanvasRenderingContext2D,
     room: RoomData,
-    theme: 'ossuary' | 'abyss' | 'rift'
+    theme: 'ossuary' | 'abyss' | 'rift' | 'tide'
   ): boolean {
     const floorPattern = getThemeV4FloorPattern(ctx, theme);
     if (!floorPattern) return false;
@@ -8199,9 +8337,16 @@ export class GameEngine {
 
     if (cacheCtx && this.floorCacheCanvas) {
       if (this.floorCacheKey !== cacheKey) {
-        const baseFill = theme === 'ossuary' ? '#1a2736' : theme === 'abyss' ? '#1c1218' : '#14182a';
+        const baseFill =
+          theme === 'ossuary' ? '#1a2736' : theme === 'abyss' ? '#1c1218' : theme === 'tide' ? '#0c1a26' : '#14182a';
         const centerRgb =
-          theme === 'ossuary' ? '143, 230, 232' : theme === 'abyss' ? '232, 92, 56' : '123, 245, 255';
+          theme === 'ossuary'
+            ? '143, 230, 232'
+            : theme === 'abyss'
+            ? '232, 92, 56'
+            : theme === 'tide'
+            ? '94, 234, 212'
+            : '123, 245, 255';
         const bctx = cacheCtx;
         bctx.save();
         bctx.setTransform(1, 0, 0, 1, hw, hh);
@@ -8341,7 +8486,7 @@ export class GameEngine {
   private renderExtraThemeV4TopWall(
     ctx: CanvasRenderingContext2D,
     room: RoomData,
-    theme: 'ossuary' | 'abyss' | 'rift',
+    theme: 'ossuary' | 'abyss' | 'rift' | 'tide',
     nowSec: number
   ): void {
     const frameImg = getThemeV4Image(theme, 'frame');
@@ -8366,7 +8511,13 @@ export class GameEngine {
 
     // 墙龛动态微光（魂火 / 血焰 / 星灯）
     const glowRgb =
-      theme === 'ossuary' ? '143, 230, 232' : theme === 'abyss' ? '255, 92, 56' : '123, 245, 255';
+      theme === 'ossuary'
+        ? '143, 230, 232'
+        : theme === 'abyss'
+        ? '255, 92, 56'
+        : theme === 'tide'
+        ? '94, 234, 212'
+        : '123, 245, 255';
     const ratios =
       theme === 'ossuary'
         ? [0.09, 0.27, 0.73, 0.91]
@@ -8387,7 +8538,7 @@ export class GameEngine {
   private renderExtraThemeV4Walls(
     ctx: CanvasRenderingContext2D,
     room: RoomData,
-    theme: 'ossuary' | 'abyss' | 'rift',
+    theme: 'ossuary' | 'abyss' | 'rift' | 'tide',
     nowSec: number
   ): boolean {
     const frameImg = getThemeV4Image(theme, 'frame');
@@ -8400,12 +8551,22 @@ export class GameEngine {
     const totalW = room.width + wt * 2;
     const flicker = 0.88 + Math.sin(nowSec * 8.2) * 0.12;
 
-    const underlayColor = theme === 'ossuary' ? '#111a24' : theme === 'abyss' ? '#160d12' : '#101222';
-    const bottomBaseColor = theme === 'ossuary' ? '#172330' : theme === 'abyss' ? '#1c1015' : '#15182e';
-    const bottomRimColor = theme === 'ossuary' ? '#2c4154' : theme === 'abyss' ? '#3d1d22' : '#2e335c';
-    const bottomEdgeColor = theme === 'ossuary' ? '#090f16' : theme === 'abyss' ? '#0b0608' : '#090a14';
+    const underlayColor =
+      theme === 'ossuary' ? '#111a24' : theme === 'abyss' ? '#160d12' : theme === 'tide' ? '#08121b' : '#101222';
+    const bottomBaseColor =
+      theme === 'ossuary' ? '#172330' : theme === 'abyss' ? '#1c1015' : theme === 'tide' ? '#0f202e' : '#15182e';
+    const bottomRimColor =
+      theme === 'ossuary' ? '#2c4154' : theme === 'abyss' ? '#3d1d22' : theme === 'tide' ? '#254a61' : '#2e335c';
+    const bottomEdgeColor =
+      theme === 'ossuary' ? '#090f16' : theme === 'abyss' ? '#0b0608' : theme === 'tide' ? '#060c12' : '#090a14';
     const glowRgb =
-      theme === 'ossuary' ? '143, 230, 232' : theme === 'abyss' ? '255, 92, 56' : '123, 245, 255';
+      theme === 'ossuary'
+        ? '143, 230, 232'
+        : theme === 'abyss'
+        ? '255, 92, 56'
+        : theme === 'tide'
+        ? '94, 234, 212'
+        : '123, 245, 255';
 
     ctx.save();
     ctx.imageSmoothingEnabled = true;
@@ -8476,7 +8637,7 @@ export class GameEngine {
   private renderExtraThemeV4Foreground(
     ctx: CanvasRenderingContext2D,
     room: RoomData,
-    theme: 'ossuary' | 'abyss' | 'rift'
+    theme: 'ossuary' | 'abyss' | 'rift' | 'tide'
   ): void {
     const fgFull = getThemeWallV4Image(theme, 'fg_full');
     if (!fgFull) return;
@@ -10432,6 +10593,8 @@ export class GameEngine {
         return { ambientR: 0.60, ambientG: 0.46, ambientB: 0.58, vignette: 0.24, bloomStrength: 0.80, bloomThreshold: 0.70 };
       case 'rift':
         return { ambientR: 0.52, ambientG: 0.52, ambientB: 0.78, vignette: 0.22, bloomStrength: 0.82, bloomThreshold: 0.70 };
+      case 'tide':
+        return { ambientR: 0.44, ambientG: 0.64, ambientB: 0.74, vignette: 0.22, bloomStrength: 0.80, bloomThreshold: 0.70 };
       case 'crypt':
       default:
         return { ambientR: 0.53, ambientG: 0.63, ambientB: 0.80, vignette: 0.22, bloomStrength: 0.72, bloomThreshold: 0.72 };

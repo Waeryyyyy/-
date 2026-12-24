@@ -413,3 +413,20 @@ project/
   - [UIManager.ts](src/game/ui/UIManager.ts) & [style.css](src/style.css)：升级三选一卡片增加紧凑一行协同提示（适配 390px 竖屏与横屏），HUD 顶部状态栏新增誓约与今日禁流派微徽章。
 - **验收结果**：`npx tsc --noEmit`、`test_r4_vows.mjs`、`test_r3_act1.mjs`、`test_r1_save.mjs`（6/6）、`check_single_syntax.mjs`、`node scripts/balance-sim.mjs`、`node scripts/check-dungeon-fairness.mjs`、`npm run build`、`npm run build:single` 全部通过（`cua-driver` 会话已释放）。
 - **交接与后续提醒**：已创建最新无缝接班文档 [GEMINI_HANDOFF_CURRENT.md](GEMINI_HANDOFF_CURRENT.md)；当前誓约由 `forkRng('vow')` 自动指派，后续如需营地开局手动选誓约面板可基于 `startNewGame(..., chosenVow)` 扩展。下一站按路线推进 **R5a（第 5 层 · 潮汐回廊）**。
+
+### R5a 第二幕上：第 5 层 · 潮汐回廊（本地分支 `feat/r5a-stage5-tidal-corridor`，暂未推云，2026-12-24）
+- **Gemini 桌面端独立全栈施工（美术 + 代码 + 验证，12 个源码/资源文件）**：
+  - **高清像素主题与 Boss 资产注入**（[themeV4Assets.ts](src/game/assets/themeV4Assets.ts)、[themeWallsV4Assets.ts](src/game/assets/themeWallsV4Assets.ts)、[entityAtlases.ts](src/game/assets/entityAtlases.ts)、[pixelSprites.ts](src/game/assets/pixelSprites.ts)）：新增 `'tide'` 主题 7 件透明 WebP 环境素材（`floor_tile` 512×512、`frame` 960×240、`prop_pillar` 180×260、`door_arch` 256×256、`floor_seal` 480×480、`side_wall` 128×512、`fg_full` 960×104）与 `boss_sirena` 4 帧透明图集（`576×144`），全部通过四角透明 Alpha=0 断言并补齐 `pixelSprites` 兜底配色与精灵。
+  - **第 5 层正式转正与核心机制**（[types.ts](src/game/types.ts)、[dungeonGenerator.ts](src/game/dungeon/dungeonGenerator.ts)、[enemies.ts](src/game/config/enemies.ts)、[GameEngine.ts](src/game/engine/GameEngine.ts)）：
+    - 主线推进：击败第 4 层 `boss_eye`（`!endlessMode`）后开启中央传送门通往第 5 层「潮汐回廊」；击败第 5 层 `boss_sirena` 后进入胜利结算（标题「🌊 潮汐回廊 · 第二幕上已突破」）并开放无尽模式第 6 层+。
+    - 第 5 层专属 **涨落潮相位（Tidal Phase）**：`ebb`（退潮 11s，移速 `1.08x`、科技强度 `+18%`）→ `rising`（涨潮预警 3s）→ `high`（高潮 9s，移速 `0.88x`、敌方弹速 `1.18x` + 星潮水纹覆层），写入 `runFlags`（`tidePhase` / `tideTimer`，旧档默认 `'ebb'` / `0`）支持无损读档续玩。
+    - Boss **溺海唱诗长 · 塞壬娜**（`boss_sirena`，HP `5600`）：唱诗螺旋/扇形弹幕 + `shock_ring` + 60% / 30% HP 转阶段强行反转潮汐相位并播放 `BOSS_PHASE_LINES.boss_sirena` 台词。
+    - WebGL 渲染氛围新增 `'tide'` 配置；全程零新增裸 `Math.random()`。
+  - **残页、UI 与脚本**（[lore.ts](src/game/config/lore.ts)、[UIManager.ts](src/game/ui/UIManager.ts)、[style.css](src/style.css)、[balance-sim.mjs](scripts/balance-sim.mjs)）：新增残页 `page_13`（`XIII《涨潮时刻表》`，踏入第 5 层解锁）与 `page_14`（`XIV《盐雾中的安眠曲》`，击败塞壬娜解锁）、`STAGE_EPITAPHS[5]` 与图鉴词条；HUD 顶部新增紧凑潮汐相位微徽章 `#hud-tide-badge`（含倒计时与悬停提示）；`balance-sim.mjs` 扩展至第 5 层数值验算。
+- **验收结果**：
+  - `npx tsc --noEmit`：通过（0 错误）
+  - `node scripts/balance-sim.mjs`：通过（第 5 层 `溺海唱诗长 · 塞壬娜 | HP:5600 | 预估TTK:9.0s | 怪血倍率:x3.47`，32 道具 / 11 协同，`500/500` 连通）
+  - `node scripts/check-dungeon-fairness.mjs`：通过（`1000/1000` 邻门必战 / `1000/1000` 零钥匙连通 / `10/10` 同种子一致）
+  - `npm run build`：通过（主包 `2,399.26 kB`，CSS `30.81 kB`）
+  - `npm run build:single`：通过（[暗夜星烬-EmberSurvivors.html](dist-single/暗夜星烬-EmberSurvivors.html) `2797.94 KB`，`vm.Script()` 语法验证通过）
+- **后续路线**：待用户确认后可合并推送，或继续推进 **R5b（第 6 层 · 逆星观测站 & 关键道德抉择 `observatorySpared`）**。

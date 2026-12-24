@@ -517,6 +517,11 @@ body {
   opacity: 0.92;
 }
 
+.vow-micro-badge.is-tide {
+  border-style: solid;
+  background: rgba(9, 27, 38, 0.88);
+}
+
 /* 切角锻铁徽章按钮（彻底告别生硬 90° 方块） */
 .icon-btn {
   position: relative;

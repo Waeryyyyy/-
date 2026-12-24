@@ -144,6 +144,7 @@ export class UIManager {
   private vowStarRowEl!: HTMLElement;
   private vowBadgeEl!: HTMLElement;
   private banBadgeEl!: HTMLElement;
+  private tideBadgeEl!: HTMLElement;
 
   constructor(root: HTMLElement, engine: GameEngine) {
     this.root = root;
@@ -213,6 +214,7 @@ export class UIManager {
           <div class="vow-star-row" id="hud-vow-star" style="display:none;">
             <span class="vow-micro-badge" id="hud-vow-badge"></span>
             <span class="vow-micro-badge is-ban" id="hud-ban-badge" style="display:none;"></span>
+            <span class="vow-micro-badge is-tide" id="hud-tide-badge" style="display:none;"></span>
           </div>
           <div class="objective-text" id="hud-objective" style="display:none;"></div>
           <div class="synergy-text" id="hud-synergy" style="display:none;"></div>
@@ -323,6 +325,7 @@ export class UIManager {
     this.vowStarRowEl = this.hudContainer.querySelector('#hud-vow-star')!;
     this.vowBadgeEl = this.hudContainer.querySelector('#hud-vow-badge')!;
     this.banBadgeEl = this.hudContainer.querySelector('#hud-ban-badge')!;
+    this.tideBadgeEl = this.hudContainer.querySelector('#hud-tide-badge')!;
     this.alignmentEyeEl.innerHTML = `<img src="${ABYSS_V5_URIS.eye}" alt="" draggable="false" />`;
     this.techSkillBtn = this.skillBarEl.querySelector('#btn-tech-skill')!;
     const techIconFace = this.techSkillBtn.querySelector('.skill-face')!;
@@ -551,8 +554,8 @@ export class UIManager {
       this.alignmentEyeEl.style.transform = `scale(${(0.95 + s.alignment.tier * 0.08).toFixed(2)})`;
     }
 
-    // R4 顶部状态栏：誓约 + 今日星象禁用流派微徽章
-    if (s.activeVow || s.bannedArchetype) {
+    // R4/R5a 顶部状态栏：誓约 + 今日星象禁用流派 + 潮汐相位微徽章
+    if (s.activeVow || s.bannedArchetype || s.tideState) {
       this.vowStarRowEl.style.display = 'flex';
       if (s.activeVow) {
         this.vowBadgeEl.style.display = 'inline-flex';
@@ -569,6 +572,25 @@ export class UIManager {
         this.banBadgeEl.style.setProperty('--badge-color', s.bannedArchetype.color);
       } else {
         this.banBadgeEl.style.display = 'none';
+      }
+      if (s.tideState) {
+        const rem = Math.max(1, Math.ceil(s.tideState.duration - s.tideState.timer));
+        this.tideBadgeEl.style.display = 'inline-flex';
+        if (s.tideState.phase === 'high') {
+          this.tideBadgeEl.textContent = `🌊 涨潮 ${rem}s`;
+          this.tideBadgeEl.title = '涨潮相位：玩家移速 -12%，敌方弹速 +18%';
+          this.tideBadgeEl.style.setProperty('--badge-color', '#38bdf8');
+        } else if (s.tideState.phase === 'rising') {
+          this.tideBadgeEl.textContent = `⚠ 涨潮将至 ${rem}s`;
+          this.tideBadgeEl.title = '潮水预警：即将进入涨潮相位，注意走位';
+          this.tideBadgeEl.style.setProperty('--badge-color', '#facc15');
+        } else {
+          this.tideBadgeEl.textContent = `✦ 落潮 ${rem}s`;
+          this.tideBadgeEl.title = '落潮相位：玩家移速 +8%，科技强度 +18%';
+          this.tideBadgeEl.style.setProperty('--badge-color', '#5eead4');
+        }
+      } else {
+        this.tideBadgeEl.style.display = 'none';
       }
     } else {
       this.vowStarRowEl.style.display = 'none';
@@ -2015,11 +2037,11 @@ export class UIManager {
     const ending = isVictory ? getEndingEpitaph(hud) : null;
     const runSeed = hud?.runSeed || this.engine.getRunSeed();
     const dailyTag = (hud?.isDailyRun ?? this.engine.getIsDailyRun()) ? ' · 今日挑战' : '';
-    const nextEndlessStage = (hud?.stageNumber ?? 4) + 1;
+    const nextEndlessStage = (hud?.stageNumber ?? 5) + 1;
 
     panel.innerHTML = `
       <div class="panel-title" style="color:${isVictory ? '#06d6a0' : '#ef476f'}">
-        ${isVictory ? '🌌 群星裂隙 · 第一幕完全突破' : '💀 力竭倒下 · 探索结束'}
+        ${isVictory ? '🌊 潮汐回廊 · 第二幕上已突破' : '💀 力竭倒下 · 探索结束'}
       </div>
       ${
         ending
