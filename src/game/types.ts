@@ -30,6 +30,29 @@ export interface LobbyInteractPrompt {
 export type ShotStyleId = 'sword_wave' | 'ranger_arrow' | 'arcane_tear';
 
 /**
+ * R4 道具 8 流派主归属框架
+ */
+export type ItemArchetype = 'ember' | 'storm' | 'tech' | 'cat' | 'curse' | 'blade' | 'arcane' | 'vanguard';
+
+/**
+ * R4 开局誓约 ID
+ */
+export type VowId = 'ember' | 'storm' | 'observatory' | 'none';
+
+export type SynergyHintState = 'ready' | 'missing' | 'active' | 'maxed';
+
+export interface VowConfig {
+  id: VowId;
+  name: string;
+  quote: string;
+  shortDesc: string;
+  color: string;
+  icon: string;
+  boostedArchetypes: ItemArchetype[];
+  reducedArchetypes?: ItemArchetype[];
+}
+
+/**
  * 弹幕改造与属性升级 ID
  */
 export type UpgradeItemId =
@@ -287,6 +310,10 @@ export interface UpgradeItemConfig {
   icon: SpriteId;
   maxLevel: number;
   category: 'tear_mod' | 'curse' | 'stat' | 'companion' | 'tech';
+  /** R4 道具主归属流派（8 流派框架唯一归属） */
+  archetype: ItemArchetype;
+  /** R4 道具多标签（用于流派交叉检索与誓约权重） */
+  tags?: ItemArchetype[];
   summary: string;
   perLevelDesc: string;
   pros?: string;
@@ -552,6 +579,8 @@ export interface UpgradeOption {
   pros?: string;
   cons?: string;
   lore?: string;
+  /** R4 三选一卡片一行精简协同提示 */
+  synergyHint?: { text: string; state: SynergyHintState };
 }
 
 export interface HudSnapshot {
@@ -601,6 +630,10 @@ export interface HudSnapshot {
   runSeed?: string;
   /** 是否为今日挑战模式 */
   isDailyRun?: boolean;
+  /** R4 当前生效的开局誓约 */
+  activeVow?: { id: VowId; name: string; color: string; shortDesc: string };
+  /** R4 今日星象禁用的流派（旧档缺省为 null） */
+  bannedArchetype?: { id: ItemArchetype; name: string; color: string } | null;
 }
 
 export type MetaTalentId = 'meta_hp' | 'meta_might' | 'meta_speed' | 'meta_xp' | 'meta_cat';

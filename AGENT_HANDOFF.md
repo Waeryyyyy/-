@@ -1,6 +1,6 @@
 # 《暗夜星烬 · Ember Survivors》Agent 协作对接文档
 
-> 最后更新：2026-12-24（基于最新提交 `4fe7123`：V5.0「群星归位 · 克苏鲁降临」主线与奇点黑洞重制完成）
+> 最后更新：2026-12-24（基于最新远端提交 `2f2c3c5`：R1~R3 全部已合并推云；最新接班总览见 [GEMINI_HANDOFF_CURRENT.md](./GEMINI_HANDOFF_CURRENT.md)）
 > **整合推进路线与双线分工大纲**：请先阅读 [ROADMAP_SYNC.md](./ROADMAP_SYNC.md)（R1~R7 批次排期、验收标准；**自 R1 起 Gemini 桌面端负责主力代码施工与美术出图，Antigravity 负责架构把关、审查验收、构建测试与同步推送**）。
 > 交流与注释规范：简体中文（代码标识符保持标准英文命名，注释与文档使用简体中文）
 > 线上地址（GitHub Pages）：`https://waeryyyyy.github.io/-/`
@@ -405,3 +405,11 @@ project/
 - **已知限制**：
   - 尚未在内置浏览器做自动实机截图验收，建议双击本地单文件版体验营地北墙对称「裂隙之门」（封印态）、圣卷 `X/12` 残页与第 3 层「第一幕终」结算演出。
   - R3 中 `startRiftRun` 以 Lv.6 + 2 次待选升级开局，后续实测第 4 层难度偏紧时可微调初始升级次数或血量补偿。
+
+### R4 誓约 + 今日星象 + 三选一一行协同提示（本地分支 `feat/r4-vows-stars-and-synergy-hint`，暂未推云，2026-12-24）
+- **Gemini 桌面端（Neon）主力施工（5 个源码文件）**：
+  - [types.ts](src/game/types.ts) & [weapons.ts](src/game/config/weapons.ts)：新增 `ItemArchetype`（8 流派框架）、`VowId`（`ember`/`storm`/`observatory`/`none`）、`ARCHETYPE_META`、`BANNABLE_ARCHETYPES`、`VOW_CONFIGS`；为全部 **32 件道具** 回填唯一主归属 `archetype` 与多标签 `tags`（分布：`storm 3 / arcane 5 / blade 4 / ember 2 / curse 4 / cat 5 / vanguard 3 / tech 6`）。
+  - [GameEngine.ts](src/game/engine/GameEngine.ts)：`initNewRun()` 由 `forkRng('vow')` / `forkRng('ban')` 确定性派生本局誓约与禁用流派（每日挑战全端同誓约同禁流派），持久化至 `runFlags` 并在 `resumeSavedRun()` 无损复原（旧档默认 `none` / `null`）；誓约数值全覆盖生效（伤害/治疗/移速/技能 CD/受伤/暴击/科技强度/开局金币）；`generateUpgradeOptions()` 采用确定性加权排序并计算 `synergyHint`（`ready` > `missing` > `active`）。
+  - [UIManager.ts](src/game/ui/UIManager.ts) & [style.css](src/style.css)：升级三选一卡片增加紧凑一行协同提示（适配 390px 竖屏与横屏），HUD 顶部状态栏新增誓约与今日禁流派微徽章。
+- **验收结果**：`npx tsc --noEmit`、`test_r4_vows.mjs`、`test_r3_act1.mjs`、`test_r1_save.mjs`（6/6）、`check_single_syntax.mjs`、`node scripts/balance-sim.mjs`、`node scripts/check-dungeon-fairness.mjs`、`npm run build`、`npm run build:single` 全部通过（`cua-driver` 会话已释放）。
+- **交接与后续提醒**：已创建最新无缝接班文档 [GEMINI_HANDOFF_CURRENT.md](GEMINI_HANDOFF_CURRENT.md)；当前誓约由 `forkRng('vow')` 自动指派，后续如需营地开局手动选誓约面板可基于 `startNewGame(..., chosenVow)` 扩展。下一站按路线推进 **R5a（第 5 层 · 潮汐回廊）**。

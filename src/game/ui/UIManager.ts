@@ -141,6 +141,9 @@ export class UIManager {
   private alignmentPillEl!: HTMLElement;
   private alignmentTextEl!: HTMLElement;
   private alignmentEyeEl!: HTMLElement;
+  private vowStarRowEl!: HTMLElement;
+  private vowBadgeEl!: HTMLElement;
+  private banBadgeEl!: HTMLElement;
 
   constructor(root: HTMLElement, engine: GameEngine) {
     this.root = root;
@@ -207,6 +210,10 @@ export class UIManager {
         <div class="hud-center">
           <div class="timer-text pixel-font" id="hud-timer">00:00</div>
           <div class="wave-text" id="hud-wave">第 1 层 · 幽暗石窟</div>
+          <div class="vow-star-row" id="hud-vow-star" style="display:none;">
+            <span class="vow-micro-badge" id="hud-vow-badge"></span>
+            <span class="vow-micro-badge is-ban" id="hud-ban-badge" style="display:none;"></span>
+          </div>
           <div class="objective-text" id="hud-objective" style="display:none;"></div>
           <div class="synergy-text" id="hud-synergy" style="display:none;"></div>
           <div id="hud-boss-wrap" class="boss-hp-wrap" style="display:none;">
@@ -313,6 +320,9 @@ export class UIManager {
     this.alignmentPillEl = this.hudContainer.querySelector('#hud-alignment')!;
     this.alignmentTextEl = this.hudContainer.querySelector('#hud-alignment-text')!;
     this.alignmentEyeEl = this.hudContainer.querySelector('#hud-alignment-eye')!;
+    this.vowStarRowEl = this.hudContainer.querySelector('#hud-vow-star')!;
+    this.vowBadgeEl = this.hudContainer.querySelector('#hud-vow-badge')!;
+    this.banBadgeEl = this.hudContainer.querySelector('#hud-ban-badge')!;
     this.alignmentEyeEl.innerHTML = `<img src="${ABYSS_V5_URIS.eye}" alt="" draggable="false" />`;
     this.techSkillBtn = this.skillBarEl.querySelector('#btn-tech-skill')!;
     const techIconFace = this.techSkillBtn.querySelector('.skill-face')!;
@@ -539,6 +549,29 @@ export class UIManager {
       this.alignmentPillEl.style.setProperty('--align-color', s.alignment.color);
       this.alignmentPillEl.dataset.tier = `${s.alignment.tier}`;
       this.alignmentEyeEl.style.transform = `scale(${(0.95 + s.alignment.tier * 0.08).toFixed(2)})`;
+    }
+
+    // R4 顶部状态栏：誓约 + 今日星象禁用流派微徽章
+    if (s.activeVow || s.bannedArchetype) {
+      this.vowStarRowEl.style.display = 'flex';
+      if (s.activeVow) {
+        this.vowBadgeEl.style.display = 'inline-flex';
+        this.vowBadgeEl.textContent = s.activeVow.name;
+        this.vowBadgeEl.title = `${s.activeVow.name}：${s.activeVow.shortDesc}`;
+        this.vowBadgeEl.style.setProperty('--badge-color', s.activeVow.color);
+      } else {
+        this.vowBadgeEl.style.display = 'none';
+      }
+      if (s.bannedArchetype) {
+        this.banBadgeEl.style.display = 'inline-flex';
+        this.banBadgeEl.textContent = `🚫 禁:${s.bannedArchetype.name}`;
+        this.banBadgeEl.title = `今日星象禁用流派：本局三选一池排除【${s.bannedArchetype.name}】主归属道具`;
+        this.banBadgeEl.style.setProperty('--badge-color', s.bannedArchetype.color);
+      } else {
+        this.banBadgeEl.style.display = 'none';
+      }
+    } else {
+      this.vowStarRowEl.style.display = 'none';
     }
 
     // 房间目标 / 已激活协同
@@ -1456,6 +1489,9 @@ export class UIManager {
 
       const prosHtml = opt.pros ? `<div class="upgrade-pro">＋ ${opt.pros}</div>` : '';
       const consHtml = opt.cons ? `<div class="upgrade-con">－ 代价：${opt.cons}</div>` : '';
+      const synergyHtml = opt.synergyHint
+        ? `<div class="upgrade-synergy-hint is-${opt.synergyHint.state}" title="${opt.synergyHint.text}">${opt.synergyHint.text}</div>`
+        : '';
       const loreHtml = opt.lore ? `<div class="lore-quote upgrade-lore">${opt.lore}</div>` : '';
 
       card.innerHTML = `
@@ -1468,6 +1504,7 @@ export class UIManager {
           </div>
         </div>
         <div class="upgrade-desc">${opt.description}</div>
+        ${synergyHtml}
         ${prosHtml}
         ${consHtml}
         ${loreHtml}

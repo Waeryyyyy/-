@@ -23,6 +23,8 @@ import {
   type StageModifier
 } from '../config/enemies';
 import {
+  ARCHETYPE_META,
+  BANNABLE_ARCHETYPES,
   getTechMetaMult,
   getTechMetaUpgradeCost,
   HERO_CONFIGS,
@@ -30,7 +32,9 @@ import {
   TECH_META_CONFIGS,
   TEST_UNLOCK_ALL_TECH,
   UPGRADE_ITEM_CONFIGS,
-  UPGRADE_ITEM_IDS
+  UPGRADE_ITEM_IDS,
+  VOW_CONFIGS,
+  VOW_IDS
 } from '../config/weapons';
 import { BOSS_PHASE_LINES, getStageEpitaph, LORE_PAGES } from '../config/lore';
 import { generateStage, roomKey } from '../dungeon/dungeonGenerator';
@@ -91,6 +95,7 @@ import type {
   GamePhase,
   HeroConfig,
   HudSnapshot,
+  ItemArchetype,
   LightningBoltEffect,
   LobbyInteractPrompt,
   LobbySpotId,
@@ -116,7 +121,8 @@ import type {
   StageData,
   TelegraphHazard,
   UpgradeItemId,
-  UpgradeOption
+  UpgradeOption,
+  VowId
 } from '../types';
 
 export interface EngineCallbacks {
@@ -299,6 +305,9 @@ export class GameEngine {
   private victoryAfterLevelUps = false;
   // 第一幕终（第 3 层）幕间结算被推迟：先发完清房待选升级
   private act1ClearAfterLevelUps = false;
+  // R4 本局誓约与今日星象（禁用流派）
+  private activeVowId: VowId = 'none';
+  private bannedArchetype: ItemArchetype | null = null;
 
   /** [PLACEHOLDER · 待试玩] 猫扑技能冷却（秒），假设：每间房可用 1 次左右 */
   private static readonly CAT_SKILL_COOLDOWN = 6;
@@ -715,7 +724,7 @@ export class GameEngine {
     const hero = this.getHeroConfig();
     const u = this.player.upgrades;
     const overclockLv = u.overclock_core ?? 0;
-    const cdMult = Math.pow(0.7, overclockLv);
+    const cdMult = Math.pow(0.7, overclockLv) * this.getVowSkillCdMult();
     this.heroSkillCd = Math.max(0.8, hero.skillCooldown * cdMult);
     this.player.skillCooldown = this.heroSkillCd;
     this.vibrate(18);
@@ -808,7 +817,7 @@ export class GameEngine {
     if (this.phase !== 'playing' || this.catSkillCd > 0) return;
     this.hitStopUntilMs = 0;
     const u = this.player.upgrades;
-    const cdMult = Math.pow(0.7, u.overclock_core ?? 0);
+    const cdMult = Math.pow(0.7, u.overclock_core ?? 0) * this.getVowSkillCdMult();
     this.catSkillCd = Math.max(1.2, GameEngine.CAT_SKILL_COOLDOWN * cdMult);
     this.player.catSkillCooldown = this.catSkillCd;
     this.vibrate(16);
@@ -894,7 +903,7 @@ export class GameEngine {
     if (!TechSystem.hasAnyTechRelic(u)) return;
     this.hitStopUntilMs = 0;
     const overclockLv = u.overclock_core ?? 0;
-    const cdMult = Math.pow(0.7, overclockLv);
+    const cdMult = Math.pow(0.7, overclockLv) * this.getVowSkillCdMult();
     this.techSkillCd = Math.max(2.5, GameEngine.TECH_SKILL_COOLDOWN * cdMult);
     this.vibrate(20);
 
@@ -1181,7 +1190,8 @@ export class GameEngine {
     heroId: string = this.selectedHeroId,
     catVariant: CatVariant = this.selectedCatVariant,
     customSeed?: string,
-    isDaily = false
+    isDaily = false,
+    chosenVow?: VowId
   ): void {
     this.sound.unlock();
     const slot: SaveSlotId = isDaily ? 'daily' : 'normal';
@@ -1197,7 +1207,7 @@ export class GameEngine {
     this.hitStopUntilMs = 0;
     this.trauma = 0;
     const hero = HERO_CONFIGS.find((h) => h.id === heroId) ?? HERO_CONFIGS[0];
-    this.initNewRun(hero, catVariant);
+    this.initNewRun(hero, catVariant, 1, isDaily ? undefined : chosenVow);
     this.setPhase('playing');
     this.saveCurrentRun();
     this.emitHud();
@@ -1211,7 +1221,8 @@ export class GameEngine {
   public startRiftRun(
     heroId: string = this.selectedHeroId,
     catVariant: CatVariant = this.selectedCatVariant,
-    customSeed?: string
+    customSeed?: string,
+    chosenVow?: VowId
   ): void {
     this.sound.unlock();
     this.activeSaveSlot = 'normal';
@@ -1226,7 +1237,7 @@ export class GameEngine {
     this.hitStopUntilMs = 0;
     this.trauma = 0;
     const hero = HERO_CONFIGS.find((h) => h.id === heroId) ?? HERO_CONFIGS[0];
-    this.initNewRun(hero, catVariant, 4);
+    this.initNewRun(hero, catVariant, 4, chosenVow);
     this.setPhase('playing');
     this.tryOpenPendingLevelUps();
     this.saveCurrentRun();
@@ -1279,6 +1290,12 @@ export class GameEngine {
       levelup: readCounter('rng_levelup')
     };
     this.firstFloorCombatHintShown = Boolean(flags.hint_f1_combat);
+    // R4 誓约与今日星象复原（旧档缺失时明确默认 none / null）
+    const rawVow = flags.activeVow;
+    this.activeVowId = typeof rawVow === 'string' && rawVow in VOW_CONFIGS ? (rawVow as VowId) : 'none';
+    const rawBan = flags.bannedArchetype;
+    this.bannedArchetype =
+      typeof rawBan === 'string' && rawBan in ARCHETYPE_META ? (rawBan as ItemArchetype) : null;
     this.isDailyRun = slot === 'daily' ? true : Boolean(saved.isDailyRun);
     this.hitStopUntilMs = 0;
     this.trauma = 0;
@@ -1506,7 +1523,9 @@ export class GameEngine {
         rng_gaze: this.rngCounters.gaze,
         rng_event: this.rngCounters.event,
         rng_levelup: this.rngCounters.levelup,
-        hint_f1_combat: this.firstFloorCombatHintShown
+        hint_f1_combat: this.firstFloorCombatHintShown,
+        activeVow: this.activeVowId,
+        ...(this.bannedArchetype ? { bannedArchetype: this.bannedArchetype } : {})
       },
       enemies: this.enemies.slice(0, 120).map((e) => ({
         configId: e.configId,
@@ -1557,7 +1576,18 @@ export class GameEngine {
   }
 
   public getTechMetaStrengthMult(id: UpgradeItemId): number {
-    return getTechMetaMult(this.getTechMetaLevel(id));
+    const vowMult = this.activeVowId === 'observatory' ? 1.15 : 1;
+    return getTechMetaMult(this.getTechMetaLevel(id)) * vowMult;
+  }
+
+  private getVowSkillCdMult(): number {
+    return this.activeVowId === 'storm' ? 0.88 : 1;
+  }
+
+  private applyVowHeal(baseAmount: number): number {
+    if (baseAmount <= 0) return 0;
+    const mult = this.activeVowId === 'ember' ? 0.8 : 1;
+    return Math.max(1, Math.round(baseAmount * mult));
   }
 
   public upgradeTechMeta(id: UpgradeItemId): boolean {
@@ -1660,7 +1690,7 @@ export class GameEngine {
   public skipLevelUpChoice(): void {
     if (this.phase !== 'levelup') return;
     this.sound.playCoin();
-    const heal = 18;
+    const heal = this.applyVowHeal(18);
     this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
     this.player.gold = (this.player.gold ?? 0) + 10;
     this.spawnFloatingText(this.player.x, this.player.y - 26, `+${heal} 生命 / +10 金币`, '#e6c67c', 1.15);
@@ -1697,8 +1727,9 @@ export class GameEngine {
         this.applyItemUpgradeEffects(option.itemId);
       }
     } else if (option.kind === 'heal') {
-      this.player.hp = Math.min(this.player.maxHp, this.player.hp + Math.round(this.player.maxHp * 0.4));
-      this.spawnFloatingText(this.player.x, this.player.y - 26, '+回复生命', '#06d6a0', 1.2);
+      const healAmt = this.applyVowHeal(Math.round(this.player.maxHp * 0.4));
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
+      this.spawnFloatingText(this.player.x, this.player.y - 26, `+${healAmt} 生命`, '#06d6a0', 1.2);
     }
 
     this.currentLevelChoices = [];
@@ -1752,7 +1783,7 @@ export class GameEngine {
     return earnedShards;
   }
 
-  private initNewRun(hero: HeroConfig, catVariant: CatVariant, startStage = 1): void {
+  private initNewRun(hero: HeroConfig, catVariant: CatVariant, startStage = 1, chosenVow?: VowId): void {
     const isRiftStart = startStage >= 4;
     this.elapsedSeconds = 0;
     this.endlessMode = false;
@@ -1768,6 +1799,16 @@ export class GameEngine {
     this.runRng = createSeededRng(this.runSeed);
     this.rngCounters = { chest: 0, crate: 0, drop: 0, combat: 0, gaze: 0, event: 0, levelup: 0 };
     this.firstFloorCombatHintShown = false;
+    // R4 确定性派生本局誓约与今日星象（每日挑战同日全端保证同誓约、同禁流派）
+    const vowRng = this.forkRng('vow');
+    this.activeVowId =
+      chosenVow && chosenVow in VOW_CONFIGS
+        ? chosenVow
+        : VOW_IDS[Math.floor(vowRng.next() * VOW_IDS.length)] ?? 'none';
+    // 今日星象禁用流派仅从 BANNABLE_ARCHETYPES 抽取（避开基础生存 vanguard 与新禁械线 tech，防止把续航或整条新内容禁掉）
+    const banRng = this.forkRng('ban');
+    this.bannedArchetype =
+      BANNABLE_ARCHETYPES[Math.floor(banRng.next() * BANNABLE_ARCHETYPES.length)] ?? null;
     this.combatRng = this.forkRng(`combat:${startStage}:0,0`);
     this.enemies = [];
     this.projectiles = [];
@@ -1780,6 +1821,7 @@ export class GameEngine {
 
     const bonusHp = (this.metaSave.talents.meta_hp ?? 0) * 15;
     const bonusCatMagnet = (this.metaSave.talents.meta_cat ?? 0) * 15;
+    const vowStartGold = this.activeVowId === 'none' ? 15 : 0;
 
     this.player = {
       heroId: hero.id,
@@ -1806,7 +1848,7 @@ export class GameEngine {
       upgrades: this.createEmptyUpgrades(),
       kills: 0,
       totalDamageDealt: 0,
-      gold: isRiftStart ? 30 : 0,
+      gold: (isRiftStart ? 30 : 0) + vowStartGold,
       keys: 1,
       pendingLevelUps: isRiftStart ? 2 : 0,
       skillCooldown: 0,
@@ -2177,8 +2219,10 @@ export class GameEngine {
   private getDamageMultiplier(): number {
     const u = this.player.upgrades;
     const metaBonus = (this.metaSave.talents.meta_might ?? 0) * 0.08;
+    const vowBonus = this.activeVowId === 'ember' ? 0.18 : 0;
     const bonus =
       metaBonus +
+      vowBonus +
       (u.might ?? 0) * 0.14 +
       (u.glass_cannon ?? 0) * 0.5 +
       (u.heavy_caliber ?? 0) * 0.62;
@@ -2245,19 +2289,22 @@ export class GameEngine {
     const hero = this.getHeroConfig();
     const u = this.player.upgrades;
     const synergyBonus = this.hasSynergy('phantom_eye') ? 0.1 : 0;
+    const vowCrit = this.activeVowId === 'observatory' ? 0.08 : 0;
     return Math.min(
       0.85,
       hero.critChance +
         (u.range_crit ?? 0) * 0.06 +
         (u.glass_cannon ?? 0) * 0.1 +
         (u.cat_eye ?? 0) * 0.14 +
-        synergyBonus
+        synergyBonus +
+        vowCrit
     );
   }
 
   private getMoveSpeed(): number {
     const u = this.player.upgrades;
     const metaSpeed = 1 + (this.metaSave.talents.meta_speed ?? 0) * 0.05;
+    const vowSpeed = this.activeVowId === 'storm' ? 1.1 : 1;
     const mult =
       1 +
       (u.swiftness ?? 0) * 0.09 +
@@ -2268,7 +2315,7 @@ export class GameEngine {
     const poisonSlow = this.playerInPoison ? 0.72 : 1;
     // 守誓举盾期间适度减速，保持边走边挡的流畅衔接
     const guardSlow = this.heroGuardTimer > 0 ? 0.72 : 1;
-    const val = this.player.baseMoveSpeed * metaSpeed * Math.max(0.55, mult) * poisonSlow * guardSlow;
+    const val = this.player.baseMoveSpeed * metaSpeed * vowSpeed * Math.max(0.55, mult) * poisonSlow * guardSlow;
     return Number.isFinite(val) ? val : 195;
   }
 
@@ -3649,7 +3696,7 @@ export class GameEngine {
     this.particles = [];
     this.player.x = 0;
     this.player.y = 0;
-    this.player.hp = Math.min(this.player.maxHp, this.player.hp + 25);
+    this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.applyVowHeal(25));
     this.cat.x = -36;
     this.cat.y = 16;
     this.camX = 0;
@@ -5566,7 +5613,8 @@ export class GameEngine {
       }
     }
 
-    const dmgTakenMult = (1 + u.glass_cannon * 0.3) * (1 + u.greed_curse * 0.22);
+    const vowDmgTaken = this.activeVowId === 'storm' ? 1.15 : 1;
+    const dmgTakenMult = (1 + u.glass_cannon * 0.3) * (1 + u.greed_curse * 0.22) * vowDmgTaken;
     let finalAmount = Math.max(1, Math.round(amount * dmgTakenMult));
     // 无尽高层叠加伤害词缀与诅咒时提供柔和单次封顶保护，防止满血一击暴毙
     if (this.endlessMode && this.stage.stageNumber >= 4) {
@@ -5600,7 +5648,7 @@ export class GameEngine {
     // 断印金铃机制：每房限 1 次，受伤时小猫扑出震退近敌并回血
     if ((u.cat_collar ?? 0) > 0 && !this.catBellUsedThisRoom && this.player.hp > 0) {
       this.catBellUsedThisRoom = true;
-      const heal = 12 * u.cat_collar;
+      const heal = this.applyVowHeal(12 * u.cat_collar);
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
       this.cat.pounceTimer = 0.35;
       this.novas.push({
@@ -5721,8 +5769,9 @@ export class GameEngine {
       this.gainXp(item.value);
     } else if (item.kind === 'meat') {
       this.sound.playHeal();
-      this.player.hp = Math.min(this.player.maxHp, this.player.hp + item.value);
-      this.spawnFloatingText(this.player.x, this.player.y - 24, `+${item.value} HP`, '#06d6a0', 1.15);
+      const healAmt = this.applyVowHeal(item.value);
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
+      this.spawnFloatingText(this.player.x, this.player.y - 24, `+${healAmt} HP`, '#06d6a0', 1.15);
       this.sayCat('好香的肉!');
     } else if (item.kind === 'magnet_orb') {
       this.sound.playSparkle();
@@ -5742,7 +5791,7 @@ export class GameEngine {
       }
       this.spawnFloatingText(this.player.x + 10, this.player.y - 24, `+${gained} 金币`, '#ffd166', 0.95);
       if (pawLv > 0) {
-        this.player.hp = Math.min(this.player.maxHp, this.player.hp + pawLv * 2);
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.applyVowHeal(pawLv * 2));
       }
     } else if (item.kind === 'key') {
       this.player.keys = (this.player.keys ?? 0) + 1;
@@ -5775,9 +5824,10 @@ export class GameEngine {
       this.callbacks.onChestOpened(msg);
       this.sayCat('喵!开宝箱咯!');
     } else {
-      this.player.hp = Math.min(this.player.maxHp, this.player.hp + 45);
+      const healAmt = this.applyVowHeal(45);
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
       this.gainXp(45);
-      const msg = '宝箱开启：回复 45 生命并获得大量经验！';
+      const msg = `宝箱开启：回复 ${healAmt} 生命并获得大量经验！`;
       this.spawnFloatingText(this.player.x, this.player.y - 30, msg, '#ffd166', 1.25);
       this.callbacks.onChestOpened(msg);
     }
@@ -5806,6 +5856,56 @@ export class GameEngine {
     this.tryOpenPendingLevelUps();
   }
 
+  /** R4 计算三选一卡片的一行精简协同提示（优先级：拿即激活 > 差件提示 > 已激活） */
+  private computeSynergyHint(itemId: UpgradeItemId): UpgradeOption['synergyHint'] {
+    let missingHint: UpgradeOption['synergyHint'] = undefined;
+    let activeHint: UpgradeOption['synergyHint'] = undefined;
+    const nextLv = (this.player.upgrades[itemId] ?? 0) + 1;
+
+    for (const syn of SYNERGY_CONFIGS) {
+      if (!syn.requires.some((r) => r.id === itemId)) continue;
+      const alreadyActive =
+        this.activeSynergyIds.includes(syn.id) ||
+        syn.requires.every((r) => (this.player.upgrades[r.id] ?? 0) >= r.level);
+      if (alreadyActive) {
+        if (!activeHint) {
+          activeHint = { text: `✓ 已激活「${syn.name}」`, state: 'active' };
+        }
+        continue;
+      }
+      const unmetAfterPick = syn.requires.filter(
+        (r) => (r.id === itemId ? nextLv : this.player.upgrades[r.id] ?? 0) < r.level
+      );
+      if (unmetAfterPick.length === 0) {
+        return { text: `✨ 拿即激活「${syn.name}」`, state: 'ready' };
+      }
+      if (!missingHint) {
+        const missingCfg = UPGRADE_ITEM_CONFIGS[unmetAfterPick[0].id];
+        if (missingCfg) {
+          missingHint = { text: `🔗 差【${missingCfg.name}】激活「${syn.name}」`, state: 'missing' };
+        }
+      }
+    }
+    return missingHint ?? activeHint;
+  }
+
+  /** R4 按当前誓约计算道具抽样权重 */
+  private getVowItemWeight(itemId: UpgradeItemId): number {
+    const vow = VOW_CONFIGS[this.activeVowId];
+    const cfg = UPGRADE_ITEM_CONFIGS[itemId];
+    if (!vow || !cfg) return 1;
+    let w = 1;
+    if (cfg.archetype && vow.boostedArchetypes.includes(cfg.archetype)) {
+      w *= 1.85;
+    } else if (cfg.tags?.some((t) => vow.boostedArchetypes.includes(t))) {
+      w *= 1.35;
+    }
+    if (cfg.archetype && vow.reducedArchetypes?.includes(cfg.archetype)) {
+      w *= 0.45;
+    }
+    return w;
+  }
+
   private generateUpgradeOptions(): UpgradeOption[] {
     const tearMods: UpgradeOption[] = [];
     const techItems: UpgradeOption[] = [];
@@ -5813,13 +5913,25 @@ export class GameEngine {
     const others: UpgradeOption[] = [];
 
     let ownedTechCount = 0;
+    const eligibleIds: UpgradeItemId[] = [];
     for (const id of UPGRADE_ITEM_IDS) {
       const curLv = this.player.upgrades[id];
       const cfg = UPGRADE_ITEM_CONFIGS[id];
       if (cfg.category === 'tech' && curLv > 0) ownedTechCount += curLv;
       if (curLv >= cfg.maxLevel) continue;
       if (!this.isItemUnlocked(id)) continue;
+      eligibleIds.push(id);
+    }
 
+    // R4 今日星象禁流派过滤：排除主归属为禁用流派的道具；若剩余不足 3 件则兜底放行全池
+    const nonBannedIds = this.bannedArchetype
+      ? eligibleIds.filter((id) => UPGRADE_ITEM_CONFIGS[id].archetype !== this.bannedArchetype)
+      : eligibleIds;
+    const poolIds = nonBannedIds.length >= 3 ? nonBannedIds : eligibleIds;
+
+    for (const id of poolIds) {
+      const curLv = this.player.upgrades[id];
+      const cfg = UPGRADE_ITEM_CONFIGS[id];
       const categoryLabel =
         cfg.category === 'tech'
           ? '禁械·科技'
@@ -5846,7 +5958,8 @@ export class GameEngine {
         description: cfg.summary,
         pros: cfg.pros,
         cons: cfg.cons,
-        lore: cfg.lore
+        lore: cfg.lore,
+        synergyHint: this.computeSynergyHint(id)
       };
 
       if (cfg.category === 'tech') techItems.push(opt);
@@ -5865,22 +5978,36 @@ export class GameEngine {
       }
       return arr;
     };
+    // 确定性加权排序（Efraimidis-Spirakis 算法，完全走 levelRng，无裸 Math.random）
+    const weightedOrder = (arr: UpgradeOption[]): UpgradeOption[] => {
+      const keyed = arr.map((opt) => {
+        const w = opt.itemId ? this.getVowItemWeight(opt.itemId) : 1;
+        const u = Math.max(1e-6, levelRng.next());
+        return { opt, key: Math.pow(u, 1 / Math.max(0.1, w)) };
+      });
+      keyed.sort((a, b) => b.key - a.key);
+      return keyed.map((k) => k.opt);
+    };
 
-    shuffle(techItems);
-    shuffle(tearMods);
-    shuffle(curses);
-    shuffle(others);
+    const orderedTech = weightedOrder(techItems);
+    const orderedTear = weightedOrder(tearMods);
+    const orderedCurse = weightedOrder(curses);
+    const orderedOthers = weightedOrder(others);
 
-    // 构筑分化权重：已选过禁械科技时保底刷出 1 张科技强化；未入流时 55% 概率推荐支线入口
+    // 构筑分化权重：已选过禁械科技时保底刷出 1 张科技强化；未入流时 55% 概率推荐支线入口（观测之誓额外抬高）
+    const techOfferChance = this.activeVowId === 'observatory' ? 0.78 : 0.55;
+    const curseOfferChance = this.activeVowId === 'observatory' ? 0.42 : 0.72;
     const picked: UpgradeOption[] = [];
-    if (techItems.length > 0 && (ownedTechCount > 0 || levelRng.next() < 0.55)) {
-      picked.push(techItems.shift()!);
+    if (orderedTech.length > 0 && (ownedTechCount > 0 || levelRng.next() < techOfferChance)) {
+      picked.push(orderedTech.shift()!);
     }
-    if (tearMods.length > 0 && picked.length < 3) picked.push(tearMods.shift()!);
-    if (curses.length > 0 && levelRng.next() < 0.72 && picked.length < 3) picked.push(curses.shift()!);
-    if (others.length > 0 && picked.length < 3) picked.push(others.shift()!);
+    if (orderedTear.length > 0 && picked.length < 3) picked.push(orderedTear.shift()!);
+    if (orderedCurse.length > 0 && levelRng.next() < curseOfferChance && picked.length < 3) {
+      picked.push(orderedCurse.shift()!);
+    }
+    if (orderedOthers.length > 0 && picked.length < 3) picked.push(orderedOthers.shift()!);
 
-    const rest = shuffle([...techItems, ...tearMods, ...curses, ...others]);
+    const rest = weightedOrder([...orderedTech, ...orderedTear, ...orderedCurse, ...orderedOthers]);
     while (picked.length < 3 && rest.length > 0) {
       picked.push(rest.shift()!);
     }
@@ -6273,14 +6400,27 @@ export class GameEngine {
       skill: {
         name: this.getHeroConfig().skillName,
         cooldown: this.heroSkillCd,
-        maxCooldown: this.getHeroConfig().skillCooldown
+        maxCooldown: Math.max(
+          0.8,
+          this.getHeroConfig().skillCooldown * Math.pow(0.7, this.player.upgrades.overclock_core ?? 0) * this.getVowSkillCdMult()
+        )
       },
-      catSkill: { name: '猫扑', cooldown: this.catSkillCd, maxCooldown: GameEngine.CAT_SKILL_COOLDOWN },
+      catSkill: {
+        name: '猫扑',
+        cooldown: this.catSkillCd,
+        maxCooldown: Math.max(
+          1.2,
+          GameEngine.CAT_SKILL_COOLDOWN * Math.pow(0.7, this.player.upgrades.overclock_core ?? 0) * this.getVowSkillCdMult()
+        )
+      },
       techSkill: {
         active: TechSystem.hasAnyTechRelic(this.player.upgrades),
         name: '禁械脉冲',
         cooldown: this.techSkillCd,
-        maxCooldown: Math.max(2.5, GameEngine.TECH_SKILL_COOLDOWN * Math.pow(0.7, this.player.upgrades.overclock_core ?? 0))
+        maxCooldown: Math.max(
+          2.5,
+          GameEngine.TECH_SKILL_COOLDOWN * Math.pow(0.7, this.player.upgrades.overclock_core ?? 0) * this.getVowSkillCdMult()
+        )
       },
       alignment: (() => {
         const info = this.eldritchSystem.getTierInfo();
@@ -6297,6 +6437,17 @@ export class GameEngine {
       stageModifier: this.stageModifier?.name ?? null,
       runSeed: this.runSeed,
       isDailyRun: this.isDailyRun,
+      activeVow: (() => {
+        const v = VOW_CONFIGS[this.activeVowId];
+        return { id: v.id, name: v.name, color: v.color, shortDesc: v.shortDesc };
+      })(),
+      bannedArchetype: this.bannedArchetype
+        ? {
+            id: this.bannedArchetype,
+            name: ARCHETYPE_META[this.bannedArchetype].name,
+            color: ARCHETYPE_META[this.bannedArchetype].color
+          }
+        : null,
       activeBoss: boss
         ? {
             name: bossTitle,

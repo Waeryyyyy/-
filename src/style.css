@@ -483,6 +483,40 @@ body {
   display: block;
 }
 
+/* R4 顶部状态栏：克制的誓约与今日禁流派微徽章 */
+.vow-star-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.vow-micro-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  border-radius: 3px;
+  background: rgba(14, 19, 27, 0.84);
+  border: 1px solid var(--badge-color, #9e8a6b);
+  color: var(--badge-color, #e6c67c);
+  cursor: help;
+  white-space: nowrap;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vow-micro-badge.is-ban {
+  border-style: dashed;
+  opacity: 0.92;
+}
+
 /* 切角锻铁徽章按钮（彻底告别生硬 90° 方块） */
 .icon-btn {
   position: relative;
@@ -1113,6 +1147,37 @@ body {
   border-left: 3px solid #9e3d4c;
   padding: 3px 7px;
   line-height: 1.4;
+}
+
+/* R4 三选一卡片一行精简协同提示 */
+.upgrade-synergy-hint {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+  padding: 3px 7px;
+  border-radius: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.upgrade-synergy-hint.is-ready {
+  color: #ffe28a;
+  background: rgba(230, 184, 76, 0.18);
+  border-left: 3px solid #f0c056;
+}
+
+.upgrade-synergy-hint.is-missing {
+  color: #c9b9eb;
+  background: rgba(138, 114, 189, 0.15);
+  border-left: 3px solid #8a72bd;
+}
+
+.upgrade-synergy-hint.is-active,
+.upgrade-synergy-hint.is-maxed {
+  color: #79f2c0;
+  background: rgba(42, 168, 126, 0.16);
+  border-left: 3px solid #3dd49e;
 }
 
 /* 暗黑古教团 × 克苏鲁风味引言与圣卷编年史弹窗 */
