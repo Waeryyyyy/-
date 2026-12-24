@@ -2,6 +2,7 @@ import { createSpriteIconCanvas } from '../assets/pixelSprites';
 import { TECH_ACTIVE_BTN_URI, getTechItemIconUri } from '../assets/techV4Assets';
 import { ABYSS_V5_URIS } from '../assets/abyssV5Assets';
 import {
+  ARCHETYPE_META,
   getTechMetaMult,
   getTechMetaUpgradeCost,
   HERO_CONFIGS,
@@ -25,6 +26,7 @@ import type {
   GamePhase,
   GameSettings,
   HudSnapshot,
+  ItemArchetype,
   LobbySpotId,
   MinimapRoomInfo,
   RoomEventChoice,
@@ -87,7 +89,7 @@ export class UIManager {
   private activeLobbyModal: 'heroes' | 'altar' | 'archive' | null = null;
   private archiveTab: 'lore' | 'codex' | 'save' = 'lore';
   private altarTab: 'talents' | 'tech' = 'talents';
-  private codexFilter: 'all' | 'tech' | 'tear_mod' | 'curse' | 'other' = 'all';
+  private codexFilter: 'all' | ItemArchetype = 'all';
   private activeLobbySpotId: LobbySpotId | null = null;
   private settingsOpen = false;
   private settingsTab: 'display' | 'controls' | 'audio' = 'display';
@@ -1154,18 +1156,22 @@ export class UIManager {
       wrap.appendChild(bGrid);
       body.appendChild(wrap);
     } else if (this.archiveTab === 'codex') {
+      const archetypeOrder: ItemArchetype[] = ['ember', 'storm', 'tech', 'cat', 'curse', 'blade', 'arcane', 'vanguard'];
       const filterBar = document.createElement('div');
       filterBar.className = 'codex-filters';
-      const filters: Array<{ id: 'all' | 'tech' | 'tear_mod' | 'curse' | 'other'; label: string }> = [
-        { id: 'all', label: `全部 (${UPGRADE_ITEM_IDS.length})` },
-        { id: 'tech', label: '禁械·科技' },
-        { id: 'tear_mod', label: '机制改造' },
-        { id: 'curse', label: '双刃剑·诅咒' },
-        { id: 'other', label: '数值与伙伴' }
+      const filters: Array<{ id: 'all' | ItemArchetype; label: string; color?: string }> = [
+        { id: 'all', label: `全部 (${discoveredSet.size}/${UPGRADE_ITEM_IDS.length})` },
+        ...archetypeOrder.map((arch) => {
+          const meta = ARCHETYPE_META[arch];
+          const idsInArch = UPGRADE_ITEM_IDS.filter((id) => UPGRADE_ITEM_CONFIGS[id].archetype === arch);
+          const foundInArch = idsInArch.filter((id) => discoveredSet.has(id)).length;
+          return { id: arch, label: `${meta.icon} ${meta.name} ${foundInArch}/${idsInArch.length}`, color: meta.color };
+        })
       ];
       for (const f of filters) {
         const fb = document.createElement('button');
         fb.className = `codex-filter-btn ${this.codexFilter === f.id ? 'active' : ''}`;
+        if (f.color && this.codexFilter === f.id) fb.style.borderColor = f.color;
         fb.textContent = f.label;
         fb.addEventListener('click', () => {
           this.codexFilter = f.id;
@@ -1206,65 +1212,74 @@ export class UIManager {
       }
       body.appendChild(synGrid);
 
-      const grid = document.createElement('div');
-      grid.className = 'codex-grid';
-      const filteredIds = UPGRADE_ITEM_IDS.filter((id) => {
-        const cat = UPGRADE_ITEM_CONFIGS[id].category;
-        if (this.codexFilter === 'all') return true;
-        if (this.codexFilter === 'other') return cat === 'stat' || cat === 'companion';
-        return cat === this.codexFilter;
-      });
+      const groupsToRender: ItemArchetype[] =
+        this.codexFilter === 'all' ? archetypeOrder : [this.codexFilter];
 
-      for (const id of filteredIds) {
-        const cfg = UPGRADE_ITEM_CONFIGS[id];
-        const discovered = discoveredSet.has(id);
-        const isCurse = cfg.category === 'curse';
-        const isTech = cfg.category === 'tech';
-        const lockedByUnlock = isTech
-          ? !TEST_UNLOCK_ALL_TECH && this.engine.getTechMetaLevel(id) <= 0
-          : Boolean(cfg.unlockId) && !unlockSet.has(cfg.unlockId!);
-        const catLabel = isTech
-          ? '禁械·科技'
-          : cfg.category === 'tear_mod'
-          ? '机制改造'
-          : isCurse
-          ? '双刃剑·诅咒'
-          : cfg.category === 'companion'
-          ? '猫猫伙伴'
-          : '数值强化';
-        const badgeCls = isTech
-          ? 'badge-tech'
-          : isCurse
-          ? 'badge-curse'
-          : cfg.category === 'tear_mod'
-          ? 'badge-mech'
-          : 'badge-lv';
+      for (const arch of groupsToRender) {
+        const idsInArch = UPGRADE_ITEM_IDS.filter((id) => UPGRADE_ITEM_CONFIGS[id].archetype === arch);
+        if (idsInArch.length === 0) continue;
+        const meta = ARCHETYPE_META[arch];
+        const foundCount = idsInArch.filter((id) => discoveredSet.has(id)).length;
 
-        const card = document.createElement('div');
-        card.className = `codex-card ${isTech ? 'is-tech' : isCurse ? 'is-curse' : ''}`;
-        card.innerHTML = `
-          <div class="codex-head">
-            <div class="upgrade-icon-box" style="width:38px; height:38px;"></div>
-            <div style="flex:1; min-width:0;">
-              <div style="font-size:13px; font-weight:900; color:#fff; display:flex; justify-content:space-between; align-items:center; gap:4px;">
-                <span>${cfg.name}</span>
-                <span style="font-size:10px; color:${discovered ? '#44f5ad' : '#85789e'};">${
-                  lockedByUnlock ? '🔒 未解锁' : discovered ? '已邂逅' : '未邂逅'
-                }</span>
+        const grpHead = document.createElement('div');
+        grpHead.className = 'codex-archetype-header';
+        grpHead.style.borderLeftColor = meta.color;
+        grpHead.innerHTML = `<span style="color:${meta.color};">${meta.icon} ${meta.name}流派</span><span class="codex-archetype-count">已邂逅 ${foundCount} / ${idsInArch.length}</span>`;
+        body.appendChild(grpHead);
+
+        const grid = document.createElement('div');
+        grid.className = 'codex-grid';
+        for (const id of idsInArch) {
+          const cfg = UPGRADE_ITEM_CONFIGS[id];
+          const discovered = discoveredSet.has(id);
+          const isCurse = cfg.category === 'curse';
+          const isTech = cfg.category === 'tech';
+          const lockedByUnlock = isTech
+            ? !TEST_UNLOCK_ALL_TECH && this.engine.getTechMetaLevel(id) <= 0
+            : Boolean(cfg.unlockId) && !unlockSet.has(cfg.unlockId!);
+          const catLabel = isTech
+            ? '禁械·科技'
+            : cfg.category === 'tear_mod'
+            ? '机制改造'
+            : isCurse
+            ? '双刃剑·诅咒'
+            : cfg.category === 'companion'
+            ? '猫猫伙伴'
+            : '数值强化';
+          const badgeCls = isTech
+            ? 'badge-tech'
+            : isCurse
+            ? 'badge-curse'
+            : cfg.category === 'tear_mod'
+            ? 'badge-mech'
+            : 'badge-lv';
+
+          const card = document.createElement('div');
+          card.className = `codex-card ${isTech ? 'is-tech' : isCurse ? 'is-curse' : ''}`;
+          card.innerHTML = `
+            <div class="codex-head">
+              <div class="upgrade-icon-box" style="width:38px; height:38px;"></div>
+              <div style="flex:1; min-width:0;">
+                <div style="font-size:13px; font-weight:900; color:#fff; display:flex; justify-content:space-between; align-items:center; gap:4px;">
+                  <span>${cfg.name}</span>
+                  <span style="font-size:10px; color:${discovered ? '#44f5ad' : '#85789e'};">${
+                    lockedByUnlock ? '🔒 未解锁' : discovered ? '已邂逅' : '未邂逅'
+                  }</span>
+                </div>
+                <span class="upgrade-badge ${badgeCls}" style="font-size:10px;">${meta.icon} ${meta.name} · ${catLabel} · Lv.${cfg.maxLevel}</span>
               </div>
-              <span class="upgrade-badge ${badgeCls}" style="font-size:10px;">${catLabel} · 上限Lv.${cfg.maxLevel}</span>
             </div>
-          </div>
-          ${lockedByUnlock ? `<div class="upgrade-con" style="font-size:11px;">🔒 解锁条件：${cfg.unlockHint ?? ''}</div>` : ''}
-          ${lockedByUnlock ? '' : cfg.pros ? `<div class="upgrade-pro" style="font-size:11px;">＋ ${cfg.pros}</div>` : ''}
-          ${lockedByUnlock ? '' : cfg.cons ? `<div class="upgrade-con" style="font-size:11px;">－ ${cfg.cons}</div>` : ''}
-          ${lockedByUnlock ? '' : cfg.lore ? `<div class="lore-quote" style="font-size:11px; margin-top:2px;">${cfg.lore}</div>` : ''}
-        `;
-        card.querySelector('.upgrade-icon-box')!.appendChild(this.createItemIconNode(cfg.id, cfg.icon, 2));
-        if (lockedByUnlock) card.style.opacity = '0.62';
-        grid.appendChild(card);
+            ${lockedByUnlock ? `<div class="upgrade-con" style="font-size:11px;">🔒 解锁条件：${cfg.unlockHint ?? ''}</div>` : ''}
+            ${lockedByUnlock ? '' : cfg.pros ? `<div class="upgrade-pro" style="font-size:11px;">＋ ${cfg.pros}</div>` : ''}
+            ${lockedByUnlock ? '' : cfg.cons ? `<div class="upgrade-con" style="font-size:11px;">－ ${cfg.cons}</div>` : ''}
+            ${lockedByUnlock ? '' : cfg.lore ? `<div class="lore-quote" style="font-size:11px; margin-top:2px;">${cfg.lore}</div>` : ''}
+          `;
+          card.querySelector('.upgrade-icon-box')!.appendChild(this.createItemIconNode(cfg.id, cfg.icon, 2));
+          if (lockedByUnlock) card.style.opacity = '0.62';
+          grid.appendChild(card);
+        }
+        body.appendChild(grid);
       }
-      body.appendChild(grid);
     } else {
       const slots = this.engine.loadAllRunSlots();
       const renderSlotCard = (

@@ -87,7 +87,15 @@ export type UpgradeItemId =
   | 'gravity_well'
   | 'emp_pulse'
   | 'drone_turret'
-  | 'overclock_core';
+  | 'overclock_core'
+  | 'cinder_mantle'
+  | 'pyre_flask'
+  | 'volt_capacitor'
+  | 'gale_feather'
+  | 'iron_bastion'
+  | 'hearth_charm'
+  | 'crimson_edge'
+  | 'starlight_lens';
 
 export type CatVariant = 'classic_tabby' | 'orange_tabby';
 

@@ -1033,7 +1033,7 @@ export class GameEngine {
       this.unlockLorePage('page_5');
     }
 
-    if (itemId === 'vitality') {
+    if (itemId === 'vitality' || itemId === 'iron_bastion') {
       this.player.maxHp += 22;
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + 22);
     } else if (itemId === 'cat_eye') {
@@ -1729,7 +1729,9 @@ export class GameEngine {
   }
 
   private getVowSkillCdMult(): number {
-    return this.activeVowId === 'storm' ? 0.88 : 1;
+    const u = this.player?.upgrades;
+    const itemCdMult = Math.pow(0.92, (u?.cinder_mantle ?? 0) + (u?.gale_feather ?? 0));
+    return (this.activeVowId === 'storm' ? 0.88 : 1) * itemCdMult;
   }
 
   private applyVowHeal(baseAmount: number): number {
@@ -2381,6 +2383,9 @@ export class GameEngine {
       metaBonus +
       vowBonus +
       (u.might ?? 0) * 0.14 +
+      (u.cinder_mantle ?? 0) * 0.1 +
+      (u.pyre_flask ?? 0) * 0.14 +
+      (u.crimson_edge ?? 0) * 0.1 +
       (u.glass_cannon ?? 0) * 0.5 +
       (u.heavy_caliber ?? 0) * 0.62;
     const penalty =
@@ -2411,9 +2416,12 @@ export class GameEngine {
     if (this.echoBellTimer > 0) {
       mult *= 0.75;
     }
-    // 超频冷却芯：压榨炉心提升射速
+    // 超频冷却芯 & 蓄雷电容：提升射速
     if ((u.overclock_core ?? 0) > 0) {
       mult *= Math.pow(0.8, u.overclock_core);
+    }
+    if ((u.volt_capacitor ?? 0) > 0) {
+      mult *= Math.pow(0.92, u.volt_capacitor);
     }
     return Math.max(0.11, hero.fireInterval * mult);
   }
@@ -2423,7 +2431,8 @@ export class GameEngine {
     const u = this.player.upgrades;
     const mult =
       1 +
-      (u.tears_up ?? 0) * 0.06 -
+      (u.tears_up ?? 0) * 0.06 +
+      (u.gale_feather ?? 0) * 0.12 -
       (u.homing ?? 0) * 0.1 -
       (u.boomerang ?? 0) * 0.15 -
       (u.heavy_caliber ?? 0) * 0.12;
@@ -2436,8 +2445,10 @@ export class GameEngine {
     const mult =
       1 +
       (u.range_crit ?? 0) * 0.16 +
+      (u.starlight_lens ?? 0) * 0.18 +
       (u.ricochet ?? 0) * 0.08 -
       (u.ember_burst ?? 0) * 0.12 -
+      (u.pyre_flask ?? 0) * 0.06 -
       (u.boomerang ?? 0) * 0.1;
     return hero.shotRange * Math.max(0.5, mult);
   }
@@ -2445,12 +2456,13 @@ export class GameEngine {
   private getCritChance(): number {
     const hero = this.getHeroConfig();
     const u = this.player.upgrades;
-    const synergyBonus = this.hasSynergy('phantom_eye') ? 0.1 : 0;
+    const synergyBonus = (this.hasSynergy('phantom_eye') ? 0.1 : 0) + (this.hasSynergy('eye_of_storm') ? 0.12 : 0);
     const vowCrit = this.activeVowId === 'observatory' ? 0.08 : 0;
     return Math.min(
       0.85,
       hero.critChance +
         (u.range_crit ?? 0) * 0.06 +
+        (u.starlight_lens ?? 0) * 0.07 +
         (u.glass_cannon ?? 0) * 0.1 +
         (u.cat_eye ?? 0) * 0.14 +
         synergyBonus +
@@ -2461,13 +2473,15 @@ export class GameEngine {
   private getMoveSpeed(): number {
     const u = this.player.upgrades;
     const metaSpeed = 1 + (this.metaSave.talents.meta_speed ?? 0) * 0.05;
-    const vowSpeed = this.activeVowId === 'storm' ? 1.1 : 1;
+    const vowSpeed = (this.activeVowId === 'storm' ? 1.1 : 1) * (this.hasSynergy('eye_of_storm') ? 1.1 : 1);
     const mult =
       1 +
       (u.swiftness ?? 0) * 0.09 +
+      (u.gale_feather ?? 0) * 0.1 +
       (u.blood_pact ?? 0) * 0.1 -
       (u.heavy_caliber ?? 0) * 0.09 -
       (u.vitality ?? 0) * 0.03 -
+      (u.iron_bastion ?? 0) * 0.03 -
       (u.cat_collar ?? 0) * 0.04;
     const poisonSlow = this.playerInPoison ? 0.72 : 1;
     // 守誓举盾期间适度减速，保持边走边挡的流畅衔接
@@ -2478,7 +2492,8 @@ export class GameEngine {
   }
 
   private getPickupRadius(): number {
-    return this.player.basePickupRadius * (1 + (this.player.upgrades.magnet ?? 0) * 0.35);
+    const u = this.player.upgrades;
+    return this.player.basePickupRadius * (1 + (u.magnet ?? 0) * 0.35 + (u.hearth_charm ?? 0) * 0.15);
   }
 
   /** 统一更新角色动作衰减与转身弹性恢复（严格回归 1.0 不糊像素） */
@@ -3243,6 +3258,13 @@ export class GameEngine {
     this.roomObjectiveFailed = false;
     this.roomCandle = null;
     this.moonSealUsed = false;
+    // R6 灶火护符：切换新房间自动回温疗伤
+    const hearthLv = this.player.upgrades.hearth_charm ?? 0;
+    if (hearthLv > 0 && this.player.hp > 0 && this.player.hp < this.player.maxHp) {
+      const heal = this.applyVowHeal(hearthLv * 6);
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
+      this.spawnFloatingText(this.player.x, this.player.y - 36, `灶火回温 +${heal}`, '#ffbe76', 1.05);
+    }
     if (!nextRoom.cleared && nextRoom.type === 'combat' && nextRoom.objective) {
       const obj = nextRoom.objective;
       if (obj.kind === 'flawless') {
@@ -4182,7 +4204,7 @@ export class GameEngine {
     const radius =
       (hero.shotStyle === 'sword_wave' ? 12 : 9) *
       (1 + u.might * 0.06 + u.heavy_caliber * 0.38);
-    const pierce = 1 + u.piercing + (hero.shotStyle === 'sword_wave' ? 1 : 0);
+    const pierce = 1 + u.piercing + ((u.crimson_edge ?? 0) > 0 ? 1 : 0) + (hero.shotStyle === 'sword_wave' ? 1 : 0);
 
     let spriteId: SpriteId = 'proj_tear';
     let trailColor = '#7bf5ff';
@@ -4602,11 +4624,13 @@ export class GameEngine {
           p.hitEnemyIds.add(enemy.uid);
           // 流星回旋锤：回程伤害 ×1.6
           const meteorMult = p.returning && this.hasSynergy('meteor_hammer') ? 1.6 : 1;
-          const finalDmg = (p.isCrit ? p.damage * 1.65 : p.damage) * meteorMult;
+          const critScale = 1.65 + (this.player.upgrades.crimson_edge ?? 0) * 0.25;
+          const finalDmg = (p.isCrit ? p.damage * critScale : p.damage) * meteorMult;
           const kbForce = (p.fromCat ? 70 : 125) * (1 + this.player.upgrades.heavy_caliber * 0.75);
           this.damageEnemy(enemy, finalDmg, p.x, p.y, kbForce, p.isCrit);
           this.spawnParticles(p.x, p.y, p.trailColor, 4, 90);
 
+          const voltMult = 1 + (this.player.upgrades.volt_capacitor ?? 0) * 0.22;
           if (p.chainLevel > 0) {
             let chance = p.chainLevel === 1 ? 0.28 : p.chainLevel === 2 ? 0.52 : 0.75;
             // 协同「折跃雷弧」：弹幕曾发生折射弹跳后，触发落雷概率翻倍（最高 95%）
@@ -4614,8 +4638,10 @@ export class GameEngine {
               chance = Math.min(0.95, chance * 2);
             }
             if (this.combatRng.next() < chance) {
-              this.triggerChainLightning(enemy.x, enemy.y, p.damage * (0.36 + p.chainLevel * 0.12), enemy.uid);
+              this.triggerChainLightning(enemy.x, enemy.y, p.damage * (0.36 + p.chainLevel * 0.12) * voltMult, enemy.uid);
             }
+          } else if (p.isCrit && this.hasSynergy('eye_of_storm') && this.combatRng.next() < 0.35) {
+            this.triggerChainLightning(enemy.x, enemy.y, p.damage * 0.45 * voltMult, enemy.uid);
           }
 
           // 协同「幻梦追猎」：暴击命中时向附近另一名敌人溅射 1 道星屑追击弹
@@ -5612,6 +5638,18 @@ export class GameEngine {
     if (this.hasSynergy('crimson_rush') && !enemy.isMini && this.player.hp > 0) {
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + 3);
     }
+    // R6 协同「灰烬炼狱」：击杀魔物在尸骸处引爆小型余烬火环
+    if (this.hasSynergy('cinder_inferno') && !enemy.isMini) {
+      const blastR = 78;
+      const blastDmg = 28 + this.stage.stageNumber * 4;
+      this.novas.push({ x: enemy.x, y: enemy.y, maxRadius: blastR, timer: 0.26, maxTimer: 0.26, color: '#ff8a3d' });
+      for (const other of [...this.enemies]) {
+        if (other.uid === enemy.uid || other.hp <= 0) continue;
+        if (Math.hypot(other.x - enemy.x, other.y - enemy.y) <= blastR + other.radius) {
+          this.damageEnemy(other, blastDmg, enemy.x, enemy.y, 110);
+        }
+      }
+    }
     this.sound.playKill(enemy.isBoss || enemy.isElite);
     const killColor = enemy.isBoss ? '#c77dff' : enemy.isElite ? '#ffd166' : '#ef476f';
     if (enemy.isBoss) {
@@ -5938,7 +5976,8 @@ export class GameEngine {
     }
 
     const vowDmgTaken = this.activeVowId === 'storm' ? 1.15 : 1;
-    const dmgTakenMult = (1 + u.glass_cannon * 0.3) * (1 + u.greed_curse * 0.22) * vowDmgTaken;
+    const bastionReduce = Math.max(0.76, 1 - (u.iron_bastion ?? 0) * 0.08);
+    const dmgTakenMult = (1 + u.glass_cannon * 0.3) * (1 + u.greed_curse * 0.22) * vowDmgTaken * bastionReduce;
     let finalAmount = Math.max(1, Math.round(amount * dmgTakenMult));
     // 无尽高层叠加伤害词缀与诅咒时提供柔和单次封顶保护，防止满血一击暴毙
     if (this.endlessMode && this.stage.stageNumber >= 4) {
@@ -6168,7 +6207,10 @@ export class GameEngine {
   }
 
   private gainXp(amount: number): void {
-    const xpMult = (1 + (this.metaSave.talents.meta_xp ?? 0) * 0.12) * (1 + this.player.upgrades.greed_curse * 0.55);
+    const xpMult =
+      (1 + (this.metaSave.talents.meta_xp ?? 0) * 0.12) *
+      (1 + this.player.upgrades.greed_curse * 0.55) *
+      (1 + (this.player.upgrades.starlight_lens ?? 0) * 0.12);
     this.player.xp += Math.round(amount * xpMult);
     // 升级不再打断战斗：先记入待选，等房间清理后再统一三选一
     while (this.player.xp >= this.player.xpToNext) {
@@ -6180,9 +6222,10 @@ export class GameEngine {
     this.tryOpenPendingLevelUps();
   }
 
-  /** R4 计算三选一卡片的一行精简协同提示（优先级：拿即激活 > 差件提示 > 已激活） */
+  /** R4/R6 计算三选一卡片的四态精简协同提示（优先级：拿即激活 ready > 差件提示 missing > 满阶 maxed > 已激活 active） */
   private computeSynergyHint(itemId: UpgradeItemId): UpgradeOption['synergyHint'] {
     let missingHint: UpgradeOption['synergyHint'] = undefined;
+    let maxedHint: UpgradeOption['synergyHint'] = undefined;
     let activeHint: UpgradeOption['synergyHint'] = undefined;
     const nextLv = (this.player.upgrades[itemId] ?? 0) + 1;
 
@@ -6192,7 +6235,13 @@ export class GameEngine {
         this.activeSynergyIds.includes(syn.id) ||
         syn.requires.every((r) => (this.player.upgrades[r.id] ?? 0) >= r.level);
       if (alreadyActive) {
-        if (!activeHint) {
+        const allMaxed = syn.requires.every((r) => {
+          const lv = r.id === itemId ? nextLv : this.player.upgrades[r.id] ?? 0;
+          return lv >= UPGRADE_ITEM_CONFIGS[r.id].maxLevel;
+        });
+        if (allMaxed) {
+          if (!maxedHint) { maxedHint = { text: `★ 满阶共鸣「${syn.name}」`, state: 'maxed' }; }
+        } else if (!activeHint) {
           activeHint = { text: `✓ 已激活「${syn.name}」`, state: 'active' };
         }
         continue;
@@ -6210,7 +6259,7 @@ export class GameEngine {
         }
       }
     }
-    return missingHint ?? activeHint;
+    return missingHint ?? maxedHint ?? activeHint;
   }
 
   /** R4 按当前誓约计算道具抽样权重 */

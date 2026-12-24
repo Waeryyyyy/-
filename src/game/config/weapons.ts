@@ -245,6 +245,24 @@ export const SYNERGY_CONFIGS: SynergyConfig[] = [
       { id: 'cat_bond', level: 1 }
     ],
     desc: '黄铜观测机与狸花猫星链共振：每次触发猫扑时，观测机同步齐射 3 道弱点标记光束。'
+  },
+  {
+    id: 'cinder_inferno',
+    name: '灰烬炼狱',
+    requires: [
+      { id: 'cinder_mantle', level: 1 },
+      { id: 'ember_burst', level: 1 }
+    ],
+    desc: '击杀魔物时在尸骸处引爆一道余烬火环，对周围魔物造成连锁灼烧爆炸。'
+  },
+  {
+    id: 'eye_of_storm',
+    name: '风暴眼',
+    requires: [
+      { id: 'volt_capacitor', level: 1 },
+      { id: 'gale_feather', level: 1 }
+    ],
+    desc: '暴击率额外 +12%、移速 +10%，暴击命中时有 35% 概率额外落下一道连锁细雷。'
   }
 ];
 
@@ -695,6 +713,112 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     pros: '主动技冷却 -30%、射速 +20%，可与 EMP/信标形成高频连环',
     cons: '每次释放英雄主动技消耗 6 点生命（最低保留 1 HP）',
     lore: '“只要散热铜管还没融化，钟声就追不上这颗跳动得过快的铁心脏。”'
+  },
+  cinder_mantle: {
+    id: 'cinder_mantle',
+    name: '余烬披风',
+    icon: 'icon_ember_nova',
+    maxLevel: 3,
+    category: 'tear_mod',
+    archetype: 'ember',
+    tags: ['ember', 'vanguard'],
+    summary: '织入篝火灰烬的旧守夜斗篷：强化基础火力并缩短主动技能冷却。',
+    perLevelDesc: '每级伤害 +10%、主动技冷却 -8%。',
+    pros: '每级伤害 +10%，全主动技冷却 -8%',
+    lore: '“冷星能冻住钟摆，却冻不住披风内衬里那一口滚烫的炭气。”'
+  },
+  pyre_flask: {
+    id: 'pyre_flask',
+    name: '柴薪油瓶',
+    icon: 'icon_might',
+    maxLevel: 3,
+    category: 'stat',
+    archetype: 'ember',
+    tags: ['ember'],
+    summary: '黑松村猎户秘制的松脂火油：显著抬高弹幕伤害并略微牺牲射程。',
+    perLevelDesc: '每级伤害 +14% | 射程 -6%。',
+    pros: '每级弹幕伤害 +14%，与爆裂火系相得益彰',
+    cons: '每级射程 -6%',
+    lore: '“一滴松油，半夜炉火；泼在古神投影上，烧得比祈祷更快。”'
+  },
+  volt_capacitor: {
+    id: 'volt_capacitor',
+    name: '蓄雷电容',
+    icon: 'icon_lightning',
+    maxLevel: 3,
+    category: 'tear_mod',
+    archetype: 'storm',
+    tags: ['storm', 'tech'],
+    summary: '缠绕银丝的旧式蓄雷管：大幅强化落雷与电弧伤害并小幅提升射速。',
+    perLevelDesc: '每级落雷伤害 +22%、射击间隔 -8%。',
+    pros: '每级连锁落雷伤害 +22%，射速 +8%',
+    lore: '“钟楼避雷针折断后，有人把半截残雷封进了玻璃瓶。”'
+  },
+  gale_feather: {
+    id: 'gale_feather',
+    name: '疾风鸦羽',
+    icon: 'icon_swiftness',
+    maxLevel: 3,
+    category: 'stat',
+    archetype: 'storm',
+    tags: ['storm'],
+    summary: '林间渡鸦蜕下的轻羽：全面提升移速、弹速并缩短主动技冷却。',
+    perLevelDesc: '每级移速 +10%、弹速 +12%、主动技冷却 -8%。',
+    pros: '每级移速 +10%、弹速 +12%、技能冷却 -8%',
+    lore: '“走得比回声更快的人，就不会被钟声点名。”'
+  },
+  iron_bastion: {
+    id: 'iron_bastion',
+    name: '黑铁壁垒',
+    icon: 'icon_shield',
+    maxLevel: 3,
+    category: 'stat',
+    archetype: 'vanguard',
+    tags: ['vanguard'],
+    summary: '旧教堂门闩改锻的护心铁甲：提高生命上限并按比例减免一切受伤。',
+    perLevelDesc: '每级最大生命 +22、受击减伤 +8% | 移速 -3%。',
+    pros: '每级最大生命 +22 且受伤固定减免 8%（最高 24%）',
+    cons: '每级移速 -3%',
+    lore: '“守夜人信奉两条铁律：一是别回头，二是把胸甲打厚两指。”'
+  },
+  hearth_charm: {
+    id: 'hearth_charm',
+    name: '灶火护符',
+    icon: 'icon_vitality',
+    maxLevel: 3,
+    category: 'stat',
+    archetype: 'vanguard',
+    tags: ['vanguard', 'ember'],
+    summary: '刻着黑松村灶台纹样的暖铜护符：踏入每个新房间时自动回温疗伤并扩大拾取范围。',
+    perLevelDesc: '每级进入新房间恢复 6 点生命、拾取范围 +15%。',
+    pros: '每次切换房间自动恢复生命，长线探索续航极稳',
+    lore: '“锅里只要还留着一口热汤，远行的人就不会迷失在梦里。”'
+  },
+  crimson_edge: {
+    id: 'crimson_edge',
+    name: '猩红断刃',
+    icon: 'icon_dagger',
+    maxLevel: 3,
+    category: 'tear_mod',
+    archetype: 'blade',
+    tags: ['blade'],
+    summary: '浸染过暗渊残血的仪式断刃：提高基础伤害并显著拉升暴击伤害倍率。',
+    perLevelDesc: '每级伤害 +10%、暴击伤害倍率 +25%（首级额外 +1 穿透）。',
+    pros: '每级伤害 +10%、暴击伤害倍率 +0.25x，首级额外 +1 穿透',
+    lore: '“刃口已缺，斩开星骸时却比完整长剑更锋利。”'
+  },
+  starlight_lens: {
+    id: 'starlight_lens',
+    name: '星光棱镜',
+    icon: 'icon_moon_seal',
+    maxLevel: 3,
+    category: 'tear_mod',
+    archetype: 'arcane',
+    tags: ['arcane'],
+    summary: '旧观测台留下的晶石透镜：延展射程、提高暴击率并加速经验汲取。',
+    perLevelDesc: '每级射程 +18%、暴击率 +7%、经验获取 +12%。',
+    pros: '每级射程 +18%、暴击率 +7%、经验获取 +12%',
+    lore: '“透过棱镜看群星，它们不再是神，只是缓慢移动的光斑。”'
   }
 };
 

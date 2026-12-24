@@ -60,8 +60,21 @@ const bundled = esbuild.buildSync({
         );
       }
 
-      console.log(\`\\n=== 4. 道具与协同规模 ===\`);
-      console.log(\`道具总数: \${Object.keys(UPGRADE_ITEM_CONFIGS).length} | 协同总数: \${SYNERGY_CONFIGS.length} (\${SYNERGY_CONFIGS.map((s) => s.name).join(' / ')})\`);
+      console.log(\`\\n=== 4. 道具与协同规模（R6 8流派完整性校验） ===\`);
+      const allItems = Object.values(UPGRADE_ITEM_CONFIGS);
+      const archCounts = {};
+      for (const it of allItems) {
+        if (!it.archetype) { console.error('缺少 archetype:', it.id); process.exit(1); }
+        archCounts[it.archetype] = (archCounts[it.archetype] || 0) + 1;
+      }
+      for (const syn of SYNERGY_CONFIGS) {
+        for (const req of syn.requires) {
+          if (!UPGRADE_ITEM_CONFIGS[req.id]) { console.error('协同引用无效道具:', syn.id, req.id); process.exit(1); }
+        }
+      }
+      console.log(\`道具总数: \${allItems.length} | 协同总数: \${SYNERGY_CONFIGS.length} (\${SYNERGY_CONFIGS.map((s) => s.name).join(' / ')})\`);
+      console.log('8 流派分布:', Object.entries(archCounts).map(([k, v]) => \`\${k}:\${v}\`).join(' | '));
+      if (allItems.length < 40 || SYNERGY_CONFIGS.length < 13) { console.error('R6 道具或协同数量未达标'); process.exit(1); }
 
       console.log('\\n=== 5. 500 颗种子地牢连通性验收 ===');
       const daily = getDailySeed();
