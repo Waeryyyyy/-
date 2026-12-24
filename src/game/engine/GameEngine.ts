@@ -22,7 +22,16 @@ import {
   type PlacementKind,
   type StageModifier
 } from '../config/enemies';
-import { HERO_CONFIGS, SYNERGY_CONFIGS, UPGRADE_ITEM_CONFIGS, UPGRADE_ITEM_IDS } from '../config/weapons';
+import {
+  getTechMetaMult,
+  getTechMetaUpgradeCost,
+  HERO_CONFIGS,
+  SYNERGY_CONFIGS,
+  TECH_META_CONFIGS,
+  TEST_UNLOCK_ALL_TECH,
+  UPGRADE_ITEM_CONFIGS,
+  UPGRADE_ITEM_IDS
+} from '../config/weapons';
 import { getStageEpitaph, LORE_PAGES } from '../config/lore';
 import { generateStage, roomKey } from '../dungeon/dungeonGenerator';
 import {
@@ -297,6 +306,7 @@ export class GameEngine {
   private techSystem = new TechSystem();
   private eldritchSystem = new EldritchSystem();
   private isPlayerFiringNow = false;
+  private railCharging = false;
 
   constructor(canvas: HTMLCanvasElement, callbacks: EngineCallbacks) {
     this.canvas = canvas;
@@ -518,10 +528,39 @@ export class GameEngine {
     this.callbacks.onChestOpened(message);
   }
 
-  /** 带解锁条件的道具在解锁前不会进入三选一、宝箱与祭坛池 */
+  /** 带解锁条件的道具在解锁前不会进入三选一、宝箱与祭坛池（禁械科技采用蓝图解锁制） */
   private isItemUnlocked(id: UpgradeItemId): boolean {
-    const need = UPGRADE_ITEM_CONFIGS[id].unlockId;
+    const cfg = UPGRADE_ITEM_CONFIGS[id];
+    if (cfg.category === 'tech') {
+      return TEST_UNLOCK_ALL_TECH || (this.metaSave.techLevels?.[id] ?? 0) > 0;
+    }
+    const need = cfg.unlockId;
     return !need || this.hasUnlock(need);
+  }
+
+  private getTechMetaMults() {
+    return {
+      pylon: this.getTechMetaStrengthMult('tesla_pylon'),
+      rail: this.getTechMetaStrengthMult('rail_capacitor'),
+      gravity: this.getTechMetaStrengthMult('gravity_well'),
+      emp: this.getTechMetaStrengthMult('emp_pulse'),
+      drone: this.getTechMetaStrengthMult('drone_turret')
+    };
+  }
+
+  private grantTechBlueprint(amount: number, sourceLabel: string): void {
+    if (amount <= 0) return;
+    this.metaSave.techBlueprints = (this.metaSave.techBlueprints ?? 0) + amount;
+    saveMetaData(this.metaSave);
+    this.sound.playSparkle();
+    const msg = `📜 获得禁械蓝图 ×${amount}（${sourceLabel}）`;
+    this.spawnFloatingText(this.player.x, this.player.y - 54, `📜 禁械蓝图 ×${amount}`, '#7cf6ff', 1.25);
+    this.callbacks.onChestOpened(msg);
+  }
+
+  private resetRailCharge(): void {
+    this.railCharging = false;
+    this.techSystem.railCharge = 0;
   }
 
   private modifierActive(id: string): boolean {
@@ -684,7 +723,8 @@ export class GameEngine {
         u.emp_pulse,
         this.enemyProjectiles,
         this.enemies,
-        (e, dmg) => this.damageEnemy(e, dmg, this.player.x, this.player.y, 180)
+        (e, dmg) => this.damageEnemy(e, dmg, this.player.x, this.player.y, 180),
+        this.getTechMetaStrengthMult('emp_pulse')
       );
       this.spawnFloatingText(this.player.x, this.player.y - 62, 'EMP 断咒!', '#7bf5ff', 1.0);
     }
@@ -806,7 +846,8 @@ export class GameEngine {
         this.player.upgrades.emp_pulse,
         this.enemyProjectiles,
         this.enemies,
-        (e, dmg) => this.damageEnemy(e, dmg, tx, ty, 160)
+        (e, dmg) => this.damageEnemy(e, dmg, tx, ty, 160),
+        this.getTechMetaStrengthMult('emp_pulse')
       );
     }
     if ((this.player.upgrades.drone_turret ?? 0) > 0 && this.hasSynergy('ninth_eye_protocol')) {
@@ -816,7 +857,8 @@ export class GameEngine {
         this.player.upgrades.drone_turret,
         this.getHeroConfig().baseDamage * this.getDamageMultiplier(),
         this.enemies,
-        (e, dmg) => this.damageEnemy(e, dmg, this.player.x, this.player.y, 90)
+        (e, dmg) => this.damageEnemy(e, dmg, this.player.x, this.player.y, 90),
+        this.getTechMetaStrengthMult('drone_turret')
       );
       this.spawnFloatingText(this.player.x, this.player.y - 52, '第九目齐射!', '#7bf5ff', 1.05);
     }
@@ -866,7 +908,8 @@ export class GameEngine {
         x: Math.max(-hw, Math.min(hw, x)),
         y: Math.max(-hh, Math.min(hh, y))
       }),
-      (e, dmg) => this.damageEnemy(e, dmg, this.player.x, this.player.y, 190)
+      (e, dmg) => this.damageEnemy(e, dmg, this.player.x, this.player.y, 190),
+      this.getTechMetaMults()
     );
     // 科技反制克苏鲁主线：禁械脉冲推进附近禁封星碑镇压并小幅回退群星归位度
     const obRes = this.eldritchSystem.techPulseSuppressObelisk(this.player.x, this.player.y);
@@ -908,6 +951,10 @@ export class GameEngine {
     this.spawnParticles(ox, oy, '#7bf5ff', 22, 180);
     this.spawnFloatingText(ox, oy - 36, '星碑镇压! 归位-15% · HP+16', '#8ef8ff', 1.15);
     this.triggerAlert('✦ 成功镇压禁封星碑！群星归位度 -15%，恢复 16 生命');
+    const bpRng = this.forkRng(`loot:blueprint:obelisk_cleanse:${this.stage.stageNumber}:${this.getCurrentRoom().key}`);
+    if (bpRng.next() < 0.5) {
+      this.grantTechBlueprint(1, '镇压禁封星碑');
+    }
     this.emitHud();
   }
 
@@ -925,6 +972,10 @@ export class GameEngine {
     const pick = pool[Math.floor(obRng.next() * pool.length)];
     const encounter = getStageEncounterConfig(this.stage.stageNumber);
     this.spawnRoomEnemyAt(pick, ox, oy, encounter.hpMultiplier, true, curRoom, obRng);
+    const bpRng = this.forkRng(`loot:blueprint:obelisk_shatter:${this.stage.stageNumber}:${curRoom.key}`);
+    if (bpRng.next() < 0.5) {
+      this.grantTechBlueprint(1, '击碎禁封星碑');
+    }
     this.emitHud();
   }
 
@@ -1435,6 +1486,36 @@ export class GameEngine {
     return true;
   }
 
+  public getTechBlueprintCount(): number {
+    return this.metaSave.techBlueprints ?? 0;
+  }
+
+  public getTechMetaLevel(id: UpgradeItemId): number {
+    return this.metaSave.techLevels?.[id] ?? 0;
+  }
+
+  public getTechMetaStrengthMult(id: UpgradeItemId): number {
+    return getTechMetaMult(this.getTechMetaLevel(id));
+  }
+
+  public upgradeTechMeta(id: UpgradeItemId): boolean {
+    const cfg = TECH_META_CONFIGS[id];
+    if (!cfg) return false;
+    const curLv = this.getTechMetaLevel(id);
+    if (curLv >= cfg.maxMetaLevel) return false;
+    const cost = getTechMetaUpgradeCost(id, curLv);
+    const curBlueprints = this.getTechBlueprintCount();
+    if (curBlueprints < cost.blueprints || this.metaSave.shards < cost.shards) return false;
+
+    this.metaSave.techBlueprints = curBlueprints - cost.blueprints;
+    this.metaSave.shards -= cost.shards;
+    if (!this.metaSave.techLevels) this.metaSave.techLevels = {};
+    this.metaSave.techLevels[id] = curLv + 1;
+    saveMetaData(this.metaSave);
+    this.sound.playLevelUp();
+    return true;
+  }
+
   public resetAllSaves(): void {
     clearAllSaves();
     this.metaSave = loadMetaSave();
@@ -1695,6 +1776,7 @@ export class GameEngine {
       this.moveStick = null;
       this.aimStick = null;
       this.mouseFiring = false;
+      this.resetRailCharge();
     }
     this.updateWorldScale();
     if (phase === 'lobby') this.sound.setScene('lobby');
@@ -2380,7 +2462,8 @@ export class GameEngine {
           e.aiTimer = Math.max(e.aiTimer ?? 0, 0.35);
         }
       },
-      (e, dmg) => this.damageEnemy(e, dmg, this.player.x, this.player.y, 30)
+      (e, dmg) => this.damageEnemy(e, dmg, this.player.x, this.player.y, 30),
+      this.getTechMetaMults()
     );
     // V5.0 克苏鲁降临系统：禁封星碑驻留镇压 & 高降临度「古神凝视」裂隙扫射眼
     const activeRoom = this.getCurrentRoom();
@@ -2722,6 +2805,7 @@ export class GameEngine {
     this.camX = this.player.x;
     this.camY = this.player.y;
     this.roomTransitionGrace = 0.35;
+    this.resetRailCharge();
     this.eldritchSystem.enterRoom(
       nextRoom.type,
       nextRoom.cleared,
@@ -3484,7 +3568,19 @@ export class GameEngine {
       }
     }
 
+    const hasRail = (this.player.upgrades.rail_capacitor ?? 0) > 0;
+
     if (!isFiring) {
+      // 电磁蓄能炮：松手释放（蓄力 >= 0.22 发射，否则取消不发）
+      if (hasRail && this.railCharging) {
+        const chargeRatio = this.techSystem.railCharge;
+        this.railCharging = false;
+        if (chargeRatio >= 0.22) {
+          this.fireRailCannon(this.player.aimAngle, chargeRatio);
+        } else {
+          this.techSystem.railCharge = 0;
+        }
+      }
       this.isPlayerFiringNow = false;
       // 未开火时，桌面端若移动过鼠标则让手持武器与朝向自然追踪光标
       if (!this.isTouchMode && this.mouseInside && this.mouseAimActive) {
@@ -3494,7 +3590,7 @@ export class GameEngine {
         const dy = worldMouseY - this.player.y;
         if (Math.hypot(dx, dy) > 8) {
           this.isPlayerFiringNow = true;
-    this.heroAimActive = true;
+          this.heroAimActive = true;
           this.player.aimAngle = Math.atan2(dy, dx);
           if (Math.abs(Math.cos(this.player.aimAngle)) > 0.25) {
             this.player.facing = Math.cos(this.player.aimAngle) >= 0 ? 1 : -1;
@@ -3513,7 +3609,15 @@ export class GameEngine {
       this.player.facing = cos >= 0 ? 1 : -1;
     }
 
-    if (this.player.fireCooldown <= 0) {
+    if (hasRail) {
+      // 《以撒》硫磺火式蓄力：按住持续充能并实时调整瞄准方向，完全替代普通弹幕
+      this.railCharging = true;
+      const heroBaseInterval = Math.max(0.12, this.getHeroConfig().fireInterval);
+      const rateRatio = this.getFireInterval() / heroBaseInterval;
+      const overclockLv = this.player.upgrades.overclock_core ?? 0;
+      const chargeTime = Math.max(0.26, Math.min(0.88, 0.62 * rateRatio * Math.pow(0.86, overclockLv)));
+      this.techSystem.railCharge = Math.min(1, this.techSystem.railCharge + dt / chargeTime);
+    } else if (this.player.fireCooldown <= 0) {
       this.player.fireCooldown = this.getFireInterval();
       this.firePlayerVolley(this.player.aimAngle);
     }
@@ -3524,6 +3628,80 @@ export class GameEngine {
       const catRateMult = (1.25 - catLv * 0.1) * Math.pow(0.65, overdriveLv);
       this.player.catFireCooldown = Math.max(0.14, this.getFireInterval() * catRateMult);
       this.fireCatVolley(this.player.aimAngle);
+    }
+  }
+
+  private fireRailCannon(baseAngle: number, chargeRatio: number): void {
+    const hero = this.getHeroConfig();
+    const u = this.player.upgrades;
+    const room = this.getCurrentRoom();
+    const damage = hero.baseDamage * this.getDamageMultiplier();
+    const critChance = this.getCritChance();
+    const railRng = this.forkRng(
+      `combat:rail:${this.stage.stageNumber}:${room.key}:${++this.rngCounters.combat}`
+    );
+
+    const res = this.techSystem.fireRailBeam(
+      this.player.x,
+      this.player.y,
+      baseAngle,
+      u.rail_capacitor,
+      damage,
+      this.hasSynergy('singularity_rail'),
+      this.enemies,
+      (e, dmg, isCrit, nx, ny) => {
+        this.damageEnemy(
+          e,
+          dmg,
+          this.player.x - nx * 40,
+          this.player.y - ny * 40,
+          260,
+          isCrit
+        );
+      },
+      {
+        multishot: u.multishot ?? 0,
+        ricochet: u.ricochet ?? 0,
+        homing: (u.homing ?? 0) + (u.cat_eye ?? 0),
+        ember: u.ember_burst ?? 0,
+        chainBolt: u.chain_bolt ?? 0,
+        heavyCaliber: u.heavy_caliber ?? 0,
+        piercing: u.piercing ?? 0,
+        critChance,
+        chargeRatio,
+        metaMult: this.getTechMetaStrengthMult('rail_capacitor'),
+        roomHalfW: room.width / 2,
+        roomHalfH: room.height / 2,
+        rngFn: () => railRng.next(),
+        onSpawnEmberTrail: (x, y, emberDmg) => {
+          this.spawnHazard('ember_trail', x, y, 18, emberDmg, 2.0, true);
+        },
+        onTriggerChain: (enemy, chainDmg) => {
+          this.triggerChainLightning(enemy.x, enemy.y, chainDmg, enemy.uid);
+        }
+      }
+    );
+
+    // 奇点引力锚：每第 4 发蓄能炮同样触发微型奇点
+    if ((u.gravity_well ?? 0) > 0) {
+      this.techSystem.volleyCount++;
+      if (this.techSystem.volleyCount % 4 === 0) {
+        const wx = Math.max(-room.width / 2 + 56, Math.min(room.width / 2 - 56, this.player.x + Math.cos(baseAngle) * 185));
+        const wy = Math.max(-room.height / 2 + 56, Math.min(room.height / 2 - 56, this.player.y + Math.sin(baseAngle) * 185));
+        this.techSystem.spawnGravityWell(wx, wy, u.gravity_well);
+      }
+    }
+
+    this.heroRecoil = res.overcharged ? 1.0 : 0.72;
+    this.heroMuzzleFlash = res.overcharged ? 0.14 : 0.09;
+    this.heroMuzzleAngle = baseAngle;
+    this.sound.playLightning();
+    this.addShake(res.overcharged ? 0.22 : 0.13, res.overcharged ? 6.8 : 3.8);
+    if (res.overcharged && res.hitCount > 0) {
+      this.hitStopUntilMs = Math.max(this.hitStopUntilMs, performance.now() + 45);
+    }
+    if (res.overcharged) {
+      this.spawnFloatingText(this.player.x, this.player.y - 44, '磁轨过载!', '#8ffaff', 1.12);
     }
   }
 
@@ -3560,32 +3738,6 @@ export class GameEngine {
     const startOffset = -((count - 1) * spreadStep) / 2;
     const inheritVx = this.player.vx * 0.25;
     const inheritVy = this.player.vy * 0.25;
-
-    // 电磁蓄能轨：停火 0.55s 满格时，下一发释放全列贯通钴蓝磁轨光束（破盾+高伤）
-    if ((u.rail_capacitor ?? 0) > 0 && this.techSystem.railCharge >= 0.99) {
-      this.techSystem.fireRailBeam(
-        this.player.x,
-        this.player.y,
-        baseAngle,
-        u.rail_capacitor,
-        damage,
-        this.hasSynergy('singularity_rail'),
-        this.enemies,
-        (e, dmg, isCrit, nx, ny) => {
-          this.damageEnemy(
-            e,
-            dmg,
-            this.player.x - nx * 40,
-            this.player.y - ny * 40,
-            260,
-            isCrit
-          );
-        }
-      );
-      this.sound.playLightning();
-      this.addShake(0.18, 5.5);
-      this.spawnFloatingText(this.player.x, this.player.y - 44, '磁轨贯通!', '#7cf6ff', 1.08);
-    }
 
     // 奇点引力锚：每第 4 次射击在瞄准方向张开微型奇点
     if ((u.gravity_well ?? 0) > 0) {
@@ -5101,6 +5253,7 @@ export class GameEngine {
     }
 
     if (room.type === 'boss') {
+      this.grantTechBlueprint(1, '击败首领');
       if (this.stage.stageNumber === 1) {
         this.unlockLorePage('page_3');
         if (!this.bossEchoes.includes('bell_echo')) {
@@ -5423,6 +5576,15 @@ export class GameEngine {
       const msg = '宝箱开启：回复 45 生命并获得大量经验！';
       this.spawnFloatingText(this.player.x, this.player.y - 30, msg, '#ffd166', 1.25);
       this.callbacks.onChestOpened(msg);
+    }
+    const curRoom = this.getCurrentRoom();
+    if (curRoom.type === 'treasure') {
+      const bpRng = this.forkRng(
+        `loot:blueprint:chest:${this.stage.stageNumber}:${curRoom.key}:${this.rngCounters.chest}`
+      );
+      if (bpRng.next() < 0.35) {
+        this.grantTechBlueprint(1, '开启宝箱房');
+      }
     }
     this.saveCurrentRun();
   }
@@ -6513,6 +6675,9 @@ export class GameEngine {
       blinkPhase: 0.7
     });
 
+    // 9.9 角色脚底攻击方向提醒（细锐方向箭头 + 轻淡引导弧，蓄能/受击动态变色）
+    this.renderHeroAimIndicator(ctx, nowSec);
+
     // 10. 玩家角色（动态披风 + 3/4侧身呼吸跨步 + 独立持械瞄准与后坐火花）
     const hero = this.getHeroConfig();
     this.renderHeroEntity(ctx, {
@@ -6535,7 +6700,22 @@ export class GameEngine {
       showRing: true,
       ringColor: (this.player.hurtRageTimer ?? 0) > 0 ? 'rgba(255, 71, 105, 0.85)' : 'rgba(123, 245, 255, 0.35)'
     });
-    // 10.1 禁械科技前景层：磁轨蓄能环、贯通光束、浮游观测机与弱点解析准星
+    // 10.05 电磁蓄能炮实时蓄力瞄准引导线（含墙壁折射预览）
+    if ((this.player.upgrades.rail_capacitor ?? 0) > 0 && this.techSystem.railCharge > 0.02) {
+      const curRoom = this.getCurrentRoom();
+      this.techSystem.renderRailAimGuide(
+        ctx,
+        this.player.x,
+        this.player.y,
+        this.player.aimAngle,
+        curRoom.width / 2,
+        curRoom.height / 2,
+        this.player.upgrades.ricochet ?? 0,
+        nowSec,
+        (this.player.upgrades.ember_burst ?? 0) > 0
+      );
+    }
+    // 10.1 禁械科技前景层：贯通光束、浮游观测机与弱点解析准星
     this.techSystem.renderFrontLayer(
       ctx,
       this.player.x,
@@ -9140,6 +9320,62 @@ export class GameEngine {
       ctx.fillRect(-arm * 0.45, -arm * 0.45, arm * 0.9, arm * 0.9);
       ctx.restore();
     }
+  }
+
+  /** 角色脚底攻击方向提醒：细锐方向箭头 + 轻淡引导弧，随蓄能/瞄准/受击动态变色 */
+  private renderHeroAimIndicator(ctx: CanvasRenderingContext2D, nowSec: number): void {
+    const isHurt = this.player.hitFlashTimer > 0;
+    const isRailCharging = this.railCharging && this.techSystem.railCharge > 0.02;
+    const isActive = this.heroAimActive || this.isPlayerFiringNow;
+    const chargePulse = isRailCharging ? Math.sin(nowSec * 16) * 2.2 : 0;
+    const baseR = 25 + (isRailCharging ? 2.5 + chargePulse : isActive ? 1 : 0);
+
+    let arcStroke = 'rgba(196, 182, 146, 0.24)';
+    let arrowFill = 'rgba(208, 194, 156, 0.36)';
+    let arrowStroke = 'rgba(18, 22, 28, 0.45)';
+    if (isHurt) {
+      arcStroke = 'rgba(255, 86, 114, 0.58)';
+      arrowFill = 'rgba(255, 110, 134, 0.88)';
+      arrowStroke = 'rgba(64, 14, 24, 0.8)';
+    } else if (isRailCharging) {
+      const ready = this.techSystem.railCharge >= 0.98;
+      arcStroke = ready ? 'rgba(143, 250, 255, 0.82)' : 'rgba(92, 218, 255, 0.62)';
+      arrowFill = ready ? '#c4fdff' : '#7cf6ff';
+      arrowStroke = 'rgba(14, 42, 58, 0.85)';
+    } else if (isActive) {
+      arcStroke = 'rgba(232, 206, 142, 0.52)';
+      arrowFill = 'rgba(246, 224, 166, 0.84)';
+      arrowStroke = 'rgba(26, 24, 18, 0.72)';
+    }
+
+    ctx.save();
+    ctx.translate(this.player.x, this.player.y + 4);
+    ctx.rotate(this.player.aimAngle);
+
+    // 轻淡方向引导弧
+    ctx.strokeStyle = arcStroke;
+    ctx.lineWidth = isRailCharging ? 2.2 : 1.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, 0, baseR, -0.44, 0.44);
+    ctx.stroke();
+
+    // 细锐方向箭头（chevron）
+    const tipX = baseR + (isRailCharging ? 8.5 : 6.5);
+    const tailX = baseR + 0.5;
+    const wingY = isRailCharging ? 5.2 : 4.2;
+    ctx.beginPath();
+    ctx.moveTo(tipX, 0);
+    ctx.lineTo(tailX, -wingY);
+    ctx.lineTo(tailX + 2.2, 0);
+    ctx.lineTo(tailX, wingY);
+    ctx.closePath();
+    ctx.fillStyle = arrowFill;
+    ctx.fill();
+    ctx.strokeStyle = arrowStroke;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
   }
 
   private renderHeroEntity(

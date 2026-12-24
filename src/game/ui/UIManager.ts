@@ -1,7 +1,17 @@
 import { createSpriteIconCanvas } from '../assets/pixelSprites';
 import { TECH_ACTIVE_BTN_URI, getTechItemIconUri } from '../assets/techV4Assets';
 import { ABYSS_V5_URIS } from '../assets/abyssV5Assets';
-import { HERO_CONFIGS, SYNERGY_CONFIGS, UPGRADE_ITEM_CONFIGS, UPGRADE_ITEM_IDS } from '../config/weapons';
+import {
+  getTechMetaMult,
+  getTechMetaUpgradeCost,
+  HERO_CONFIGS,
+  SYNERGY_CONFIGS,
+  TECH_ITEM_IDS,
+  TECH_META_CONFIGS,
+  TEST_UNLOCK_ALL_TECH,
+  UPGRADE_ITEM_CONFIGS,
+  UPGRADE_ITEM_IDS
+} from '../config/weapons';
 import { BESTIARY_LORE, getEndingEpitaph, LORE_PAGES, WORLD_CHRONICLES } from '../config/lore';
 import type { GameEngine } from '../engine/GameEngine';
 import {
@@ -76,6 +86,7 @@ export class UIManager {
   private confirmResetPending = false;
   private activeLobbyModal: 'heroes' | 'altar' | 'archive' | null = null;
   private archiveTab: 'lore' | 'codex' | 'save' = 'lore';
+  private altarTab: 'talents' | 'tech' = 'talents';
   private codexFilter: 'all' | 'tech' | 'tear_mod' | 'curse' | 'other' = 'all';
   private activeLobbySpotId: LobbySpotId | null = null;
   private settingsOpen = false;
@@ -1091,9 +1102,11 @@ export class UIManager {
       for (const id of filteredIds) {
         const cfg = UPGRADE_ITEM_CONFIGS[id];
         const discovered = discoveredSet.has(id);
-        const lockedByUnlock = Boolean(cfg.unlockId) && !unlockSet.has(cfg.unlockId!);
         const isCurse = cfg.category === 'curse';
         const isTech = cfg.category === 'tech';
+        const lockedByUnlock = isTech
+          ? !TEST_UNLOCK_ALL_TECH && this.engine.getTechMetaLevel(id) <= 0
+          : Boolean(cfg.unlockId) && !unlockSet.has(cfg.unlockId!);
         const catLabel = isTech
           ? '禁械·科技'
           : cfg.category === 'tear_mod'
@@ -1225,46 +1238,124 @@ export class UIManager {
     this.modalContainer.innerHTML = '';
     const panel = document.createElement('div');
     panel.className = 'pixel-panel';
-    panel.style.maxWidth = '640px';
+    panel.style.maxWidth = '660px';
 
     const meta = this.engine.getMetaSave();
+    const blueprints = this.engine.getTechBlueprintCount();
+    const isTechTab = this.altarTab === 'tech';
 
     panel.innerHTML = `
-      <div class="panel-title" style="color:#e0aaff;">🔮 星烬祭坛 · 永久存档强化</div>
-      <div class="panel-subtitle">每次冒险结束都会获得【星烬魂晶】，用于永久提升基础战力与狸花猫亲密度。当前拥有：<strong style="color:#e6bc6a;">💎 ${meta.shards}</strong></div>
-      <div id="altar-list" style="display:flex; flex-direction:column; gap:10px;"></div>
-      <div style="display:flex; justify-content:flex-end;">
+      <div class="panel-title" style="color:${isTechTab ? '#7cf6ff' : '#e0aaff'};">${
+      isTechTab ? '⚙ 禁械工坊 · 蓝图解锁与科技强化' : '🔮 星烬祭坛 · 永久存档强化'
+    }</div>
+      <div class="archive-tabs" style="margin-bottom:8px;">
+        <button class="archive-tab ${!isTechTab ? 'active' : ''}" data-altar-tab="talents">🔮 星烬强化</button>
+        <button class="archive-tab ${isTechTab ? 'active' : ''}" data-altar-tab="tech">⚙ 禁械工坊</button>
+      </div>
+      <div class="panel-subtitle">${
+        isTechTab
+          ? `消耗【禁械蓝图】与【星烬魂晶】解锁并永久强化禁械科技（每级 +10% 科技强度）。当前拥有：<strong style="color:#7cf6ff;">📜 ${blueprints}</strong> · <strong style="color:#e6bc6a;">💎 ${meta.shards}</strong>`
+          : `每次冒险结束都会获得【星烬魂晶】，用于永久提升基础战力与狸花猫亲密度。当前拥有：<strong style="color:#e6bc6a;">💎 ${meta.shards}</strong>`
+      }</div>
+      ${
+        isTechTab && TEST_UNLOCK_ALL_TECH
+          ? '<div style="margin-bottom:8px; padding:8px 12px; background:rgba(36, 98, 128, 0.28); border:1px solid #5ac8f0; color:#b6f4ff; font-size:12px; font-weight:700;">🧪 测试模式：全部禁械已默认入池解锁，仍可消耗图纸与魂晶测试升级</div>'
+          : ''
+      }
+      <div id="altar-list" style="display:flex; flex-direction:column; gap:10px; max-height:52vh; overflow-y:auto;"></div>
+      <div style="display:flex; justify-content:flex-end; margin-top:8px;">
         <button class="primary-btn" id="btn-back-menu">← 返回营地</button>
       </div>
     `;
 
-    const list = panel.querySelector('#altar-list')!;
-    for (const cfg of META_TALENT_CONFIGS) {
-      const lv = meta.talents[cfg.id] ?? 0;
-      const isMax = lv >= cfg.maxLevel;
-      const cost = getTalentUpgradeCost(cfg, lv);
-      const canBuy = !isMax && meta.shards >= cost;
-
-      const row = document.createElement('div');
-      row.style.cssText =
-        'display:flex; justify-content:space-between; align-items:center; gap:12px; background:#141a21; border:2px solid #54595c; padding:10px 14px;';
-      row.innerHTML = `
-        <div>
-          <div style="font-size:15px; font-weight:900; color:#ece5d8;">${cfg.name} <span style="color:#e6bc6a; font-size:12px;">Lv.${lv}/${cfg.maxLevel}</span></div>
-          <div style="font-size:12px; color:#98a6b0; margin-top:2px;">${cfg.description}</div>
-        </div>
-        <button class="icon-btn" ${canBuy ? '' : 'disabled'} style="min-width:110px; ${
-        canBuy ? 'border-color:#b89150; color:#e6bc6a;' : 'opacity:0.45; cursor:not-allowed;'
-      }">${isMax ? '已满级' : `💎 ${cost} 升级`}</button>
-      `;
-
-      const buyBtn = row.querySelector('button')!;
-      buyBtn.addEventListener('click', () => {
-        if (this.engine.upgradeMetaTalent(cfg.id)) {
-          this.renderAltarMenu();
-        }
+    panel.querySelectorAll<HTMLButtonElement>('[data-altar-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.altarTab = (btn.dataset.altarTab as 'talents' | 'tech') ?? 'talents';
+        this.renderAltarMenu();
       });
-      list.appendChild(row);
+    });
+
+    const list = panel.querySelector('#altar-list')!;
+    if (!isTechTab) {
+      for (const cfg of META_TALENT_CONFIGS) {
+        const lv = meta.talents[cfg.id] ?? 0;
+        const isMax = lv >= cfg.maxLevel;
+        const cost = getTalentUpgradeCost(cfg, lv);
+        const canBuy = !isMax && meta.shards >= cost;
+
+        const row = document.createElement('div');
+        row.style.cssText =
+          'display:flex; justify-content:space-between; align-items:center; gap:12px; background:#141a21; border:2px solid #54595c; padding:10px 14px;';
+        row.innerHTML = `
+          <div>
+            <div style="font-size:15px; font-weight:900; color:#ece5d8;">${cfg.name} <span style="color:#e6bc6a; font-size:12px;">Lv.${lv}/${cfg.maxLevel}</span></div>
+            <div style="font-size:12px; color:#98a6b0; margin-top:2px;">${cfg.description}</div>
+          </div>
+          <button class="icon-btn" ${canBuy ? '' : 'disabled'} style="min-width:110px; ${
+          canBuy ? 'border-color:#b89150; color:#e6bc6a;' : 'opacity:0.45; cursor:not-allowed;'
+        }">${isMax ? '已满级' : `💎 ${cost} 升级`}</button>
+        `;
+
+        const buyBtn = row.querySelector('button')!;
+        buyBtn.addEventListener('click', () => {
+          if (this.engine.upgradeMetaTalent(cfg.id)) {
+            this.renderAltarMenu();
+          }
+        });
+        list.appendChild(row);
+      }
+    } else {
+      for (const techId of TECH_ITEM_IDS) {
+        const itemCfg = UPGRADE_ITEM_CONFIGS[techId];
+        const metaCfg = TECH_META_CONFIGS[techId];
+        if (!itemCfg || !metaCfg) continue;
+        const lv = this.engine.getTechMetaLevel(techId);
+        const isMax = lv >= metaCfg.maxMetaLevel;
+        const cost = getTechMetaUpgradeCost(techId, lv);
+        const canBuy = !isMax && blueprints >= cost.blueprints && meta.shards >= cost.shards;
+        const bonusPct = Math.round((getTechMetaMult(lv) - 1) * 100);
+        const actionLabel = isMax
+          ? '已满级'
+          : `📜${cost.blueprints} 💎${cost.shards} ${lv === 0 && !TEST_UNLOCK_ALL_TECH ? '解锁' : '强化'}`;
+
+        const row = document.createElement('div');
+        row.style.cssText =
+          'display:flex; justify-content:space-between; align-items:center; gap:12px; background:#101922; border:2px solid #2f6c8a; padding:10px 12px;';
+
+        const left = document.createElement('div');
+        left.style.cssText = 'display:flex; align-items:center; gap:10px; min-width:0;';
+        const iconNode = this.createItemIconNode(itemCfg.id, itemCfg.icon, 2);
+        iconNode.style.flexShrink = '0';
+        const info = document.createElement('div');
+        info.innerHTML = `
+          <div style="font-size:14px; font-weight:900; color:#eaf8ff;">${itemCfg.name}
+            <span style="color:#7cf6ff; font-size:12px; margin-left:4px;">Lv.${lv}/${metaCfg.maxMetaLevel}</span>
+            <span style="color:#e6bc6a; font-size:11px; margin-left:6px;">${
+              bonusPct > 0 ? `强度 +${bonusPct}%` : '基础强度'
+            }</span>
+          </div>
+          <div style="font-size:12px; color:#96b6c8; margin-top:2px;">${itemCfg.pros ?? itemCfg.lore ?? ''}</div>
+        `;
+        left.appendChild(iconNode);
+        left.appendChild(info);
+
+        const buyBtn = document.createElement('button');
+        buyBtn.className = 'icon-btn';
+        buyBtn.disabled = !canBuy;
+        buyBtn.style.cssText = `min-width:132px; flex-shrink:0; ${
+          canBuy ? 'border-color:#5ecdf5; color:#9ef6ff;' : 'opacity:0.45; cursor:not-allowed;'
+        }`;
+        buyBtn.textContent = actionLabel;
+        buyBtn.addEventListener('click', () => {
+          if (this.engine.upgradeTechMeta(techId)) {
+            this.renderAltarMenu();
+          }
+        });
+
+        row.appendChild(left);
+        row.appendChild(buyBtn);
+        list.appendChild(row);
+      }
     }
 
     panel.querySelector('#btn-back-menu')!.addEventListener('click', () => this.closeLobbyModal());

@@ -1,4 +1,4 @@
-import type { GameSettings, MetaSaveData, MetaTalentId, RunSaveData, SaveSlotId } from '../types';
+import type { GameSettings, MetaSaveData, MetaTalentId, RunSaveData, SaveSlotId, UpgradeItemId } from '../types';
 
 const META_STORAGE_KEY = 'ember_survivors_meta_v1';
 const RUN_STORAGE_KEY_NORMAL = 'ember_survivors_run_v1';
@@ -92,7 +92,9 @@ export function getDefaultMetaSave(): MetaSaveData {
     },
     discoveredItems: [],
     discoveredPages: [],
-    unlocks: []
+    unlocks: [],
+    techBlueprints: 0,
+    techLevels: {}
   };
 }
 
@@ -105,6 +107,14 @@ export function loadMetaSave(): MetaSaveData {
     if (!raw) return getDefaultMetaSave();
     const parsed = JSON.parse(raw) as Partial<MetaSaveData>;
     const def = getDefaultMetaSave();
+    const safeTechLevels: Partial<Record<UpgradeItemId, number>> = {};
+    if (parsed.techLevels && typeof parsed.techLevels === 'object') {
+      for (const [k, v] of Object.entries(parsed.techLevels)) {
+        if (typeof v === 'number' && Number.isFinite(v)) {
+          safeTechLevels[k as UpgradeItemId] = Math.max(0, Math.min(3, Math.floor(v)));
+        }
+      }
+    }
     return {
       version: 1,
       shards: Number.isFinite(parsed.shards) ? Math.max(0, Math.floor(parsed.shards!)) : 0,
@@ -120,7 +130,9 @@ export function loadMetaSave(): MetaSaveData {
       },
       discoveredItems: Array.isArray(parsed.discoveredItems) ? parsed.discoveredItems : [],
       discoveredPages: Array.isArray(parsed.discoveredPages) ? parsed.discoveredPages : [],
-      unlocks: Array.isArray(parsed.unlocks) ? parsed.unlocks.filter((u) => typeof u === 'string') : []
+      unlocks: Array.isArray(parsed.unlocks) ? parsed.unlocks.filter((u) => typeof u === 'string') : [],
+      techBlueprints: Number.isFinite(parsed.techBlueprints) ? Math.max(0, Math.floor(parsed.techBlueprints!)) : 0,
+      techLevels: safeTechLevels
     };
   } catch {
     return getDefaultMetaSave();

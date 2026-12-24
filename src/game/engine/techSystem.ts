@@ -30,14 +30,39 @@ export interface TechEmpRing {
 }
 
 export interface TechRailBeam {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
+  points: Array<{ x: number; y: number }>;
   width: number;
   life: number;
   maxLife: number;
   collapsed?: boolean;
+  ember?: boolean;
+  overcharged?: boolean;
+}
+
+export interface TechMetaMults {
+  pylon?: number;
+  rail?: number;
+  gravity?: number;
+  emp?: number;
+  drone?: number;
+}
+
+export interface RailBeamMods {
+  multishot?: number;
+  ricochet?: number;
+  homing?: number;
+  ember?: number;
+  chainBolt?: number;
+  heavyCaliber?: number;
+  piercing?: number;
+  critChance?: number;
+  chargeRatio?: number;
+  metaMult?: number;
+  roomHalfW?: number;
+  roomHalfH?: number;
+  rngFn?: () => number;
+  onSpawnEmberTrail?: (x: number, y: number, dmg: number) => void;
+  onTriggerChain?: (e: EnemyInstance, dmg: number) => void;
 }
 
 export interface TechDroneShot {
@@ -128,10 +153,11 @@ export class TechSystem {
     level: number,
     enemyProjectiles: Array<{ x: number; y: number }>,
     enemies: EnemyInstance[],
-    onHitEnemy: (e: EnemyInstance, dmg: number) => void
+    onHitEnemy: (e: EnemyInstance, dmg: number) => void,
+    metaMult = 1
   ): void {
     if (level <= 0) return;
-    const radius = 155 + level * 52;
+    const radius = (155 + level * 52) * (1 + (metaMult - 1) * 0.35);
     this.empRings.push({
       x,
       y,
@@ -149,13 +175,14 @@ export class TechSystem {
         enemyProjectiles.splice(i, 1);
       }
     }
+    const empDmg = Math.round((14 + level * 10) * metaMult);
     for (const e of enemies) {
       if (e.hp <= 0) continue;
       const dx = e.x - x;
       const dy = e.y - y;
       if (dx * dx + dy * dy <= rSq) {
         e.hitFlashTimer = Math.max(e.hitFlashTimer, 0.12);
-        onHitEnemy(e, 14 + level * 10);
+        onHitEnemy(e, empDmg);
       }
     }
   }
@@ -199,9 +226,12 @@ export class TechSystem {
     enemies: EnemyInstance[],
     enemyProjectiles: Array<{ x: number; y: number }>,
     clampPos: (x: number, y: number) => { x: number; y: number },
-    onHitEnemy: (e: EnemyInstance, dmg: number) => void
+    onHitEnemy: (e: EnemyInstance, dmg: number) => void,
+    metaMults?: TechMetaMults
   ): string[] {
     const triggered: string[] = [];
+    const empMeta = metaMults?.emp ?? 1;
+    const droneMeta = metaMults?.drone ?? 1;
     const empRadius = levels.emp > 0 ? 215 + levels.emp * 55 : 155;
     this.empRings.push({
       x: px,
@@ -234,7 +264,7 @@ export class TechSystem {
       }
     }
 
-    const pulseDmg = Math.round(16 + levels.emp * 14 + levels.overclock * 8);
+    const pulseDmg = Math.round((16 + levels.emp * 14 + levels.overclock * 8) * empMeta);
     for (const e of enemies) {
       if (e.hp <= 0) continue;
       const dx = e.x - px;
@@ -263,10 +293,126 @@ export class TechSystem {
       triggered.push('磁轨满充');
     }
     if (levels.drone > 0) {
-      this.fireDroneSalvoAtTarget(px, py, levels.drone, baseDamage, enemies, onHitEnemy);
+      this.fireDroneSalvoAtTarget(px, py, levels.drone, baseDamage, enemies, onHitEnemy, droneMeta);
       triggered.push('观测齐射');
     }
     return triggered;
+  }
+
+  /** 计算蓄能炮激光轨迹（含最多 2 次墙壁折射，瞄准预览与实弹共享同一套几何计算） */
+  public computeRailAimPath(
+    px: number,
+    py: number,
+    angle: number,
+    roomHalfW: number,
+    roomHalfH: number,
+    ricochetLv: number,
+    maxLength = 620
+  ): Array<{ x: number; y: number }> {
+    const margin = 16;
+    const hw = Math.max(60, roomHalfW - margin);
+    const hh = Math.max(60, roomHalfH - margin);
+    const maxBounces = Math.max(0, Math.min(2, Math.floor(ricochetLv)));
+
+    let cx = px + Math.cos(angle) * 14;
+    let cy = py + Math.sin(angle) * 14;
+    cx = Math.max(-hw + 1, Math.min(hw - 1, cx));
+    cy = Math.max(-hh + 1, Math.min(hh - 1, cy));
+    let dx = Math.cos(angle);
+    let dy = Math.sin(angle);
+    let remaining = maxLength;
+    const pts: Array<{ x: number; y: number }> = [{ x: cx, y: cy }];
+
+    for (let bounce = 0; bounce <= maxBounces && remaining > 4; bounce++) {
+      let tHit = remaining;
+      let hitVertical = false;
+      let hitHorizontal = false;
+
+      if (Math.abs(dx) > 1e-5) {
+        const tx = dx > 0 ? (hw - cx) / dx : (-hw - cx) / dx;
+        if (tx > 0.5 && tx < tHit) {
+          tHit = tx;
+          hitVertical = true;
+          hitHorizontal = false;
+        }
+      }
+      if (Math.abs(dy) > 1e-5) {
+        const ty = dy > 0 ? (hh - cy) / dy : (-hh - cy) / dy;
+        if (ty > 0.5 && ty < tHit) {
+          tHit = ty;
+          hitVertical = false;
+          hitHorizontal = true;
+        } else if (ty > 0.5 && Math.abs(ty - tHit) < 0.5) {
+          hitHorizontal = true;
+        }
+      }
+
+      cx += dx * tHit;
+      cy += dy * tHit;
+      pts.push({ x: cx, y: cy });
+      remaining -= tHit;
+
+      if (!hitVertical && !hitHorizontal) break;
+      if (bounce < maxBounces) {
+        if (hitVertical) dx = -dx;
+        if (hitHorizontal) dy = -dy;
+      } else {
+        break;
+      }
+    }
+    return pts;
+  }
+
+  /** 追踪/猫眼折射折线：将主光束在保持起终点的基础上向附近敌人柔滑折弯 */
+  private applyHomingBend(
+    basePts: Array<{ x: number; y: number }>,
+    homingLv: number,
+    enemies: EnemyInstance[]
+  ): Array<{ x: number; y: number }> {
+    if (homingLv <= 0 || basePts.length < 2) return basePts;
+    const alive = enemies.filter((e) => e.hp > 0);
+    if (alive.length === 0) return basePts;
+
+    const p0 = basePts[0];
+    const p1 = basePts[1];
+    const segLen = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+    if (segLen < 60) return basePts;
+
+    const maxPull = Math.min(115, 58 + homingLv * 24);
+    let bestEnemy: EnemyInstance | null = null;
+    let bestScore = Infinity;
+    for (const e of alive) {
+      const d = pointToSegmentDist(e.x, e.y, p0.x, p0.y, p1.x, p1.y);
+      const distFromOrigin = Math.hypot(e.x - p0.x, e.y - p0.y);
+      if (d <= maxPull + e.radius && distFromOrigin >= 36 && distFromOrigin <= segLen + 40) {
+        const score = d + distFromOrigin * 0.15;
+        if (score < bestScore) {
+          bestScore = score;
+          bestEnemy = e;
+        }
+      }
+    }
+    if (!bestEnemy) return basePts;
+
+    const bendStrength = Math.min(0.88, 0.55 + homingLv * 0.15);
+    const mx = p0.x + (p1.x - p0.x) * 0.45;
+    const my = p0.y + (p1.y - p0.y) * 0.45;
+    const ctrlX = mx + (bestEnemy.x - mx) * bendStrength;
+    const ctrlY = my + (bestEnemy.y - my) * bendStrength;
+    const curved: Array<{ x: number; y: number }> = [p0];
+    const steps = 6;
+    for (let s = 1; s <= steps; s++) {
+      const t = s / steps;
+      const inv = 1 - t;
+      curved.push({
+        x: inv * inv * p0.x + 2 * inv * t * ctrlX + t * t * p1.x,
+        y: inv * inv * p0.y + 2 * inv * t * ctrlY + t * t * p1.y
+      });
+    }
+    for (let k = 2; k < basePts.length; k++) {
+      curved.push(basePts[k]);
+    }
+    return curved;
   }
 
   public fireRailBeam(
@@ -277,59 +423,150 @@ export class TechSystem {
     baseDamage: number,
     hasSingularitySynergy: boolean,
     enemies: EnemyInstance[],
-    onHitEnemy: (e: EnemyInstance, dmg: number, isCrit: boolean, nx: number, ny: number) => void
-  ): void {
-    const length = 540;
-    const x2 = px + Math.cos(angle) * length;
-    const y2 = py + Math.sin(angle) * length;
-    const halfW = 14 + level * 5;
-    const dx = Math.cos(angle);
-    const dy = Math.sin(angle);
-    const dmg = Math.round(baseDamage * (2.2 + level * 0.65));
+    onHitEnemy: (e: EnemyInstance, dmg: number, isCrit: boolean, nx: number, ny: number) => void,
+    mods?: RailBeamMods
+  ): { hitCount: number; overcharged: boolean } {
+    const chargeRaw = mods?.chargeRatio ?? 1;
+    const chargeClamped = Math.max(0.22, Math.min(1, chargeRaw));
+    const normCharge = (chargeClamped - 0.22) / (1 - 0.22);
+    const chargeScale = 0.55 + normCharge * 0.8; // 0.55x ~ 1.35x
+    const overcharged = chargeClamped >= 0.98;
 
-    let collapsed = false;
-    // 协同「奇点磁轨炮」：磁轨穿入任意奇点时引发全范围虚空坍缩！
-    if (hasSingularitySynergy && this.gravityWells.length > 0) {
-      for (let i = this.gravityWells.length - 1; i >= 0; i--) {
-        const w = this.gravityWells[i];
-        const dist = pointToSegmentDist(w.x, w.y, px, py, x2, y2);
-        if (dist <= w.radius * 0.62) {
-          collapsed = true;
-          const blastR = w.radius * 1.45;
-          this.empRings.push({ x: w.x, y: w.y, maxRadius: blastR, life: 0.5, maxLife: 0.5 });
-          for (const e of enemies) {
-            if (e.hp <= 0) continue;
-            const ed = Math.hypot(e.x - w.x, e.y - w.y);
-            if (ed <= blastR) {
-              const enx = ed > 0.1 ? (e.x - w.x) / ed : dx;
-              const eny = ed > 0.1 ? (e.y - w.y) / ed : dy;
-              onHitEnemy(e, Math.round(dmg * 0.95), true, enx, eny);
+    const multishot = Math.max(0, mods?.multishot ?? 0);
+    const ricochet = Math.max(0, Math.min(2, mods?.ricochet ?? 0));
+    const homing = Math.max(0, mods?.homing ?? 0);
+    const ember = Math.max(0, mods?.ember ?? 0);
+    const chainBolt = Math.max(0, mods?.chainBolt ?? 0);
+    const heavyCaliber = Math.max(0, mods?.heavyCaliber ?? 0);
+    const piercing = Math.max(0, mods?.piercing ?? 0);
+    const critChance = Math.max(0, mods?.critChance ?? 0);
+    const metaMult = mods?.metaMult ?? 1;
+    const roomHalfW = mods?.roomHalfW ?? 520;
+    const roomHalfH = mods?.roomHalfH ?? 340;
+    const rngFn = mods?.rngFn ?? (() => 0.5);
+
+    const beamCount = 1 + multishot;
+    const fanStep = beamCount === 2 ? 0.085 : 0.1;
+    const startAngleOffset = -((beamCount - 1) * fanStep) / 2;
+    const maxLength = 580 + piercing * 55;
+    const halfW = (13 + level * 4.5 + heavyCaliber * 5.5) * (0.72 + normCharge * 0.48);
+    const multiBeamDmgFactor = beamCount > 1 ? Math.pow(0.86, Math.min(3, beamCount - 1)) : 1;
+    const dmgBase = Math.round(
+      baseDamage *
+        (2.05 + level * 0.6 + heavyCaliber * 0.35 + piercing * 0.14) *
+        chargeScale *
+        metaMult *
+        multiBeamDmgFactor
+    );
+
+    const hitEnemyUids = new Set<number>();
+    let totalHits = 0;
+
+    for (let bIdx = 0; bIdx < beamCount; bIdx++) {
+      const beamAngle = angle + startAngleOffset + bIdx * fanStep;
+      const rawPts = this.computeRailAimPath(px, py, beamAngle, roomHalfW, roomHalfH, ricochet, maxLength);
+      const pts = this.applyHomingBend(rawPts, homing, enemies);
+      const beamDx = Math.cos(beamAngle);
+      const beamDy = Math.sin(beamAngle);
+
+      let collapsed = false;
+      // 协同「奇点磁轨炮」：磁轨穿入任意奇点时引发全范围虚空坍缩！
+      if (hasSingularitySynergy && this.gravityWells.length > 0) {
+        for (let i = this.gravityWells.length - 1; i >= 0; i--) {
+          const w = this.gravityWells[i];
+          let touchesWell = false;
+          for (let s = 0; s < pts.length - 1; s++) {
+            if (pointToSegmentDist(w.x, w.y, pts[s].x, pts[s].y, pts[s + 1].x, pts[s + 1].y) <= w.radius * 0.62) {
+              touchesWell = true;
+              break;
             }
           }
-          this.gravityWells.splice(i, 1);
+          if (touchesWell) {
+            collapsed = true;
+            const blastR = w.radius * 1.45;
+            this.empRings.push({ x: w.x, y: w.y, maxRadius: blastR, life: 0.5, maxLife: 0.5 });
+            for (const e of enemies) {
+              if (e.hp <= 0) continue;
+              const ed = Math.hypot(e.x - w.x, e.y - w.y);
+              if (ed <= blastR) {
+                const enx = ed > 0.1 ? (e.x - w.x) / ed : beamDx;
+                const eny = ed > 0.1 ? (e.y - w.y) / ed : beamDy;
+                onHitEnemy(e, Math.round(dmgBase * 0.95), true, enx, eny);
+                totalHits++;
+              }
+            }
+            this.gravityWells.splice(i, 1);
+          }
+        }
+      }
+
+      this.railBeams.push({
+        points: pts,
+        width: halfW * 2,
+        life: overcharged ? 0.38 : 0.3,
+        maxLife: overcharged ? 0.38 : 0.3,
+        collapsed,
+        ember: ember > 0,
+        overcharged
+      });
+
+      // 炽焰联动：沿激光路径落下一串友方余烬火带
+      if (ember > 0 && mods?.onSpawnEmberTrail) {
+        const emberDmg = Math.max(4, Math.round(dmgBase * (0.18 + ember * 0.06)));
+        let accum = 48;
+        let placed = 0;
+        for (let s = 0; s < pts.length - 1 && placed < 5; s++) {
+          const ax = pts[s].x;
+          const ay = pts[s].y;
+          const bx = pts[s + 1].x;
+          const by = pts[s + 1].y;
+          const slen = Math.hypot(bx - ax, by - ay);
+          if (slen < 1) continue;
+          let dist = accum;
+          while (dist <= slen && placed < 5) {
+            const ratio = dist / slen;
+            mods.onSpawnEmberTrail(ax + (bx - ax) * ratio, ay + (by - ay) * ratio, emberDmg);
+            placed++;
+            dist += 88;
+          }
+          accum = Math.max(24, dist - slen);
+        }
+      }
+
+      for (const e of enemies) {
+        if (e.hp <= 0) continue;
+        let minD = Infinity;
+        let hitNx = beamDx;
+        let hitNy = beamDy;
+        for (let s = 0; s < pts.length - 1; s++) {
+          const ax = pts[s].x;
+          const ay = pts[s].y;
+          const bx = pts[s + 1].x;
+          const by = pts[s + 1].y;
+          const d = pointToSegmentDist(e.x, e.y, ax, ay, bx, by);
+          if (d < minD) {
+            minD = d;
+            const slen = Math.hypot(bx - ax, by - ay) || 1;
+            hitNx = (bx - ax) / slen;
+            hitNy = (by - ay) / slen;
+          }
+        }
+        if (minD <= halfW + e.radius) {
+          const isRepeatBeamHit = hitEnemyUids.has(e.uid);
+          hitEnemyUids.add(e.uid);
+          const isCrit = overcharged || rngFn() < critChance;
+          const finalDmg = Math.round(dmgBase * (isRepeatBeamHit ? 0.55 : 1) * (isCrit && !overcharged ? 1.45 : 1));
+          onHitEnemy(e, finalDmg, isCrit, hitNx, hitNy);
+          totalHits++;
+          if (chainBolt > 0 && !isRepeatBeamHit && mods?.onTriggerChain) {
+            mods.onTriggerChain(e, Math.round(finalDmg * (0.45 + chainBolt * 0.15)));
+          }
         }
       }
     }
 
-    this.railBeams.push({
-      x1: px + dx * 12,
-      y1: py + dy * 12,
-      x2,
-      y2,
-      width: halfW * 2,
-      life: 0.34,
-      maxLife: 0.34,
-      collapsed
-    });
-
-    for (const e of enemies) {
-      if (e.hp <= 0) continue;
-      const d = pointToSegmentDist(e.x, e.y, px, py, x2, y2);
-      if (d <= halfW + e.radius) {
-        onHitEnemy(e, dmg, true, dx, dy);
-      }
-    }
     this.railCharge = 0;
+    return { hitCount: totalHits, overcharged };
   }
 
   public fireDroneSalvoAtTarget(
@@ -338,7 +575,8 @@ export class TechSystem {
     droneLv: number,
     baseDamage: number,
     enemies: EnemyInstance[],
-    onHitEnemy: (e: EnemyInstance, dmg: number) => void
+    onHitEnemy: (e: EnemyInstance, dmg: number) => void,
+    metaMult = 1
   ): void {
     const alive = enemies.filter((e) => e.hp > 0);
     if (alive.length === 0) return;
@@ -359,7 +597,7 @@ export class TechSystem {
         life: 0.24,
         maxLife: 0.24
       });
-      onHitEnemy(t, Math.round(baseDamage * (0.65 + droneLv * 0.2)));
+      onHitEnemy(t, Math.round(baseDamage * (0.65 + droneLv * 0.2) * metaMult));
     }
   }
 
@@ -381,8 +619,12 @@ export class TechSystem {
     enemies: EnemyInstance[],
     enemyProjectiles: Array<{ x: number; y: number; vx: number; vy: number }>,
     onArcHit: (e: EnemyInstance, dmg: number, stun: boolean) => void,
-    onDroneHit: (e: EnemyInstance, dmg: number) => void
+    onDroneHit: (e: EnemyInstance, dmg: number) => void,
+    metaMults?: TechMetaMults
   ): void {
+    const pylonMeta = metaMults?.pylon ?? 1;
+    const gravityMeta = metaMults?.gravity ?? 1;
+    const droneMeta = metaMults?.drone ?? 1;
     if (this.empStunTimer > 0) this.empStunTimer = Math.max(0, this.empStunTimer - dt);
 
     // 易伤标记衰减
@@ -391,12 +633,8 @@ export class TechSystem {
       else this.markedEnemyIds.set(uid, t - dt);
     }
 
-    // 磁轨电容蓄能（停火自动充能，0.55s 满格）
-    if (levels.rail > 0) {
-      if (!isFiring) {
-        this.railCharge = Math.min(1, this.railCharge + dt / 0.55);
-      }
-    } else {
+    // 电磁蓄能炮已改为长按蓄力、松手发射（由 GameEngine 主动驱动 railCharge）
+    if (levels.rail <= 0) {
       this.railCharge = 0;
     }
 
@@ -417,7 +655,7 @@ export class TechSystem {
       if (p.tickTimer <= 0) {
         p.tickTimer = 0.28;
         const linkDmg = Math.round(
-          (12 + levels.pylon * 6) * (levels.hasCoilGridSynergy ? 1.45 : 1)
+          (12 + levels.pylon * 6) * (levels.hasCoilGridSynergy ? 1.45 : 1) * pylonMeta
         );
         // 与下一座信标连线（若只有 1 座则与玩家连线）
         const next = this.pylons.length > 1 ? this.pylons[(i + 1) % this.pylons.length] : { x: px, y: py };
@@ -462,7 +700,7 @@ export class TechSystem {
         for (const e of enemies) {
           if (e.hp <= 0) continue;
           if (Math.hypot(e.x - w.x, e.y - w.y) <= w.radius * 0.55) {
-            onArcHit(e, 7 + levels.gravity * 4, false);
+            onArcHit(e, Math.round((7 + levels.gravity * 4) * gravityMeta), false);
           }
         }
       }
@@ -501,7 +739,7 @@ export class TechSystem {
               life: 0.18,
               maxLife: 0.18
             });
-            onDroneHit(target, Math.round(baseDamage * (0.42 + levels.drone * 0.12)));
+            onDroneHit(target, Math.round(baseDamage * (0.42 + levels.drone * 0.12) * droneMeta));
           }
         }
       }
@@ -731,68 +969,137 @@ export class TechSystem {
     }
   }
 
+  /** 蓄能炮实时蓄力瞄准引导线（脚下蓄力环 + 激光虚线轨迹 + 墙壁折射预览 + 终点光点） */
+  public renderRailAimGuide(
+    ctx: CanvasRenderingContext2D,
+    px: number,
+    py: number,
+    aimAngle: number,
+    roomHalfW: number,
+    roomHalfH: number,
+    ricochetLv: number,
+    nowSec: number,
+    hasEmber = false
+  ): void {
+    if (this.railCharge <= 0.02) return;
+    const ready = this.railCharge >= 0.98;
+    const canFire = this.railCharge >= 0.22;
+    const pulse = 0.5 + 0.5 * Math.sin(nowSec * 16);
+    const pts = this.computeRailAimPath(px, py, aimAngle, roomHalfW, roomHalfH, ricochetLv, 600);
+
+    ctx.save();
+    // 1. 激光瞄准虚线与折射预览
+    if (pts.length >= 2) {
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const guideColor = ready
+        ? hasEmber
+          ? `rgba(255, 198, 92, ${0.72 + pulse * 0.24})`
+          : `rgba(128, 248, 255, ${0.72 + pulse * 0.24})`
+        : canFire
+          ? hasEmber
+            ? 'rgba(255, 152, 74, 0.52)'
+            : 'rgba(92, 212, 255, 0.52)'
+          : 'rgba(130, 196, 232, 0.28)';
+      ctx.strokeStyle = guideColor;
+      ctx.lineWidth = ready ? 2.6 + pulse * 0.9 : 1.6;
+      ctx.setLineDash(ready ? [10, 6] : [7, 7]);
+      ctx.lineDashOffset = -nowSec * (ready ? 64 : 36);
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(pts[i].x, pts[i].y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 折射点与终点光点
+      for (let i = 1; i < pts.length; i++) {
+        const isEnd = i === pts.length - 1;
+        ctx.fillStyle = ready ? (hasEmber ? '#ffe39a' : '#d8fcff') : '#8ae4ff';
+        ctx.globalAlpha = isEnd ? (ready ? 0.95 : 0.7) : 0.78;
+        ctx.beginPath();
+        ctx.arc(pts[i].x, pts[i].y, isEnd ? (ready ? 4.4 + pulse * 1.4 : 3) : 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 2. 脚下蓄力进度环
+    ctx.globalAlpha = 1;
+    ctx.translate(px, py + 4);
+    ctx.strokeStyle = ready
+      ? hasEmber
+        ? '#ffd17a'
+        : '#8ffaff'
+      : canFire
+        ? 'rgba(116, 224, 255, 0.78)'
+        : 'rgba(116, 224, 255, 0.42)';
+    ctx.lineWidth = ready ? 2.8 : 1.9;
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, this.railCharge));
+    ctx.stroke();
+    if (ready) {
+      ctx.fillStyle = hasEmber ? 'rgba(255, 168, 72, 0.18)' : 'rgba(122, 244, 255, 0.18)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 22 + Math.sin(nowSec * 14) * 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   public renderFrontLayer(
     ctx: CanvasRenderingContext2D,
     px: number,
     py: number,
     droneLv: number,
-    railLv: number,
+    _railLv: number,
     nowSec: number,
     enemies: EnemyInstance[]
   ): void {
-    // 1. 电磁磁轨蓄满提示环（围绕主角脚下）
-    if (railLv > 0 && this.railCharge > 0.12) {
-      ctx.save();
-      ctx.translate(px, py + 4);
-      const ready = this.railCharge >= 0.99;
-      ctx.strokeStyle = ready ? '#8ffaff' : 'rgba(116, 224, 255, 0.55)';
-      ctx.lineWidth = ready ? 2.6 : 1.6;
-      ctx.beginPath();
-      ctx.arc(0, 0, 26, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * this.railCharge);
-      ctx.stroke();
-      if (ready) {
-        ctx.fillStyle = 'rgba(122, 244, 255, 0.18)';
-        ctx.beginPath();
-        ctx.arc(0, 0, 22 + Math.sin(nowSec * 14) * 2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-
-    // 2. 磁轨贯通光束（含发射端高清十字星芒贴图，未就绪回退几何星芒）
+    // 1. 磁轨贯通光束（支持多段折射/追踪折线 + 炽焰/过载/坍缩配色 + 高清星芒）
     const flareImg = getTechSpriteImage('flare');
     for (const b of this.railBeams) {
+      if (b.points.length < 2) continue;
       const a = Math.max(0, b.life / b.maxLife);
+      const outerColor = b.collapsed ? '#c698ff' : b.ember ? '#ff6a2b' : b.overcharged ? '#4ee4ff' : '#32c8ff';
+      const coreColor = b.collapsed ? '#f6e8ff' : b.ember ? '#fff2b8' : '#eefcff';
       ctx.save();
-      ctx.lineCap = 'butt';
-      ctx.globalAlpha = a * 0.42;
-      ctx.strokeStyle = b.collapsed ? '#c698ff' : '#32c8ff';
-      ctx.lineWidth = b.width * 1.45 * a;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.globalAlpha = a * (b.overcharged ? 0.56 : 0.42);
+      ctx.strokeStyle = outerColor;
+      ctx.lineWidth = b.width * (b.overcharged ? 1.62 : 1.42) * a;
       ctx.beginPath();
-      ctx.moveTo(b.x1, b.y1);
-      ctx.lineTo(b.x2, b.y2);
+      ctx.moveTo(b.points[0].x, b.points[0].y);
+      for (let i = 1; i < b.points.length; i++) {
+        ctx.lineTo(b.points[i].x, b.points[i].y);
+      }
       ctx.stroke();
       ctx.globalAlpha = a * 0.96;
-      ctx.strokeStyle = '#e8fbff';
-      ctx.lineWidth = Math.max(2, b.width * 0.34 * a);
+      ctx.strokeStyle = coreColor;
+      ctx.lineWidth = Math.max(2, b.width * (b.overcharged ? 0.42 : 0.34) * a);
       ctx.beginPath();
-      ctx.moveTo(b.x1, b.y1);
-      ctx.lineTo(b.x2, b.y2);
+      ctx.moveTo(b.points[0].x, b.points[0].y);
+      for (let i = 1; i < b.points.length; i++) {
+        ctx.lineTo(b.points[i].x, b.points[i].y);
+      }
       ctx.stroke();
 
-      const ang = Math.atan2(b.y2 - b.y1, b.x2 - b.x1);
-      ctx.translate(b.x1, b.y1);
+      const p0 = b.points[0];
+      const p1 = b.points[1];
+      const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+      ctx.translate(p0.x, p0.y);
       ctx.rotate(ang);
-      if (flareImg) {
-        const size = Math.round(58 + 38 * a);
+      if (flareImg && !b.ember) {
+        const size = Math.round((b.overcharged ? 72 : 58) + 38 * a);
         ctx.globalCompositeOperation = 'lighter';
         ctx.globalAlpha = Math.min(1, a * 1.05);
         ctx.drawImage(flareImg, -size * 0.5, -size * 0.5, size, size);
       } else {
         ctx.globalAlpha = a * 0.95;
-        ctx.fillStyle = b.collapsed ? '#f3dcff' : '#e8fbff';
-        const starLong = 28 * a + 10;
-        const starWide = 16 * a + 6;
+        ctx.fillStyle = coreColor;
+        const starLong = (b.overcharged ? 36 : 28) * a + 10;
+        const starWide = (b.overcharged ? 20 : 16) * a + 6;
         ctx.beginPath();
         ctx.moveTo(-starLong * 0.45, 0);
         ctx.lineTo(0, -3.6 * a - 1);

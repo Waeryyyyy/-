@@ -504,15 +504,15 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
   },
   rail_capacitor: {
     id: 'rail_capacitor',
-    name: '电磁蓄能轨',
+    name: '电磁蓄能炮',
     icon: 'icon_dagger',
     maxLevel: 2,
     category: 'tech',
-    summary: '【禁械·狙击】停火 0.55s 自动蓄满高压电容，下一发化为贯通全列的钴蓝磁轨光束并击穿盾牌！',
-    perLevelDesc: '每级磁轨伤害 +35% 并扩大光束宽度，蓄满时脚下出现青蓝充能环。',
-    pros: '停火蓄能 → 超长贯通磁轨光束，无视盾牌并必定高伤击退',
-    cons: '需要掌握“停火蓄力—瞬发贯通”的节奏，纯按住连射不会触发',
-    lore: '“两根平行的黑铁导轨。扣下扳机的半秒里，整间石窟的尘埃都会逆着弹道站直。”'
+    summary: '【禁械·核心替代】替代普攻！长按开火蓄力并实时瞄准，松手发射贯通磁轨炮，继承多发/追踪/折射/燃烧/雷弧！',
+    perLevelDesc: '每级蓄能炮伤害 +35% 并扩大光束宽度；射速与超频芯可显著缩短蓄满时间。',
+    pros: '替代普攻·长按蓄力瞄准松手发射·继承多发/追踪/折射/燃烧/雷弧，无视盾牌贯通全列',
+    cons: '蓄力低于 22% 松手会取消发射；需把握松手时机与瞄准轨迹',
+    lore: '“两根平行的黑铁导轨。扣住扳机的半秒里，整间石窟的尘埃都会逆着弹道站直。”'
   },
   gravity_well: {
     id: 'gravity_well',
@@ -562,3 +562,94 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
 };
 
 export const UPGRADE_ITEM_IDS = Object.keys(UPGRADE_ITEM_CONFIGS) as UpgradeItemId[];
+
+/**
+ * R2.5 测试期全解锁开关：
+ * true = 测试版默认全部禁械科技入池解锁（仍可在营地「禁械工坊」消耗蓝图与魂晶升级）；
+ * false = 正式版严格按「禁械蓝图 + 魂晶」解锁后才可进入局内三选一与宝箱池。
+ */
+export const TEST_UNLOCK_ALL_TECH = true;
+
+export interface TechMetaConfig {
+  id: UpgradeItemId;
+  unlockBlueprintCost: number;
+  upgradeBlueprintCost: number;
+  upgradeShardBase: number;
+  maxMetaLevel: number;
+}
+
+export const TECH_ITEM_IDS: UpgradeItemId[] = [
+  'tesla_pylon',
+  'rail_capacitor',
+  'gravity_well',
+  'emp_pulse',
+  'drone_turret',
+  'overclock_core'
+];
+
+export const TECH_META_CONFIGS: Record<string, TechMetaConfig> = {
+  tesla_pylon: {
+    id: 'tesla_pylon',
+    unlockBlueprintCost: 1,
+    upgradeBlueprintCost: 1,
+    upgradeShardBase: 20,
+    maxMetaLevel: 3
+  },
+  rail_capacitor: {
+    id: 'rail_capacitor',
+    unlockBlueprintCost: 2,
+    upgradeBlueprintCost: 1,
+    upgradeShardBase: 25,
+    maxMetaLevel: 3
+  },
+  gravity_well: {
+    id: 'gravity_well',
+    unlockBlueprintCost: 1,
+    upgradeBlueprintCost: 1,
+    upgradeShardBase: 22,
+    maxMetaLevel: 3
+  },
+  emp_pulse: {
+    id: 'emp_pulse',
+    unlockBlueprintCost: 1,
+    upgradeBlueprintCost: 1,
+    upgradeShardBase: 20,
+    maxMetaLevel: 3
+  },
+  drone_turret: {
+    id: 'drone_turret',
+    unlockBlueprintCost: 2,
+    upgradeBlueprintCost: 1,
+    upgradeShardBase: 24,
+    maxMetaLevel: 3
+  },
+  overclock_core: {
+    id: 'overclock_core',
+    unlockBlueprintCost: 1,
+    upgradeBlueprintCost: 1,
+    upgradeShardBase: 20,
+    maxMetaLevel: 3
+  }
+};
+
+/** 计算某件禁械从当前局外等级升级到下一级所需的蓝图与魂晶消耗 */
+export function getTechMetaUpgradeCost(
+  id: UpgradeItemId,
+  currentLevel: number
+): { blueprints: number; shards: number } {
+  const cfg = TECH_META_CONFIGS[id];
+  if (!cfg) return { blueprints: 1, shards: 20 };
+  if (currentLevel <= 0) {
+    return { blueprints: cfg.unlockBlueprintCost, shards: cfg.upgradeShardBase };
+  }
+  return {
+    blueprints: cfg.upgradeBlueprintCost + (currentLevel >= 2 ? 1 : 0),
+    shards: cfg.upgradeShardBase + currentLevel * 18
+  };
+}
+
+/** 禁械局外等级对应的科技强度倍率（每级 +10%，Lv.3 为 1.30x） */
+export function getTechMetaMult(metaLevel: number): number {
+  const lv = Number.isFinite(metaLevel) ? Math.max(0, Math.min(3, Math.floor(metaLevel))) : 0;
+  return 1 + lv * 0.1;
+}

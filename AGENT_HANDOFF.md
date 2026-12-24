@@ -347,3 +347,27 @@ project/
   - `check-dungeon-fairness.mjs` 当前自动化断言覆盖地牢结构 10/10 一致；房间怪物阵容/精英/词缀确定性已通过 `forkRng('encounter:...')` 静态审查确认，尚未做运行期 10 次自动开局对账脚本；
   - 本批尚未完成内置浏览器自动实机截图验收（留待用户本地双击实测首层引导与猫扑爪印/清弹反馈）。
   - `fire_line`（`dt * 16`）与环绕刀片（`dt * 5.5`）仍为帧率相关概率触发，仅已替换随机源，后续需要时再改冷却计时器。
+
+### R2.5 禁械蓝图解锁制 + 蓄能炮硫磺火重做 + 脚底方向指示（本地分支 `feat/r2.5-tech-blueprint-railgun-aim`，暂未推云，2026-12-24）
+- **Gemini 桌面端（Neon）主力施工（6 个文件）**：
+  - [weapons.ts](src/game/config/weapons.ts)：新增 `TEST_UNLOCK_ALL_TECH = true` 测试期全解锁开关、`TECH_ITEM_IDS`、`TECH_META_CONFIGS`、`getTechMetaUpgradeCost()` 与 `getTechMetaMult()`（每级 +10%，Lv.3 为 `1.30x`）；更新 `rail_capacitor` 文案为「电磁蓄能炮」。
+  - [types.ts](src/game/types.ts) & [saveManager.ts](src/game/storage/saveManager.ts)：`MetaSaveData` 增量扩展可选字段 `techBlueprints?: number` 与 `techLevels?: Partial<Record<UpgradeItemId, number>>`（旧档缺省 `0` / `{}` 并做非负整数安全校验）。
+  - [techSystem.ts](src/game/engine/techSystem.ts)：`TechRailBeam` 升级为多段折线 `points`；新增 `computeRailAimPath()`（与瞄准预览共享最多 2 次镜面折射几何）、`applyHomingBend()`（追踪/猫眼柔滑弯折吸附）、`RailBeamMods`（叠加 `multishot`、`ricochet`、`homing`、`ember`、`chainBolt`、`heavyCaliber`、`piercing`、`critChance`、`chargeRatio`、`metaMult` 与奇点坍缩）；新增 `renderRailAimGuide()`（虚线轨迹 + 折射预览点 + 脚下蓄力环）；全部局外强度倍率 `metaMult` 接入电弧/奇点/EMP/浮游机/磁轨炮。
+  - [GameEngine.ts](src/game/engine/GameEngine.ts)：实现蓝图掉落（Boss 必掉 1 张 / 星碑 50% / 宝箱房 35%，全走 `forkRng`）与 `upgradeTechMeta()`；`rail_capacitor >= 1` 时完全替代普攻（保留猫猫射击），支持键鼠与移动端右摇杆长按蓄力瞄准、松手发射（`>= 0.22` 发射，`< 0.22` 取消，切房/暂停/弹窗自动重置蓄力）；保留 `Q` 禁械脉冲「磁轨满充」连招；新增 `renderHeroAimIndicator()` 脚底暗金/圣银/受击红/蓄力钴蓝方向指示小箭头与引导弧。
+  - [UIManager.ts](src/game/ui/UIManager.ts)：`renderAltarMenu()` 顶部新增「`🔮 星烬强化 | ⚙ 禁械工坊`」双 Tab，复用 `createItemIconNode` 展示 6 件科技图标、等级、加成与真实可用的蓝图+魂晶解锁/升级按钮，测试模式顶部醒目提示。
+- **Antigravity Code Review 补洞**：
+  - [UIManager.ts](src/game/ui/UIManager.ts)：图鉴页 `lockedByUnlock` 同步兼容科技道具的 `TEST_UNLOCK_ALL_TECH` 与 `getTechMetaLevel()`（防止正式版关闭开关后图鉴错显已解锁）；测试模式下 `lv === 0` 按钮文案改为「强化」，避免与顶部已默认解锁提示冲突。
+  - [techSystem.ts](src/game/engine/techSystem.ts)：奇点坍缩击中的敌人计入 `totalHits`，保证满蓄力光束引爆奇点时同样触发过载顿帧。
+  - 静态扫描确认 `techSystem.ts` / `weapons.ts` / `UIManager.ts` / `saveManager.ts` 零处裸 `Math.random()`。
+- **验收结果**：
+  - `npx tsc --noEmit`：通过（0 错误）
+  - `test_r25_rail_and_meta.mjs`：通过（`TEST_UNLOCK_ALL_TECH=true` / 6 件科技配置 / 折射路径 4 点且未越墙 / 3 光束齐射 / 炽焰火带回调 15 / 连锁雷弧回调 2 / 奇点坍缩 / 过载命中 6）
+  - `node scripts/balance-sim.mjs`：通过（32 道具 / 11 协同 / `500/500` 连通）
+  - `node scripts/check-dungeon-fairness.mjs`：通过（`1000/1000` 邻门必战 / `1000/1000` 零钥匙连通 / `10/10` 结构一致）
+  - `npm run build`：通过（主包 `2,324.33 kB`）
+  - `npm run build:single`：通过（[暗夜星烬-EmberSurvivors.html](dist-single/暗夜星烬-EmberSurvivors.html) `2717.89 KB`）
+  - `check_single_syntax.mjs` & `test_r1_save.mjs`：全部通过（6/6）
+- **已知限制 / 后续可调**：
+  - 本批尚未完成内置浏览器自动实机截图抽检（留待用户本地双击实测禁械工坊、蓄能炮手感与脚底箭头观感）。
+  - 蓄能炮 `multishot` + `ember_burst` 同时叠满时每束最多铺 5 段火带（如 3 束共 15 段），后续如实测偏花或偏强可加总上限（例如 8 段）。
+  - 正式版上线前记得将 `TEST_UNLOCK_ALL_TECH` 改为 `false` 即可切换为严格图纸解锁制。

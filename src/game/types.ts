@@ -618,6 +618,10 @@ export interface MetaSaveData {
   discoveredPages?: string[];
   /** 永久解锁（新道具 / 无尽挑战规则） */
   unlocks?: string[];
+  /** R2.5 禁械蓝图数量（局外解锁与升级科技道具） */
+  techBlueprints?: number;
+  /** R2.5 禁械局外等级（0=未解锁，1~3=已解锁并强化等级） */
+  techLevels?: Partial<Record<UpgradeItemId, number>>;
 }
 
 export interface RunSaveData {
