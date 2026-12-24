@@ -322,6 +322,7 @@ project/
   - [UIManager.ts](src/game/ui/UIManager.ts)：营地与「圣卷/存档」支持双槽各自续玩；开新局/今日挑战遇同槽未完局弹二次确认框。
 - **Antigravity Code Review 补洞**：
   - 发现并修复营地北门传送门 `portal_new`（`activateLobbySpot`）绕过覆盖确认直接 `startNewGame` 的漏洞，通过 `EngineCallbacks.onRequestStartNewGame`（[main.ts](src/main.ts)）统一走 `requestStartWithOverwriteCheck('normal')`。
+  - **修复单文件版双击黑屏致命 Bug**（[build-single.mjs](scripts/build-single.mjs)）：原 `finalHtml.replace(regex, string)` 遇到 PixiJS 压缩包内的 `$&` 特殊替换符，把 `<script type="module" src="/src/main.ts"></script>` 原样插进了 JS 代码内部引发 `SyntaxError: missing ) after argument list`；现已改为函数回调替换 + 打包后 `new vm.Script()` 强制语法校验 + 残留 `<script type="module"` 断言。
 - **已知留存问题（交 R2/R3 跟进）**：
   - `resumeSavedRun()` 中无尽模式 `if (this.endlessMode) this.rollStageModifier()` 续玩会重骰当层挑战规则，建议 R2 随 `seededRng.fork()` 一并固定；
-  - 本次尚未完成浏览器 `file://` 断网双击交互实测（仅完成 `dist-single` 零外链静态审计与内存 `localStorage` 单元测试），建议用户本地双击 [暗夜星烬-EmberSurvivors.html](dist-single/暗夜星烬-EmberSurvivors.html) 体验双槽切换与续玩。
+  - 已完成 `dist-single` `new vm.Script()` 语法校验、零外链静态审计与内存 `localStorage` 单元测试，待用户重新双击 [暗夜星烬-EmberSurvivors.html](dist-single/暗夜星烬-EmberSurvivors.html) 确认实机画面。

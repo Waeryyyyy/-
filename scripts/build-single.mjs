@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 import * as esbuild from 'esbuild';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -40,15 +41,24 @@ async function buildSingleHtml() {
   // 防止内联脚本中出现字面量 </script> 提前闭合标签
   const safeJsCode = jsCode.replace(/<\/script/gi, '<\\/script');
 
+  // 打包后强制执行 JS 语法校验，杜绝任何内联替换破坏
+  new vm.Script(safeJsCode, { filename: 'ember-survivors-single.js' });
+
   const htmlTemplate = readFileSync(resolve(rootDir, 'index.html'), 'utf8');
+  // 必须使用函数回调替换：直接传字符串会触发 $& / $' / $$ 特殊替换语义破坏压缩代码
   let finalHtml = htmlTemplate.replace(
     '</head>',
-    `  <style>\n${cssCode}\n  </style>\n  </head>`
+    () => `  <style>\n${cssCode}\n  </style>\n  </head>`
   );
   finalHtml = finalHtml.replace(
     /<script\s+type="module"\s+src="\/src\/main\.ts"><\/script>/i,
-    `<script>\n${safeJsCode}\n</script>`
+    () => `<script>\n${safeJsCode}\n</script>`
   );
+
+  // 二次校验：确认模板标签已被完全替换且无残余 module 引用
+  if (/<script\s+type="module"/i.test(finalHtml)) {
+    throw new Error('单文件打包后仍残留 <script type="module"> 标签，请检查替换逻辑！');
+  }
 
   const outDir = resolve(rootDir, 'dist-single');
   mkdirSync(outDir, { recursive: true });
