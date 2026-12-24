@@ -113,6 +113,7 @@ export class UIManager {
   private lastSkillSig = '';
 
   private skillBarEl!: HTMLElement;
+  private techSkillBtn!: HTMLButtonElement;
   private heroSkillBtn!: HTMLButtonElement;
   private catSkillBtn!: HTMLButtonElement;
   private objectiveEl!: HTMLElement;
@@ -223,11 +224,18 @@ export class UIManager {
     this.modalContainer.className = 'modal-overlay';
     this.modalContainer.style.display = 'none';
 
-    // 主动技能栏：英雄技 + 猫扑（键盘与触屏都可用）
+    // 主动技能栏：禁械技（拥有科技遗物后自动解锁）+ 猫扑 + 英雄技（键盘与触屏零延迟瞬发）
     this.skillBarEl = document.createElement('div');
     this.skillBarEl.className = 'skill-bar';
     this.skillBarEl.style.display = 'none';
     this.skillBarEl.innerHTML = `
+      <button class="skill-btn is-tech-skill" id="btn-tech-skill" style="display:none;" title="禁械脉冲（Q）">
+        <span class="skill-face">${UI_SVG.skill}</span>
+        <span class="skill-label">禁械脉冲</span>
+        <span class="skill-key">Q</span>
+        <span class="skill-cd"></span>
+        <span class="skill-cd-text"></span>
+      </button>
       <button class="skill-btn" id="btn-cat-skill" title="猫扑（空格）">
         <span class="skill-face">${UI_SVG.paw}</span>
         <span class="skill-label">猫扑</span>
@@ -279,6 +287,12 @@ export class UIManager {
     this.keysNumEl = this.hudContainer.querySelector('#hud-keys-num')!;
     this.pendingPillEl = this.hudContainer.querySelector('#hud-pending')!;
     this.pendingNumEl = this.hudContainer.querySelector('#hud-pending-num')!;
+    this.techSkillBtn = this.skillBarEl.querySelector('#btn-tech-skill')!;
+    const techIconUri = getTechItemIconUri('emp_pulse');
+    if (techIconUri) {
+      const face = this.techSkillBtn.querySelector('.skill-face')!;
+      face.innerHTML = `<img class="tech-skill-icon" src="${techIconUri}" alt="" draggable="false" />`;
+    }
     this.heroSkillBtn = this.skillBarEl.querySelector('#btn-hero-skill')!;
     this.catSkillBtn = this.skillBarEl.querySelector('#btn-cat-skill')!;
 
@@ -339,11 +353,29 @@ export class UIManager {
     this.hudContainer.querySelector('#btn-pause')!.addEventListener('click', () => {
       this.engine.togglePause();
     });
-    // 阻止技能栏触控冒泡到画布或长按弹出浏览器右键菜单
-    this.skillBarEl.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    // 阻止技能栏触控冒泡到画布或长按弹出浏览器右键菜单；改用 pointerdown/touchstart 零延迟瞬发，避免多指按住摇杆时吞 click
+    this.skillBarEl.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: false });
     this.skillBarEl.addEventListener('contextmenu', (e) => e.preventDefault());
-    this.heroSkillBtn.addEventListener('click', () => this.engine.triggerHeroSkill());
-    this.catSkillBtn.addEventListener('click', () => this.engine.triggerCatPounce());
+    const bindInstantSkill = (btn: HTMLButtonElement, fn: () => void) => {
+      let lastFireAt = 0;
+      const fire = (e: Event) => {
+        e.stopPropagation();
+        if (e.cancelable) e.preventDefault();
+        const now = performance.now();
+        if (now - lastFireAt < 75) return;
+        lastFireAt = now;
+        fn();
+      };
+      btn.addEventListener('pointerdown', fire);
+      btn.addEventListener('touchstart', fire, { passive: false });
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+    };
+    bindInstantSkill(this.techSkillBtn, () => this.engine.triggerTechSkill());
+    bindInstantSkill(this.heroSkillBtn, () => this.engine.triggerHeroSkill());
+    bindInstantSkill(this.catSkillBtn, () => this.engine.triggerCatPounce());
   }
 
   private toggleMute(): void {
@@ -486,12 +518,24 @@ export class UIManager {
       this.synergyEl.style.display = 'none';
     }
 
-    // 技能冷却环
+    // 技能冷却环（包含拥有任意科技遗物后自动解锁的「禁械脉冲」独立按钮）
+    const techActive = Boolean(s.techSkill?.active);
+    this.techSkillBtn.style.display = techActive ? 'flex' : 'none';
     const skillSig = `${s.skill?.name}|${Math.ceil((s.skill?.cooldown ?? 0) * 10)}|${
       s.skill?.maxCooldown
-    }|${Math.ceil((s.catSkill?.cooldown ?? 0) * 10)}|${s.catSkill?.maxCooldown}`;
+    }|${Math.ceil((s.catSkill?.cooldown ?? 0) * 10)}|${s.catSkill?.maxCooldown}|${techActive ? 1 : 0}|${Math.ceil(
+      (s.techSkill?.cooldown ?? 0) * 10
+    )}|${s.techSkill?.maxCooldown ?? 8}`;
     if (skillSig !== this.lastSkillSig) {
       this.lastSkillSig = skillSig;
+      if (techActive) {
+        this.paintSkillButton(
+          this.techSkillBtn,
+          s.techSkill?.name ?? '禁械脉冲',
+          s.techSkill?.cooldown ?? 0,
+          s.techSkill?.maxCooldown ?? 8
+        );
+      }
       this.paintSkillButton(this.heroSkillBtn, s.skill?.name ?? '', s.skill?.cooldown ?? 0, s.skill?.maxCooldown ?? 1);
       this.paintSkillButton(this.catSkillBtn, s.catSkill?.name ?? '猫扑', s.catSkill?.cooldown ?? 0, s.catSkill?.maxCooldown ?? 6);
     }

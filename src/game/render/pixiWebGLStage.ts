@@ -106,10 +106,9 @@ vec3 extractHotEmissive(vec3 c, float threshold) {
   float maxC = max(c.r, max(c.g, c.b));
   float minC = min(c.r, min(c.g, c.b));
   float chroma = maxC - minC;
-  // 只提取高饱和自发光体（火焰/紫晶/青蓝星门/金色火花）或极亮纯白火心（>0.92）
-  // 避免低饱和的浅色猫毛、银灰剑锋在提灯下被误判为光源产生刺眼过曝泛光
-  float hotByChroma = smoothstep(threshold - 0.06, threshold + 0.14, luma + chroma * 0.24) * smoothstep(0.16, 0.38, chroma);
-  float hotByPureCore = smoothstep(0.92, 0.99, luma);
+  // 只提取高饱和自发光体（火焰/紫晶/青蓝星门/金色火花）或极亮火心（提高纯白阈值，避免伤害飘字/标签泛雾发糊）
+  float hotByChroma = smoothstep(threshold - 0.05, threshold + 0.14, luma + chroma * 0.24) * smoothstep(0.18, 0.40, chroma);
+  float hotByPureCore = smoothstep(0.96, 1.0, luma) * 0.45;
   float soft = max(hotByChroma, hotByPureCore);
   float hot = soft * soft;
   return c * hot;
@@ -126,7 +125,7 @@ void main() {
   vec4 baseSample = texture(uTexture, uv);
   vec3 baseRgb = baseSample.rgb;
 
-  // 1. 重击/受击瞬间的微弱径向色差（平时为 0，零开销）
+  // 1. 重击/受击瞬间的微弱径向色差（大幅提高阈值并收敛上限，避免连续战斗时文字重影发糊）
   float chroma = uParams.w;
   if (chroma > 0.0005) {
     vec2 dir = (screenUv - vec2(0.5)) * chroma * uvScale;
@@ -190,41 +189,41 @@ void main() {
   float satBoost = mix(0.94, 1.16, clamp(lightHeat * 0.80, 0.0, 1.0));
   litColor = mix(vec3(litLuma), litColor, satBoost);
 
-  // 保护高饱和自发光元素（火心、弹幕、紫晶、刀光核心）锐利通透，不误伤低饱和猫毛与钢剑
+  // 保护高饱和自发光元素与高亮白字/标签锐利通透（防止 Sobel 浮雕与暗场压暗把文字糊化）
   float baseMaxC = max(baseRgb.r, max(baseRgb.g, baseRgb.b));
   float baseChroma = baseMaxC - min(baseRgb.r, min(baseRgb.g, baseRgb.b));
   float emissiveMask = max(
     smoothstep(0.62, 0.88, baseLuma) * smoothstep(0.20, 0.42, baseChroma),
-    smoothstep(0.92, 0.99, baseLuma) * 0.55
+    smoothstep(0.82, 0.96, baseLuma) * (1.0 - smoothstep(0.18, 0.36, baseChroma))
   );
-  litColor = mix(litColor, baseRgb * 1.05, emissiveMask * 0.85);
+  litColor = mix(litColor, baseRgb * 1.02, emissiveMask * 0.92);
 
-  // 4. PC 高品质 12-tap 双环选择性高光 Bloom（紧致炽热内核 + 宽域暖金光晕，绝不产生灰雾）
+  // 4. 选择性双环高光 Bloom（收敛采样半径保持画面锐利紧致，杜绝全屏发雾）
   float bloomStr = uParams.z;
   if (bloomStr > 0.001) {
     float th = uTexel.z;
     vec3 bloom = vec3(0.0);
 
     // 内环 4 采样（紧致炽热高光）
-    vec2 r1 = px * 3.0;
-    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2( r1.x,  0.0), uvMin, uvMax)).rgb, th) * 0.16;
-    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2(-r1.x,  0.0), uvMin, uvMax)).rgb, th) * 0.16;
-    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2( 0.0,  r1.y), uvMin, uvMax)).rgb, th) * 0.16;
-    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2( 0.0, -r1.y), uvMin, uvMax)).rgb, th) * 0.16;
+    vec2 r1 = px * 2.0;
+    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2( r1.x,  0.0), uvMin, uvMax)).rgb, th) * 0.14;
+    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2(-r1.x,  0.0), uvMin, uvMax)).rgb, th) * 0.14;
+    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2( 0.0,  r1.y), uvMin, uvMax)).rgb, th) * 0.14;
+    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2( 0.0, -r1.y), uvMin, uvMax)).rgb, th) * 0.14;
 
-    // 外环 8 采样（宽域氛围晕染）
-    vec2 r2 = px * 9.5;
+    // 外环 8 采样（克制氛围晕染）
+    vec2 r2 = px * 6.5;
     vec2 r2d = r2 * 0.7071;
-    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2( r2.x,   0.0), uvMin, uvMax)).rgb, th) * 0.08;
-    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2(-r2.x,   0.0), uvMin, uvMax)).rgb, th) * 0.08;
-    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2( 0.0,   r2.y), uvMin, uvMax)).rgb, th) * 0.08;
-    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2( 0.0,  -r2.y), uvMin, uvMax)).rgb, th) * 0.08;
-    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2( r2d.x,  r2d.y), uvMin, uvMax)).rgb, th) * 0.07;
-    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2(-r2d.x,  r2d.y), uvMin, uvMax)).rgb, th) * 0.07;
-    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2( r2d.x, -r2d.y), uvMin, uvMax)).rgb, th) * 0.07;
-    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2(-r2d.x, -r2d.y), uvMin, uvMax)).rgb, th) * 0.07;
+    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2( r2.x,   0.0), uvMin, uvMax)).rgb, th) * 0.07;
+    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2(-r2.x,   0.0), uvMin, uvMax)).rgb, th) * 0.07;
+    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2( 0.0,   r2.y), uvMin, uvMax)).rgb, th) * 0.07;
+    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2( 0.0,  -r2.y), uvMin, uvMax)).rgb, th) * 0.07;
+    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2( r2d.x,  r2d.y), uvMin, uvMax)).rgb, th) * 0.06;
+    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2(-r2d.x,  r2d.y), uvMin, uvMax)).rgb, th) * 0.06;
+    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2( r2d.x, -r2d.y), uvMin, uvMax)).rgb, th) * 0.06;
+    bloom += extractHotEmissive(texture(uTexture, clamp(uv + vec2(-r2d.x, -r2d.y), uvMin, uvMax)).rgb, th) * 0.06;
 
-    litColor += bloom * bloomStr;
+    litColor += bloom * bloomStr * (1.0 - emissiveMask * 0.55);
   }
 
   // 5. 柔和边缘暗角（保持边角清晰可见，同时聚焦房间主体）
@@ -262,6 +261,7 @@ export class PixiWebGLStage {
   private viewH = 720;
   private lastSrcW = 0;
   private lastSrcH = 0;
+  private lastSrcRes = 0;
   private qualityTier: 'high' | 'balanced' | 'low' = 'high';
 
   constructor(sourceCanvas: HTMLCanvasElement) {
@@ -290,18 +290,21 @@ export class PixiWebGLStage {
     return this.qualityTier;
   }
 
-  private getTargetResolution(): number {
+  /** 获取当前画质档位的统一物理 DPR，保证 2D 源画布与 WebGL 输出层 1:1 像素对齐零模糊 */
+  public getTargetResolution(): number {
+    const raw = window.devicePixelRatio || 1;
     if (this.qualityTier === 'balanced') {
-      return Math.min(window.devicePixelRatio || 1, 1.25);
+      return Math.min(raw, 1.5);
     }
-    return Math.min(window.devicePixelRatio || 1, 2);
+    return Math.min(raw, 2);
   }
 
   private syncSourceTextureIfNeeded(): void {
     if (!this.sceneSprite) return;
     const sw = Math.max(1, this.sourceCanvas.width);
     const sh = Math.max(1, this.sourceCanvas.height);
-    if (sw === this.lastSrcW && sh === this.lastSrcH && this.sceneSource) {
+    const res = this.getTargetResolution();
+    if (sw === this.lastSrcW && sh === this.lastSrcH && Math.abs(res - this.lastSrcRes) < 0.01 && this.sceneSource) {
       return;
     }
 
@@ -311,6 +314,7 @@ export class PixiWebGLStage {
     const nextSource = new CanvasSource({
       resource: this.sourceCanvas,
       scaleMode: 'nearest',
+      resolution: res,
       autoGenerateMipmaps: false,
       autoDensity: false
     });
@@ -323,6 +327,7 @@ export class PixiWebGLStage {
     this.sceneTexture = nextTexture;
     this.lastSrcW = sw;
     this.lastSrcH = sh;
+    this.lastSrcRes = res;
 
     if (oldTex) oldTex.destroy(false);
     if (oldSrc) oldSrc.destroy();
@@ -370,6 +375,7 @@ export class PixiWebGLStage {
       const sceneSource = new CanvasSource({
         resource: this.sourceCanvas,
         scaleMode: 'nearest',
+        resolution: dpr,
         autoGenerateMipmaps: false,
         autoDensity: false
       });
@@ -416,6 +422,7 @@ export class PixiWebGLStage {
       this.vfxLayer = vfxLayer;
       this.lastSrcW = Math.max(1, this.sourceCanvas.width);
       this.lastSrcH = Math.max(1, this.sourceCanvas.height);
+      this.lastSrcRes = dpr;
       this.ready = true;
       this.resize(this.viewW, this.viewH);
       console.info('[PixiWebGLStage] PC 高画质 2.5D 浮雕光照、双环 Bloom 与 GPU 火星特效层已激活');
@@ -484,8 +491,8 @@ export class PixiWebGLStage {
     this.ambientArr[2] = mood.ambientB;
     this.ambientArr[3] = mood.vignette;
 
-    // 仅在重击/高 trauma 时触发瞬时微色差（均衡档关闭以节省采样带宽）
-    const chroma = !isBalanced && trauma > 0.24 ? Math.min(0.01, (trauma - 0.24) * 0.015) : 0;
+    // 仅在剧烈重击时触发极轻微瞬时色差（上限 0.0024，避免全屏文字发虚重影）
+    const chroma = !isBalanced && trauma > 0.58 ? Math.min(0.0024, (trauma - 0.58) * 0.006) : 0;
     this.paramsArr[0] = count;
     this.paramsArr[1] = this.viewW / Math.max(1, this.viewH);
     this.paramsArr[2] = isBalanced ? mood.bloomStrength * 0.55 : mood.bloomStrength;

@@ -582,6 +582,8 @@ export interface HudSnapshot {
   skill?: { name: string; cooldown: number; maxCooldown: number };
   /** 猫扑技能状态 */
   catSkill?: { name: string; cooldown: number; maxCooldown: number };
+  /** 禁械科技主动技能（拥有任意科技遗物后解锁） */
+  techSkill?: { active: boolean; name: string; cooldown: number; maxCooldown: number };
   /** 当前战斗房的额外目标与进度文本 */
   roomObjective?: string | null;
   /** 已激活的道具协同名称 */

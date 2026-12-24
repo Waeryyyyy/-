@@ -159,6 +159,115 @@ export class TechSystem {
     }
   }
 
+  /** 是否已装备任意「禁械·科技」遗物（用于解锁独立禁械主动技按钮） */
+  public static hasAnyTechRelic(u: {
+    tesla_pylon?: number;
+    rail_capacitor?: number;
+    gravity_well?: number;
+    emp_pulse?: number;
+    drone_turret?: number;
+    overclock_core?: number;
+  }): boolean {
+    return (
+      (u.tesla_pylon ?? 0) > 0 ||
+      (u.rail_capacitor ?? 0) > 0 ||
+      (u.gravity_well ?? 0) > 0 ||
+      (u.emp_pulse ?? 0) > 0 ||
+      (u.drone_turret ?? 0) > 0 ||
+      (u.overclock_core ?? 0) > 0
+    );
+  }
+
+  /**
+   * 独立禁械主动技能「逆星脉冲」（Q 键 / 独立按钮触发）
+   * 根据玩家当前已装备的科技遗物即时联动释放组合效果
+   */
+  public triggerActiveTechPulse(
+    px: number,
+    py: number,
+    aimAngle: number,
+    baseDamage: number,
+    levels: {
+      pylon: number;
+      rail: number;
+      gravity: number;
+      emp: number;
+      drone: number;
+      overclock: number;
+    },
+    enemies: EnemyInstance[],
+    enemyProjectiles: Array<{ x: number; y: number }>,
+    clampPos: (x: number, y: number) => { x: number; y: number },
+    onHitEnemy: (e: EnemyInstance, dmg: number) => void
+  ): string[] {
+    const triggered: string[] = [];
+    const empRadius = levels.emp > 0 ? 215 + levels.emp * 55 : 155;
+    this.empRings.push({
+      x: px,
+      y: py,
+      maxRadius: empRadius,
+      life: 0.44,
+      maxLife: 0.44
+    });
+
+    const stunDur = levels.emp > 0 ? 2.4 + levels.emp * 0.9 : 1.0;
+    this.empStunTimer = Math.max(this.empStunTimer, stunDur);
+
+    const rSq = empRadius * empRadius;
+    if (levels.emp > 0) {
+      triggered.push('EMP断咒');
+      for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
+        const ep = enemyProjectiles[i];
+        if ((ep.x - px) * (ep.x - px) + (ep.y - py) * (ep.y - py) <= rSq) {
+          enemyProjectiles.splice(i, 1);
+        }
+      }
+    } else {
+      // 基础逆星脉冲也能清掉贴身敌弹
+      const clearSq = 120 * 120;
+      for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
+        const ep = enemyProjectiles[i];
+        if ((ep.x - px) * (ep.x - px) + (ep.y - py) * (ep.y - py) <= clearSq) {
+          enemyProjectiles.splice(i, 1);
+        }
+      }
+    }
+
+    const pulseDmg = Math.round(16 + levels.emp * 14 + levels.overclock * 8);
+    for (const e of enemies) {
+      if (e.hp <= 0) continue;
+      const dx = e.x - px;
+      const dy = e.y - py;
+      if (dx * dx + dy * dy <= rSq) {
+        e.hitFlashTimer = Math.max(e.hitFlashTimer, 0.12);
+        if (!e.isBoss && levels.emp > 0) {
+          e.aiState = 'recover';
+          e.aiTimer = Math.max(e.aiTimer ?? 0, 0.65);
+        }
+        onHitEnemy(e, pulseDmg);
+      }
+    }
+
+    if (levels.pylon > 0) {
+      this.deployPylon(px, py + 8, levels.pylon);
+      triggered.push('电弧布阵');
+    }
+    if (levels.gravity > 0) {
+      const target = clampPos(px + Math.cos(aimAngle) * 155, py + Math.sin(aimAngle) * 155);
+      this.spawnGravityWell(target.x, target.y, levels.gravity);
+      triggered.push('奇点投锚');
+    }
+    if (levels.rail > 0) {
+      this.railCharge = 1.0;
+      triggered.push('磁轨满充');
+    }
+    if (levels.drone > 0) {
+      this.fireDroneSalvoAtTarget(px, py, levels.drone, baseDamage, enemies, onHitEnemy);
+      triggered.push('观测齐射');
+    }
+    return triggered;
+  }
+
   public fireRailBeam(
     px: number,
     py: number,
@@ -556,12 +665,12 @@ export class TechSystem {
       ctx.restore();
     }
 
-    // 2. 磁轨贯通光束
+    // 2. 磁轨贯通光束（含发射端炽白电青十字星芒，消除圆头钝感）
     for (const b of this.railBeams) {
       const a = Math.max(0, b.life / b.maxLife);
       ctx.save();
-      ctx.lineCap = 'round';
-      ctx.globalAlpha = a * 0.45;
+      ctx.lineCap = 'butt';
+      ctx.globalAlpha = a * 0.42;
       ctx.strokeStyle = b.collapsed ? '#c698ff' : '#32c8ff';
       ctx.lineWidth = b.width * 1.45 * a;
       ctx.beginPath();
@@ -575,6 +684,29 @@ export class TechSystem {
       ctx.moveTo(b.x1, b.y1);
       ctx.lineTo(b.x2, b.y2);
       ctx.stroke();
+
+      // 发射端十字电弧星芒（待 V4.9 rail_muzzle_flare 图包就绪后升级为高清贴图）
+      const ang = Math.atan2(b.y2 - b.y1, b.x2 - b.x1);
+      ctx.translate(b.x1, b.y1);
+      ctx.rotate(ang);
+      ctx.globalAlpha = a * 0.95;
+      ctx.fillStyle = b.collapsed ? '#f3dcff' : '#e8fbff';
+      const starLong = 28 * a + 10;
+      const starWide = 16 * a + 6;
+      ctx.beginPath();
+      ctx.moveTo(-starLong * 0.45, 0);
+      ctx.lineTo(0, -3.6 * a - 1);
+      ctx.lineTo(starLong, 0);
+      ctx.lineTo(0, 3.6 * a + 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(0, -starWide);
+      ctx.lineTo(3.2 * a + 1, 0);
+      ctx.lineTo(0, starWide);
+      ctx.lineTo(-3.2 * a - 1, 0);
+      ctx.closePath();
+      ctx.fill();
       ctx.restore();
     }
 

@@ -827,6 +827,34 @@ body {
   filter: drop-shadow(0 0 8px rgba(230, 188, 106, 0.35)) drop-shadow(0 3px 0 #080b0f);
 }
 
+/* 禁械科技主动技独立按钮（黄铜×钴蓝电弧辨识度） */
+.skill-btn.is-tech-skill::before {
+  background: linear-gradient(180deg, #59bfe6 0%, #244f72 100%);
+}
+
+.skill-btn.is-tech-skill::after {
+  background: radial-gradient(circle at 50% 35%, #163044 0%, #0d161f 100%);
+}
+
+.skill-btn.is-tech-skill.is-ready::before {
+  background: linear-gradient(180deg, #8ef8ff 0%, #3d98c4 52%, #b08a4c 100%);
+}
+
+.skill-btn.is-tech-skill.is-ready {
+  filter: drop-shadow(0 0 10px rgba(92, 228, 255, 0.48)) drop-shadow(0 3px 0 #080b0f);
+}
+
+.skill-btn.is-tech-skill .skill-key {
+  color: #9bf4ff;
+}
+
+.tech-skill-icon {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  display: block;
+}
+
 /* 冷却中淡出图标/名称/快捷键，避免与居中倒计时数字重叠 */
 .skill-btn:not(.is-ready) .skill-face,
 .skill-btn:not(.is-ready) .skill-label,

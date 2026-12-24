@@ -254,8 +254,14 @@ export class GameEngine {
   private dashTimer = 0;
   private dashDirX = 0;
   private dashDirY = 0;
-  // 猫扑技能冷却
+  // 猫扑技能冷却与禁械主动技能冷却
   private catSkillCd = 0;
+  private techSkillCd = 0;
+  // 技能输入缓冲（180ms 黄金窗口，避免冷却差一点或顿帧期按键被静默吞掉）
+  private heroSkillBuffer = 0;
+  private catSkillBuffer = 0;
+  private techSkillBuffer = 0;
+  private currentDpr = 1;
   // 月印护符（每间房首次受伤减半）与回响钟铛（清房后攻速提升）
   private moonSealUsed = false;
   private echoBellTimer = 0;
@@ -266,6 +272,9 @@ export class GameEngine {
 
   /** [PLACEHOLDER · 待试玩] 猫扑技能冷却（秒），假设：每间房可用 1 次左右 */
   private static readonly CAT_SKILL_COOLDOWN = 6;
+  /** 禁械科技主动技「逆星脉冲」基础冷却（秒），受超频冷却芯缩减 */
+  private static readonly TECH_SKILL_COOLDOWN = 8;
+  private static readonly SKILL_BUFFER_WINDOW = 0.18;
   /** 执灯侍僧光环半径与减伤（25% 减伤避免低 DPS 房拖成僵局） */
   private static readonly ACOLYTE_AURA_RADIUS = 150;
   private static readonly ACOLYTE_WARD_MULT = 0.75;
@@ -326,6 +335,7 @@ export class GameEngine {
     this.sound.setMusicMuted(Boolean(this.settings.musicMuted));
     this.sound.setVolume(this.settings.volume);
     this.applyGraphicsQuality();
+    this.handleResize();
     this.updateWorldScale();
     return this.getSettings();
   }
@@ -337,6 +347,7 @@ export class GameEngine {
     this.sound.setMusicMuted(Boolean(this.settings.musicMuted));
     this.sound.setVolume(this.settings.volume);
     this.applyGraphicsQuality();
+    this.handleResize();
     this.updateWorldScale();
     return this.getSettings();
   }
@@ -347,6 +358,7 @@ export class GameEngine {
     this.sound.setMuted(this.settings.muted);
     this.sound.setMusicMuted(Boolean(this.settings.musicMuted));
     this.applyGraphicsQuality();
+    this.handleResize();
     this.sound.setVolume(this.settings.volume);
     this.updateWorldScale();
     this.emitHud();
@@ -394,7 +406,11 @@ export class GameEngine {
       if (this.phase === 'lobby' && !this.lobbyModalOpen) {
         this.updateLobby(dt);
       } else if (this.phase === 'playing') {
-        // hit-stop 顿帧期间仅冻结战斗模拟，不吞掉键盘/触摸输入状态
+        // 技能输入缓冲按真实时间衰减，顿帧期间按下的技能会立刻清零顿帧并无缝释放
+        if (this.heroSkillBuffer > 0) this.heroSkillBuffer = Math.max(0, this.heroSkillBuffer - dt);
+        if (this.catSkillBuffer > 0) this.catSkillBuffer = Math.max(0, this.catSkillBuffer - dt);
+        if (this.techSkillBuffer > 0) this.techSkillBuffer = Math.max(0, this.techSkillBuffer - dt);
+        this.consumeBufferedSkills();
         if (now >= this.hitStopUntilMs) {
           this.update(dt);
         }
@@ -596,9 +612,38 @@ export class GameEngine {
     return { x: dx, y: dy, scale };
   }
 
-  /** 英雄专属主动技能：Shift / 鼠标右键 / HUD 技能按钮触发 */
+  /** 消费 180ms 技能输入缓冲，实现移动/连射/顿帧间的无缝零卡顿衔接 */
+  private consumeBufferedSkills(): void {
+    if (this.phase !== 'playing') return;
+    if (this.heroSkillBuffer > 0 && this.heroSkillCd <= 0) {
+      this.heroSkillBuffer = 0;
+      this.executeHeroSkill();
+    }
+    if (this.catSkillBuffer > 0 && this.catSkillCd <= 0) {
+      this.catSkillBuffer = 0;
+      this.executeCatPounce();
+    }
+    if (this.techSkillBuffer > 0 && this.techSkillCd <= 0 && TechSystem.hasAnyTechRelic(this.player.upgrades)) {
+      this.techSkillBuffer = 0;
+      this.executeTechSkill();
+    }
+  }
+
+  /** 英雄专属主动技能：Shift / 鼠标右键 / HUD 技能按钮触发（带 180ms 输入缓冲与顿帧打断） */
   public triggerHeroSkill(): void {
+    if (this.phase !== 'playing') return;
+    if (this.heroSkillCd > 0) {
+      this.heroSkillBuffer = GameEngine.SKILL_BUFFER_WINDOW;
+      return;
+    }
+    this.heroSkillBuffer = 0;
+    this.executeHeroSkill();
+  }
+
+  private executeHeroSkill(): void {
     if (this.phase !== 'playing' || this.heroSkillCd > 0) return;
+    // 玩家主动放技立即打断微顿帧，避免感觉「按下去卡住没动」
+    this.hitStopUntilMs = 0;
     const hero = this.getHeroConfig();
     const u = this.player.upgrades;
     const overclockLv = u.overclock_core ?? 0;
@@ -679,9 +724,20 @@ export class GameEngine {
     this.spawnFloatingText(this.player.x, this.player.y - 34, '星泪新星!', '#dc8cff', 1.2);
   }
 
-  /** 猫扑技能：Space / HUD 技能按钮触发，小猫扑向瞄准方向并震开怪群 */
+  /** 猫扑技能：Space / HUD 技能按钮触发（带 180ms 输入缓冲与顿帧打断） */
   public triggerCatPounce(): void {
+    if (this.phase !== 'playing') return;
+    if (this.catSkillCd > 0) {
+      this.catSkillBuffer = GameEngine.SKILL_BUFFER_WINDOW;
+      return;
+    }
+    this.catSkillBuffer = 0;
+    this.executeCatPounce();
+  }
+
+  private executeCatPounce(): void {
     if (this.phase !== 'playing' || this.catSkillCd > 0) return;
+    this.hitStopUntilMs = 0;
     const u = this.player.upgrades;
     const cdMult = Math.pow(0.7, u.overclock_core ?? 0);
     this.catSkillCd = Math.max(1.2, GameEngine.CAT_SKILL_COOLDOWN * cdMult);
@@ -741,6 +797,59 @@ export class GameEngine {
       );
       this.spawnFloatingText(this.player.x, this.player.y - 52, '第九目齐射!', '#7bf5ff', 1.05);
     }
+    this.emitHud();
+  }
+
+  /** 禁械科技主动技能「逆星脉冲」：Q 键 / 独立黄铜钴蓝按钮触发（拥有任意科技遗物即解锁） */
+  public triggerTechSkill(): void {
+    if (this.phase !== 'playing' || !TechSystem.hasAnyTechRelic(this.player.upgrades)) return;
+    if (this.techSkillCd > 0) {
+      this.techSkillBuffer = GameEngine.SKILL_BUFFER_WINDOW;
+      return;
+    }
+    this.techSkillBuffer = 0;
+    this.executeTechSkill();
+  }
+
+  private executeTechSkill(): void {
+    if (this.phase !== 'playing' || this.techSkillCd > 0) return;
+    const u = this.player.upgrades;
+    if (!TechSystem.hasAnyTechRelic(u)) return;
+    this.hitStopUntilMs = 0;
+    const overclockLv = u.overclock_core ?? 0;
+    const cdMult = Math.pow(0.7, overclockLv);
+    this.techSkillCd = Math.max(2.5, GameEngine.TECH_SKILL_COOLDOWN * cdMult);
+    this.vibrate(20);
+
+    const room = this.getCurrentRoom();
+    const hw = Math.max(80, room.width / 2 - 44);
+    const hh = Math.max(80, room.height / 2 - 44);
+    const triggered = this.techSystem.triggerActiveTechPulse(
+      this.player.x,
+      this.player.y,
+      this.player.aimAngle,
+      this.getHeroConfig().baseDamage * this.getDamageMultiplier(),
+      {
+        pylon: u.tesla_pylon ?? 0,
+        rail: u.rail_capacitor ?? 0,
+        gravity: u.gravity_well ?? 0,
+        emp: u.emp_pulse ?? 0,
+        drone: u.drone_turret ?? 0,
+        overclock: overclockLv
+      },
+      this.enemies,
+      this.enemyProjectiles,
+      (x, y) => ({
+        x: Math.max(-hw, Math.min(hw, x)),
+        y: Math.max(-hh, Math.min(hh, y))
+      }),
+      (e, dmg) => this.damageEnemy(e, dmg, this.player.x, this.player.y, 190)
+    );
+    this.sound.playNova();
+    this.addShake(0.14, 3.8);
+    this.spawnParticles(this.player.x, this.player.y, '#7bf5ff', 16, 175);
+    const label = triggered.length > 0 ? `禁械脉冲 · ${triggered[0]}!` : '逆星脉冲!';
+    this.spawnFloatingText(this.player.x, this.player.y - 46, label, '#7bf5ff', 1.15);
     this.emitHud();
   }
 
@@ -1046,6 +1155,10 @@ export class GameEngine {
     this.heroSkillCd = 0;
     this.dashTimer = 0;
     this.catSkillCd = 0;
+    this.techSkillCd = 0;
+    this.heroSkillBuffer = 0;
+    this.catSkillBuffer = 0;
+    this.techSkillBuffer = 0;
     this.roomDamaged = false;
     this.techSystem.reset();
     this.roomTimer = 0;
@@ -1351,6 +1464,10 @@ export class GameEngine {
     this.heroSkillCd = 0;
     this.dashTimer = 0;
     this.catSkillCd = 0;
+    this.techSkillCd = 0;
+    this.heroSkillBuffer = 0;
+    this.catSkillBuffer = 0;
+    this.techSkillBuffer = 0;
     this.moonSealUsed = false;
     this.techSystem.reset();
     this.echoBellTimer = 0;
@@ -1473,15 +1590,25 @@ export class GameEngine {
     this.camOffsetY = Math.round((topPad - bottomPad) * 0.5);
   }
 
+  private getActiveDpr(): number {
+    if (this.webglStage) {
+      return this.webglStage.getTargetResolution();
+    }
+    return Math.min(window.devicePixelRatio || 1, 2);
+  }
+
   private handleResize(): void {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = this.getActiveDpr();
     const vv = window.visualViewport;
     this.viewW = Math.round(vv?.width || window.innerWidth);
     this.viewH = Math.round(vv?.height || window.innerHeight);
     this.updateWorldScale();
 
-    this.canvas.width = Math.floor(this.viewW * dpr);
-    this.canvas.height = Math.floor(this.viewH * dpr);
+    this.currentDpr = dpr;
+    this.canvas.width = Math.max(1, Math.round(this.viewW * dpr));
+    this.canvas.height = Math.max(1, Math.round(this.viewH * dpr));
+    this.canvas.style.width = `${this.viewW}px`;
+    this.canvas.style.height = `${this.viewH}px`;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.ctx.imageSmoothingEnabled = false;
     this.webglStage?.resize(this.viewW, this.viewH);
@@ -1494,7 +1621,12 @@ export class GameEngine {
       KeyS: 's',
       KeyD: 'd',
       KeyE: 'e',
+      KeyQ: 'q',
+      KeyF: 'f',
       KeyP: 'p',
+      KeyR: 'r',
+      ShiftLeft: 'shift',
+      ShiftRight: 'shift',
       Space: ' ',
       ArrowUp: 'arrowup',
       ArrowDown: 'arrowdown',
@@ -1526,13 +1658,17 @@ export class GameEngine {
         this.activateLobbySpot(this.currentLobbyPrompt.spotId);
       }
     } else if (key === ' ' && this.phase === 'playing') {
-      // 猫扑技能
+      // 猫扑技能（过滤长按重复事件，绝不干扰 WASD 移动）
       e.preventDefault();
-      this.triggerCatPounce();
+      if (!e.repeat) this.triggerCatPounce();
     } else if (key === 'shift' && this.phase === 'playing') {
       // 英雄专属主动技能
       e.preventDefault();
-      this.triggerHeroSkill();
+      if (!e.repeat) this.triggerHeroSkill();
+    } else if (key === 'q' && this.phase === 'playing') {
+      // 禁械科技主动技能
+      e.preventDefault();
+      if (!e.repeat) this.triggerTechSkill();
     }
   };
 
@@ -1760,8 +1896,8 @@ export class GameEngine {
       (u.vitality ?? 0) * 0.03 -
       (u.cat_collar ?? 0) * 0.04;
     const poisonSlow = this.playerInPoison ? 0.72 : 1;
-    // 守誓举盾期间移动减半
-    const guardSlow = this.heroGuardTimer > 0 ? 0.5 : 1;
+    // 守誓举盾期间适度减速，保持边走边挡的流畅衔接
+    const guardSlow = this.heroGuardTimer > 0 ? 0.72 : 1;
     const val = this.player.baseMoveSpeed * metaSpeed * Math.max(0.55, mult) * poisonSlow * guardSlow;
     return Number.isFinite(val) ? val : 195;
   }
@@ -1993,6 +2129,8 @@ export class GameEngine {
     this.player.skillCooldown = this.heroSkillCd;
     this.catSkillCd = Math.max(0, this.catSkillCd - dt);
     this.player.catSkillCooldown = this.catSkillCd;
+    this.techSkillCd = Math.max(0, this.techSkillCd - dt);
+    this.consumeBufferedSkills();
     if (this.heroGuardTimer > 0) this.heroGuardTimer = Math.max(0, this.heroGuardTimer - dt);
     if (this.dashTimer > 0) this.dashTimer = Math.max(0, this.dashTimer - dt);
     if (this.echoBellTimer > 0) this.echoBellTimer = Math.max(0, this.echoBellTimer - dt);
@@ -5309,14 +5447,14 @@ export class GameEngine {
     if (tier === 'medium') {
       this.addTrauma(0.34);
       applyPunch(6.5);
-      this.hitZoom = Math.min(0.036, Math.max(this.hitZoom, 0.018 * shakeMult));
+      this.hitZoom = Math.min(0.016, Math.max(this.hitZoom, 0.009 * shakeMult));
       this.addHitStop(0.044);
       if (color) this.spawnParticles(x, y, color, 8, 130);
       return;
     }
     this.addTrauma(0.64);
     applyPunch(9.5);
-    this.hitZoom = Math.min(0.045, Math.max(this.hitZoom, 0.032 * shakeMult));
+    this.hitZoom = Math.min(0.022, Math.max(this.hitZoom, 0.015 * shakeMult));
     this.addHitStop(0.082);
     if (color) this.spawnParticles(x, y, color, 14, 175);
   }
@@ -5444,6 +5582,12 @@ export class GameEngine {
         maxCooldown: this.getHeroConfig().skillCooldown
       },
       catSkill: { name: '猫扑', cooldown: this.catSkillCd, maxCooldown: GameEngine.CAT_SKILL_COOLDOWN },
+      techSkill: {
+        active: TechSystem.hasAnyTechRelic(this.player.upgrades),
+        name: '禁械脉冲',
+        cooldown: this.techSkillCd,
+        maxCooldown: Math.max(2.5, GameEngine.TECH_SKILL_COOLDOWN * Math.pow(0.7, this.player.upgrades.overclock_core ?? 0))
+      },
       roomObjective: this.getRoomObjectiveHudText(),
       synergies: SYNERGY_CONFIGS.filter((s) => this.activeSynergyIds.includes(s.id)).map((s) => s.name),
       stageModifier: this.stageModifier?.name ?? null,
@@ -5464,12 +5608,18 @@ export class GameEngine {
 
   // === 房间地牢渲染 ===
   private render(): void {
+    const targetDpr = this.getActiveDpr();
+    if (Math.abs(targetDpr - this.currentDpr) > 0.01) {
+      this.handleResize();
+    }
+    this.ctx.setTransform(this.currentDpr, 0, 0, this.currentDpr, 0, 0);
+    this.ctx.imageSmoothingEnabled = false;
+
     if (this.phase === 'lobby') {
       this.renderLobby();
       return;
     }
     const ctx = this.ctx;
-    ctx.imageSmoothingEnabled = false;
 
     const theme = this.stage.theme;
     const wallPal = THEME_WALL_PALETTES[theme];
@@ -5487,7 +5637,7 @@ export class GameEngine {
     const effectiveScale = this.worldScale * (1 + this.hitZoom);
 
     ctx.save();
-    ctx.translate(this.viewW / 2, this.viewH / 2 + this.camOffsetY);
+    ctx.translate(Math.round(this.viewW / 2), Math.round(this.viewH / 2 + this.camOffsetY));
     ctx.scale(effectiveScale, effectiveScale);
     ctx.translate(Math.round(-this.camX + shakeX), Math.round(-this.camY + shakeY));
 
@@ -5526,7 +5676,7 @@ export class GameEngine {
 
     // 2. 起点房操作指引符文（深邃半透明背板确保石砖上清晰可读；移动端触屏隐藏）
     if (room.type === 'start' && !this.isTouchOrCompactViewport()) {
-      const hintText = 'WASD 移动 · 方向键/鼠标 射击 · 空格 猫扑 · Shift/右键 技能';
+      const hintText = 'WASD 移动 · 方向键/鼠标 射击 · 空格 猫扑 · Shift/右键 技能 · Q 禁械技';
       ctx.save();
       ctx.font = '700 11.5px "Noto Sans SC", sans-serif';
       ctx.textAlign = 'center';
@@ -6311,7 +6461,7 @@ export class GameEngine {
 
     // 14.8 主角周身柔和暖琥珀提灯/烛光光晕 + 主题专属飘浮氛围粒子（A+C 氛围签名）
     ctx.save();
-    ctx.translate(this.viewW / 2, this.viewH / 2 + this.camOffsetY);
+    ctx.translate(Math.round(this.viewW / 2), Math.round(this.viewH / 2 + this.camOffsetY));
     ctx.scale(effectiveScale, effectiveScale);
     ctx.translate(Math.round(-this.camX + shakeX), Math.round(-this.camY + shakeY));
     const lanternFlicker = 1 + Math.sin(nowSec * 6.5) * 0.03 + Math.sin(nowSec * 13.7) * 0.015;
