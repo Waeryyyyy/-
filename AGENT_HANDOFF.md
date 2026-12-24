@@ -1,6 +1,7 @@
 # 《暗夜星烬 · Ember Survivors》Agent 协作对接文档
 
-> 最后更新：2026-12-23（基于最新提交 `dd3e745`：V3 `plinkfx` 温润音效与四场景配乐 + 9 套真像素精灵图集 + 营地/猫窝独立渲染器 + 确定性种子 + 8 组协同）
+> 最后更新：2026-12-24（基于最新提交 `4fe7123`：V5.0「群星归位 · 克苏鲁降临」主线与奇点黑洞重制完成）
+> **整合推进路线与双线分工大纲**：请先阅读 [ROADMAP_SYNC.md](./ROADMAP_SYNC.md)（R1~R7 批次排期、验收标准；**自 R1 起 Gemini 桌面端负责主力代码施工与美术出图，Antigravity 负责架构把关、审查验收、构建测试与同步推送**）。
 > 交流与注释规范：简体中文（代码标识符保持标准英文命名，注释与文档使用简体中文）
 > 线上地址（GitHub Pages）：`https://waeryyyyy.github.io/-/`
 > GitHub 仓库：`https://github.com/Waeryyyyy/-.git`（`main` 分支）
