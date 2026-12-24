@@ -211,13 +211,17 @@ export class GameEngine {
     { x: 285, y: 75, flash: 0, wobble: 0 },
     { x: 285, y: 185, flash: 0, wobble: 0 }
   ];
-  // 角色灵动动画瞬态（持械瞄准、射击后坐力、交替挥砍方向与火花）
+  // 角色灵动动画瞬态（持械瞄准、射击后坐力、攻击相位、丝滑转身缩放、蓄能炮发射冲击）
   private heroRecoil = 0;
   private heroSwingSign = 1;
   private heroMuzzleFlash = 0;
   private heroMuzzleAngle = 0;
   private heroAimActive = false;
   private mouseAimActive = false;
+  private heroFacingScale = 1;
+  private heroAttackAnim = 0;
+  private readonly heroAttackMax = 0.18;
+  private heroRailReleaseFlash = 0;
 
   // 关卡与对局状态
   private stage!: StageData;
@@ -2177,13 +2181,41 @@ export class GameEngine {
     return this.player.basePickupRadius * (1 + (this.player.upgrades.magnet ?? 0) * 0.35);
   }
 
+  /** 统一更新角色动作衰减与转身弹性恢复（严格回归 1.0 不糊像素） */
+  private updateHeroAnimTimers(dt: number): void {
+    if (this.heroRecoil > 0) this.heroRecoil = Math.max(0, this.heroRecoil - dt * 5.8);
+    if (this.heroMuzzleFlash > 0) this.heroMuzzleFlash = Math.max(0, this.heroMuzzleFlash - dt);
+    if (this.heroAttackAnim > 0) {
+      this.heroAttackAnim = Math.max(0, this.heroAttackAnim - dt / this.heroAttackMax);
+    }
+    if (this.heroRailReleaseFlash > 0) {
+      this.heroRailReleaseFlash = Math.max(0, this.heroRailReleaseFlash - dt / 0.24);
+    }
+    if (this.heroFacingScale < 1) {
+      this.heroFacingScale = Math.min(1, this.heroFacingScale + dt / 0.1);
+      if (this.heroFacingScale > 0.995) this.heroFacingScale = 1;
+    }
+  }
+
+  /** 切换水平面向时触发轻量转身弹性过渡，避免单帧生硬翻转 */
+  private setHeroFacing(nextFacing: 1 | -1): void {
+    if (this.player.facing !== nextFacing) {
+      this.player.facing = nextFacing;
+      this.heroFacingScale = 0.35;
+    }
+  }
+
+  /** 当前是否由瞄准/开火/蓄力接管角色面向（此时禁止移动覆盖面向） */
+  private isAimControllingFacing(): boolean {
+    return this.isPlayerFiringNow || this.railCharging || this.heroAimActive;
+  }
+
   // === 营地大厅逻辑（自由走动、试射木桩、交互设施）===
   private updateLobby(dt: number): void {
     if (this.lobbyPortalCooldown > 0) {
       this.lobbyPortalCooldown = Math.max(0, this.lobbyPortalCooldown - dt);
     }
-    if (this.heroRecoil > 0) this.heroRecoil = Math.max(0, this.heroRecoil - dt * 5.8);
-    if (this.heroMuzzleFlash > 0) this.heroMuzzleFlash = Math.max(0, this.heroMuzzleFlash - dt);
+    this.updateHeroAnimTimers(dt);
 
     this.updatePlayer(dt);
     this.updateManualShooting(dt);
@@ -2390,8 +2422,7 @@ export class GameEngine {
     if (this.portalArmTimer > 0) this.portalArmTimer = Math.max(0, this.portalArmTimer - dt);
     if (this.roomTransitionGrace > 0) this.roomTransitionGrace = Math.max(0, this.roomTransitionGrace - dt);
     if (this.eventCooldown > 0) this.eventCooldown = Math.max(0, this.eventCooldown - dt);
-    if (this.heroRecoil > 0) this.heroRecoil = Math.max(0, this.heroRecoil - dt * 5.8);
-    if (this.heroMuzzleFlash > 0) this.heroMuzzleFlash = Math.max(0, this.heroMuzzleFlash - dt);
+    this.updateHeroAnimTimers(dt);
     if ((this.player.hurtRageTimer ?? 0) > 0) {
       this.player.hurtRageTimer = Math.max(0, (this.player.hurtRageTimer ?? 0) - dt);
     }
@@ -2544,8 +2575,18 @@ export class GameEngine {
       this.player.vy = ny * moveSpeed;
       this.player.x += this.player.vx * dt;
       this.player.y += this.player.vy * dt;
-      if (Math.abs(nx) > 0.1) {
-        this.player.facing = nx >= 0 ? 1 : -1;
+      // 智能面向优先级：未主动攻击/蓄力/鼠标瞄准时，面向与脚底箭头平滑跟随走位方向
+      if (!this.isAimControllingFacing()) {
+        if (Math.abs(nx) > 0.1) {
+          this.setHeroFacing(nx >= 0 ? 1 : -1);
+        }
+        const moveAngle = Math.atan2(ny, nx);
+        const angleDiff = Math.atan2(
+          Math.sin(moveAngle - this.player.aimAngle),
+          Math.cos(moveAngle - this.player.aimAngle)
+        );
+        const turnLerp = 1 - Math.exp(-14 * dt);
+        this.player.aimAngle += angleDiff * turnLerp;
       }
       this.player.animTimer += dt * 8;
 
@@ -3592,8 +3633,9 @@ export class GameEngine {
           this.isPlayerFiringNow = true;
           this.heroAimActive = true;
           this.player.aimAngle = Math.atan2(dy, dx);
-          if (Math.abs(Math.cos(this.player.aimAngle)) > 0.25) {
-            this.player.facing = Math.cos(this.player.aimAngle) >= 0 ? 1 : -1;
+          const hoverCos = Math.cos(this.player.aimAngle);
+          if (Math.abs(hoverCos) > 0.14) {
+            this.setHeroFacing(hoverCos >= 0 ? 1 : -1);
           }
           return;
         }
@@ -3605,8 +3647,8 @@ export class GameEngine {
     this.isPlayerFiringNow = true;
     this.heroAimActive = true;
     const cos = Math.cos(this.player.aimAngle);
-    if (Math.abs(cos) > 0.15) {
-      this.player.facing = cos >= 0 ? 1 : -1;
+    if (Math.abs(cos) > 0.14) {
+      this.setHeroFacing(cos >= 0 ? 1 : -1);
     }
 
     if (hasRail) {
@@ -3692,7 +3734,9 @@ export class GameEngine {
       }
     }
 
-    this.heroRecoil = res.overcharged ? 1.0 : 0.72;
+    this.heroRecoil = res.overcharged ? 1.0 : 0.76;
+    this.heroAttackAnim = 1;
+    this.heroRailReleaseFlash = res.overcharged ? 1.0 : 0.72;
     this.heroMuzzleFlash = res.overcharged ? 0.14 : 0.09;
     this.heroMuzzleAngle = baseAngle;
     this.sound.playLightning();
@@ -3826,6 +3870,7 @@ export class GameEngine {
     }
 
     this.heroRecoil = 1;
+    this.heroAttackAnim = 1;
     this.heroSwingSign *= -1;
     this.heroMuzzleFlash = 0.085;
     this.heroMuzzleAngle = baseAngle;
@@ -6698,7 +6743,11 @@ export class GameEngine {
       scale: 2.45,
       nowSec,
       showRing: true,
-      ringColor: (this.player.hurtRageTimer ?? 0) > 0 ? 'rgba(255, 71, 105, 0.85)' : 'rgba(123, 245, 255, 0.35)'
+      ringColor: (this.player.hurtRageTimer ?? 0) > 0 ? 'rgba(255, 71, 105, 0.85)' : 'rgba(123, 245, 255, 0.35)',
+      facingScale: this.heroFacingScale,
+      attackAnim: this.heroAttackAnim,
+      railCharge: (this.player.upgrades.rail_capacitor ?? 0) > 0 && this.railCharging ? this.techSystem.railCharge : 0,
+      railReleaseFlash: this.heroRailReleaseFlash
     });
     // 10.05 电磁蓄能炮实时蓄力瞄准引导线（含墙壁折射预览）
     if ((this.player.upgrades.rail_capacitor ?? 0) > 0 && this.techSystem.railCharge > 0.02) {
@@ -9378,6 +9427,148 @@ export class GameEngine {
     ctx.restore();
   }
 
+  /** 职业差异化攻击特效 + 蓄能炮发射冲击（支持按朝向分前后纵深层级绘制） */
+  private renderHeroAttackFx(
+    ctx: CanvasRenderingContext2D,
+    drawX: number,
+    drawY: number,
+    heroId: HeroConfig['id'],
+    muzzleAngle: number,
+    muzzleFlash: number,
+    attackAnim: number,
+    swingSign: number,
+    railReleaseFlash: number,
+    scaleRatio: number
+  ): void {
+    const cosA = Math.cos(muzzleAngle);
+    const sinA = Math.sin(muzzleAngle);
+    const fx = drawX + cosA * 27 * scaleRatio;
+    const fy = drawY + sinA * 20 * scaleRatio - 2 * scaleRatio;
+
+    // 1. 蓄能炮发射瞬间：方向性冲击环 + 高亮十字星芒
+    if (railReleaseFlash > 0.04) {
+      const p = 1 - railReleaseFlash;
+      ctx.save();
+      ctx.translate(Math.round(fx), Math.round(fy));
+      ctx.rotate(muzzleAngle);
+      ctx.globalAlpha = railReleaseFlash * 0.9;
+      ctx.strokeStyle = '#92f8ff';
+      ctx.lineWidth = Math.max(1.5, 3.2 * railReleaseFlash);
+      ctx.beginPath();
+      ctx.ellipse(
+        (2 + p * 8) * scaleRatio,
+        0,
+        (4 + p * 7) * scaleRatio,
+        (11 + p * 15) * scaleRatio,
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.stroke();
+      const starLong = (18 + railReleaseFlash * 16) * scaleRatio;
+      const starWide = (7 + railReleaseFlash * 8) * scaleRatio;
+      ctx.fillStyle = '#e8feff';
+      ctx.beginPath();
+      ctx.moveTo(-starLong * 0.35, 0);
+      ctx.lineTo(0, -2.6 * scaleRatio);
+      ctx.lineTo(starLong, 0);
+      ctx.lineTo(0, 2.6 * scaleRatio);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(0, -starWide);
+      ctx.lineTo(2.4 * scaleRatio, 0);
+      ctx.lineTo(0, starWide);
+      ctx.lineTo(-2.4 * scaleRatio, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // 2. 职业差异化近身攻击动势表现
+    if (attackAnim > 0.05) {
+      const progress = 1 - attackAnim;
+      if (heroId === 'knight') {
+        // 骑士挥砍：精致锐利的近身残影剑弧闪光
+        const sweepStart = muzzleAngle - swingSign * (0.95 - progress * 0.35);
+        const sweepEnd = muzzleAngle + swingSign * (0.55 + progress * 0.55);
+        const anticlockwise = swingSign < 0;
+        const arcR = (26 + progress * 7) * scaleRatio;
+        ctx.save();
+        ctx.translate(
+          Math.round(drawX + cosA * 5 * scaleRatio),
+          Math.round(drawY + sinA * 4 * scaleRatio - 2 * scaleRatio)
+        );
+        ctx.lineCap = 'round';
+        ctx.globalAlpha = attackAnim * 0.42;
+        ctx.strokeStyle = '#7bf5ff';
+        ctx.lineWidth = (7.5 * attackAnim + 1.5) * scaleRatio;
+        ctx.beginPath();
+        ctx.arc(0, 0, arcR, sweepStart, sweepEnd, anticlockwise);
+        ctx.stroke();
+        ctx.globalAlpha = attackAnim * 0.92;
+        ctx.strokeStyle = '#f4feff';
+        ctx.lineWidth = Math.max(1.5, 2.8 * attackAnim * scaleRatio);
+        ctx.beginPath();
+        ctx.arc(0, 0, arcR + 1.5 * scaleRatio, sweepStart, sweepEnd, anticlockwise);
+        ctx.stroke();
+        ctx.restore();
+      } else if (heroId === 'ranger') {
+        // 游侠拉弓连射：弓弦震颤气浪尾迹 + 锐利十字星芒
+        ctx.save();
+        ctx.translate(Math.round(fx), Math.round(fy));
+        ctx.rotate(muzzleAngle);
+        ctx.globalAlpha = attackAnim * 0.85;
+        ctx.strokeStyle = '#9efcd8';
+        ctx.lineWidth = Math.max(1.2, 2.2 * attackAnim);
+        ctx.beginPath();
+        ctx.arc(-4 * scaleRatio, 0, (8 + progress * 8) * scaleRatio, -0.78, 0.78);
+        ctx.stroke();
+        const arm = (7 + attackAnim * 9) * scaleRatio;
+        ctx.fillStyle = '#eafff5';
+        ctx.fillRect(-arm * 0.4, -1.2 * scaleRatio, arm * 1.4, 2.4 * scaleRatio);
+        ctx.fillRect(-1.2 * scaleRatio, -arm * 0.65, 2.4 * scaleRatio, arm * 1.3);
+        ctx.restore();
+      } else if (heroId === 'mage') {
+        // 法师奥术施法：朝 aimAngle 前方浮现短暂扩张淡出的小型星环法印脉冲
+        const ringR = (7 + progress * 13) * scaleRatio;
+        ctx.save();
+        ctx.translate(Math.round(fx), Math.round(fy));
+        ctx.rotate(muzzleAngle + progress * 0.9);
+        ctx.globalAlpha = attackAnim * 0.86;
+        ctx.strokeStyle = '#8fe6e8';
+        ctx.lineWidth = Math.max(1.2, 2.2 * attackAnim);
+        ctx.beginPath();
+        ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#e8feff';
+        ctx.lineWidth = 1.2;
+        const rIn = ringR * 0.72;
+        ctx.beginPath();
+        ctx.moveTo(-rIn, 0);
+        ctx.lineTo(rIn, 0);
+        ctx.moveTo(0, -rIn);
+        ctx.lineTo(0, rIn);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 3. 开火瞬间极简利落的枪口星光点缀
+    if (muzzleFlash > 0) {
+      ctx.save();
+      ctx.translate(Math.round(fx), Math.round(fy));
+      ctx.fillStyle = heroId === 'mage' ? '#8fe6e8' : '#ffe6a3';
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(2, 5.5 * (muzzleFlash / 0.085) * scaleRatio), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-2, -2, 4, 4);
+      ctx.restore();
+    }
+  }
+
   private renderHeroEntity(
     ctx: CanvasRenderingContext2D,
     opts: {
@@ -9399,6 +9590,10 @@ export class GameEngine {
       nowSec: number;
       showRing?: boolean;
       ringColor?: string;
+      facingScale?: number;
+      attackAnim?: number;
+      railCharge?: number;
+      railReleaseFlash?: number;
     }
   ): void {
     const scaleRatio = opts.scale / 2.45;
@@ -9406,24 +9601,111 @@ export class GameEngine {
     const isMoving = speed > 5;
     const heroFrame = ((Math.floor(opts.animTimer) % 2) + 2) % 2;
 
-    // 呼吸与跨步小跃动 + 前倾角度
+    const facingScale = opts.facingScale ?? 1;
+    const atk = Math.max(0, Math.min(1, opts.attackAnim ?? 0));
+    const railCharge = Math.max(0, Math.min(1, opts.railCharge ?? 0));
+    const railRel = Math.max(0, Math.min(1, opts.railReleaseFlash ?? 0));
+
+    const aimCos = Math.cos(opts.aimAngle);
+    const aimSin = Math.sin(opts.aimAngle);
+    const isUpAim = aimSin < -0.52;
+    const isDownAim = aimSin > 0.52;
+
+    // 顺向冲刺 vs 倒步撤射体态区分
+    const strafeDot = isMoving ? (opts.vx * aimCos + opts.vy * aimSin) / speed : 0;
+    const isForwardSprint = isMoving && strafeDot > 0.45;
+    const isBackpedal = isMoving && strafeDot < -0.45;
+
+    // 呼吸与跨步小跃动 + 前倾/后仰角度
     const breath = Math.sin(opts.nowSec * 3.4 + opts.x * 0.02);
     const stride = isMoving ? Math.sin(opts.animTimer * 2.1) : 0;
-    const heroBob = isMoving
-      ? -Math.abs(Math.sin(opts.animTimer * 2.1)) * 4 * scaleRatio
+    const bobAmp = isBackpedal ? 2.85 : isForwardSprint ? 4.35 : 4.0;
+    let heroBob = isMoving
+      ? -Math.abs(Math.sin(opts.animTimer * 2.1)) * bobAmp * scaleRatio
       : breath * 1.3 * scaleRatio;
-    const lean = isMoving ? Math.max(-0.12, Math.min(0.12, opts.vx / 1600)) : 0;
-    const heroTilt = lean + (isMoving ? stride * 0.045 : 0);
-    const squashBase = isMoving ? Math.sin(opts.animTimer * 4.2) * 0.055 : breath * 0.022;
-    const recoilSquash = opts.recoil * 0.08;
-    const heroSquashX = 1 + squashBase + recoilSquash;
-    const heroSquashY = 1 - squashBase - recoilSquash * 0.8;
 
-    // 开火瞬间的身体微幅后坐力
-    const kickX = opts.recoil > 0 ? -Math.cos(opts.aimAngle) * opts.recoil * 3.2 * scaleRatio : 0;
-    const kickY = opts.recoil > 0 ? -Math.sin(opts.aimAngle) * opts.recoil * 2.2 * scaleRatio : 0;
-    const drawX = opts.x + kickX;
-    const drawY = opts.y + heroBob + kickY;
+    const moveLean = isMoving ? Math.max(-0.12, Math.min(0.12, opts.vx / 1600)) : 0;
+    const strafeLean = isForwardSprint
+      ? aimCos * 0.068
+      : isBackpedal
+        ? -aimCos * 0.055
+        : 0;
+    let heroTilt = moveLean + strafeLean + (isMoving ? stride * (isBackpedal ? 0.032 : 0.048) : 0);
+
+    const squashBase = isMoving ? Math.sin(opts.animTimer * 4.2) * (isBackpedal ? 0.04 : 0.055) : breath * 0.022;
+    let heroSquashX = 1 + squashBase + opts.recoil * 0.06;
+    let heroSquashY = 1 - squashBase - opts.recoil * 0.05;
+
+    // 攻击动作相位（起势 -> 发力 -> 回弹）与职业差异化肢体动势
+    let offsetX = opts.recoil > 0 ? -aimCos * opts.recoil * 2.6 * scaleRatio : 0;
+    let offsetY = opts.recoil > 0 ? -aimSin * opts.recoil * 1.8 * scaleRatio : 0;
+
+    if (atk > 0.01 && railRel <= 0.04) {
+      const p = 1 - atk;
+      const lungePulse = Math.sin(Math.min(1, p * 2.4) * Math.PI) * atk;
+      const pop = Math.pow(atk, 1.45);
+      if (opts.hero.id === 'knight') {
+        // 骑士：前扑垫步 (+4~6px) + 腰肩交替扭转倾斜
+        offsetX += aimCos * lungePulse * 5.6 * scaleRatio;
+        offsetY += aimSin * lungePulse * 4.2 * scaleRatio;
+        heroTilt += opts.swingSign * pop * 0.17;
+        heroSquashX += pop * 0.07;
+        heroSquashY -= pop * 0.05;
+      } else if (opts.hero.id === 'ranger') {
+        // 游侠：肩部快速后仰压缩 + 纵向弹回
+        offsetX -= aimCos * pop * 3.2 * scaleRatio;
+        offsetY -= aimSin * pop * 2.0 * scaleRatio;
+        heroTilt -= opts.facing * pop * 0.1;
+        heroSquashX -= pop * 0.09;
+        heroSquashY += pop * 0.11;
+      } else if (opts.hero.id === 'mage') {
+        // 法师：施法瞬间微悬浮抬升 (-4px) + 法袍柔倾
+        heroBob -= Math.sin(atk * Math.PI) * 4.2 * scaleRatio;
+        heroTilt += aimCos * pop * 0.09;
+        heroSquashX -= pop * 0.04;
+        heroSquashY += pop * 0.07;
+      }
+    }
+
+    // 蓄能炮专属蓄力压低重心、后撤蓄势与高频微抖颤
+    if (railCharge > 0.04) {
+      const brace = railCharge * 5.8 * scaleRatio;
+      const tremorAmp = railCharge > 0.35 ? ((railCharge - 0.35) / 0.65) * 1.65 * scaleRatio : 0;
+      const tremorX = Math.sin(opts.nowSec * 64) * tremorAmp;
+      const tremorY = Math.cos(opts.nowSec * 79) * tremorAmp * 0.75;
+      offsetX += -aimCos * brace + tremorX;
+      offsetY += -aimSin * brace * 0.8 + railCharge * 2.8 * scaleRatio + tremorY;
+      heroSquashX += railCharge * 0.09;
+      heroSquashY -= railCharge * 0.085;
+      heroTilt -= opts.facing * railCharge * 0.07;
+    }
+
+    // 蓄能炮释放瞬间剧烈后坐回弹
+    if (railRel > 0.02) {
+      const kick = Math.pow(railRel, 1.3) * 6.5 * scaleRatio;
+      offsetX -= aimCos * kick;
+      offsetY -= aimSin * kick * 0.8;
+      heroSquashX += railRel * 0.12;
+      heroSquashY -= railRel * 0.1;
+      heroTilt -= opts.facing * railRel * 0.11;
+    }
+
+    // 上下纵深姿态微调（朝上微仰、朝下微俯前压）
+    if (opts.isAiming || atk > 0.05 || railCharge > 0.04) {
+      if (isUpAim) {
+        heroTilt -= opts.facing * 0.05;
+        offsetY -= 1.4 * scaleRatio;
+      } else if (isDownAim) {
+        heroTilt += opts.facing * 0.055;
+        offsetY += 1.8 * scaleRatio;
+      }
+    }
+
+    // 丝滑转身压扁缩放（平时严格 1.0 不糊像素）
+    heroSquashX *= facingScale;
+
+    const drawX = opts.x + offsetX;
+    const drawY = opts.y + heroBob + offsetY;
 
     if (opts.showRing) {
       ctx.strokeStyle = opts.ringColor ?? 'rgba(123, 245, 255, 0.35)';
@@ -9433,8 +9715,9 @@ export class GameEngine {
       ctx.stroke();
     }
 
-    // 随跳跃缩放的地面阴影
-    const shadowScale = isMoving ? Math.max(0.78, 1 - Math.abs(heroBob) * 0.04) : 1;
+    // 随跳跃与朝向纵深缩放的地面阴影
+    const shadowScale =
+      (isMoving ? Math.max(0.78, 1 - Math.abs(heroBob) * 0.04) : 1) * (isUpAim && opts.isAiming ? 0.9 : 1);
     ctx.fillStyle = 'rgba(10, 8, 18, 0.55)';
     ctx.beginPath();
     ctx.ellipse(
@@ -9448,9 +9731,26 @@ export class GameEngine {
     );
     ctx.fill();
 
+    // 朝上/斜上攻击时，将开火火花/法印/近身剑弧画在角色图集身后层级以呈现前后纵深
+    const fxBehindHero = isUpAim && isEntityAtlasId(opts.hero.id);
+    if (fxBehindHero) {
+      this.renderHeroAttackFx(
+        ctx,
+        drawX,
+        drawY,
+        opts.hero.id,
+        opts.muzzleAngle,
+        opts.muzzleFlash,
+        atk,
+        opts.swingSign,
+        railRel,
+        scaleRatio
+      );
+    }
+
     // 优先使用 52x52 真 4 帧古教团主角精灵图集（自带动态披风与专属剑/弓/提灯法杖）
     const heroFrameIdx: 0 | 1 | 2 | 3 =
-      opts.recoil > 0.08 || opts.muzzleFlash > 0
+      opts.recoil > 0.08 || opts.muzzleFlash > 0 || atk > 0.15 || railCharge > 0.18
         ? 3
         : isMoving
         ? (Math.floor(opts.animTimer * 1.45) % 2 === 0 ? 1 : 2)
@@ -9473,19 +9773,19 @@ export class GameEngine {
       );
 
     if (heroAtlasDrawn) {
-      // 保留开火瞬间极简利落的枪口/剑芒星光点缀
-      if (opts.muzzleFlash > 0) {
-        const fx = drawX + Math.cos(opts.muzzleAngle) * 28 * scaleRatio;
-        const fy = drawY + Math.sin(opts.muzzleAngle) * 20 * scaleRatio - 2 * scaleRatio;
-        ctx.save();
-        ctx.translate(Math.round(fx), Math.round(fy));
-        ctx.fillStyle = opts.hero.id === 'mage' ? '#8fe6e8' : '#ffe6a3';
-        ctx.beginPath();
-        ctx.arc(0, 0, Math.max(2, 6 * (opts.muzzleFlash / 0.08) * scaleRatio), 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(-2, -2, 4, 4);
-        ctx.restore();
+      if (!fxBehindHero) {
+        this.renderHeroAttackFx(
+          ctx,
+          drawX,
+          drawY,
+          opts.hero.id,
+          opts.muzzleAngle,
+          opts.muzzleFlash,
+          atk,
+          opts.swingSign,
+          railRel,
+          scaleRatio
+        );
       }
       return;
     }
@@ -9720,7 +10020,14 @@ export class GameEngine {
         this.renderDetailedWalls(ctx, roomW, roomH, wallPal, nowSec, skip),
       renderPixelFlame: (ctx, x, y, scale, nowSec, seed, variant) =>
         this.renderPixelFlame(ctx, x, y, scale, nowSec, seed, variant),
-      renderHeroEntity: (ctx, opts) => this.renderHeroEntity(ctx, opts),
+      renderHeroEntity: (ctx, opts) =>
+        this.renderHeroEntity(ctx, {
+          ...opts,
+          facingScale: this.heroFacingScale,
+          attackAnim: this.heroAttackAnim,
+          railCharge: (this.player.upgrades.rail_capacitor ?? 0) > 0 && this.railCharging ? this.techSystem.railCharge : 0,
+          railReleaseFlash: this.heroRailReleaseFlash
+        }),
       renderCatEntity: (ctx, opts) => this.renderCatEntity(ctx, opts),
       renderVirtualStick: (ctx, stick, dx, dy, label, knob, fill) =>
         this.renderVirtualStick(ctx, stick, dx, dy, label, knob, fill)

@@ -371,3 +371,21 @@ project/
   - 本批尚未完成内置浏览器自动实机截图抽检（留待用户本地双击实测禁械工坊、蓄能炮手感与脚底箭头观感）。
   - 蓄能炮 `multishot` + `ember_burst` 同时叠满时每束最多铺 5 段火带（如 3 束共 15 段），后续如实测偏花或偏强可加总上限（例如 8 段）。
   - 正式版上线前记得将 `TEST_UNLOCK_ALL_TECH` 改为 `false` 即可切换为严格图纸解锁制。
+
+### R2.6 角色生动攻击动作与智能面向系统（本地分支 `feat/r2.6-hero-anim-and-facing`，暂未推云，2026-12-24）
+- **Gemini 桌面端（Neon）主力施工（仅改 [GameEngine.ts](src/game/engine/GameEngine.ts)）**：
+  - **智能面向系统**：新增 `isAimControllingFacing()` 与 `setHeroFacing()`，彻底修复移动逻辑与射击逻辑互抢 `player.facing` 的问题；主动攻击 / 蓄力 / 鼠标瞄准时绝对服从 `aimAngle`（`|cos(aimAngle)| > 0.14` 防 90° 抽搐），纯走位与营地漫游时 `facing` 与脚底方向箭头通过最短角差插值平滑跟随移动方向。
+  - **丝滑转身与体态区分**：新增 `heroFacingScale`（转身瞬态置 `0.35`，约 `0.10s` 弹性回弹并严格回归 `1.0` 不糊像素）；依据 `strafeDot` 区分顺向冲刺前倾与倒步撤射后仰体态（颠簸幅度与倾斜度自适应）。
+  - **生动攻击动作与前后纵深**：新增 `heroAttackAnim`（`0.18s` 相位）、`heroRailReleaseFlash`（`0.24s` 过载发射冲击）与 `renderHeroAttackFx()`，保留 `52×52×4` 高清精灵图集不破像素，叠加：
+    - 骑士 `knight`：随 `swingSign` 交替前扑垫步（`+4~6px`）+ 腰肩扭转 + 近身残影剑弧闪光；
+    - 游侠 `ranger`：肩部快速后仰压缩与纵向弹回 + 弓弦震颤气浪与十字星芒；
+    - 法师 `mage`：施法微悬浮抬升（`-4px`）+ 法袍柔倾 + 前方星环法印脉冲；
+    - 蓄能炮 `rail_capacitor`：蓄力期微蹲后撤蓄势与渐强高频微颤，松手发射剧烈后坐与方向性冲击环；
+    - 上下纵深层级：`sin(aimAngle) < -0.52`（朝上/斜上）攻击火花/剑弧/法印画在角色图集身后，`> 0.52`（朝下/斜下）压低俯身画在身前。
+  - 营地大厅 `renderHeroEntity` 调用同步透传新可选状态（默认值安全兼容）。
+- **Antigravity Code Review 与验收结果**：
+  - 静态审查确认所有 `ctx.save()`/`ctx.restore()` 严格配对、无新增裸 `Math.random()`、`player.facing` 赋值全部经 `setHeroFacing()` 管控；`cua-driver` 会话已释放。
+  - `npx tsc --noEmit` / `node scripts/balance-sim.mjs` / `node scripts/check-dungeon-fairness.mjs` / `test_r25_rail_and_meta.mjs` / `test_r1_save.mjs`（6/6） / `check_single_syntax.mjs` 全部通过。
+  - `npm run build`（主包 `2,328.53 kB`）与 `npm run build:single`（[暗夜星烬-EmberSurvivors.html](dist-single/暗夜星烬-EmberSurvivors.html) `2721.93 KB`）均零报错通过。
+- **已知限制**：
+  - 尚未在内置浏览器做自动实机动画截图验收，建议用户双击本地单文件版体验三职业挥砍/拉弓/施法、倒步撤射与朝上/朝下纵深层级表现。
