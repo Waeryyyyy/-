@@ -499,7 +499,15 @@ export class PixiWebGLStage {
     this.texelArr[3] = isBalanced ? 0.0 : 1.0;
 
     if (this.vfxLayer && vfx) {
-      this.vfxLayer.update(vfx.particles, vfx.camera, vfx.theme, vfx.isCatDen, nowSec, vfx.emitters);
+      this.vfxLayer.update(
+        vfx.particles,
+        vfx.camera,
+        vfx.theme,
+        vfx.isCatDen,
+        nowSec,
+        vfx.emitters,
+        isBalanced
+      );
     }
 
     this.uniforms?.update();

@@ -246,7 +246,8 @@ export class PixiGpuVfxLayer {
     theme: string,
     isCatDen: boolean,
     nowSec: number,
-    emitters?: GpuEmitterPoint[]
+    emitters?: GpuEmitterPoint[],
+    balancedMode = false
   ): void {
     const dt = this.lastNowSec > 0 ? Math.min(0.05, Math.max(0, nowSec - this.lastNowSec)) : 0.016;
     this.lastNowSec = nowSec;
@@ -254,6 +255,9 @@ export class PixiGpuVfxLayer {
     const halfW = camera.viewW * 0.5;
     const halfH = camera.viewH * 0.5 + camera.camOffsetY;
     const scale = camera.scale;
+    const sparksPerEmitter = balancedMode ? 2 : SPARKS_PER_EMITTER;
+    const moteCap = balancedMode ? Math.floor(AMBIENT_MOTE_COUNT * 0.5) : AMBIENT_MOTE_COUNT;
+    const combatCap = balancedMode ? 180 : MAX_COMBAT_SPRITES;
 
     // 1. 更新世界坐标火盆/灯笼/星门 GPU 光晕 + 上升火星
     let haloUsed = 0;
@@ -280,7 +284,7 @@ export class PixiGpuVfxLayer {
         halo.visible = true;
 
         if (em.sparks) {
-          for (let s = 0; s < SPARKS_PER_EMITTER && sparkUsed < MAX_EMITTER_SPARKS; s++) {
+          for (let s = 0; s < sparksPerEmitter && sparkUsed < MAX_EMITTER_SPARKS; s++) {
             const cycle = ((nowSec * (0.48 + (s % 3) * 0.14) + seed * 0.37 + s * 0.21) % 1 + 1) % 1;
             const rise = cycle * (34 + (s % 3) * 14) * scale;
             const sway = Math.sin(nowSec * (3.2 + s) + seed + s * 1.9) * (6 + s * 2.2) * scale * cycle;
@@ -313,8 +317,13 @@ export class PixiGpuVfxLayer {
     const isFallingSnow = paletteKey === 'ossuary';
 
     for (let i = 0; i < AMBIENT_MOTE_COUNT; i++) {
-      const m = this.ambientMotes[i];
       const sp = this.ambientSprites[i];
+      if (i >= moteCap) {
+        sp.visible = false;
+        continue;
+      }
+      sp.visible = true;
+      const m = this.ambientMotes[i];
       const vy = isFallingSnow ? Math.abs(m.vy) * 1.15 : m.vy;
       m.nx = (m.nx + (m.vx + Math.sin(nowSec * 0.9 + m.phase) * 0.0045) * dt + 1) % 1;
       m.ny = (m.ny + vy * dt + 1) % 1;
@@ -334,7 +343,7 @@ export class PixiGpuVfxLayer {
 
     // 3. 战斗高能粒子（定向火花 / 斩击十字 / 冲击光环 / 重力余烬 / 加法光点）
     let used = 0;
-    for (let i = 0; i < particles.length && used < MAX_COMBAT_SPRITES; i++) {
+    for (let i = 0; i < particles.length && used < combatCap; i++) {
       const pt = particles[i];
       if (!PixiGpuVfxLayer.isGpuHandledParticle(pt)) continue;
 

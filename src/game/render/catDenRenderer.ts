@@ -7,7 +7,7 @@ const DOOR_HALF_WIDTH = 42;
 /**
  * 幻梦猫窝专属柔和粉彩墙体与地面色调（与冷板岩地牢形成极强温暖反差）
  */
-export const CAT_DEN_VOID_BG = '#2c1726';
+export const CAT_DEN_VOID_BG = '#261420';
 
 /**
  * 绘制蓬松多层粉色棉花糖云朵垫
@@ -414,10 +414,10 @@ export function renderCatDenFloorAndProps(ctx: CanvasRenderingContext2D, room: R
       const ix = Math.floor((x + hw) / tile);
       const iy = Math.floor((y + hh) / tile);
       const isAlt = (ix + iy) % 2 === 0;
-      ctx.fillStyle = isAlt ? '#f7dce5' : '#f2ccd9';
+      ctx.fillStyle = isAlt ? '#e8c4d1' : '#deb2c2';
       ctx.fillRect(x, y, Math.min(tile, hw - x), Math.min(tile, hh - y));
-      // 柔和圆点针脚
-      ctx.fillStyle = isAlt ? 'rgba(255, 255, 255, 0.45)' : 'rgba(214, 134, 162, 0.25)';
+      // 柔和圆点针脚（降低亮白反光，让白色小猫与拾取文字更清晰）
+      ctx.fillStyle = isAlt ? 'rgba(255, 244, 248, 0.24)' : 'rgba(196, 118, 146, 0.22)';
       ctx.fillRect(x + 19, y + 19, 3, 3);
     }
   }
