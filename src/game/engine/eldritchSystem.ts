@@ -221,7 +221,8 @@ export class EldritchSystem {
     roomW: number,
     roomH: number,
     onObeliskCleansed: (x: number, y: number) => void,
-    onGazeBlast: (x: number, y: number, radius: number, damage: number) => void
+    onGazeBlast: (x: number, y: number, radius: number, damage: number) => void,
+    rngFn: () => number = Math.random
   ): void {
     const ob = this.obelisk;
     if (ob) {
@@ -250,8 +251,8 @@ export class EldritchSystem {
         this.gazeCooldown = tier >= 3 ? 4.4 : 6.2;
         const hw = Math.max(80, roomW / 2 - 75);
         const hh = Math.max(80, roomH / 2 - 75);
-        const gx = Math.max(-hw, Math.min(hw, px + (Math.random() - 0.5) * 90));
-        const gy = Math.max(-hh, Math.min(hh, py + (Math.random() - 0.5) * 70));
+        const gx = Math.max(-hw, Math.min(hw, px + (rngFn() - 0.5) * 90));
+        const gy = Math.max(-hh, Math.min(hh, py + (rngFn() - 0.5) * 70));
         this.gazeZones.push({
           uid: this.uidSeq++,
           x: gx,

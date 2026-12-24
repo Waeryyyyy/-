@@ -262,9 +262,9 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
   const secretKey = takeSpecial();
   const shrineKey = takeSpecial();
 
-  const rooms: Record<string, RoomData> = {};
-  for (const [key, pos] of coords.entries()) {
-    const roomRng = stageRng.fork(`room:${key}`);
+  // 先构建房型映射表，便于首层邻门必战互换后统一生成尺寸/掩体/陷阱/目标
+  const typeMap = new Map<string, RoomType>();
+  for (const key of coords.keys()) {
     let type: RoomType = 'combat';
     if (key === roomKey(0, 0)) type = 'start';
     else if (key === bossKey) type = 'boss';
@@ -275,6 +275,36 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
     else if (key === secretKey) type = 'secret';
     else if (key === shrineKey) type = 'shrine';
     else if (key === cursedKey) type = 'cursed';
+    typeMap.set(key, type);
+  }
+
+  // 【首层邻门必战】：第 1 层确保起点 (0,0) 至少有 1 扇邻门直通 combat 房
+  if (stageNumber === 1) {
+    const startNeighborKeys = DIR_OFFSETS.map((d) => roomKey(d.dx, d.dy)).filter((k) => coords.has(k));
+    const hasCombatNeighbor = startNeighborKeys.some((k) => typeMap.get(k) === 'combat');
+    if (!hasCombatNeighbor && startNeighborKeys.length > 0) {
+      const swapNeighborKey =
+        startNeighborKeys.find((k) => {
+          const t = typeMap.get(k);
+          return t !== 'boss' && t !== 'treasure';
+        }) ?? startNeighborKeys.find((k) => typeMap.get(k) !== 'boss');
+
+      const farCombat = allOther
+        .filter((c) => typeMap.get(c.key) === 'combat')
+        .sort((a, b) => b.dist - a.dist || a.key.localeCompare(b.key))[0];
+
+      if (swapNeighborKey && farCombat) {
+        const oldNeighborType = typeMap.get(swapNeighborKey)!;
+        typeMap.set(swapNeighborKey, 'combat');
+        typeMap.set(farCombat.key, oldNeighborType);
+      }
+    }
+  }
+
+  const rooms: Record<string, RoomData> = {};
+  for (const [key, pos] of coords.entries()) {
+    const roomRng = stageRng.fork(`room:${key}`);
+    const type: RoomType = typeMap.get(key) ?? 'combat';
 
     let width = 760;
     let height = 520;
@@ -377,11 +407,59 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
     };
   }
 
+  // 【零钥匙路径兜底连通】：确保不穿过任何 locked 房即可从 (0,0) 抵达 Boss 房
+  const startKey = roomKey(0, 0);
+  const canReachBossWithoutKeys = (): boolean => {
+    const visited = new Set<string>([startKey]);
+    const bfsQueue: string[] = [startKey];
+    while (bfsQueue.length > 0) {
+      const curKey = bfsQueue.shift()!;
+      if (curKey === bossKey) return true;
+      const cur = rooms[curKey];
+      if (!cur) continue;
+      for (const d of DIR_OFFSETS) {
+        if (!cur.doors[d.dir]) continue;
+        const nk = roomKey(cur.gx + d.dx, cur.gy + d.dy);
+        const nr = rooms[nk];
+        if (!nr || visited.has(nk) || nr.locked) continue;
+        visited.add(nk);
+        bfsQueue.push(nk);
+      }
+    }
+    return false;
+  };
+
+  if (!canReachBossWithoutKeys()) {
+    // 沿最短路径找出阻断 Boss 房的上锁房并解锁，确保 100% 零钥匙可达
+    const parent = new Map<string, string | null>([[startKey, null]]);
+    const pathQueue: string[] = [startKey];
+    while (pathQueue.length > 0) {
+      const curKey = pathQueue.shift()!;
+      if (curKey === bossKey) break;
+      const cur = rooms[curKey];
+      if (!cur) continue;
+      for (const d of DIR_OFFSETS) {
+        if (!cur.doors[d.dir]) continue;
+        const nk = roomKey(cur.gx + d.dx, cur.gy + d.dy);
+        if (!rooms[nk] || parent.has(nk)) continue;
+        parent.set(nk, curKey);
+        pathQueue.push(nk);
+      }
+    }
+    let trace: string | null = bossKey;
+    while (trace) {
+      if (rooms[trace]?.locked) {
+        rooms[trace].locked = false;
+      }
+      trace = parent.get(trace) ?? null;
+    }
+  }
+
   return {
     stageNumber,
     theme: themeDef.id,
     stageName: `第 ${stageNumber} 层 · ${themeDef.title}`,
-    currentRoomKey: roomKey(0, 0),
+    currentRoomKey: startKey,
     seed: effectiveSeed,
     rooms
   };

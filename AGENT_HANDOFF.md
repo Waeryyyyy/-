@@ -325,4 +325,25 @@ project/
   - **修复单文件版双击黑屏致命 Bug**（[build-single.mjs](scripts/build-single.mjs)）：原 `finalHtml.replace(regex, string)` 遇到 PixiJS 压缩包内的 `$&` 特殊替换符，把 `<script type="module" src="/src/main.ts"></script>` 原样插进了 JS 代码内部引发 `SyntaxError: missing ) after argument list`；现已改为函数回调替换 + 打包后 `new vm.Script()` 强制语法校验 + 残留 `<script type="module"` 断言。
 - **已知留存问题（交 R2/R3 跟进）**：
   - `resumeSavedRun()` 中无尽模式 `if (this.endlessMode) this.rollStageModifier()` 续玩会重骰当层挑战规则，建议 R2 随 `seededRng.fork()` 一并固定；
-  - 已完成 `dist-single` `new vm.Script()` 语法校验、零外链静态审计与内存 `localStorage` 单元测试，待用户重新双击 [暗夜星烬-EmberSurvivors.html](dist-single/暗夜星烬-EmberSurvivors.html) 确认实机画面。
+  - 已完成 `dist-single` `new vm.Script()` 语法校验、零外链静态审计与内存 `localStorage` 单元测试，且用户已亲自双击 [暗夜星烬-EmberSurvivors.html](dist-single/暗夜星烬-EmberSurvivors.html) 确认可正常开局。
+
+### R2 公平随机与首层节奏（本地分支 `feat/r2-fair-rng-and-pacing`，暂未推云，2026-12-24）
+- **Gemini 桌面端（Neon）主力施工（3 个源码文件 + 1 个验收脚本）**：
+  - [dungeonGenerator.ts](src/game/dungeon/dungeonGenerator.ts)：先构建房型映射表 `typeMap`；第 1 层增加「首层邻门必战」互换（确保起点 `(0,0)` 至少 1 扇邻门直通 `combat` 房，且不替换 `boss`/`treasure`）；新增「零钥匙路径兜底连通」BFS 检查，沿最短路径解锁阻断 Boss 房的上锁房，保证零钥匙 100% 可达。
+  - [eldritchSystem.ts](src/game/engine/eldritchSystem.ts)：`update()` 支持可选参数 `rngFn: () => number = Math.random`，古神凝视巨眼生成坐标接入可复现随机源。
+  - [GameEngine.ts](src/game/engine/GameEngine.ts)：基于 `this.runSeed` 维护 `runRng`/`combatRng` 与 `rngCounters`（随 `runFlags` 持久化进存档并在读档时恢复）；封装 `forkRng(salt)` 将玩法决策随机全部迁移（含 `rollStageModifier()` 固定为 `modifier:<层>` 修复 R1 留存的续玩重骰 Bug、战斗房阵容/精英/词缀/位置/怪物属性、掉落/宝箱/木箱/清房奖励、祭坛/商店/星碑事件、升级三选一与重随、暴击/连锁闪电/Boss 落点与攻击冷却、古神凝视坐标）；顺带补全祭坛与商店触发三选一时写入 `this.currentLevelChoices = choices`；新增首层首次进入未清理战斗房的一次性引导提示（`hint_f1_combat` 持久化）；新增猫扑落地金色肉球爪印光环与「清弹 ×N!」飘字反馈。
+  - [check-dungeon-fairness.mjs](scripts/check-dungeon-fairness.mjs)：基于内存 `esbuild` 打包校验 `dungeonGenerator.ts`，不产生临时文件，批量校验 1,000 颗首层种子并输出 R4 前节奏基准。
+- **Antigravity Code Review 补洞**：
+  - 清理 [GameEngine.ts](src/game/engine/GameEngine.ts) 中最后 3 处影响玩法的裸 `Math.random()`（`fire_line` 燃烧火线灼烧地面、环绕刀片割伤触发、史莱姆分裂位置与初速度），全部切换为 `this.combatRng.next()`；其余残留均确认仅用于纯视觉粒子/抖动/动画偏移。
+  - 审查确认 `catPawPrints` 的 `ctx.save()`/`restore()` 配对完整且切房/读档/重开均正确清空。
+- **R4 誓约合入前 · 首层节奏基准统计（1,000 颗种子）**：
+  - `[断言 1]` 首层起点邻门至少 1 间 `combat` 房：`1000/1000`
+  - `[断言 2]` 零钥匙 BFS 从 `(0,0)` 抵达 Boss 房：`1000/1000`
+  - `[断言 3]` 同种子连开 10 次结构一致性：`10/10`
+  - 平均房间数 `11.00`｜平均战斗房数 `3.04`｜上锁房率 `9.09% (1000/11000)`｜起点邻门战斗率 `45.24% (1388/3068)`
+  - 特殊房出现率（每张图）：`treasure 100.0%` / `shrine 100.0%` / `secret 100.0%` / `altar 82.0%` / `cat_den 80.0%` / `shop 73.4%` / `cursed 60.6%`
+- **构建与校验结果**：`npx tsc --noEmit`、`node scripts/check-dungeon-fairness.mjs`、`node scripts/balance-sim.mjs`（32 道具 / 11 协同 / `500/500` 连通）、`npm run build`（主包 `2,310.43 kB`）、`npm run build:single`（`2704.14 KB`）、`check_single_syntax.mjs`、`test_r1_save.mjs` 全部通过。
+- **已知限制**：
+  - `check-dungeon-fairness.mjs` 当前自动化断言覆盖地牢结构 10/10 一致；房间怪物阵容/精英/词缀确定性已通过 `forkRng('encounter:...')` 静态审查确认，尚未做运行期 10 次自动开局对账脚本；
+  - 本批尚未完成内置浏览器自动实机截图验收（留待用户本地双击实测首层引导与猫扑爪印/清弹反馈）。
+  - `fire_line`（`dt * 16`）与环绕刀片（`dt * 5.5`）仍为帧率相关概率触发，仅已替换随机源，后续需要时再改冷却计时器。

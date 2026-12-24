@@ -54,7 +54,7 @@ import {
   renderCatDenObstacle,
   renderCatDenWallsAndStringLights
 } from '../render/catDenRenderer';
-import { generateRunSeed, getDailySeed, normalizeSeedInput } from '../utils/seededRng';
+import { createSeededRng, generateRunSeed, getDailySeed, normalizeSeedInput, type SeededRng } from '../utils/seededRng';
 import {
   clearAllSaves,
   clearRunData,
@@ -173,6 +173,10 @@ export class GameEngine {
   private camPunchY = 0;
   private hitZoom = 0;
   private runSeed = generateRunSeed();
+  private runRng: SeededRng = createSeededRng(this.runSeed);
+  private combatRng: SeededRng = this.runRng.fork('combat:init');
+  private rngCounters = { chest: 0, crate: 0, drop: 0, combat: 0, gaze: 0, event: 0, levelup: 0 };
+  private firstFloorCombatHintShown = false;
   private isDailyRun = false;
   private activeSaveSlot: SaveSlotId = 'normal';
   private currentLevelChoices: UpgradeOption[] = [];
@@ -236,6 +240,7 @@ export class GameEngine {
   private catResonanceNotified = false;
   private lightnings: LightningBoltEffect[] = [];
   private novas: NovaEffect[] = [];
+  private catPawPrints: Array<{ x: number; y: number; radius: number; timer: number; maxTimer: number }> = [];
   private slashArcs: SlashArcInstance[] = [];
   private pickups: PickupInstance[] = [];
   private particles: ParticleInstance[] = [];
@@ -780,14 +785,20 @@ export class GameEngine {
         }
       }
     }
+    const beforeProjCount = this.enemyProjectiles.length;
     this.enemyProjectiles = this.enemyProjectiles.filter((ep) => Math.hypot(ep.x - tx, ep.y - ty) > blastR);
+    const clearedProjCount = beforeProjCount - this.enemyProjectiles.length;
     this.novas.push({ x: fromX, y: fromY, maxRadius: 30, timer: 0.2, maxTimer: 0.2, color: '#ffe066' });
     this.novas.push({ x: tx, y: ty, maxRadius: blastR, timer: 0.34, maxTimer: 0.34, color: '#ffe066' });
+    this.catPawPrints.push({ x: tx, y: ty, radius: blastR, timer: 0.72, maxTimer: 0.72 });
     this.spawnParticles(tx, ty, '#ffe066', 16, 180);
     this.sound.playCatPounce();
     this.addShake(0.14, 4);
     this.spawnFloatingText(tx, ty - 30, '猫爪扑击!', '#ffe066', 1.2);
-    this.sayCat('喵呜!! 看我的猫爪!');
+    if (clearedProjCount > 0) {
+      this.spawnFloatingText(tx, ty - 54, `清弹 ×${clearedProjCount}!`, '#ffd84d', 1.32);
+    }
+    this.sayCat(clearedProjCount > 0 ? `喵呜!! 拍飞了${clearedProjCount}发弹幕!` : '喵呜!! 看我的猫爪!');
     if ((this.player.upgrades.emp_pulse ?? 0) > 0) {
       this.techSystem.triggerEmp(
         tx,
@@ -909,9 +920,11 @@ export class GameEngine {
     this.spawnFloatingText(ox, oy - 36, '逆星暴走! 裂隙精英现身!', '#ff6e8a', 1.2);
     this.triggerAlert('⚠ 星碑碎裂！降临度 +18%，高赏金裂隙精英已被唤醒！');
     const pool: EnemyId[] = this.stage.stageNumber >= 2 ? ['knight', 'skeleton', 'acolyte'] : ['skeleton', 'bat', 'slime'];
-    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const curRoom = this.getCurrentRoom();
+    const obRng = this.forkRng(`event:obelisk:${this.stage.stageNumber}:${curRoom.key}`);
+    const pick = pool[Math.floor(obRng.next() * pool.length)];
     const encounter = getStageEncounterConfig(this.stage.stageNumber);
-    this.spawnRoomEnemyAt(pick, ox, oy, encounter.hpMultiplier, true, this.getCurrentRoom());
+    this.spawnRoomEnemyAt(pick, ox, oy, encounter.hpMultiplier, true, curRoom, obRng);
     this.emitHud();
   }
 
@@ -1120,6 +1133,10 @@ export class GameEngine {
     return this.runSeed;
   }
 
+  private forkRng(salt: string): SeededRng {
+    return this.runRng.fork(salt);
+  }
+
   public getIsDailyRun(): boolean {
     return this.isDailyRun;
   }
@@ -1142,10 +1159,29 @@ export class GameEngine {
     this.elapsedSeconds = saved.elapsedSeconds;
     this.endlessMode = saved.endlessMode;
     this.runSeed = saved.runSeed || saved.stage.seed || generateRunSeed();
+    this.runRng = createSeededRng(this.runSeed);
+    const flags = saved.runFlags ?? {};
+    const readCounter = (k: string): number =>
+      typeof flags[k] === 'number' && Number.isFinite(flags[k] as number)
+        ? Math.max(0, Math.floor(flags[k] as number))
+        : 0;
+    this.rngCounters = {
+      chest: readCounter('rng_chest'),
+      crate: readCounter('rng_crate'),
+      drop: readCounter('rng_drop'),
+      combat: readCounter('rng_combat'),
+      gaze: readCounter('rng_gaze'),
+      event: readCounter('rng_event'),
+      levelup: readCounter('rng_levelup')
+    };
+    this.firstFloorCombatHintShown = Boolean(flags.hint_f1_combat);
     this.isDailyRun = slot === 'daily' ? true : Boolean(saved.isDailyRun);
     this.hitStopUntilMs = 0;
     this.trauma = 0;
     this.stage = saved.stage;
+    this.combatRng = this.forkRng(
+      `combat:${this.stage.stageNumber}:${this.stage.currentRoomKey}:${++this.rngCounters.combat}`
+    );
     for (const r of Object.values(this.stage.rooms)) {
       r.traps = r.traps ?? [];
       r.eventUsed = Boolean(r.eventUsed);
@@ -1188,6 +1224,7 @@ export class GameEngine {
     this.playerInPoison = false;
     this.lightnings = [];
     this.novas = [];
+    this.catPawPrints = [];
     this.particles = [];
     this.floatingTexts = [];
 
@@ -1294,7 +1331,8 @@ export class GameEngine {
       this.stageModifier = null;
       return;
     }
-    this.stageModifier = ENDLESS_MODIFIERS[Math.floor(Math.random() * ENDLESS_MODIFIERS.length)] ?? null;
+    const modRng = this.forkRng(`modifier:${this.stage.stageNumber}`);
+    this.stageModifier = ENDLESS_MODIFIERS[Math.floor(modRng.next() * ENDLESS_MODIFIERS.length)] ?? null;
   }
 
   public saveCurrentRun(): boolean {
@@ -1347,6 +1385,16 @@ export class GameEngine {
       obelisk: eldritchSnap.obelisk,
       phaseBeforeSave: this.phase,
       pendingChoices,
+      runFlags: {
+        rng_chest: this.rngCounters.chest,
+        rng_crate: this.rngCounters.crate,
+        rng_drop: this.rngCounters.drop,
+        rng_combat: this.rngCounters.combat,
+        rng_gaze: this.rngCounters.gaze,
+        rng_event: this.rngCounters.event,
+        rng_levelup: this.rngCounters.levelup,
+        hint_f1_combat: this.firstFloorCombatHintShown
+      },
       enemies: this.enemies.slice(0, 120).map((e) => ({
         configId: e.configId,
         x: Math.round(e.x),
@@ -1540,10 +1588,15 @@ export class GameEngine {
     this.roomTransitionGrace = 0;
 
     this.stage = generateStage(1, this.runSeed);
+    this.runRng = createSeededRng(this.runSeed);
+    this.rngCounters = { chest: 0, crate: 0, drop: 0, combat: 0, gaze: 0, event: 0, levelup: 0 };
+    this.firstFloorCombatHintShown = false;
+    this.combatRng = this.forkRng('combat:1:0,0');
     this.enemies = [];
     this.projectiles = [];
     this.lightnings = [];
     this.novas = [];
+    this.catPawPrints = [];
     this.pickups = [];
     this.particles = [];
     this.floatingTexts = [];
@@ -2345,7 +2398,11 @@ export class GameEngine {
           this.damagePlayer(dmg);
         }
         this.spawnParticles(gx, gy, '#cf8aff', 14, 150);
-      }
+      },
+      () =>
+        this.forkRng(
+          `eldritch:gaze:${this.stage.stageNumber}:${activeRoom.key}:${++this.rngCounters.gaze}`
+        ).next()
     );
     this.checkPortalEntry();
     this.checkRoomEventTrigger();
@@ -2721,7 +2778,9 @@ export class GameEngine {
       this.grantUnlock('enter_cursed', '🔓 永久解锁新道具【贪财猫爪】：此后会出现在三选一与宝箱中');
     }
 
-    // 每进入一个房间重置目标与月印护符状态
+    // 每进入一个房间重置目标、爪印特效与月印护符状态，并派生本房战斗子 RNG
+    this.catPawPrints = [];
+    this.combatRng = this.forkRng(`combat:${this.stage.stageNumber}:${nextRoom.key}`);
     this.roomTimer = 0;
     this.roomDamaged = false;
     this.roomObjectiveFailed = false;
@@ -2738,6 +2797,21 @@ export class GameEngine {
         this.triggerAlert('🎯 房间目标：别让魔物靠近中央圣烛 → 额外奖励圣物宝箱与金币');
       }
       this.sayCat('喵!这次有点特别!');
+    }
+
+    // 【首层节奏引导】：首层首次进入未清理战斗房时给出一次清晰不刺眼的猫扑清弹提示
+    if (
+      this.stage.stageNumber === 1 &&
+      !nextRoom.cleared &&
+      nextRoom.type === 'combat' &&
+      !this.firstFloorCombatHintShown
+    ) {
+      this.firstFloorCombatHintShown = true;
+      if (!nextRoom.objective) {
+        this.triggerAlert('🐾 战斗引导：按 [空格] 猫扑可震退魔物并清除敌方弹幕');
+      }
+      this.spawnFloatingText(this.player.x, this.player.y - 48, '空格：猫扑清弹', '#ffe066', 1.05);
+      this.sayCat('喵! 按空格让我扑过去清弹!');
     }
 
     if (!nextRoom.cleared) {
@@ -2835,10 +2909,11 @@ export class GameEngine {
 
     // 普通战斗房：按手写组合 + 站位生成（躲在掩体后的射手、两翼的盾兵、贴墙的蝙蝠群等）
     const stageNum = this.stage.stageNumber;
+    const encRng = this.forkRng(`encounter:${stageNum}:${room.key}`);
     const usableRecipes = ENCOUNTER_RECIPES.filter((r) => r.minStage <= stageNum);
-    const recipe = usableRecipes[Math.floor(Math.random() * usableRecipes.length)] ?? ENCOUNTER_RECIPES[0];
+    const recipe = usableRecipes[Math.floor(encRng.next() * usableRecipes.length)] ?? ENCOUNTER_RECIPES[0];
     const eliteChance = this.modifierActive('elite_surge') ? 0.44 : 0.22;
-    const hasElite = stageNum >= 2 && Math.random() < eliteChance;
+    const hasElite = stageNum >= 2 && encRng.next() < eliteChance;
 
     // 先展开生成清单，再随机指定一只非辅助怪成为精英守卫
     const spawnQueue: Array<{ id: EnemyId; placement: PlacementKind }> = [];
@@ -2848,14 +2923,14 @@ export class GameEngine {
     let eliteIdx = -1;
     if (hasElite) {
       const eliteCandidates = spawnQueue.map((s, idx) => (s.id === 'acolyte' ? -1 : idx)).filter((idx) => idx >= 0);
-      eliteIdx = eliteCandidates[Math.floor(Math.random() * eliteCandidates.length)] ?? -1;
+      eliteIdx = eliteCandidates[Math.floor(encRng.next() * eliteCandidates.length)] ?? -1;
     }
 
     for (let i = 0; i < spawnQueue.length; i++) {
       const entry = spawnQueue[i];
       const radius = ENEMY_CONFIGS[entry.id].radius * (i === eliteIdx ? 1.3 : 1);
-      const pos = this.findSpawnPosition(entry.placement, room, radius);
-      this.spawnRoomEnemyAt(entry.id, pos.x, pos.y, encounter.hpMultiplier, i === eliteIdx, room);
+      const pos = this.findSpawnPosition(entry.placement, room, radius, encRng);
+      this.spawnRoomEnemyAt(entry.id, pos.x, pos.y, encounter.hpMultiplier, i === eliteIdx, room, encRng);
     }
 
     if (hasElite && eliteIdx >= 0) {
@@ -2868,7 +2943,12 @@ export class GameEngine {
    * cover（躲在石柱/木箱后面）· edge（贴墙远端）· flank（左右两翼）· scatter（随机散布）
    * 所有站位都避开玩家出生点、障碍物，以及守护房中央的圣烛
    */
-  private findSpawnPosition(placement: PlacementKind, room: RoomData, radius: number): { x: number; y: number } {
+  private findSpawnPosition(
+    placement: PlacementKind,
+    room: RoomData,
+    radius: number,
+    rng: SeededRng
+  ): { x: number; y: number } {
     const halfW = room.width / 2;
     const halfH = room.height / 2;
     const guardRoom = room.objective?.kind === 'guard';
@@ -2882,11 +2962,11 @@ export class GameEngine {
     };
     const scatter = (): { x: number; y: number } => {
       for (let a = 0; a < 18; a++) {
-        const rx = (Math.random() - 0.5) * (room.width - 130);
-        const ry = (Math.random() - 0.5) * (room.height - 130);
+        const rx = (rng.next() - 0.5) * (room.width - 130);
+        const ry = (rng.next() - 0.5) * (room.height - 130);
         if (isFree(rx, ry, 170)) return { x: rx, y: ry };
       }
-      return { x: (Math.random() - 0.5) * (room.width - 130), y: (Math.random() - 0.5) * (room.height - 130) };
+      return { x: (rng.next() - 0.5) * (room.width - 130), y: (rng.next() - 0.5) * (room.height - 130) };
     };
 
     for (let attempt = 0; attempt < 14; attempt++) {
@@ -2895,29 +2975,29 @@ export class GameEngine {
       if (placement === 'cover') {
         const covers = room.obstacles.filter((b) => b.kind !== 'brazier');
         if (covers.length === 0) return scatter();
-        const b = covers[Math.floor(Math.random() * covers.length)];
-        const side = Math.floor(Math.random() * 4);
+        const b = covers[Math.floor(rng.next() * covers.length)];
+        const side = Math.floor(rng.next() * 4);
         const off = (side % 2 === 0 ? b.w : b.h) / 2 + radius + 12;
         x = b.x + (side === 0 ? off : side === 1 ? -off : 0);
         y = b.y + (side === 2 ? off : side === 3 ? -off : 0);
       } else if (placement === 'edge') {
-        const side = Math.floor(Math.random() * 4);
+        const side = Math.floor(rng.next() * 4);
         if (side === 0) {
-          x = (Math.random() - 0.5) * (room.width - 160);
+          x = (rng.next() - 0.5) * (room.width - 160);
           y = -halfH + 70;
         } else if (side === 1) {
-          x = (Math.random() - 0.5) * (room.width - 160);
+          x = (rng.next() - 0.5) * (room.width - 160);
           y = halfH - 70;
         } else if (side === 2) {
           x = -halfW + 70;
-          y = (Math.random() - 0.5) * (room.height - 160);
+          y = (rng.next() - 0.5) * (room.height - 160);
         } else {
           x = halfW - 70;
-          y = (Math.random() - 0.5) * (room.height - 160);
+          y = (rng.next() - 0.5) * (room.height - 160);
         }
       } else if (placement === 'flank') {
-        x = (Math.random() < 0.5 ? 1 : -1) * (halfW - 110);
-        y = (Math.random() - 0.5) * (room.height - 200);
+        x = (rng.next() < 0.5 ? 1 : -1) * (halfW - 110);
+        y = (rng.next() - 0.5) * (room.height - 200);
       } else {
         return scatter();
       }
@@ -2932,7 +3012,8 @@ export class GameEngine {
     y: number,
     hpMult: number,
     isElite: boolean,
-    room: RoomData
+    room: RoomData,
+    rng: SeededRng = this.combatRng
   ): void {
     const cfg = ENEMY_CONFIGS[id];
     const stageNum = this.stage.stageNumber;
@@ -2944,7 +3025,7 @@ export class GameEngine {
     const mult = hpMultWithModifier * eliteHpFactor;
     const maxHp = Math.round(cfg.baseHp * mult);
     const alignTier = this.eldritchSystem.getTierInfo();
-    const affix = this.eldritchSystem.rollAffix(isElite, Math.random());
+    const affix = this.eldritchSystem.rollAffix(isElite, rng.next());
     const enemy: EnemyInstance = {
       uid: this.uidCounter++,
       configId: id,
@@ -2955,7 +3036,7 @@ export class GameEngine {
       facing: 1,
       hp: maxHp,
       maxHp,
-      speed: cfg.speed * (isElite ? 1.12 : 0.94 + Math.random() * 0.12) * alignTier.enemySpeedMult,
+      speed: cfg.speed * (isElite ? 1.12 : 0.94 + rng.next() * 0.12) * alignTier.enemySpeedMult,
       damage: Math.round(cfg.damage * (isElite ? 1.25 : 1) * dmgMultWithModifier * alignTier.enemyDmgMult),
       radius: cfg.radius * (isElite ? 1.3 : 1),
       scale: cfg.scale * (isElite ? 1.3 : 1),
@@ -2968,7 +3049,7 @@ export class GameEngine {
       affix,
       aiState: 'chase',
       aiTimer: 0,
-      aiCooldown: id === 'skeleton' ? 1.4 + Math.random() * 1.2 : 1.8 + Math.random() * 1.6,
+      aiCooldown: id === 'skeleton' ? 1.4 + rng.next() * 1.2 : 1.8 + rng.next() * 1.6,
       shieldAngle: 0
     };
 
@@ -3193,10 +3274,13 @@ export class GameEngine {
           ['multishot', 'homing', 'piercing', 'chain_bolt', 'ember_burst', 'ricochet'] as UpgradeItemId[]
         ).filter((id) => this.player.upgrades[id] < UPGRADE_ITEM_CONFIGS[id].maxLevel);
 
+        const altarRng = this.forkRng(
+          `event:altar:${this.stage.stageNumber}:${room.key}:${++this.rngCounters.event}`
+        );
         const gained: string[] = [];
         for (let k = 0; k < 2; k++) {
           if (modPool.length === 0) break;
-          const idx = Math.floor(Math.random() * modPool.length);
+          const idx = Math.floor(altarRng.next() * modPool.length);
           const id = modPool.splice(idx, 1)[0];
           this.player.upgrades[id] += 1;
           gained.push(`${UPGRADE_ITEM_CONFIGS[id].name} Lv.${this.player.upgrades[id]}`);
@@ -3213,6 +3297,7 @@ export class GameEngine {
         this.player.hp = Math.max(1, this.player.hp - cost);
         this.sound.playLevelUp();
         const choices = this.generateUpgradeOptions();
+        this.currentLevelChoices = choices;
         this.setPhase('levelup');
         this.callbacks.onLevelUpChoices(choices);
         this.saveCurrentRun();
@@ -3258,6 +3343,7 @@ export class GameEngine {
         this.player.gold = (this.player.gold ?? 0) - 45;
         this.sound.playGem();
         const choices = this.generateUpgradeOptions();
+        this.currentLevelChoices = choices;
         this.setPhase('levelup');
         this.callbacks.onLevelUpChoices(choices);
         this.saveCurrentRun();
@@ -3278,7 +3364,10 @@ export class GameEngine {
         );
         if (curseIds.length > 0) {
           this.player.gold = (this.player.gold ?? 0) - 45;
-          const targetId = curseIds[Math.floor(Math.random() * curseIds.length)];
+          const shopRng = this.forkRng(
+            `event:shop:${this.stage.stageNumber}:${room.key}:${++this.rngCounters.event}`
+          );
+          const targetId = curseIds[Math.floor(shopRng.next() * curseIds.length)];
           this.player.upgrades[targetId] -= 1;
           this.player.hp = Math.min(this.player.maxHp, this.player.hp + 25);
           this.checkSynergies();
@@ -3527,7 +3616,7 @@ export class GameEngine {
         vy,
         radius,
         damage,
-        isCrit: Math.random() < critChance,
+        isCrit: this.combatRng.next() < critChance,
         pierceLeft: pierce,
         bounceLeft: u.ricochet,
         homingStrength: u.homing * 4.5 + (u.cat_eye ?? 0) * 2.2,
@@ -3627,7 +3716,7 @@ export class GameEngine {
         vy: Math.sin(angle) * speed + this.player.vy * 0.15,
         radius: 8,
         damage,
-        isCrit: Math.random() < (dreamPack ? 0.38 : 0.15),
+        isCrit: this.combatRng.next() < (dreamPack ? 0.38 : 0.15),
         pierceLeft: 1,
         bounceLeft: u.ricochet > 0 ? 1 : 0,
         homingStrength: dreamPack ? Math.max(u.homing * 3.5, 4.2) : Math.max(u.homing * 3.5, catLv >= 1 ? 2.6 : 0),
@@ -3740,7 +3829,7 @@ export class GameEngine {
         p.emberLevel > 0 &&
         this.hasSynergy('fire_line') &&
         this.phase === 'playing' &&
-        Math.random() < dt * 16
+        this.combatRng.next() < dt * 16
       ) {
         this.spawnHazard('ember_trail', p.x, p.y, 16, p.damage * 0.25, 1.8, true);
       }
@@ -3801,7 +3890,10 @@ export class GameEngine {
           this.sound.playCrateBreak();
           this.feedback('small', hitCrate.x, hitCrate.y, '#c49658');
           this.spawnParticles(hitCrate.x, hitCrate.y, '#8a5036', 12, 130);
-          const lootRoll = Math.random();
+          const crateRng = this.forkRng(
+            `loot:crate:${this.stage.stageNumber}:${room.key}:${++this.rngCounters.crate}`
+          );
+          const lootRoll = crateRng.next();
           // [PLACEHOLDER · 待试玩] 木箱战利品：烤肉 22% / 磁石 8% / 钥匙 10% / 金币 28% / 经验 32%
           if (lootRoll < 0.22) {
             this.spawnPickup('meat', hitCrate.x, hitCrate.y, 28);
@@ -3812,7 +3904,7 @@ export class GameEngine {
           } else if (lootRoll < 0.68) {
             this.spawnPickup('gold', hitCrate.x, hitCrate.y, 5 + Math.min(10, this.stage.stageNumber));
           } else {
-            this.spawnPickup(Math.random() < 0.35 ? 'xp_medium' : 'xp_small', hitCrate.x, hitCrate.y, 12);
+            this.spawnPickup(crateRng.next() < 0.35 ? 'xp_medium' : 'xp_small', hitCrate.x, hitCrate.y, 12);
           }
         }
 
@@ -3902,7 +3994,7 @@ export class GameEngine {
             if (this.hasSynergy('thunder_bounce') && p.hitEnemyIds.size > 1) {
               chance = Math.min(0.95, chance * 2);
             }
-            if (Math.random() < chance) {
+            if (this.combatRng.next() < chance) {
               this.triggerChainLightning(enemy.x, enemy.y, p.damage * (0.36 + p.chainLevel * 0.12), enemy.uid);
             }
           }
@@ -4260,7 +4352,7 @@ export class GameEngine {
       for (const e of [...this.enemies]) {
         if (e.hp <= 0) continue;
         if (Math.hypot(e.x - bx, e.y - by) < e.radius + 12) {
-          if (Math.random() < dt * 5.5) {
+          if (this.combatRng.next() < dt * 5.5) {
             this.damageEnemy(e, 14 + count * 4, this.player.x, this.player.y, 110);
           }
         }
@@ -4382,8 +4474,8 @@ export class GameEngine {
                 e.aiCooldown = 3.1;
               } else if (pattern === 1) {
                 for (let k = 0; k < 3; k++) {
-                  const ox = (Math.random() - 0.5) * 95;
-                  const oy = (Math.random() - 0.5) * 95;
+                  const ox = (this.combatRng.next() - 0.5) * 95;
+                  const oy = (this.combatRng.next() - 0.5) * 95;
                   this.spawnHazard('doom_blast', this.player.x + ox, this.player.y + oy, 56, e.damage * 0.9, 1.0 + k * 0.25);
                 }
                 // 66% 血量以下唤醒「司钟回响」叠加破钟声波震环
@@ -4493,7 +4585,7 @@ export class GameEngine {
             e.aiTimer = 0.55;
             e.aimDirX = nx;
             e.aimDirY = ny;
-            e.aiCooldown = 2.8 + Math.random() * 1.1;
+            e.aiCooldown = 2.8 + this.combatRng.next() * 1.1;
           }
         } else if (state === 'windup') {
           moveX = -nx * 18;
@@ -4533,7 +4625,7 @@ export class GameEngine {
             e.aiTimer = 0.52;
             e.aimDirX = nx;
             e.aimDirY = ny;
-            e.aiCooldown = 2.4 + Math.random() * 0.9;
+            e.aiCooldown = 2.4 + this.combatRng.next() * 0.9;
           }
         } else if (state === 'shoot_windup') {
           if (e.aiTimer <= 0) {
@@ -4604,7 +4696,7 @@ export class GameEngine {
             e.aiTimer = 0.68;
             e.aimDirX = nx;
             e.aimDirY = ny;
-            e.aiCooldown = 3.6 + Math.random() * 0.8;
+            e.aiCooldown = 3.6 + this.combatRng.next() * 0.8;
           }
         } else if (state === 'windup') {
           e.shieldAngle = Math.atan2(e.aimDirY ?? dy, e.aimDirX ?? dx);
@@ -4899,9 +4991,9 @@ export class GameEngine {
           uid: this.uidCounter++,
           configId: 'slime',
           x: enemy.x + side * 16,
-          y: enemy.y + (Math.random() - 0.5) * 8,
+          y: enemy.y + (this.combatRng.next() - 0.5) * 8,
           vx: side * 95,
-          vy: (Math.random() - 0.5) * 60,
+          vy: (this.combatRng.next() - 0.5) * 60,
           facing: side > 0 ? 1 : -1,
           hp: miniHp,
           maxHp: miniHp,
@@ -4959,7 +5051,10 @@ export class GameEngine {
         }
       }
     } else if (!enemy.isMini) {
-      const roll = Math.random();
+      const dropRng = this.forkRng(
+        `loot:drop:${this.stage.stageNumber}:${this.getCurrentRoom().key}:${++this.rngCounters.drop}`
+      );
+      const roll = dropRng.next();
       const meatChance = 0.03 * (1 + greedLv * 1.4);
       const chestChance = greedLv > 0 ? 0.035 * greedLv : 0;
       // 收敛局内金币掉率与高层单枚金额上限，防止中后期黑市经济通胀
@@ -4969,7 +5064,7 @@ export class GameEngine {
       } else if (roll < chestChance + meatChance) {
         this.spawnPickup('meat', enemy.x, enemy.y, 32);
       } else if (roll < chestChance + meatChance + goldChance) {
-        this.spawnPickup('gold', enemy.x, enemy.y, 2 + Math.floor(Math.random() * 3) + Math.min(8, this.stage.stageNumber));
+        this.spawnPickup('gold', enemy.x, enemy.y, 2 + Math.floor(dropRng.next() * 3) + Math.min(8, this.stage.stageNumber));
       } else {
         const xpKind: PickupKind =
           enemy.xpValue >= 22 ? 'xp_large' : enemy.xpValue >= 10 ? 'xp_medium' : 'xp_small';
@@ -5049,9 +5144,12 @@ export class GameEngine {
         } else {
           this.grantObjectiveReward(room.objective.kind);
         }
-      } else if (Math.random() < 0.28) {
-        // 没有额外目标的战斗房有概率掉落清房奖励
-        this.spawnPickup(Math.random() < 0.5 ? 'meat' : 'xp_large', 0, 0, 35);
+      } else {
+        const clearRng = this.forkRng(`loot:clear:${this.stage.stageNumber}:${room.key}`);
+        if (clearRng.next() < 0.28) {
+          // 没有额外目标的战斗房有概率掉落清房奖励
+          this.spawnPickup(clearRng.next() < 0.5 ? 'meat' : 'xp_large', 0, 0, 35);
+        }
       }
       this.spawnFloatingText(this.player.x, this.player.y - 34, '房间已清理！门已开启', '#06d6a0', 1.15);
       this.sayCat('喵~门开啦!');
@@ -5307,7 +5405,10 @@ export class GameEngine {
     );
 
     if (upgradable.length > 0) {
-      const picked = upgradable[Math.floor(Math.random() * upgradable.length)];
+      const chestRng = this.forkRng(
+        `loot:chest:${this.stage.stageNumber}:${this.getCurrentRoom().key}:${++this.rngCounters.chest}`
+      );
+      const picked = upgradable[Math.floor(chestRng.next() * upgradable.length)];
       this.player.upgrades[picked] += 1;
       this.applyItemUpgradeEffects(picked);
       const cfg = UPGRADE_ITEM_CONFIGS[picked];
@@ -5388,9 +5489,12 @@ export class GameEngine {
       else others.push(opt);
     }
 
+    const levelRng = this.forkRng(
+      `levelup:${this.player.level}:${this.levelRerollCount}:${++this.rngCounters.levelup}`
+    );
     const shuffle = <T,>(arr: T[]): T[] => {
       for (let i = arr.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
+        const j = Math.floor(levelRng.next() * (i + 1));
         [arr[i], arr[j]] = [arr[j], arr[i]];
       }
       return arr;
@@ -5403,11 +5507,11 @@ export class GameEngine {
 
     // 构筑分化权重：已选过禁械科技时保底刷出 1 张科技强化；未入流时 55% 概率推荐支线入口
     const picked: UpgradeOption[] = [];
-    if (techItems.length > 0 && (ownedTechCount > 0 || Math.random() < 0.55)) {
+    if (techItems.length > 0 && (ownedTechCount > 0 || levelRng.next() < 0.55)) {
       picked.push(techItems.shift()!);
     }
     if (tearMods.length > 0 && picked.length < 3) picked.push(tearMods.shift()!);
-    if (curses.length > 0 && Math.random() < 0.72 && picked.length < 3) picked.push(curses.shift()!);
+    if (curses.length > 0 && levelRng.next() < 0.72 && picked.length < 3) picked.push(curses.shift()!);
     if (others.length > 0 && picked.length < 3) picked.push(others.shift()!);
 
     const rest = shuffle([...techItems, ...tearMods, ...curses, ...others]);
@@ -5451,6 +5555,15 @@ export class GameEngine {
       if (novas[i].timer <= 0) {
         novas[i] = novas[novas.length - 1];
         novas.pop();
+      }
+    }
+
+    const pawPrints = this.catPawPrints;
+    for (let i = pawPrints.length - 1; i >= 0; i--) {
+      pawPrints[i].timer -= dt;
+      if (pawPrints[i].timer <= 0) {
+        pawPrints[i] = pawPrints[pawPrints.length - 1];
+        pawPrints.pop();
       }
     }
 
@@ -5956,6 +6069,48 @@ export class GameEngine {
 
       ctx.fillStyle = 'rgba(255, 159, 28, 0.16)';
       ctx.fill();
+      ctx.restore();
+    }
+
+    // 6.5 猫扑落地金色肉球爪印光环
+    for (const paw of this.catPawPrints) {
+      const progress = 1 - paw.timer / paw.maxTimer;
+      const alpha = Math.max(0, 1 - progress) * 0.88;
+      ctx.save();
+      ctx.translate(paw.x, paw.y);
+      ctx.globalAlpha = alpha;
+
+      // 外圈金色波纹光环
+      ctx.strokeStyle = '#ffd84d';
+      ctx.lineWidth = 3 * (1 - progress * 0.5);
+      ctx.beginPath();
+      ctx.arc(0, 0, paw.radius * (0.72 + 0.28 * progress), 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 中心金色肉球主垫 + 四枚趾垫
+      const s = 1 + progress * 0.14;
+      ctx.scale(s, s);
+      ctx.fillStyle = 'rgba(255, 224, 102, 0.42)';
+      ctx.strokeStyle = '#fff0a8';
+      ctx.lineWidth = 1.6;
+      // 主肉球
+      ctx.beginPath();
+      ctx.ellipse(0, 6, 15, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // 四枚趾球
+      const toes: Array<[number, number, number]> = [
+        [-16, -6, -0.35],
+        [-6, -13, -0.12],
+        [6, -13, 0.12],
+        [16, -6, 0.35]
+      ];
+      for (const [tx, ty, rot] of toes) {
+        ctx.beginPath();
+        ctx.ellipse(tx, ty, 5.2, 6.6, rot, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
