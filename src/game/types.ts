@@ -105,6 +105,12 @@ export type EnemyId =
   | 'skeleton'
   | 'knight'
   | 'acolyte'
+  | 'drowned_acolyte'
+  | 'silk_skeleton'
+  | 'brass_sentinel'
+  | 'tide_choirist'
+  | 'prism_eye'
+  | 'dream_moth'
   | 'boss_bell'
   | 'boss_warden'
   | 'boss_reaper'
@@ -117,7 +123,7 @@ export type EnemyId =
 
 export type BossEchoId = 'bell_echo' | 'warden_frost';
 
-export type PickupKind = 'xp_small' | 'xp_medium' | 'xp_large' | 'meat' | 'magnet_orb' | 'chest' | 'gold' | 'key';
+export type PickupKind = 'xp_small' | 'xp_medium' | 'xp_large' | 'meat' | 'magnet_orb' | 'chest' | 'gold' | 'key' | 'stardust';
 
 export type Direction = 'up' | 'down' | 'left' | 'right';
 
@@ -239,6 +245,18 @@ export type SpriteId =
   | 'knight_1'
   | 'acolyte_0'
   | 'acolyte_1'
+  | 'drowned_acolyte_0'
+  | 'drowned_acolyte_1'
+  | 'silk_skeleton_0'
+  | 'silk_skeleton_1'
+  | 'brass_sentinel_0'
+  | 'brass_sentinel_1'
+  | 'tide_choirist_0'
+  | 'tide_choirist_1'
+  | 'prism_eye_0'
+  | 'prism_eye_1'
+  | 'dream_moth_0'
+  | 'dream_moth_1'
   | 'boss_bell_0'
   | 'boss_bell_1'
   | 'boss_warden_0'
@@ -265,6 +283,7 @@ export type SpriteId =
   | 'chest'
   | 'gold'
   | 'key'
+  | 'stardust'
   | 'proj_dagger'
   | 'proj_sword'
   | 'proj_tear'
@@ -443,7 +462,7 @@ export interface EnemyInstance {
   isElite: boolean;
   /** V5.0 克苏鲁降临精英词缀 */
   affix?: 'frenzy' | 'frost' | 'void';
-  aiState?: 'chase' | 'windup' | 'dash' | 'recover' | 'shoot_windup';
+  aiState?: 'chase' | 'windup' | 'dash' | 'recover' | 'shoot_windup' | 'chant_windup' | 'laser_aim' | 'laser_fire' | 'blink_windup';
   aiTimer?: number;
   aiCooldown?: number;
   aimDirX?: number;
@@ -453,6 +472,17 @@ export interface EnemyInstance {
   bossPatternIdx?: number;
   /** 冲锋撞上石柱后的长时间眩晕（受到的伤害提高） */
   stunned?: boolean;
+  /** R8 忘却梦蛾瞬移落点预告坐标 */
+  blinkTargetX?: number;
+  blinkTargetY?: number;
+  /** R8 棱镜观测眼锁定激光角度（弧度） */
+  prismAimAngle?: number;
+  /** R8 棱镜观测眼蓄力总时长记录 */
+  prismLockTimer?: number;
+  /** R8 溺海颂灯僧高潮水波冷却 */
+  waveCooldown?: number;
+  /** R8 逆星铜卫 EMP 瘫痪计时（秒） */
+  paralyzeTimer?: number;
 }
 
 export interface EnemyProjectile {
@@ -465,7 +495,7 @@ export interface EnemyProjectile {
   damage: number;
   life: number;
   maxLife: number;
-  style: 'bone' | 'orb' | 'frost' | 'scythe';
+  style: 'bone' | 'orb' | 'frost' | 'scythe' | 'silk' | 'acoustic' | 'stardust';
   angle: number;
   blockedByCover?: boolean;
 }

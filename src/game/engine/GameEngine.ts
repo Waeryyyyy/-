@@ -259,6 +259,13 @@ export class GameEngine {
   private hazards: TelegraphHazard[] = [];
   private orbitBlades: OrbitBladeState = { angle: 0, cooldowns: [] };
   private playerInPoison = false;
+  // R8 新增怪物瞬态效果（茧丝减速区 / 铜卫电容过载 / 棱镜激光 / 潮汐水波）
+  private silkZones: Array<{ x: number; y: number; radius: number; timer: number; maxTimer: number }> = [];
+  private empBursts: Array<{ x: number; y: number; radius: number; timer: number; maxTimer: number; damage: number }> = [];
+  private prismBeams: Array<{ x1: number; y1: number; x2: number; y2: number; timer: number; maxTimer: number; damage: number; hitPlayer: boolean }> = [];
+  private tideWaves: Array<{ x: number; y: number; radius: number; maxRadius: number; timer: number; maxTimer: number; hitPlayer: boolean }> = [];
+  private playerInSilk = false;
+  private playerTideSlowTimer = 0;
   private catBellUsedThisRoom = false;
   private catResonanceNotified = false;
   private lightnings: LightningBoltEffect[] = [];
@@ -632,12 +639,18 @@ export class GameEngine {
     this.activeSynergyIds = this.activeSynergyIds.filter((id) => active.includes(id));
   }
 
-  /** 执灯侍僧光环：附近有存活的侍僧时，魔物受到的伤害降低（EMP 瘫痪期间失效） */
+  /** 执灯侍僧 / 溺海颂灯僧光环：附近有存活且未被瘫痪的侍僧时，魔物受到的伤害降低 */
   private isEnemyWarded(enemy: EnemyInstance): boolean {
     if (this.techSystem.isAcolyteAuraSuppressed()) return false;
     for (const e of this.enemies) {
-      if (e.configId !== 'acolyte' || e.hp <= 0) continue;
-      if (Math.hypot(e.x - enemy.x, e.y - enemy.y) <= GameEngine.ACOLYTE_AURA_RADIUS) return true;
+      if (e.hp <= 0 || (e.paralyzeTimer && e.paralyzeTimer > 0)) continue;
+      if (e.configId === 'acolyte') {
+        if (Math.hypot(e.x - enemy.x, e.y - enemy.y) <= GameEngine.ACOLYTE_AURA_RADIUS) return true;
+      } else if (e.configId === 'drowned_acolyte') {
+        if (this.isTideStage() && this.tidePhase === 'ebb') continue;
+        const wardR = this.isTideStage() && this.tidePhase === 'high' ? 175 : GameEngine.ACOLYTE_AURA_RADIUS;
+        if (Math.hypot(e.x - enemy.x, e.y - enemy.y) <= wardR) return true;
+      }
     }
     return false;
   }
@@ -1035,9 +1048,13 @@ export class GameEngine {
       this.unlockLorePage('page_5');
     }
 
-    if (itemId === 'vitality' || itemId === 'iron_bastion') {
+    if (itemId === 'vitality') {
       this.player.maxHp += 22;
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + 22);
+    } else if (itemId === 'iron_bastion') {
+      // [R8 Balance] 与生机护符形成取舍：厚甲减伤但血量略低于生机护符且略沉重
+      this.player.maxHp += 18;
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + 18);
     } else if (itemId === 'cat_eye') {
       this.player.maxHp = Math.max(25, this.player.maxHp - 15);
       this.player.hp = Math.min(this.player.hp, this.player.maxHp);
@@ -1379,6 +1396,12 @@ export class GameEngine {
       cooldowns: Array(this.player.upgrades.orbit_shield ?? 0).fill(0)
     };
     this.playerInPoison = false;
+    this.silkZones = [];
+    this.empBursts = [];
+    this.prismBeams = [];
+    this.tideWaves = [];
+    this.playerInSilk = false;
+    this.playerTideSlowTimer = 0;
     this.lightnings = [];
     this.novas = [];
     this.catPawPrints = [];
@@ -1476,6 +1499,9 @@ export class GameEngine {
     } else if (saved.phaseBeforeSave === 'act1_clear') {
       this.currentLevelChoices = [];
       this.setPhase('act1_clear');
+    } else if (saved.phaseBeforeSave === 'act2_clear') {
+      this.currentLevelChoices = [];
+      this.setPhase('act2_clear');
     } else {
       this.currentLevelChoices = [];
       this.setPhase('playing');
@@ -1502,7 +1528,8 @@ export class GameEngine {
       this.phase !== 'playing' &&
       this.phase !== 'paused' &&
       this.phase !== 'levelup' &&
-      this.phase !== 'act1_clear'
+      this.phase !== 'act1_clear' &&
+      this.phase !== 'act2_clear'
     ) {
       return false;
     }
@@ -1796,7 +1823,7 @@ export class GameEngine {
     room.hasPortal = true;
     this.portalArmTimer = 0.8;
     this.setPhase('playing');
-    this.triggerAlert('🌌 裂隙传送门已开启！踏入中央前往第 4 层 · 群星裂隙');
+    this.triggerAlert('🌌 裂隙传送门已开启！踏入前往第 4 层「群星裂隙」（击破后直达全新第 5 层「潮汐回廊」！）');
     this.saveCurrentRun();
     this.emitHud();
   }
@@ -2046,6 +2073,12 @@ export class GameEngine {
     this.hazards = [];
     this.orbitBlades = { angle: 0, cooldowns: [] };
     this.playerInPoison = false;
+    this.silkZones = [];
+    this.empBursts = [];
+    this.prismBeams = [];
+    this.tideWaves = [];
+    this.playerInSilk = false;
+    this.playerTideSlowTimer = 0;
     this.catBellUsedThisRoom = false;
     this.catResonanceNotified = false;
     this.bossEchoes = [];
@@ -2433,9 +2466,9 @@ export class GameEngine {
       (u.might ?? 0) * 0.14 +
       (u.cinder_mantle ?? 0) * 0.1 +
       (u.pyre_flask ?? 0) * 0.14 +
-      (u.crimson_edge ?? 0) * 0.1 +
+      (u.crimson_edge ?? 0) * 0.08 +
       (u.glass_cannon ?? 0) * 0.5 +
-      (u.heavy_caliber ?? 0) * 0.62;
+      (u.heavy_caliber ?? 0) * 0.48;
     const penalty =
       (u.multishot ?? 0) * 0.18 +
       (u.homing ?? 0) * 0.07 +
@@ -2464,9 +2497,9 @@ export class GameEngine {
     if (this.echoBellTimer > 0) {
       mult *= 0.75;
     }
-    // 超频冷却芯 & 蓄雷电容：提升射速
+    // 超频冷却芯 & 蓄雷电容：提升射速（[R8 Balance] 对齐超频冷却芯文案 +20% 射速）
     if ((u.overclock_core ?? 0) > 0) {
-      mult *= Math.pow(0.8, u.overclock_core);
+      mult *= Math.pow(0.83, u.overclock_core);
     }
     if ((u.volt_capacitor ?? 0) > 0) {
       mult *= Math.pow(0.92, u.volt_capacitor);
@@ -2529,13 +2562,16 @@ export class GameEngine {
       (u.blood_pact ?? 0) * 0.1 -
       (u.heavy_caliber ?? 0) * 0.09 -
       (u.vitality ?? 0) * 0.03 -
-      (u.iron_bastion ?? 0) * 0.03 -
+      (u.iron_bastion ?? 0) * 0.05 -
       (u.cat_collar ?? 0) * 0.04;
     const poisonSlow = this.playerInPoison ? 0.72 : 1;
+    // 茧丝减速区与潮汐水波减速（冲刺翻滚期间免疫）
+    const silkSlow = this.playerInSilk && this.dashTimer <= 0 ? 0.78 : 1;
+    const tideWaveSlow = this.playerTideSlowTimer > 0 && this.dashTimer <= 0 ? 0.85 : 1;
     // 守誓举盾期间适度减速，保持边走边挡的流畅衔接
     const guardSlow = this.heroGuardTimer > 0 ? 0.72 : 1;
     const tideSpeed = this.isTideStage() ? (this.tidePhase === 'high' ? 0.88 : this.tidePhase === 'ebb' ? 1.08 : 1) : 1;
-    const val = this.player.baseMoveSpeed * metaSpeed * vowSpeed * tideSpeed * Math.max(0.55, mult) * poisonSlow * guardSlow;
+    const val = this.player.baseMoveSpeed * metaSpeed * vowSpeed * tideSpeed * Math.max(0.55, mult) * poisonSlow * silkSlow * tideWaveSlow * guardSlow;
     return Number.isFinite(val) ? val : 195;
   }
 
@@ -2848,6 +2884,7 @@ export class GameEngine {
     this.updateProjectiles(dt);
     this.updateEnemyProjectiles(dt);
     this.updateHazards(dt);
+    this.updateR8Effects(dt);
     this.updateOrbitBlades(dt);
     this.updateEnemies(dt);
     this.updateTraps(dt);
@@ -3215,6 +3252,12 @@ export class GameEngine {
     this.enemyProjectiles = [];
     this.hazards = [];
     this.playerInPoison = false;
+    this.silkZones = [];
+    this.empBursts = [];
+    this.prismBeams = [];
+    this.tideWaves = [];
+    this.playerInSilk = false;
+    this.playerTideSlowTimer = 0;
     this.catBellUsedThisRoom = false;
     this.lightnings = [];
     this.novas = [];
@@ -3553,7 +3596,8 @@ export class GameEngine {
     const cfg = ENEMY_CONFIGS[id];
     const stageNum = this.stage.stageNumber;
     // 无尽挑战规则：铁壁（生命 +25%）与无情（伤害 +20%），并对高层叠层设置安全上限防止 TTK/单发失控
-    const hpMultWithModifier = Math.min(5.2, hpMult * (this.modifierActive('ironhide') ? 1.25 : 1));
+    // [R8 Balance] 抬升小怪血量倍率上限至 6.5，避免第 8~9 层提前撞顶失真
+    const hpMultWithModifier = Math.min(6.5, hpMult * (this.modifierActive('ironhide') ? 1.25 : 1));
     const stageDmgMult = Math.min(2.2, 1 + (stageNum - 1) * 0.22);
     const dmgMultWithModifier = Math.min(2.6, stageDmgMult * (this.modifierActive('no_mercy') ? 1.2 : 1));
     const eliteHpFactor = isElite ? (stageNum >= 5 ? 2.0 : 2.4) : 1;
@@ -4038,6 +4082,12 @@ export class GameEngine {
     this.novas = [];
     this.pickups = [];
     this.particles = [];
+    this.silkZones = [];
+    this.empBursts = [];
+    this.prismBeams = [];
+    this.tideWaves = [];
+    this.playerInSilk = false;
+    this.playerTideSlowTimer = 0;
     this.player.x = 0;
     this.player.y = 0;
     this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.applyVowHeal(25));
@@ -4205,7 +4255,8 @@ export class GameEngine {
           this.player.x - nx * 40,
           this.player.y - ny * 40,
           260,
-          isCrit
+          isCrit,
+          true
         );
       },
       {
@@ -4690,7 +4741,8 @@ export class GameEngine {
           const critScale = 1.65 + (this.player.upgrades.crimson_edge ?? 0) * 0.25;
           const finalDmg = (p.isCrit ? p.damage * critScale : p.damage) * meteorMult;
           const kbForce = (p.fromCat ? 70 : 125) * (1 + this.player.upgrades.heavy_caliber * 0.75);
-          this.damageEnemy(enemy, finalDmg, p.x, p.y, kbForce, p.isCrit);
+          const bypassShield = p.pierceLeft > 0 || (this.player.upgrades.piercing ?? 0) > 0;
+          this.damageEnemy(enemy, finalDmg, p.x, p.y, kbForce, p.isCrit, bypassShield);
           this.spawnParticles(p.x, p.y, p.trailColor, 4, 90);
 
           const voltMult = 1 + (this.player.upgrades.volt_capacitor ?? 0) * 0.22;
@@ -4928,7 +4980,8 @@ export class GameEngine {
       if (ep.style === 'scythe') ep.angle += dt * 11;
 
       if (ep.life <= 0 || ep.x < -halfW + 6 || ep.x > halfW - 6 || ep.y < -halfH + 6 || ep.y > halfH - 6) {
-        this.spawnParticles(ep.x, ep.y, ep.style === 'frost' ? '#7bf5ff' : '#ff4769', 3, 55);
+        if (ep.style === 'silk') this.spawnSilkZone(ep.x, ep.y);
+        this.spawnParticles(ep.x, ep.y, ep.style === 'frost' || ep.style === 'acoustic' ? '#7bf5ff' : ep.style === 'silk' ? '#f4b942' : '#ff4769', 3, 55);
         removeProjectile(ep);
         continue;
       }
@@ -4943,21 +4996,23 @@ export class GameEngine {
           ep.y <= box.y + box.h / 2 + ep.radius * 0.4
         ) {
           blocked = true;
-          this.spawnParticles(ep.x, ep.y, '#aab8d4', 4, 70);
+          this.spawnParticles(ep.x, ep.y, ep.style === 'silk' ? '#f4b942' : '#aab8d4', 4, 70);
           break;
         }
       }
       if (blocked) {
+        if (ep.style === 'silk') this.spawnSilkZone(ep.x, ep.y);
         removeProjectile(ep);
         continue;
       }
 
       // 命中玩家判定
       if (Math.hypot(ep.x - this.player.x, ep.y - this.player.y) < ep.radius + this.player.radius - 2) {
+        if (ep.style === 'silk') this.spawnSilkZone(ep.x, ep.y);
         if (this.player.invulnTimer <= 0) {
           this.damagePlayer(ep.damage, ep.x, ep.y);
         }
-        this.spawnParticles(ep.x, ep.y, '#ff4769', 6, 95);
+        this.spawnParticles(ep.x, ep.y, ep.style === 'silk' ? '#f4b942' : '#ff4769', 6, 95);
         removeProjectile(ep);
       }
     }
@@ -5018,6 +5073,163 @@ export class GameEngine {
         this.addShake(0.14, 4);
         this.sound.playNova();
         this.hazards.splice(i, 1);
+      }
+    }
+  }
+
+  /** R8: 茧丝减速区生成（单房上限 6 片，超出移除最早一片） */
+  private spawnSilkZone(x: number, y: number): void {
+    if (this.silkZones.length >= 6) {
+      this.silkZones.shift();
+    }
+    this.silkZones.push({ x, y, radius: 28, timer: 2.4, maxTimer: 2.4 });
+  }
+
+  /** R8: 棱镜射线对房间墙体与石柱/木箱障碍物的截断求交 */
+  private castPrismRay(
+    x1: number,
+    y1: number,
+    angle: number,
+    maxDist: number,
+    room: RoomData
+  ): { x: number; y: number } {
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    const halfW = room.width / 2 - 8;
+    const halfH = room.height / 2 - 8;
+    let bestT = maxDist;
+
+    if (Math.abs(dx) > 1e-6) {
+      const tx = ((dx > 0 ? halfW : -halfW) - x1) / dx;
+      if (tx > 0 && tx < bestT) bestT = tx;
+    }
+    if (Math.abs(dy) > 1e-6) {
+      const ty = ((dy > 0 ? halfH : -halfH) - y1) / dy;
+      if (ty > 0 && ty < bestT) bestT = ty;
+    }
+
+    for (const box of room.obstacles) {
+      const minX = box.x - box.w / 2;
+      const maxX = box.x + box.w / 2;
+      const minY = box.y - box.h / 2;
+      const maxY = box.y + box.h / 2;
+      let tmin = 0;
+      let tmax = bestT;
+      if (Math.abs(dx) < 1e-6) {
+        if (x1 < minX || x1 > maxX) continue;
+      } else {
+        let t1 = (minX - x1) / dx;
+        let t2 = (maxX - x1) / dx;
+        if (t1 > t2) [t1, t2] = [t2, t1];
+        tmin = Math.max(tmin, t1);
+        tmax = Math.min(tmax, t2);
+        if (tmin > tmax) continue;
+      }
+      if (Math.abs(dy) < 1e-6) {
+        if (y1 < minY || y1 > maxY) continue;
+      } else {
+        let t1 = (minY - y1) / dy;
+        let t2 = (maxY - y1) / dy;
+        if (t1 > t2) [t1, t2] = [t2, t1];
+        tmin = Math.max(tmin, t1);
+        tmax = Math.min(tmax, t2);
+        if (tmin > tmax) continue;
+      }
+      if (tmin > 0 && tmin < bestT) {
+        bestT = tmin;
+      }
+    }
+    return { x: x1 + dx * bestT, y: y1 + dy * bestT };
+  }
+
+  /** 点到线段最短距离 */
+  private pointToSegmentDist(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
+    const vx = x2 - x1;
+    const vy = y2 - y1;
+    const lenSq = vx * vx + vy * vy;
+    if (lenSq <= 1e-6) return Math.hypot(px - x1, py - y1);
+    const t = Math.max(0, Math.min(1, ((px - x1) * vx + (py - y1) * vy) / lenSq));
+    return Math.hypot(px - (x1 + vx * t), py - (y1 + vy * t));
+  }
+
+  /** R8: 更新茧丝减速区、潮汐水波、逆星铜卫死亡 EMP 脉冲与棱镜激光 */
+  private updateR8Effects(dt: number): void {
+    this.playerInSilk = false;
+    if (this.playerTideSlowTimer > 0) {
+      this.playerTideSlowTimer = Math.max(0, this.playerTideSlowTimer - dt);
+    }
+
+    for (let i = this.silkZones.length - 1; i >= 0; i--) {
+      const z = this.silkZones[i];
+      z.timer -= dt;
+      if (Math.hypot(this.player.x - z.x, this.player.y - z.y) <= z.radius + this.player.radius * 0.45) {
+        this.playerInSilk = true;
+      }
+      if (z.timer <= 0) {
+        this.silkZones.splice(i, 1);
+      }
+    }
+
+    for (let i = this.tideWaves.length - 1; i >= 0; i--) {
+      const w = this.tideWaves[i];
+      w.timer -= dt;
+      const progress = Math.min(1, 1 - w.timer / w.maxTimer);
+      w.radius = 14 + (w.maxRadius - 14) * progress;
+      if (!w.hitPlayer && this.dashTimer <= 0) {
+        const d = Math.hypot(this.player.x - w.x, this.player.y - w.y);
+        if (Math.abs(d - w.radius) <= 14 + this.player.radius * 0.45) {
+          w.hitPlayer = true;
+          this.playerTideSlowTimer = Math.max(this.playerTideSlowTimer, 1.2);
+          this.spawnFloatingText(this.player.x, this.player.y - 26, '潮汐迟缓', '#7bf5ff', 0.9);
+        }
+      }
+      if (w.timer <= 0) {
+        this.tideWaves.splice(i, 1);
+      }
+    }
+
+    for (let i = this.empBursts.length - 1; i >= 0; i--) {
+      const b = this.empBursts[i];
+      b.timer -= dt;
+      if (b.timer <= 0) {
+        this.empBursts.splice(i, 1);
+        for (const other of [...this.enemies]) {
+          if (other.hp <= 0) continue;
+          if (Math.hypot(other.x - b.x, other.y - b.y) <= b.radius + other.radius) {
+            other.paralyzeTimer = Math.max(other.paralyzeTimer ?? 0, 1.1);
+            this.damageEnemy(other, b.damage, b.x, b.y, 120, false, true, true);
+            if (other.hp > 0) {
+              this.spawnFloatingText(other.x, other.y - other.radius - 14, '⚡ EMP瘫痪!', '#7bf5ff', 0.95);
+            }
+          }
+        }
+        this.shiftAlignmentAndNotify(-1, false);
+        this.novas.push({
+          x: b.x,
+          y: b.y,
+          maxRadius: b.radius,
+          timer: 0.34,
+          maxTimer: 0.34,
+          color: '#5ee0ff'
+        });
+        this.spawnParticles(b.x, b.y, '#7bf5ff', 14, 175);
+        this.addShake(0.14, 4);
+        this.sound.playNova();
+      }
+    }
+
+    for (let i = this.prismBeams.length - 1; i >= 0; i--) {
+      const beam = this.prismBeams[i];
+      beam.timer -= dt;
+      if (!beam.hitPlayer && this.player.invulnTimer <= 0 && this.dashTimer <= 0) {
+        const d = this.pointToSegmentDist(this.player.x, this.player.y, beam.x1, beam.y1, beam.x2, beam.y2);
+        if (d <= this.player.radius + 5) {
+          beam.hitPlayer = true;
+          this.damagePlayer(beam.damage, beam.x1, beam.y1);
+        }
+      }
+      if (beam.timer <= 0) {
+        this.prismBeams.splice(i, 1);
       }
     }
   }
@@ -5091,7 +5303,25 @@ export class GameEngine {
         e.hitSquashTimer = Math.max(0, e.hitSquashTimer - dt);
       }
 
-      // 守护圣烛：靠近圣烛的近战魔物会被圣烛吸引，转而啃噬它（射手与侍僧不受影响）
+      // R8 EMP 瘫痪状态：停止移动、中断蓄力与光环
+      if (e.paralyzeTimer && e.paralyzeTimer > 0) {
+        e.paralyzeTimer = Math.max(0, e.paralyzeTimer - dt);
+        if (e.aiState !== 'chase' && e.aiState !== 'recover') {
+          e.aiState = 'chase';
+        }
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+        e.vx *= Math.exp(-8 * dt);
+        e.vy *= Math.exp(-8 * dt);
+        for (const box of room.obstacles) {
+          this.pushCircleOutOfBox(e, e.radius, box);
+        }
+        e.x = Math.max(-halfW + e.radius, Math.min(halfW - e.radius, e.x));
+        e.y = Math.max(-halfH + e.radius, Math.min(halfH - e.radius, e.y));
+        continue;
+      }
+
+      // 守护圣烛：靠近圣烛的近战魔物会被圣烛吸引，转而啃噬它（射手、侍僧与法术怪不受影响）
       const candle = this.roomCandle;
       const candleDist = candle && candle.hp > 0 ? Math.hypot(candle.x - e.x, candle.y - e.y) : Infinity;
       const targetsCandle =
@@ -5099,6 +5329,11 @@ export class GameEngine {
         !e.isBoss &&
         e.configId !== 'skeleton' &&
         e.configId !== 'acolyte' &&
+        e.configId !== 'drowned_acolyte' &&
+        e.configId !== 'silk_skeleton' &&
+        e.configId !== 'tide_choirist' &&
+        e.configId !== 'prism_eye' &&
+        e.configId !== 'dream_moth' &&
         candleDist < 190 &&
         candleDist < Math.hypot(this.player.x - e.x, this.player.y - e.y);
       const targetX = targetsCandle && candle ? candle.x : this.player.x;
@@ -5478,6 +5713,291 @@ export class GameEngine {
           // 冲锋结束后的硬直破绽期！
           if (e.aiTimer <= 0) e.aiState = 'chase';
         }
+      } else if (e.configId === 'drowned_acolyte') {
+        // === 溺海颂灯僧（第 5 层潮汐变体）：退潮失去光环并易伤，高潮光环扩至 175 并每 4.2s 发射减速水波 ===
+        e.facing = dx >= 0 ? 1 : -1;
+        if (state === 'recover' || state === 'windup') {
+          if (e.aiTimer <= 0) e.aiState = 'chase';
+        } else {
+          if (dist < 220) {
+            moveX = -nx * effSpeed;
+            moveY = -ny * effSpeed;
+          } else if (dist > 345) {
+            moveX = nx * effSpeed * 0.72;
+            moveY = ny * effSpeed * 0.72;
+          } else {
+            const strafeSign = e.uid % 2 === 0 ? 1 : -1;
+            moveX = -ny * effSpeed * 0.45 * strafeSign;
+            moveY = nx * effSpeed * 0.45 * strafeSign;
+          }
+          const isEbb = this.isTideStage() && this.tidePhase === 'ebb';
+          const isHigh = this.isTideStage() ? this.tidePhase === 'high' : true;
+          const auraR = isHigh ? 175 : GameEngine.ACOLYTE_AURA_RADIUS;
+          if (!isEbb && !this.techSystem.isAcolyteAuraSuppressed() && e.aiCooldown <= 0) {
+            e.aiCooldown = 5.5;
+            let healed = 0;
+            for (const ally of [...this.enemies]) {
+              if (ally === e || ally.hp <= 0 || ally.isBoss || ally.configId === 'acolyte' || ally.configId === 'drowned_acolyte') continue;
+              if (Math.hypot(ally.x - e.x, ally.y - e.y) <= auraR) {
+                ally.hp = Math.min(ally.maxHp, ally.hp + Math.max(1, Math.round(ally.maxHp * 0.06)));
+                healed++;
+              }
+            }
+            this.novas.push({ x: e.x, y: e.y, maxRadius: auraR, timer: 0.3, maxTimer: 0.3, color: '#5ee0ff' });
+            e.aiState = 'windup';
+            e.aiTimer = 0.5;
+            if (healed > 0) {
+              this.spawnFloatingText(e.x, e.y - e.radius - 12, `潮祷 +${healed}`, '#5ee0ff', 0.92);
+            }
+          }
+          if (isHigh && !this.techSystem.isAcolyteAuraSuppressed()) {
+            e.waveCooldown = (e.waveCooldown ?? 2.2) - dt;
+            if (e.waveCooldown <= 0) {
+              e.waveCooldown = 4.2;
+              this.tideWaves.push({
+                x: e.x,
+                y: e.y,
+                radius: 14,
+                maxRadius: 175,
+                timer: 1.05,
+                maxTimer: 1.05,
+                hitPlayer: false
+              });
+              this.sound.playShoot('enemy');
+            }
+          }
+        }
+      } else if (e.configId === 'silk_skeleton') {
+        // === 茧丝弩骨（第 6 层茧变体）：中远程拉扯 + 0.65s 蓄力双发琥珀茧丝箭（落地生成 2.4s 减速区）===
+        e.facing = dx >= 0 ? 1 : -1;
+        if (state === 'chase') {
+          if (dist > 250) {
+            moveX = nx * effSpeed;
+            moveY = ny * effSpeed;
+          } else if (dist < 145) {
+            moveX = -nx * effSpeed * 0.85;
+            moveY = -ny * effSpeed * 0.85;
+          } else {
+            const strafeSign = e.uid % 2 === 0 ? 1 : -1;
+            moveX = -ny * effSpeed * 0.55 * strafeSign;
+            moveY = nx * effSpeed * 0.55 * strafeSign;
+          }
+          if (e.aiCooldown <= 0 && dist < 400) {
+            e.aiState = 'shoot_windup';
+            e.aiTimer = 0.65;
+            e.aimDirX = nx;
+            e.aimDirY = ny;
+            e.aiCooldown = 2.6 + this.combatRng.next() * 0.8;
+          }
+        } else if (state === 'shoot_windup') {
+          if (e.aiTimer <= 0) {
+            const baseAng = Math.atan2(e.aimDirY ?? ny, e.aimDirX ?? nx);
+            const offsets = e.isElite ? [-0.15, 0, 0.15] : [-0.11, 0.11];
+            for (const off of offsets) {
+              this.spawnEnemyProjectile(e.x, e.y - 2, baseAng + off, 225, e.damage * 0.88, 'silk', 6.2);
+            }
+            this.sound.playShoot('enemy');
+            e.aiState = 'recover';
+            e.aiTimer = 0.42;
+          }
+        } else if (state === 'recover') {
+          if (e.aiTimer <= 0) e.aiState = 'chase';
+        }
+      } else if (e.configId === 'brass_sentinel') {
+        // === 逆星铜卫（第 7 层观星台变体）：正面铜盾格挡 + 重甲蓄力推进 + 死亡电容过载 ===
+        if (state === 'chase') {
+          moveX = nx * effSpeed;
+          moveY = ny * effSpeed;
+          e.facing = dx >= 0 ? 1 : -1;
+          e.shieldAngle = Math.atan2(dy, dx);
+          if (dist < 240 && dist > 65 && e.aiCooldown <= 0) {
+            e.aiState = 'windup';
+            e.aiTimer = 0.72;
+            e.aimDirX = nx;
+            e.aimDirY = ny;
+            e.aiCooldown = 3.8 + this.combatRng.next() * 0.8;
+          }
+        } else if (state === 'windup') {
+          e.shieldAngle = Math.atan2(e.aimDirY ?? dy, e.aimDirX ?? dx);
+          if (e.aiTimer <= 0) {
+            e.aiState = 'dash';
+            e.aiTimer = 0.38;
+            this.sound.playNova();
+          }
+        } else if (state === 'dash') {
+          moveX = (e.aimDirX ?? nx) * effSpeed * 3.1;
+          moveY = (e.aimDirY ?? ny) * effSpeed * 3.1;
+          if (e.aiTimer <= 0) {
+            e.aiState = 'recover';
+            e.aiTimer = 0.95;
+            this.spawnHazard('shock_ring', e.x, e.y, 62, e.damage * 0.65, 0.28);
+          }
+        } else if (state === 'recover') {
+          if (e.aiTimer <= 0) e.aiState = 'chase';
+        }
+      } else if (e.configId === 'tide_choirist') {
+        // === 潮歌水妖（第 5~6 层全新机制怪）：0.85s 咏唱前摇 → 发射带 ~70° 安全缺口的 8 弹慢速声波环 ===
+        e.facing = dx >= 0 ? 1 : -1;
+        if (state === 'chase') {
+          if (dist > 240) {
+            moveX = nx * effSpeed;
+            moveY = ny * effSpeed;
+          } else if (dist < 130) {
+            moveX = -nx * effSpeed * 0.8;
+            moveY = -ny * effSpeed * 0.8;
+          } else {
+            const strafeSign = e.uid % 2 === 0 ? 1 : -1;
+            moveX = -ny * effSpeed * 0.6 * strafeSign;
+            moveY = nx * effSpeed * 0.6 * strafeSign;
+          }
+          if (e.aiCooldown <= 0) {
+            e.aiState = 'chant_windup';
+            e.aiTimer = 0.85;
+            e.aiCooldown = 3.8 + this.combatRng.next() * 0.5;
+          }
+        } else if (state === 'chant_windup') {
+          if (e.aiTimer <= 0) {
+            const gapRad = 1.22;
+            const toPlayer = Math.atan2(dy, dx);
+            const gapCenter = dist < 155 ? toPlayer + (this.combatRng.next() - 0.5) * 0.35 : this.combatRng.next() * Math.PI * 2;
+            const startAng = gapCenter + gapRad / 2;
+            const arcSpan = Math.PI * 2 - gapRad;
+            const tideMult = this.isTideStage() ? (this.tidePhase === 'ebb' ? 0.85 : this.tidePhase === 'high' ? 1.15 : 1) : 1;
+            const projSpeed = 148 * tideMult;
+            for (let s = 0; s < 8; s++) {
+              const ang = startAng + (s / 7) * arcSpan;
+              this.spawnEnemyProjectile(e.x, e.y, ang, projSpeed, e.damage * 0.88, 'acoustic', 6.8);
+            }
+            this.sound.playShoot('enemy');
+            e.aiState = 'recover';
+            e.aiTimer = 0.45;
+          }
+        } else if (state === 'recover') {
+          if (e.aiTimer <= 0) e.aiState = 'chase';
+        }
+      } else if (e.configId === 'prism_eye') {
+        // === 棱镜观测眼（第 7~8 层全新机制怪）：0.95s 校准瞄准（前 0.45s 轻追踪、后 0.50s 锁定）→ 0.28s 掩体截断激光 ===
+        e.facing = dx >= 0 ? 1 : -1;
+        if (state === 'chase') {
+          if (dist > 265) {
+            moveX = nx * effSpeed;
+            moveY = ny * effSpeed;
+          } else if (dist < 145) {
+            moveX = -nx * effSpeed * 0.7;
+            moveY = -ny * effSpeed * 0.7;
+          } else {
+            const strafeSign = e.uid % 2 === 0 ? 1 : -1;
+            moveX = -ny * effSpeed * 0.5 * strafeSign;
+            moveY = nx * effSpeed * 0.5 * strafeSign;
+          }
+          if (e.aiCooldown <= 0) {
+            e.aiState = 'laser_aim';
+            e.aiTimer = 0.95;
+            e.prismLockTimer = 0.95;
+            e.prismAimAngle = Math.atan2(dy, dx);
+            e.aiCooldown = 3.6 + this.combatRng.next() * 0.6;
+          }
+        } else if (state === 'laser_aim') {
+          if (e.aiTimer > 0.5) {
+            const targetAng = Math.atan2(dy, dx);
+            let diff = targetAng - (e.prismAimAngle ?? targetAng);
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            const maxTurn = dt * 1.15;
+            e.prismAimAngle = (e.prismAimAngle ?? targetAng) + Math.max(-maxTurn, Math.min(maxTurn, diff));
+          }
+          if (e.aiTimer <= 0) {
+            const aimAng = e.prismAimAngle ?? Math.atan2(dy, dx);
+            const endPt = this.castPrismRay(e.x, e.y, aimAng, 780, room);
+            this.prismBeams.push({
+              x1: e.x,
+              y1: e.y,
+              x2: endPt.x,
+              y2: endPt.y,
+              timer: 0.28,
+              maxTimer: 0.28,
+              damage: e.damage,
+              hitPlayer: false
+            });
+            this.sound.playShoot('enemy');
+            this.addShake(0.08, 2.5);
+            e.aiState = 'laser_fire';
+            e.aiTimer = 0.28;
+          }
+        } else if (state === 'laser_fire') {
+          if (e.aiTimer <= 0) {
+            e.aiState = 'recover';
+            e.aiTimer = 0.48;
+          }
+        } else if (state === 'recover') {
+          if (e.aiTimer <= 0) e.aiState = 'chase';
+        }
+      } else if (e.configId === 'dream_moth') {
+        // === 忘却梦蛾（第 8~9 层全新机制怪）：0.55s 瞬移落点预警 + 降临度双态（>=50% 狂化）===
+        const highAlign = this.eldritchSystem.alignment >= 50;
+        const mothSpeed = effSpeed * (highAlign ? 1.18 : 1.0);
+        e.facing = dx >= 0 ? 1 : -1;
+        if (state === 'chase') {
+          if (dist > 220) {
+            moveX = nx * mothSpeed;
+            moveY = ny * mothSpeed;
+          } else if (dist < 120) {
+            moveX = -nx * mothSpeed * 0.85;
+            moveY = -ny * mothSpeed * 0.85;
+          } else {
+            const strafeSign = e.uid % 2 === 0 ? 1 : -1;
+            moveX = -ny * mothSpeed * 0.72 * strafeSign;
+            moveY = nx * mothSpeed * 0.72 * strafeSign;
+          }
+          e.waveCooldown = (e.waveCooldown ?? 2.0) - dt;
+          if (e.waveCooldown <= 0 && dist < 380) {
+            e.waveCooldown = highAlign ? 2.5 : 3.2;
+            const baseAng = Math.atan2(dy, dx);
+            const spd = highAlign ? 192 : 162;
+            for (const off of [-0.24, 0, 0.24]) {
+              this.spawnEnemyProjectile(e.x, e.y, baseAng + off, spd, e.damage * 0.85, 'stardust', 6.4);
+            }
+            this.sound.playShoot('enemy');
+          }
+          if (e.aiCooldown <= 0) {
+            let bx = e.x;
+            let by = e.y;
+            for (let attempt = 0; attempt < 10; attempt++) {
+              const candX = (this.combatRng.next() * 2 - 1) * (halfW - 38);
+              const candY = (this.combatRng.next() * 2 - 1) * (halfH - 38);
+              if (Math.hypot(candX - this.player.x, candY - this.player.y) < 95) continue;
+              const insideBox = room.obstacles.some(
+                (b) => Math.abs(candX - b.x) < b.w / 2 + e.radius + 6 && Math.abs(candY - b.y) < b.h / 2 + e.radius + 6
+              );
+              if (insideBox) continue;
+              bx = candX;
+              by = candY;
+              break;
+            }
+            e.blinkTargetX = bx;
+            e.blinkTargetY = by;
+            e.aiState = 'blink_windup';
+            e.aiTimer = 0.55;
+            e.aiCooldown = (highAlign ? 3.6 : 4.4) + this.combatRng.next() * 0.5;
+          }
+        } else if (state === 'blink_windup') {
+          if (e.aiTimer <= 0) {
+            this.spawnParticles(e.x, e.y, '#d28cff', 8, 120);
+            e.x = e.blinkTargetX ?? e.x;
+            e.y = e.blinkTargetY ?? e.y;
+            this.spawnParticles(e.x, e.y, '#ffe89c', 10, 130);
+            this.sound.playSparkle();
+            const postAng = Math.atan2(this.player.y - e.y, this.player.x - e.x);
+            const spd = highAlign ? 196 : 166;
+            for (const off of [-0.24, 0, 0.24]) {
+              this.spawnEnemyProjectile(e.x, e.y, postAng + off, spd, e.damage * 0.85, 'stardust', 6.4);
+            }
+            e.aiState = 'recover';
+            e.aiTimer = 0.35;
+          }
+        } else if (state === 'recover') {
+          if (e.aiTimer <= 0) e.aiState = 'chase';
+        }
       } else {
         // === 毒液史莱姆：追击（死亡时分裂 + 留毒潭）===
         moveX = nx * effSpeed;
@@ -5490,8 +6010,8 @@ export class GameEngine {
       e.vx *= Math.exp(-8 * dt);
       e.vy *= Math.exp(-8 * dt);
 
-      // 冲锋撞柱：蓄力冲刺的盾骑与首领一头撞上石柱会长时间眩晕，期间受到的伤害提高
-      if (state === 'dash' && (e.isBoss || e.configId === 'knight')) {
+      // 冲锋撞柱：蓄力冲刺的盾骑、逆星铜卫与首领一头撞上石柱会长时间眩晕，期间受到的伤害提高
+      if (state === 'dash' && (e.isBoss || e.configId === 'knight' || e.configId === 'brass_sentinel')) {
         const crashed = room.obstacles.some((box) => {
           if (box.kind !== 'pillar') return false;
           const closestX = Math.max(box.x - box.w / 2, Math.min(e.x, box.x + box.w / 2));
@@ -5579,22 +6099,40 @@ export class GameEngine {
     srcX: number,
     srcY: number,
     knockbackForce: number,
-    isCrit = false
+    isCrit = false,
+    ignoreShield = false,
+    ignoreWard = false
   ): void {
     if (enemy.hp <= 0) return;
-    // 黑铁盾骑与寒霜圣骸领主正面举盾格挡机制（硬直破绽期或绕背可打满全额伤害！）
+    // 黑铁盾骑、逆星铜卫与寒霜圣骸领主正面举盾格挡机制（硬直/瘫痪、绕背或穿透/磁轨可无视铜盾）
     let blocked = false;
     let dmg = Math.max(1, Math.round(rawDamage));
     // 撞柱眩晕的敌人受到的伤害提高
     if (enemy.stunned) dmg = Math.max(1, Math.round(dmg * 1.5));
+    // 溺海颂灯僧退潮期易伤 1.20x
+    if (enemy.configId === 'drowned_acolyte' && this.isTideStage() && this.tidePhase === 'ebb') {
+      dmg = Math.max(1, Math.round(dmg * 1.2));
+    }
     // 浮游观测机「弱点解析」标记：受击 +25% 伤害
     const markMult = this.techSystem.getMarkedDamageMult(enemy.uid);
     if (markMult > 1) dmg = Math.max(1, Math.round(dmg * markMult));
-    // 执灯侍僧光环：附近的魔物受到的伤害降低（首领不受庇护）
+    // 执灯侍僧 / 溺海颂灯僧光环：附近的魔物受到的伤害降低（首领与侍僧自身不受庇护）
     const warded =
-      enemy.configId !== 'acolyte' && !enemy.isBoss && this.isEnemyWarded(enemy);
+      !ignoreWard &&
+      enemy.configId !== 'acolyte' &&
+      enemy.configId !== 'drowned_acolyte' &&
+      !enemy.isBoss &&
+      this.isEnemyWarded(enemy);
     if (warded) dmg = Math.max(1, Math.round(dmg * GameEngine.ACOLYTE_WARD_MULT));
-    if ((enemy.configId === 'knight' || enemy.configId === 'boss_warden') && enemy.aiState !== 'recover') {
+    const hasShield =
+      enemy.configId === 'knight' || enemy.configId === 'boss_warden' || enemy.configId === 'brass_sentinel';
+    const shieldActive =
+      hasShield &&
+      enemy.aiState !== 'recover' &&
+      !enemy.stunned &&
+      !(enemy.paralyzeTimer && enemy.paralyzeTimer > 0) &&
+      !(ignoreShield && enemy.configId === 'brass_sentinel');
+    if (shieldActive) {
       const hitAngle = Math.atan2(srcY - enemy.y, srcX - enemy.x);
       const shieldAng = enemy.shieldAngle ?? 0;
       let diff = Math.abs(hitAngle - shieldAng);
@@ -5833,6 +6371,30 @@ export class GameEngine {
         }
         this.enemies.push(mini);
       }
+    }
+
+    // R8 逆星铜卫死亡电容过载：0.65s 预警环 → 95px 小型 EMP 仅炸敌方 + 瘫痪 1.1s + 归位 -1%
+    if (enemy.configId === 'brass_sentinel' && this.phase === 'playing') {
+      const hpMult = getStageEncounterConfig(this.stage.stageNumber).hpMultiplier;
+      this.empBursts.push({
+        x: enemy.x,
+        y: enemy.y,
+        radius: 95,
+        timer: 0.65,
+        maxTimer: 0.65,
+        damage: Math.round(45 * hpMult)
+      });
+      this.spawnFloatingText(enemy.x, enemy.y - enemy.radius - 12, '⚡ 电容过载!', '#7bf5ff', 1.05);
+    }
+
+    // R8 忘却梦蛾在高降临度（>=50%）下击杀有 45% 概率掉落「镇星微尘」
+    if (
+      enemy.configId === 'dream_moth' &&
+      this.eldritchSystem.alignment >= 50 &&
+      this.phase === 'playing' &&
+      this.combatRng.next() < 0.45
+    ) {
+      this.spawnPickup('stardust', enemy.x + 14, enemy.y - 10, 8);
     }
 
     if (enemy.isBoss) {
@@ -6336,6 +6898,13 @@ export class GameEngine {
       this.sound.playKeyPickup();
       this.spawnFloatingText(this.player.x, this.player.y - 24, '+1 钥匙', '#aab8d4', 1.05);
       this.sayCat('喵!捡到钥匙!');
+    } else if (item.kind === 'stardust') {
+      this.sound.playSparkle();
+      this.shiftAlignmentAndNotify(-8, true);
+      const healAmt = this.applyVowHeal(item.value || 8);
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
+      this.spawnParticles(this.player.x, this.player.y, '#8ef8ff', 14, 140);
+      this.spawnFloatingText(this.player.x, this.player.y - 28, `镇星微尘 · 归位-8% +${healAmt}HP`, '#8ef8ff', 1.1);
     } else if (item.kind === 'chest') {
       this.openChest();
     }
@@ -7253,7 +7822,13 @@ export class GameEngine {
         ctx.restore();
         continue;
       }
-      const scale = item.kind === 'chest' ? 3 : 2.3;
+      if (item.kind === 'stardust') {
+        drawSteppedLightPool(ctx, item.x, item.y + bob, 24 + Math.sin(nowSec * 6 + item.bobOffset) * 3, '142, 248, 255', 0.25, {
+          steps: 2,
+          softRimAlpha: 0.06
+        });
+      }
+      const scale = item.kind === 'chest' ? 3 : item.kind === 'stardust' ? 2.4 : 2.3;
       ctx.fillStyle = 'rgba(10, 8, 18, 0.42)';
       ctx.beginPath();
       ctx.ellipse(item.x, item.y + 11, 8, 3.5, 0, 0, Math.PI * 2);
@@ -7263,6 +7838,64 @@ export class GameEngine {
 
     // 7.5 地面危险预警、燃烧火线与有机毒液洼地（已拆至 hazardRenderer.ts）
     renderGroundHazards(ctx, this.hazards, nowSec);
+    // 7.55 R8 新增地面效果：茧丝减速区 / 溺海潮汐水波 / 逆星铜卫死亡 EMP 倒计时环
+    for (const z of this.silkZones) {
+      const fade = Math.min(1, z.timer / 0.5);
+      ctx.save();
+      ctx.globalAlpha = 0.34 * fade;
+      ctx.fillStyle = '#e5a93c';
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.68 * fade;
+      ctx.strokeStyle = '#ffdf85';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([4, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      for (let s = 0; s < 6; s++) {
+        const a = (s * Math.PI) / 3;
+        ctx.beginPath();
+        ctx.moveTo(z.x, z.y);
+        ctx.lineTo(z.x + Math.cos(a) * z.radius, z.y + Math.sin(a) * z.radius);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    for (const w of this.tideWaves) {
+      const alpha = Math.max(0, w.timer / w.maxTimer);
+      ctx.save();
+      ctx.globalAlpha = 0.22 * alpha;
+      ctx.strokeStyle = '#5ee0ff';
+      ctx.lineWidth = 12;
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, w.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 0.78 * alpha;
+      ctx.strokeStyle = '#c8f8ff';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, w.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    for (const b of this.empBursts) {
+      const progress = Math.min(1, 1 - b.timer / b.maxTimer);
+      ctx.save();
+      ctx.globalAlpha = 0.14 + progress * 0.2;
+      ctx.fillStyle = '#4cc9f0';
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.radius * progress, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.78;
+      ctx.strokeStyle = '#7bf5ff';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
     // 7.6 禁械科技底层：奇点引力锚、黄铜电弧信标塔、高压电弧链与 EMP 环
     this.techSystem.renderBackLayer(ctx, this.player.x, this.player.y, nowSec);
     // 7.7 V5.0 克苏鲁降临底层：古神凝视巨眼警示区 & 禁封星碑底座引导圈
@@ -7363,25 +7996,35 @@ export class GameEngine {
       const frameIdx = ((Math.floor(animPhase) % 2) + 2) % 2;
       const spriteId = cfg.spriteFrames[frameIdx];
 
-      // 执灯侍僧的庇护光环：范围内的魔物受到的伤害降低（先杀侍僧！）
-      if (enemy.configId === 'acolyte') {
-        ctx.save();
-        ctx.globalAlpha = 0.16 + Math.sin(nowSec * 3 + enemy.uid) * 0.05;
-        ctx.fillStyle = '#44f5ad';
-        ctx.beginPath();
-        ctx.arc(enemy.x, enemy.y, GameEngine.ACOLYTE_AURA_RADIUS, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 0.5;
-        ctx.strokeStyle = '#44f5ad';
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([6, 8]);
-        ctx.stroke();
-        ctx.restore();
+      // 执灯侍僧 / 溺海颂灯僧的庇护光环（瘫痪或退潮期不生效）
+      if (
+        (enemy.configId === 'acolyte' || enemy.configId === 'drowned_acolyte') &&
+        !this.techSystem.isAcolyteAuraSuppressed() &&
+        !(enemy.paralyzeTimer && enemy.paralyzeTimer > 0)
+      ) {
+        const isDrowned = enemy.configId === 'drowned_acolyte';
+        const isEbb = isDrowned && this.isTideStage() && this.tidePhase === 'ebb';
+        if (!isEbb) {
+          const auraR = isDrowned && this.isTideStage() && this.tidePhase === 'high' ? 175 : GameEngine.ACOLYTE_AURA_RADIUS;
+          const auraColor = isDrowned ? '#5ee0ff' : '#44f5ad';
+          ctx.save();
+          ctx.globalAlpha = 0.14 + Math.sin(nowSec * 3 + enemy.uid) * 0.05;
+          ctx.fillStyle = auraColor;
+          ctx.beginPath();
+          ctx.arc(enemy.x, enemy.y, auraR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 0.52;
+          ctx.strokeStyle = auraColor;
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([6, 8]);
+          ctx.stroke();
+          ctx.restore();
+        }
       }
 
-      // 冲锋预警轨迹（血蝠绯红细线 / 黑铁重骑与 Boss 橙红宽带）
+      // 冲锋预警轨迹（血蝠绯红细线 / 黑铁重骑、逆星铜卫与 Boss 橙红宽带）
       if (enemy.aiState === 'windup' && enemy.aimDirX !== undefined && enemy.aimDirY !== undefined) {
-        const isHeavy = enemy.configId === 'knight' || enemy.isBoss;
+        const isHeavy = enemy.configId === 'knight' || enemy.configId === 'brass_sentinel' || enemy.isBoss;
         const len = isHeavy ? 185 : 155;
         ctx.save();
         ctx.strokeStyle = isHeavy ? 'rgba(255, 158, 44, 0.65)' : 'rgba(255, 71, 105, 0.72)';
@@ -7390,6 +8033,67 @@ export class GameEngine {
         ctx.beginPath();
         ctx.moveTo(enemy.x, enemy.y);
         ctx.lineTo(enemy.x + enemy.aimDirX * len, enemy.y + enemy.aimDirY * len);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // R8 潮歌水妖咏唱双环扩散波纹预警
+      if (enemy.configId === 'tide_choirist' && enemy.aiState === 'chant_windup') {
+        const prog = 1 - Math.max(0, (enemy.aiTimer ?? 0) / 0.85);
+        ctx.save();
+        ctx.strokeStyle = '#7bf5ff';
+        ctx.globalAlpha = 0.35 + prog * 0.55;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(enemy.x, enemy.y, 18 + prog * 28, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 0.25 + prog * 0.4;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.arc(enemy.x, enemy.y, 28 + prog * 36, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // R8 棱镜观测眼校准瞄准虚线（前 0.45s 钴蓝轻追踪，后 0.50s 锁定变红金高亮，且被掩体截断）
+      if (enemy.configId === 'prism_eye' && enemy.aiState === 'laser_aim') {
+        const locked = (enemy.aiTimer ?? 0) <= 0.5;
+        const aimAng = enemy.prismAimAngle ?? 0;
+        const endPt = this.castPrismRay(enemy.x, enemy.y, aimAng, 780, room);
+        ctx.save();
+        ctx.strokeStyle = locked ? 'rgba(255, 86, 112, 0.92)' : 'rgba(104, 212, 255, 0.72)';
+        ctx.lineWidth = locked ? 2.8 : 1.8;
+        ctx.setLineDash(locked ? [10, 4] : [6, 8]);
+        ctx.beginPath();
+        ctx.moveTo(enemy.x, enemy.y);
+        ctx.lineTo(endPt.x, endPt.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // R8 忘却梦蛾瞬移落点紫金虚线圆预警
+      if (
+        enemy.configId === 'dream_moth' &&
+        enemy.aiState === 'blink_windup' &&
+        enemy.blinkTargetX !== undefined &&
+        enemy.blinkTargetY !== undefined
+      ) {
+        const prog = 1 - Math.max(0, (enemy.aiTimer ?? 0) / 0.55);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(218, 148, 255, 0.5)';
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath();
+        ctx.moveTo(enemy.x, enemy.y);
+        ctx.lineTo(enemy.blinkTargetX, enemy.blinkTargetY);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffe08a';
+        ctx.fillStyle = 'rgba(186, 108, 255, 0.18)';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.arc(enemy.blinkTargetX, enemy.blinkTargetY, 18 + (1 - prog) * 10, 0, Math.PI * 2);
+        ctx.fill();
         ctx.stroke();
         ctx.restore();
       }
@@ -7431,7 +8135,13 @@ export class GameEngine {
         const s = Math.sin(animPhase * 1.4);
         squashX = 1 + s * 0.09;
         squashY = 1 - s * 0.09;
-      } else if (enemy.configId === 'bat' || enemy.isBoss) {
+      } else if (
+        enemy.configId === 'bat' ||
+        enemy.configId === 'tide_choirist' ||
+        enemy.configId === 'prism_eye' ||
+        enemy.configId === 'dream_moth' ||
+        enemy.isBoss
+      ) {
         bobY = Math.sin(animPhase * 1.5) * 4;
       } else {
         tilt = Math.sin(animPhase * 1.3) * 0.06;
@@ -7461,13 +8171,19 @@ export class GameEngine {
 
       const enemyAtlasKey = enemy.isBoss ? enemy.configId : `enemy_${enemy.configId}`;
       const isActionPose =
-        enemy.aiState === 'windup' || enemy.aiState === 'shoot_windup' || enemy.aiState === 'dash';
+        enemy.aiState === 'windup' ||
+        enemy.aiState === 'shoot_windup' ||
+        enemy.aiState === 'dash' ||
+        enemy.aiState === 'chant_windup' ||
+        enemy.aiState === 'laser_aim' ||
+        enemy.aiState === 'laser_fire' ||
+        enemy.aiState === 'blink_windup';
       let enemyFrameIdx: 0 | 1 | 2 | 3 = isActionPose
         ? 3
         : Math.floor(animPhase * (enemy.isBoss ? 1.15 : 1.35)) % 2 === 0
         ? 1
         : 2;
-      if (!isActionPose && enemy.configId === 'bat') {
+      if (!isActionPose && (enemy.configId === 'bat' || enemy.configId === 'dream_moth')) {
         const batSeq: Array<0 | 1 | 2> = [0, 1, 2, 1];
         enemyFrameIdx = batSeq[((Math.floor(animPhase * 1.8) % 4) + 4) % 4];
       } else if (!isActionPose && enemy.configId === 'slime') {
@@ -7476,19 +8192,30 @@ export class GameEngine {
       }
       const enemyDrawSize = enemy.isBoss
         ? Math.round(enemy.radius * 4.15)
-        : enemy.configId === 'acolyte'
+        : enemy.configId === 'acolyte' || enemy.configId === 'drowned_acolyte'
         ? Math.round(enemy.radius * 4.4)
-        : enemy.configId === 'bat'
+        : enemy.configId === 'bat' || enemy.configId === 'dream_moth'
         ? Math.round(enemy.radius * 4.25)
-        : enemy.configId === 'skeleton'
+        : enemy.configId === 'skeleton' || enemy.configId === 'silk_skeleton'
         ? Math.round(enemy.radius * 4.2)
-        : enemy.configId === 'knight'
+        : enemy.configId === 'knight' || enemy.configId === 'brass_sentinel'
         ? Math.round(enemy.radius * 4.05)
-        : Math.round(enemy.radius * 4.0);
+        : Math.round(enemy.radius * 4.15);
       const enemyAnchorY =
-        enemy.configId === 'boss_eye' || enemy.configId === 'boss_sirena' || enemy.configId === 'boss_mara' || enemy.configId === 'boss_august' || enemy.configId === 'boss_chorus' || enemy.configId === 'boss_mother' ? 0.5 : enemy.configId === 'bat' ? 0.54 : 0.64;
+        enemy.configId === 'boss_eye' ||
+        enemy.configId === 'boss_sirena' ||
+        enemy.configId === 'boss_mara' ||
+        enemy.configId === 'boss_august' ||
+        enemy.configId === 'boss_chorus' ||
+        enemy.configId === 'boss_mother' ||
+        enemy.configId === 'prism_eye'
+          ? 0.5
+          : enemy.configId === 'bat' || enemy.configId === 'dream_moth' || enemy.configId === 'tide_choirist'
+          ? 0.54
+          : 0.64;
       const isHitFlashing = enemy.hitFlashTimer > 0;
-      const isWindupFlashing = enemy.aiState === 'windup' && enemy.configId !== 'acolyte';
+      const isWindupFlashing =
+        enemy.aiState === 'windup' && enemy.configId !== 'acolyte' && enemy.configId !== 'drowned_acolyte';
       const enemyFlashColor = isHitFlashing
         ? this.settings.reduceFlash
           ? enemy.hitCritFlash
@@ -7534,11 +8261,17 @@ export class GameEngine {
         );
       }
 
-      // 黑铁盾骑与寒霜圣骸领主正面举盾弧光（绕背或等硬直期打满全额伤害！）
-      if ((enemy.configId === 'knight' || enemy.configId === 'boss_warden') && enemy.aiState !== 'recover') {
+      // 黑铁盾骑、逆星铜卫与寒霜圣骸领主正面举盾弧光（绕背、穿透或等硬直/瘫痪期打满全额伤害！）
+      if (
+        (enemy.configId === 'knight' || enemy.configId === 'boss_warden' || enemy.configId === 'brass_sentinel') &&
+        enemy.aiState !== 'recover' &&
+        !enemy.stunned &&
+        !(enemy.paralyzeTimer && enemy.paralyzeTimer > 0)
+      ) {
         const shAng = enemy.shieldAngle ?? 0;
         ctx.save();
-        ctx.strokeStyle = enemy.configId === 'boss_warden' ? '#7bf5ff' : '#ffe066';
+        ctx.strokeStyle =
+          enemy.configId === 'boss_warden' ? '#7bf5ff' : enemy.configId === 'brass_sentinel' ? '#e6a84c' : '#ffe066';
         ctx.lineWidth = 4;
         ctx.beginPath();
         ctx.arc(enemy.x, enemy.y + bobY, enemy.radius + 5, shAng - 0.85, shAng + 0.85);
@@ -7551,11 +8284,37 @@ export class GameEngine {
         ctx.restore();
       }
 
-      // 远程发射蓄力提示（头顶闪烁红点）
-      if (enemy.aiState === 'shoot_windup') {
+      // R8 忘却梦蛾高降临度（>=50%）狂化紫红描边光环
+      if (enemy.configId === 'dream_moth' && this.eldritchSystem.alignment >= 50) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 72, 168, 0.72)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(enemy.x, enemy.y + bobY, enemy.radius + 5 + Math.sin(nowSec * 9) * 1.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // R8 EMP 瘫痪电弧提示
+      if (enemy.paralyzeTimer && enemy.paralyzeTimer > 0) {
+        ctx.save();
+        ctx.strokeStyle = '#7bf5ff';
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(enemy.x, enemy.y + bobY, enemy.radius + 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.font = '700 10px "Noto Sans SC", sans-serif';
+        ctx.fillStyle = '#7bf5ff';
+        ctx.textAlign = 'center';
+        ctx.fillText('⚡ 瘫痪', enemy.x, enemy.y - enemy.radius - 18);
+        ctx.restore();
+      } else if (enemy.aiState === 'shoot_windup') {
+        // 远程发射蓄力提示（头顶闪烁红点）
         ctx.save();
         const r = 4 + Math.sin(nowSec * 36) * 2;
-        ctx.fillStyle = '#ff4769';
+        ctx.fillStyle = enemy.configId === 'silk_skeleton' ? '#f4b942' : '#ff4769';
         ctx.beginPath();
         ctx.arc(enemy.x, enemy.y - enemy.radius - 10, r, 0, Math.PI * 2);
         ctx.fill();
@@ -7564,7 +8323,10 @@ export class GameEngine {
         ctx.arc(enemy.x, enemy.y - enemy.radius - 10, r * 0.45, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
-      } else if (enemy.aiState === 'recover' && (enemy.configId === 'knight' || enemy.isBoss)) {
+      } else if (
+        enemy.aiState === 'recover' &&
+        (enemy.configId === 'knight' || enemy.configId === 'brass_sentinel' || enemy.isBoss)
+      ) {
         ctx.save();
         ctx.font = '700 10px "Noto Sans SC", sans-serif';
         ctx.fillStyle = '#7bf5ff';
@@ -7819,6 +8581,35 @@ export class GameEngine {
         ctx.fillRect(-ep.radius, -2.5, ep.radius * 2, 5);
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(-ep.radius * 0.65, -1.2, ep.radius * 1.3, 2.4);
+      } else if (ep.style === 'silk') {
+        ctx.fillStyle = '#1a1106';
+        ctx.fillRect(-ep.radius - 2, -3.6, ep.radius * 2 + 4, 7.2);
+        ctx.fillStyle = '#f4b942';
+        ctx.fillRect(-ep.radius, -2.5, ep.radius * 2, 5);
+        ctx.fillStyle = '#fff5cc';
+        ctx.fillRect(-ep.radius * 0.65, -1.2, ep.radius * 1.3, 2.4);
+      } else if (ep.style === 'acoustic') {
+        ctx.strokeStyle = '#66f0ff';
+        ctx.lineWidth = 3.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, ep.radius + 1.5, -Math.PI * 0.55, Math.PI * 0.55);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      } else if (ep.style === 'stardust') {
+        ctx.fillStyle = '#150a24';
+        ctx.beginPath();
+        ctx.arc(0, 0, ep.radius + 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#d28cff';
+        ctx.beginPath();
+        ctx.arc(0, 0, ep.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffe89c';
+        ctx.beginPath();
+        ctx.arc(0, 0, ep.radius * 0.52, 0, Math.PI * 2);
+        ctx.fill();
       } else {
         ctx.fillStyle = '#110c1e';
         ctx.beginPath();
@@ -7833,6 +8624,29 @@ export class GameEngine {
         ctx.arc(-1.5, -1.5, ep.radius * 0.45, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.restore();
+    }
+
+    // 11.6 R8 棱镜观测眼穿透激光束（钴蓝黄铜外光晕 + 炽白核心）
+    for (const beam of this.prismBeams) {
+      const alpha = Math.max(0, beam.timer / beam.maxTimer);
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.globalAlpha = 0.42 * alpha;
+      ctx.strokeStyle = '#5ee0ff';
+      ctx.lineWidth = 14;
+      ctx.beginPath();
+      ctx.moveTo(beam.x1, beam.y1);
+      ctx.lineTo(beam.x2, beam.y2);
+      ctx.stroke();
+      ctx.globalAlpha = 0.88 * alpha;
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
       ctx.restore();
     }
 

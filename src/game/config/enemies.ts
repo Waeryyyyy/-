@@ -121,7 +121,7 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     id: 'boss_sirena',
     name: '溺海唱诗长 · 塞壬娜',
     spriteFrames: ['boss_sirena_0', 'boss_sirena_1'],
-    baseHp: 5600,
+    baseHp: 6600,
     speed: 104,
     damage: 29,
     radius: 35,
@@ -134,7 +134,7 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     id: 'boss_mara',
     name: '茧壳织梦者 · 玛拉',
     spriteFrames: ['boss_mara_0', 'boss_mara_1'],
-    baseHp: 6800,
+    baseHp: 8400,
     speed: 108,
     damage: 31,
     radius: 35,
@@ -147,7 +147,7 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     id: 'boss_august',
     name: '铁律观测者 · 奥古斯特残影',
     spriteFrames: ['boss_august_0', 'boss_august_1'],
-    baseHp: 7800,
+    baseHp: 10200,
     speed: 112,
     damage: 33,
     radius: 36,
@@ -160,7 +160,7 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     id: 'boss_chorus',
     name: '无瞳圣歌 · 八目共鸣体',
     spriteFrames: ['boss_chorus_0', 'boss_chorus_1'],
-    baseHp: 9200,
+    baseHp: 12800,
     speed: 106,
     damage: 35,
     radius: 38,
@@ -173,7 +173,7 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     id: 'boss_mother',
     name: '尤格之瞳 · 沉眠母神本体',
     spriteFrames: ['boss_mother_0', 'boss_mother_1'],
-    baseHp: 12000,
+    baseHp: 17500,
     speed: 98,
     damage: 38,
     radius: 42,
@@ -181,6 +181,84 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     xpValue: 1200,
     knockbackResist: 0.98,
     isBoss: true
+  },
+  drowned_acolyte: {
+    id: 'drowned_acolyte',
+    name: '溺海颂灯僧',
+    spriteFrames: ['drowned_acolyte_0', 'drowned_acolyte_1'],
+    baseHp: 58,
+    speed: 92,
+    damage: 10,
+    radius: 15,
+    scale: 2.4,
+    xpValue: 22,
+    knockbackResist: 0.08,
+    isBoss: false
+  },
+  silk_skeleton: {
+    id: 'silk_skeleton',
+    name: '茧丝弩骨',
+    spriteFrames: ['silk_skeleton_0', 'silk_skeleton_1'],
+    baseHp: 64,
+    speed: 80,
+    damage: 13,
+    radius: 15,
+    scale: 2.4,
+    xpValue: 24,
+    knockbackResist: 0.30,
+    isBoss: false
+  },
+  brass_sentinel: {
+    id: 'brass_sentinel',
+    name: '逆星铜卫',
+    spriteFrames: ['brass_sentinel_0', 'brass_sentinel_1'],
+    baseHp: 175,
+    speed: 70,
+    damage: 20,
+    radius: 21,
+    scale: 2.6,
+    xpValue: 38,
+    knockbackResist: 0.78,
+    isBoss: false
+  },
+  tide_choirist: {
+    id: 'tide_choirist',
+    name: '潮歌水妖',
+    spriteFrames: ['tide_choirist_0', 'tide_choirist_1'],
+    baseHp: 78,
+    speed: 84,
+    damage: 14,
+    radius: 16,
+    scale: 2.55,
+    xpValue: 30,
+    knockbackResist: 0.25,
+    isBoss: false
+  },
+  prism_eye: {
+    id: 'prism_eye',
+    name: '棱镜观测眼',
+    spriteFrames: ['prism_eye_0', 'prism_eye_1'],
+    baseHp: 88,
+    speed: 58,
+    damage: 18,
+    radius: 17,
+    scale: 2.5,
+    xpValue: 36,
+    knockbackResist: 0.45,
+    isBoss: false
+  },
+  dream_moth: {
+    id: 'dream_moth',
+    name: '忘却梦蛾',
+    spriteFrames: ['dream_moth_0', 'dream_moth_1'],
+    baseHp: 96,
+    speed: 94,
+    damage: 15,
+    radius: 16,
+    scale: 2.6,
+    xpValue: 40,
+    knockbackResist: 0.22,
+    isBoss: false
   }
 };
 
@@ -298,40 +376,42 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       enemyCountMax: 19,
       hpMultiplier: scaleFactor * 1.24,
       pool: [
-        { id: 'bat', weight: 4 },
-        { id: 'skeleton', weight: 5 },
-        { id: 'knight', weight: 4 },
-        { id: 'acolyte', weight: 2 }
+        { id: 'drowned_acolyte', weight: 3 },
+        { id: 'tide_choirist', weight: 4 },
+        { id: 'skeleton', weight: 4 },
+        { id: 'knight', weight: 3 },
+        { id: 'bat', weight: 2 }
       ],
       bossConfig: {
         id: 'boss_sirena',
         name: '溺海唱诗长 · 塞壬娜',
-        hp: 5600,
+        hp: 6600,
         scale: 3.7,
         radius: 35,
-        adds: ['bat', 'acolyte']
+        adds: ['drowned_acolyte', 'tide_choirist']
       }
     };
   }
 
   if (stageNumber === 6) {
     return {
-      enemyCountMin: 15, 
+      enemyCountMin: 15,
       enemyCountMax: 20,
       hpMultiplier: scaleFactor * 1.26,
       pool: [
-        { id: 'bat', weight: 4 },
-        { id: 'skeleton', weight: 5 },
-        { id: 'knight', weight: 4 },
-        { id: 'acolyte', weight: 2 }
+        { id: 'silk_skeleton', weight: 5 },
+        { id: 'tide_choirist', weight: 3 },
+        { id: 'drowned_acolyte', weight: 2 },
+        { id: 'knight', weight: 3 },
+        { id: 'bat', weight: 2 }
       ],
       bossConfig: {
         id: 'boss_mara',
         name: '茧壳织梦者 · 玛拉',
-        hp: 6800,
+        hp: 8400,
         scale: 3.7,
         radius: 35,
-        adds: ['bat', 'acolyte']
+        adds: ['silk_skeleton', 'tide_choirist']
       }
     };
   }
@@ -342,18 +422,19 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       enemyCountMax: 21,
       hpMultiplier: scaleFactor * 1.28,
       pool: [
-        { id: 'skeleton', weight: 5 },
-        { id: 'knight', weight: 5 },
-        { id: 'acolyte', weight: 3 },
-        { id: 'bat', weight: 3 }
+        { id: 'brass_sentinel', weight: 4 },
+        { id: 'prism_eye', weight: 4 },
+        { id: 'silk_skeleton', weight: 3 },
+        { id: 'acolyte', weight: 2 },
+        { id: 'skeleton', weight: 2 }
       ],
       bossConfig: {
         id: 'boss_august',
         name: '铁律观测者 · 奥古斯特残影',
-        hp: 7800,
+        hp: 10200,
         scale: 3.8,
         radius: 36,
-        adds: ['knight', 'acolyte']
+        adds: ['brass_sentinel', 'prism_eye']
       }
     };
   }
@@ -364,18 +445,19 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       enemyCountMax: 22,
       hpMultiplier: scaleFactor * 1.30,
       pool: [
-        { id: 'bat', weight: 4 },
-        { id: 'skeleton', weight: 5 },
-        { id: 'knight', weight: 5 },
-        { id: 'acolyte', weight: 3 }
+        { id: 'prism_eye', weight: 4 },
+        { id: 'dream_moth', weight: 4 },
+        { id: 'brass_sentinel', weight: 3 },
+        { id: 'drowned_acolyte', weight: 2 },
+        { id: 'bat', weight: 2 }
       ],
       bossConfig: {
         id: 'boss_chorus',
         name: '无瞳圣歌 · 八目共鸣体',
-        hp: 9200,
+        hp: 12800,
         scale: 3.8,
         radius: 38,
-        adds: ['bat', 'acolyte']
+        adds: ['prism_eye', 'dream_moth']
       }
     };
   }
@@ -386,18 +468,19 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       enemyCountMax: 22,
       hpMultiplier: scaleFactor * 1.32,
       pool: [
-        { id: 'bat', weight: 4 },
-        { id: 'skeleton', weight: 5 },
-        { id: 'knight', weight: 5 },
-        { id: 'acolyte', weight: 3 }
+        { id: 'dream_moth', weight: 5 },
+        { id: 'prism_eye', weight: 4 },
+        { id: 'brass_sentinel', weight: 3 },
+        { id: 'silk_skeleton', weight: 2 },
+        { id: 'drowned_acolyte', weight: 2 }
       ],
       bossConfig: {
         id: 'boss_mother',
         name: '尤格之瞳 · 沉眠母神本体',
-        hp: 12000,
+        hp: 17500,
         scale: 4.1,
         radius: 42,
-        adds: ['knight', 'acolyte']
+        adds: ['dream_moth', 'prism_eye']
       }
     };
   }
@@ -408,10 +491,14 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
     enemyCountMax: Math.min(24, 14 + stageNumber),
     hpMultiplier: scaleFactor * 1.26,
     pool: [
-      { id: 'bat', weight: 3 },
-      { id: 'skeleton', weight: 5 },
-      { id: 'knight', weight: 4 },
-      { id: 'acolyte', weight: 2 }
+      { id: 'drowned_acolyte', weight: 2 },
+      { id: 'silk_skeleton', weight: 3 },
+      { id: 'brass_sentinel', weight: 3 },
+      { id: 'tide_choirist', weight: 3 },
+      { id: 'prism_eye', weight: 3 },
+      { id: 'dream_moth', weight: 3 },
+      { id: 'knight', weight: 2 },
+      { id: 'bat', weight: 2 }
     ],
     bossConfig: endlessMod === 0
       ? {
@@ -420,7 +507,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
           hp: Math.round(6800 + (stageNumber - 6) * 1750),
           scale: 3.7,
           radius: 35,
-          adds: ['bat', 'acolyte']
+          adds: ['silk_skeleton', 'tide_choirist']
         }
       : endlessMod === 1
         ? {
@@ -429,7 +516,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
             hp: Math.round(6800 + (stageNumber - 6) * 1750),
             scale: 3.7,
             radius: 35,
-            adds: ['bat', 'acolyte']
+            adds: ['drowned_acolyte', 'tide_choirist']
           }
         : {
             id: 'boss_eye',
@@ -437,7 +524,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
             hp: Math.round(6800 + (stageNumber - 6) * 1750),
             scale: 3.7,
             radius: 36,
-            adds: ['skeleton', 'knight']
+            adds: ['prism_eye', 'dream_moth']
           }
   };
 }
@@ -472,7 +559,13 @@ export const ENCOUNTER_RECIPES: EncounterRecipe[] = [
   { id: 'novice_rite', minStage: 1, groups: [{ id: 'acolyte', count: 1, placement: 'cover' }, { id: 'skeleton', count: 1, placement: 'cover' }, { id: 'slime', count: 3, placement: 'scatter' }] },
   { id: 'shield_line', minStage: 2, groups: [{ id: 'knight', count: 2, placement: 'flank' }, { id: 'skeleton', count: 2, placement: 'cover' }, { id: 'bat', count: 2, placement: 'edge' }] },
   { id: 'lantern_rite', minStage: 2, groups: [{ id: 'acolyte', count: 1, placement: 'cover' }, { id: 'knight', count: 1, placement: 'flank' }, { id: 'skeleton', count: 2, placement: 'cover' }] },
-  { id: 'mixed_hunt', minStage: 3, groups: [{ id: 'acolyte', count: 1, placement: 'cover' }, { id: 'skeleton', count: 3, placement: 'cover' }, { id: 'knight', count: 2, placement: 'flank' }, { id: 'bat', count: 2, placement: 'edge' }] }
+  { id: 'mixed_hunt', minStage: 3, groups: [{ id: 'acolyte', count: 1, placement: 'cover' }, { id: 'skeleton', count: 3, placement: 'cover' }, { id: 'knight', count: 2, placement: 'flank' }, { id: 'bat', count: 2, placement: 'edge' }] },
+  // R8 第二幕~第三幕专属遭遇配方（[R8 Balance] 适度加厚至 8~10 只拉开中后期节奏层次）
+  { id: 'tidal_choir', minStage: 5, groups: [{ id: 'drowned_acolyte', count: 2, placement: 'cover' }, { id: 'tide_choirist', count: 2, placement: 'flank' }, { id: 'skeleton', count: 2, placement: 'cover' }, { id: 'bat', count: 2, placement: 'edge' }] },
+  { id: 'cocoon_ambush', minStage: 6, groups: [{ id: 'silk_skeleton', count: 3, placement: 'cover' }, { id: 'tide_choirist', count: 2, placement: 'edge' }, { id: 'knight', count: 2, placement: 'flank' }, { id: 'drowned_acolyte', count: 1, placement: 'cover' }] },
+  { id: 'prism_crossfire', minStage: 7, groups: [{ id: 'prism_eye', count: 3, placement: 'edge' }, { id: 'brass_sentinel', count: 2, placement: 'flank' }, { id: 'silk_skeleton', count: 3, placement: 'cover' }, { id: 'acolyte', count: 1, placement: 'cover' }] },
+  { id: 'belfry_vigil', minStage: 8, groups: [{ id: 'dream_moth', count: 3, placement: 'flank' }, { id: 'prism_eye', count: 3, placement: 'edge' }, { id: 'brass_sentinel', count: 2, placement: 'flank' }, { id: 'drowned_acolyte', count: 1, placement: 'cover' }] },
+  { id: 'dream_choir', minStage: 9, groups: [{ id: 'dream_moth', count: 4, placement: 'scatter' }, { id: 'prism_eye', count: 3, placement: 'edge' }, { id: 'brass_sentinel', count: 2, placement: 'flank' }, { id: 'drowned_acolyte', count: 1, placement: 'cover' }] }
 ];
 
 export interface StageModifier {

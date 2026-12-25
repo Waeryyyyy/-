@@ -434,8 +434,8 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     archetype: 'curse',
     tags: ['curse', 'blade'],
     summary: '【双刃剑】炮弹硕大无比、击退惊人，但装填缓慢且行动迟缓。',
-    perLevelDesc: '伤害 +62%、体积 +38%、击退翻倍 | 射速 -18%、移速 -9%。',
-    pros: '伤害 +62%、弹丸体积 +38%、强力击退',
+    perLevelDesc: '伤害 +48%、体积 +38%、击退翻倍 | 射速 -18%、移速 -9%。',
+    pros: '伤害 +48%、弹丸体积 +38%、强力击退',
     cons: '攻速 -18%、弹速 -12%、移速 -9%',
     lore: '“用融化的丧钟浇铸而成。每次击发，地底都像跟着敲了一声。”'
   },
@@ -776,9 +776,9 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     archetype: 'vanguard',
     tags: ['vanguard'],
     summary: '旧教堂门闩改锻的护心铁甲：提高生命上限并按比例减免一切受伤。',
-    perLevelDesc: '每级最大生命 +22、受击减伤 +8% | 移速 -3%。',
-    pros: '每级最大生命 +22 且受伤固定减免 8%（最高 24%）',
-    cons: '每级移速 -3%',
+    perLevelDesc: '每级最大生命 +18、受击减伤 +8% | 移速 -5%。',
+    pros: '每级最大生命 +18 且受伤固定减免 8%（最高 24%）',
+    cons: '每级移速 -5%',
     lore: '“守夜人信奉两条铁律：一是别回头，二是把胸甲打厚两指。”'
   },
   hearth_charm: {
@@ -803,8 +803,8 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     archetype: 'blade',
     tags: ['blade'],
     summary: '浸染过暗渊残血的仪式断刃：提高基础伤害并显著拉升暴击伤害倍率。',
-    perLevelDesc: '每级伤害 +10%、暴击伤害倍率 +25%（首级额外 +1 穿透）。',
-    pros: '每级伤害 +10%、暴击伤害倍率 +0.25x，首级额外 +1 穿透',
+    perLevelDesc: '每级伤害 +8%、暴击伤害倍率 +25%（首级额外 +1 穿透）。',
+    pros: '每级伤害 +8%、暴击伤害倍率 +0.25x，首级额外 +1 穿透',
     lore: '“刃口已缺，斩开星骸时却比完整长剑更锋利。”'
   },
   starlight_lens: {

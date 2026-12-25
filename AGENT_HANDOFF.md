@@ -438,6 +438,27 @@ project/
   - 全套回归与双构建通过：`tsc` 0 错误、`test_r7_full` / `test_r4_vows` / `test_r25_rail_and_meta` / `test_r1_save`（6/6）/ `balance-sim`（500/500）/ `check-dungeon-fairness`（1000/1000 / 1000/1000 / 10/10）、`npm run build`（主包 `3,179.65 kB`）、`npm run build:single`（`3,571.14 KB / 3.49 MB`，≤ 4.5 MB 上限）、`check_single_syntax.mjs` 通过。
   - **待用户拍板**：将 `R5a ~ R7.5` 合并至 `main` 并推送 GitHub 与阿里云同步盘（`r75_hd_assets.json` 保留在本地未追踪，可按需归档）。
 
+### R8 第 5~9 层剧情新怪物 + 全游戏数值平衡核算（本地分支 `feat/r8-act2-act3-monsters-and-balance`，待用户确认合并推云，2026-12-25）
+- **双线分工**：Gemini Neon 完成 6 只新怪 AI/前摇/渲染、遭遇配方、魔物志词条与 6 张 `512×128` 透明底四帧图集出图；Antigravity 独立审图、注入 [entityAtlases.ts](src/game/assets/entityAtlases.ts)、Code Review 补洞，并基于 **`roguelike-game-designer` + `roguelike`** 完成全游戏数值核算与调优。
+- **6 只新怪物（3 生态变体 + 3 新机制怪，全部四角 Alpha=`[0,0,0,0]`、零白边紫边、合计 117.53 KB WebP）**：
+  - `drowned_acolyte` 溺海颂灯僧（17.44 KB）：退潮失盾且承受 `1.20x` 易伤，高潮护盾扩至 `175px` 并扩散减速水波。
+  - `silk_skeleton` 茧丝弩骨（18.97 KB）：连射 2 枚散射丝骨箭，落点留 `2.4s` 减速茧丝带。
+  - `brass_sentinel` 逆星铜卫（23.47 KB）：正面重盾减伤，死后 `0.65s` 引爆**仅伤敌方**的 EMP 脉冲（破盾麻痹并微降 `1%` 降临度）。
+  - `tide_choirist` 潮歌水妖（22.32 KB）：`0.85s` 吟唱扩散带 `~70°` 安全缺口的声波弹环。
+  - `prism_eye` 棱镜观测眼（23.17 KB）：`0.95s` 校准光束后半程锁死方向，发射**可被石柱截断**的短暂激光。
+  - `dream_moth` 忘却梦蛾（12.16 KB）：`0.55s` 紫金残影预警闪现；随降临度切换温柔/暴走双态（高降临度 `45%` 爆「镇星微尘」）。
+- **审查补洞与 UX 改进**：
+  - [GameEngine.ts](src/game/engine/GameEngine.ts)：`advanceToNextStage()` 补清 `silkZones`/`empBursts`/`prismBeams`/`tideWaves`/`playerInSilk`/`playerTideSlowTimer`；`saveCurrentRun()`/`resumeSavedRun()` 补齐 **`act2_clear`**；`continueIntoRift()` 与 [lore.ts](src/game/config/lore.ts) `ACT1_FINALE_INFO` 明确标注第 4 层击破直达全新第 5 层「潮汐回廊」。
+  - [UIManager.ts](src/game/ui/UIManager.ts)：设置弹窗底部新增版本标识 `vR8 (20261225)` 便于手机端核验缓存。
+  - 静态扫描确认 R8 新增代码零处裸 `Math.random()`、新增 `ctx.save()`/`ctx.restore()` `10/10` 严格配对。
+- **双 Skill 数值核算与平衡调优**（新增 [balance-audit-r8.mjs](scripts/balance-audit-r8.mjs)）：
+  - `overclock_core`（超频冷却芯）：射速从 `Math.pow(0.80, lv)` 回调至 `Math.pow(0.83, lv)`（对齐文案 `+20%` 射速，保留过热 6 HP 代价）。
+  - `heavy_caliber`（铅核巨弹）：伤害 `+62% → +48%`（Lv1 DPS `+37.3% → +25.4%`，匹配低风险迟缓代价）。
+  - `iron_bastion`（黑铁壁垒）：`HP +22 / 移速 -3%` → `HP +18 / 移速 -5%`（保留 8% 减伤，与 `vitality` 拉开取舍）。
+  - `crimson_edge`（猩红断刃）：伤害 `+10% → +8%`（保留暴伤 `+25%` 与首级穿透 `+1`）。
+  - 第 5~9 层 Boss 血量曲线回调（`5600/6800/7800/9200/12000` → **`6600/8400/10200/12800/17500`**），中位 TTK 平滑落在 `10.6s ~ 14.0s`（第 9 层深眠 `18.4s` / 破眠 `9.8s` / 半醒暴露 `8.6s`）；小怪 `hpMult` 上限 `5.2 → 6.5`；5 套新遭遇配方扩至 `8~10` 只。
+- **验收状态**：`tsc` / `test_r7_full` / `test_r4_vows` / `test_r25_rail_and_meta` / `test_r1_save`（6/6）/ `balance-sim`（500/500）/ `balance-audit-r8` / `check-dungeon-fairness`（1000/1000 / 1000/1000 / 10/10）/ `npm run build`（主包 `3,365.80 kB`）/ `npm run build:single`（`3754.48 KB / 3.67 MB`，≤ 4.2 MB 上限）全部通过（**未合并 `main`、未推云**）。
+
 ### R5a 第二幕上：第 5 层 · 潮汐回廊（本地分支 `feat/r5a-stage5-tidal-corridor`，暂未推云，2026-12-24）
 - **Gemini 桌面端独立全栈施工（美术 + 代码 + 验证，12 个源码/资源文件）**：
   - **高清像素主题与 Boss 资产注入**（[themeV4Assets.ts](src/game/assets/themeV4Assets.ts)、[themeWallsV4Assets.ts](src/game/assets/themeWallsV4Assets.ts)、[entityAtlases.ts](src/game/assets/entityAtlases.ts)、[pixelSprites.ts](src/game/assets/pixelSprites.ts)）：新增 `'tide'` 主题 7 件透明 WebP 环境素材（`floor_tile` 512×512、`frame` 960×240、`prop_pillar` 180×260、`door_arch` 256×256、`floor_seal` 480×480、`side_wall` 128×512、`fg_full` 960×104）与 `boss_sirena` 4 帧透明图集（`576×144`），全部通过四角透明 Alpha=0 断言并补齐 `pixelSprites` 兜底配色与精灵。

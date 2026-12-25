@@ -37,7 +37,7 @@ const bundled = esbuild.buildSync({
         ['双子魔镜(贴脸全中)', ref.baseDamage * 0.82, ref.fireInterval * 1.10, ref.critChance, 2],
         ['双子魔镜(仅中1发)',  ref.baseDamage * 0.82, ref.fireInterval * 1.10, ref.critChance, 1],
         ['琉璃重炮(诅咒)',     ref.baseDamage * 1.50, ref.fireInterval,        ref.critChance + 0.10, 1],
-        ['铅核巨弹(诅咒)',     ref.baseDamage * 1.62, ref.fireInterval * 1.18, ref.critChance, 1],
+        ['铅核巨弹(诅咒)',     ref.baseDamage * 1.48, ref.fireInterval * 1.18, ref.critChance, 1],
         ['鲜血契约(诅咒)',     ref.baseDamage,        ref.fireInterval / 1.32, ref.critChance, 1],
         ['狂战徽章(纯正)',     ref.baseDamage * 1.14, ref.fireInterval,        ref.critChance, 1],
         ['秘银怀表(纯正)',     ref.baseDamage,        ref.fireInterval * 0.89, ref.critChance, 1],

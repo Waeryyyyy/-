@@ -930,6 +930,248 @@ const SPRITE_MATRICES: Record<SpriteId, SpriteMatrix> = {
     ]
   },
 
+  // === R8 6 种新怪物 16x16 兜底精灵 ===
+  drowned_acolyte_0: {
+    rows: [
+      '.....######.....',
+      '...##bbbbbb##...',
+      '..#bbCCbbCCbb#..',
+      '..#b#......#b#..',
+      '..#b#.CC.CC#b#..',
+      '...#b######b#...',
+      '..#bbbbbbbb#C#..',
+      '..#bbCbbbb#CWC#.',
+      '..#bbbbbbb#CC#..',
+      '..#bbbbbbbbbb#..',
+      '...#bbbbbbbb#...',
+      '...#bb#bb#bb#...',
+      '..#bbb#bb#bbb#..',
+      '..#bbbbbbbbbb#..',
+      '...##########...',
+      '................'
+    ]
+  },
+  drowned_acolyte_1: {
+    rows: [
+      '.....######.....',
+      '...##bbbbbb##...',
+      '..#bbCCbbCCbb#..',
+      '..#b#......#b#..',
+      '..#b#.WW.WW#b#..',
+      '...#b######b#...',
+      '..#bbbbbbbb#W#..',
+      '..#bbCbbbb#WWC#.',
+      '..#bbbbbbb#CC#..',
+      '..#bbbbbbbbbb#..',
+      '..#bbbbbbbbbb#..',
+      '...#bb#bb#bb#...',
+      '..#bbb#bb#bbb#..',
+      '..#bbbbbbbbbb#..',
+      '...##########...',
+      '................'
+    ]
+  },
+  silk_skeleton_0: {
+    rows: [
+      '....########....',
+      '...#WWWWWWWW#...',
+      '..#WWkkWWkkWW#..',
+      '..#WWYYWWYYWW#..',
+      '...#WWWWWWWW#...',
+      '....##W##W##....',
+      '..###YYYYYY###..',
+      '.#YY#WWYYWW#YY#.',
+      '.#Y.#WWYYWW#.Y#.',
+      '..###WWWWWW###..',
+      '....#YY##YY#....',
+      '....#WW..WW#....',
+      '....#WW..WW#....',
+      '...#YY#..#YY#...',
+      '...###....###...',
+      '................'
+    ]
+  },
+  silk_skeleton_1: {
+    rows: [
+      '....########....',
+      '...#WWWWWWWW#...',
+      '..#WWkkWWkkWW#..',
+      '..#WWYYWWYYWW#..',
+      '...#WWWWWWWW#...',
+      '....##W##W##....',
+      '.####YYYYYY####.',
+      '#YY.#WWYYWW#.YY#',
+      '.#Y.#WWYYWW#.Y#.',
+      '..###WWWWWW###..',
+      '....#YY##YY#....',
+      '...#WW....WW#...',
+      '...#WW....WW#...',
+      '..#YY#....#YY#..',
+      '..###......###..',
+      '................'
+    ]
+  },
+  brass_sentinel_0: {
+    rows: [
+      '....########....',
+      '...#YYYYYYYY#...',
+      '..#YYCCYYCCYY#..',
+      '..#Y#kkkkkk#Y#..',
+      '..#Y#kCCkCC#Y#..',
+      '...#YYYYYYYY#...',
+      '.####yYYYYy####.',
+      '#CCYY#YYYY#YYCC#',
+      '#CYYY#YCCY#YYYC#',
+      '#CYYY#YYYY#YYYC#',
+      '#CCYY#yYYy#YYCC#',
+      '.####yYYYYy####.',
+      '....#YY##YY#....',
+      '...#YY#..#YY#...',
+      '...###....###...',
+      '................'
+    ]
+  },
+  brass_sentinel_1: {
+    rows: [
+      '....########....',
+      '...#YYYYYYYY#...',
+      '..#YYWWYYWWYY#..',
+      '..#Y#kkkkkk#Y#..',
+      '..#Y#kWWkWW#Y#..',
+      '...#YYYYYYYY#...',
+      '.####yYYYYy####.',
+      '#WWYY#YYYY#YYWW#',
+      '#CYYY#YWWY#YYYC#',
+      '#CYYY#YYYY#YYYC#',
+      '#CCYY#yYYy#YYCC#',
+      '.####yYYYYy####.',
+      '...#YY#..#YY#...',
+      '..#YY#....#YY#..',
+      '..###......###..',
+      '................'
+    ]
+  },
+  tide_choirist_0: {
+    rows: [
+      '.....######.....',
+      '...##CCCCCC##...',
+      '..#CCWWWWWWCC#..',
+      '..#CWbbWWbbWC#..',
+      '..#CCWWWWWWCC#..',
+      '...##CCCCCC##...',
+      '..#bbCCCCCCbb#..',
+      '.#bCCbbCCbbCCb#.',
+      '.#bC.CCCCCC.Cb#.',
+      '..##.bCCCCb.##..',
+      '....#bCCCCb#....',
+      '...#bb#CC#bb#...',
+      '...#b..##..b#...',
+      '....#......#....',
+      '................',
+      '................'
+    ]
+  },
+  tide_choirist_1: {
+    rows: [
+      '....########....',
+      '...#CCCCCCCC#...',
+      '..#CCWWWWWWCC#..',
+      '..#CWCCWWCCWC#..',
+      '..#CCWWWWWWCC#..',
+      '...##CCCCCC##...',
+      '.#bbbCCCCCCbbb#.',
+      '#bCCCbbCCbbCCCb#',
+      '.#bC.CCCCCC.Cb#.',
+      '..##.bCCCCb.##..',
+      '...#bbCCCCbb#...',
+      '..#bb.#CC#.bb#..',
+      '..#b...##...b#..',
+      '................',
+      '................',
+      '................'
+    ]
+  },
+  prism_eye_0: {
+    rows: [
+      '.......##.......',
+      '.....##YY##.....',
+      '....#YCCCCY#....',
+      '...#YCWWWWCY#...',
+      '..#YCW#RR#WCY#..',
+      '.#YCCW#RW#WCCY#.',
+      '.#YCCW#RR#WCCY#.',
+      '..#YCW####WCY#..',
+      '...#YCWWWWCY#...',
+      '....#YCCCCY#....',
+      '.....##YY##.....',
+      '.......##.......',
+      '................',
+      '................',
+      '................',
+      '................'
+    ]
+  },
+  prism_eye_1: {
+    rows: [
+      '.......##.......',
+      '.....##YY##.....',
+      '....#YWWWWY#....',
+      '...#YCWCCWCY#...',
+      '..#YCW#WW#WCY#..',
+      '.#YCCW#RR#WCCY#.',
+      '.#YCCW#WW#WCCY#.',
+      '..#YCW####WCY#..',
+      '...#YCWWWWCY#...',
+      '....#YCCCCY#....',
+      '.....##YY##.....',
+      '.......##.......',
+      '................',
+      '................',
+      '................',
+      '................'
+    ]
+  },
+  dream_moth_0: {
+    rows: [
+      '..####....####..',
+      '.#PPPP#..#PPPP#.',
+      '#PPYYPP##PPYYPP#',
+      '#PYYYYPppPYYYYP#',
+      '#PPYYPPWWPPYYPP#',
+      '.#PPPPppppPPPP#.',
+      '..##PPPppPPP##..',
+      '...#PPppppPP#...',
+      '..#PPp#pp#pPP#..',
+      '..#Ppp#pp#ppP#..',
+      '...###.pp.###...',
+      '.......##.......',
+      '................',
+      '................',
+      '................',
+      '................'
+    ]
+  },
+  dream_moth_1: {
+    rows: [
+      '................',
+      '.####......####.',
+      '#PPPP##..##PPPP#',
+      '#PYYPPPppPPPYYP#',
+      '#PYYYYPWWPYYYYP#',
+      '#PPYYPPppPPYYPP#',
+      '.##PPPPppPPPP##.',
+      '..#PPPppppPPP#..',
+      '...##P#pp#P##...',
+      '......#pp#......',
+      '.......##.......',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................'
+    ]
+  },
+
   boss_reaper_1: {
     rows: [
       '...........######...........',
@@ -1209,6 +1451,19 @@ const SPRITE_MATRICES: Record<SpriteId, SpriteMatrix> = {
       '.#YYYYYYy#',
       '.#yYYYYyu#',
       '..######..'
+    ]
+  },
+  stardust: {
+    rows: [
+      '....##....',
+      '...#CC#...',
+      '..#CWWC#..',
+      '.#CPWWPC#.',
+      '#CPWWWWPC#',
+      '.#CPWWPC#.',
+      '..#CWWC#..',
+      '...#CC#...',
+      '....##....'
     ]
   },
   key: {

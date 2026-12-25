@@ -581,8 +581,8 @@ export class TechSystem {
     const alive = enemies.filter((e) => e.hp > 0);
     if (alive.length === 0) return;
     alive.sort((a, b) => {
-      const pa = (a.configId === 'acolyte' ? 10000 : 0) + a.hp;
-      const pb = (b.configId === 'acolyte' ? 10000 : 0) + b.hp;
+      const pa = (a.configId === 'acolyte' || a.configId === 'drowned_acolyte' ? 10000 : 0) + a.hp;
+      const pb = (b.configId === 'acolyte' || b.configId === 'drowned_acolyte' ? 10000 : 0) + b.hp;
       return pb - pa;
     });
     const shots = Math.min(3, alive.length);
