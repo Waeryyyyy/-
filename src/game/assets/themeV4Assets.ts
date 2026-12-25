@@ -1,4 +1,4 @@
-// 自动生成的第 2/3/4 层（寒霜骨牢 / 深渊魔殿 / 群星裂隙）V4 美术素材模块
+// 自动生成的第 2~9 层（寒霜骨牢 / 深渊魔殿 / 群星裂隙 / 潮汐回廊 / 沉眠之茧 / 逆星观测穹顶 / 忘却钟楼 / 母神梦核）V4 美术素材模块
 export type ExtraThemeV4Id = 'ossuary' | 'abyss' | 'rift' | 'tide' | 'cocoon' | 'observatory' | 'belfry' | 'dreamcore';
 export type ThemeV4Kind = 'floor_tile' | 'frame' | 'prop_pillar' | 'door_arch' | 'floor_seal';
 
@@ -68,7 +68,16 @@ const patternCache = new Map<string, { ctx: CanvasRenderingContext2D; pattern: C
 let preloaded = false;
 
 export function isExtraThemeV4(theme: string): theme is ExtraThemeV4Id {
-  return theme === 'ossuary' || theme === 'abyss' || theme === 'rift';
+  return (
+    theme === 'ossuary' ||
+    theme === 'abyss' ||
+    theme === 'rift' ||
+    theme === 'tide' ||
+    theme === 'cocoon' ||
+    theme === 'observatory' ||
+    theme === 'belfry' ||
+    theme === 'dreamcore'
+  );
 }
 
 export function preloadThemeV4Assets(): void {

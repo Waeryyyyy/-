@@ -48,6 +48,8 @@ export interface WebGLVfxFrameInput {
   theme: string;
   isCatDen: boolean;
   emitters?: GpuEmitterPoint[];
+  /** Art Pass 4: 开启减少闪光时自动冻结呼吸/扫光/波纹动画，仅保留柔和色温 */
+  reduceFlash?: boolean;
 }
 
 const MAX_LIGHTS = 16;
@@ -94,6 +96,7 @@ uniform vec4 uOutputFrame;
 uniform vec4 uAmbient;
 uniform vec4 uParams;
 uniform vec4 uTexel;
+uniform vec4 uAtmo;
 uniform vec4 uLightPosRad[16];
 uniform vec4 uLightColor[16];
 
@@ -226,10 +229,65 @@ void main() {
     litColor += bloom * bloomStr * (1.0 - emissiveMask * 0.55);
   }
 
-  // 5. 柔和边缘暗角（保持边角清晰可见，同时聚焦房间主体）
+  // 5. Art Pass 4 分幕氛围 Shader 增强（第 4~9 层独立电影级光影气质；严格避开高亮弹幕与文字）
+  float atmoMode = uAtmo.x;
+  float atmoTime = uAtmo.y;
+  float atmoStr = uAtmo.z;
+  float atmoStatic = uAtmo.w;
+  float atmoSafe = (1.0 - emissiveMask * 0.92) * atmoStr;
   vec2 centered = screenUv - vec2(0.5);
   float vigDist = length(centered * vec2(1.12, 1.03));
-  float vig = 1.0 - smoothstep(0.46, 0.94, vigDist) * uAmbient.w;
+
+  if (atmoStr > 0.001 && atmoMode > 0.5) {
+    float edgeMask = smoothstep(0.18, 0.78, vigDist);
+    float animT = atmoStatic > 0.5 ? 0.0 : atmoTime;
+
+    if (atmoMode < 1.5) {
+      // mode 1: 第 4 层 群星裂隙 (rift) — 紫金极光斜纱 + 边缘微弱星尘呼吸
+      float band = sin((screenUv.x * 5.2 + screenUv.y * 3.1) - animT * 0.55) * 0.5 + 0.5;
+      float band2 = sin((screenUv.x * 8.4 - screenUv.y * 4.8) + animT * 0.35) * 0.5 + 0.5;
+      vec3 aurora = mix(vec3(0.45, 0.24, 0.78), vec3(0.95, 0.76, 0.36), band2 * 0.6);
+      litColor += aurora * (band * band * edgeMask * 0.14 * atmoSafe);
+    } else if (atmoMode < 2.5) {
+      // mode 2: 第 5 层 潮汐回廊 (tide) — 双层正弦干涉水光焦散波纹（湿冷石板反光）
+      vec2 wuv = vec2(screenUv.x * aspect, screenUv.y) * 9.5;
+      float c1 = sin(wuv.x * 1.15 + animT * 1.1 + sin(wuv.y * 0.85 - animT * 0.7));
+      float c2 = cos(wuv.y * 1.35 - animT * 0.95 + cos(wuv.x * 0.75 + animT * 0.65));
+      float caustic = pow(clamp((c1 + c2) * 0.5 + 0.5, 0.0, 1.0), 3.2);
+      float wetMask = smoothstep(0.08, 0.65, vigDist) * 0.65 + 0.35;
+      litColor += vec3(0.18, 0.68, 0.82) * (caustic * wetMask * 0.11 * atmoSafe);
+    } else if (atmoMode < 3.5) {
+      // mode 3: 第 6 层 沉眠之茧 (cocoon) — 琥珀暖脉呼吸雾 + 活体茧膜温光
+      float pulse = atmoStatic > 0.5 ? 0.55 : (0.5 + 0.5 * sin(animT * 1.85));
+      vec3 amber = vec3(0.86, 0.54, 0.20);
+      litColor += amber * (edgeMask * (0.06 + 0.09 * pulse) * atmoSafe);
+    } else if (atmoMode < 4.5) {
+      // mode 4: 第 7 层 逆星观测穹顶 (observatory) — 黄铜星盘细柔扫光 + 冷冽钢蓝空气感
+      float ang = atan(centered.y, centered.x);
+      float sweep = atmoStatic > 0.5 ? 0.0 : pow(max(0.0, cos(ang - animT * 0.45)), 16.0);
+      float steelHaze = edgeMask * 0.08 * atmoSafe;
+      litColor += vec3(0.18, 0.42, 0.62) * steelHaze;
+      litColor += vec3(0.95, 0.78, 0.38) * (sweep * edgeMask * 0.12 * atmoSafe);
+    } else if (atmoMode < 5.5) {
+      // mode 5: 第 8 层 无瞳钟楼 (belfry) — 低频暗金钟声扩散波纹
+      float wavePhase = fract(animT * 0.28);
+      float ringDist = abs(vigDist - wavePhase * 0.92);
+      float ring = atmoStatic > 0.5 ? 0.0 : smoothstep(0.055, 0.0, ringDist) * (1.0 - wavePhase);
+      litColor += vec3(0.92, 0.72, 0.32) * (ring * 0.16 * atmoSafe);
+      litColor += vec3(0.28, 0.16, 0.32) * (edgeMask * 0.07 * atmoSafe);
+    } else {
+      // mode 6: 第 9 层 梦魇核心 (dreamcore) — 母神心跳呼吸暗角 + 紫绯深渊虹晕
+      float hb = atmoStatic > 0.5 ? 0.45 : (0.5 + 0.5 * sin(animT * 1.45));
+      vec3 abyssGlow = mix(vec3(0.55, 0.18, 0.68), vec3(0.76, 0.16, 0.36), hb * 0.65);
+      litColor += abyssGlow * (edgeMask * (0.09 + 0.08 * hb) * atmoSafe);
+    }
+  }
+
+  // 6. 柔和边缘暗角（梦魇层随母神呼吸极其克制地微收，其余保持稳定清晰）
+  float dreamVigBoost = (atmoMode > 5.5 && atmoStatic < 0.5 && atmoStr > 0.001)
+    ? 0.045 * (0.5 + 0.5 * sin(atmoTime * 1.45)) * atmoStr
+    : 0.0;
+  float vig = 1.0 - smoothstep(0.46, 0.94, vigDist) * (uAmbient.w + dreamVigBoost);
   litColor *= vig;
 
   finalColor = vec4(clamp(litColor, 0.0, 1.0), baseSample.a);
@@ -255,6 +313,7 @@ export class PixiWebGLStage {
   private ambientArr = new Float32Array(4);
   private paramsArr = new Float32Array(4);
   private texelArr = new Float32Array(4);
+  private atmoArr = new Float32Array(4);
   private ready = false;
   private destroyed = false;
   private viewW = 1280;
@@ -394,6 +453,7 @@ export class PixiWebGLStage {
         uAmbient: { value: this.ambientArr, type: 'vec4<f32>' },
         uParams: { value: this.paramsArr, type: 'vec4<f32>' },
         uTexel: { value: this.texelArr, type: 'vec4<f32>' },
+        uAtmo: { value: this.atmoArr, type: 'vec4<f32>' },
         uLightPosRad: { value: this.lightPosRad, type: 'vec4<f32>', size: MAX_LIGHTS },
         uLightColor: { value: this.lightColor, type: 'vec4<f32>', size: MAX_LIGHTS }
       });
@@ -504,6 +564,21 @@ export class PixiWebGLStage {
     this.texelArr[1] = 1 / srcH;
     this.texelArr[2] = isBalanced ? Math.max(0.76, mood.bloomThreshold) : mood.bloomThreshold;
     this.texelArr[3] = isBalanced ? 0.0 : 1.0;
+
+    // Art Pass 4: 映射第 4~9 层独立氛围 Shader 模式（猫窝与前 3 层保持经典锐利冷暖光）
+    let atmoMode = 0;
+    if (vfx && !vfx.isCatDen) {
+      if (vfx.theme === 'rift') atmoMode = 1;
+      else if (vfx.theme === 'tide') atmoMode = 2;
+      else if (vfx.theme === 'cocoon') atmoMode = 3;
+      else if (vfx.theme === 'observatory') atmoMode = 4;
+      else if (vfx.theme === 'belfry') atmoMode = 5;
+      else if (vfx.theme === 'dreamcore') atmoMode = 6;
+    }
+    this.atmoArr[0] = atmoMode;
+    this.atmoArr[1] = nowSec;
+    this.atmoArr[2] = isBalanced ? 0.55 : 1.0;
+    this.atmoArr[3] = vfx?.reduceFlash ? 1.0 : 0.0;
 
     if (this.vfxLayer && vfx) {
       this.vfxLayer.update(

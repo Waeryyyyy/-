@@ -10261,7 +10261,8 @@ export class GameEngine {
         },
         theme,
         isCatDen,
-        emitters
+        emitters,
+        reduceFlash: this.settings.reduceFlash
       });
     }
   }
@@ -13706,7 +13707,8 @@ export class GameEngine {
         },
         theme: 'lobby',
         isCatDen: false,
-        emitters
+        emitters,
+        reduceFlash: this.settings.reduceFlash
       });
     }
   }

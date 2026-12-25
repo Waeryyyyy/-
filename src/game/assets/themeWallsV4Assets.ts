@@ -1,4 +1,4 @@
-// 第 2~4 层（寒霜骨牢 / 深渊魔殿 / 群星裂隙）V4 侧墙与前景残墙素材
+// 第 2~9 层 V4 侧墙与前景残墙素材
 import type { ExtraThemeV4Id } from './themeV4Assets';
 
 export type ThemeWallV4Kind = 'side_wall' | 'fg_full';
