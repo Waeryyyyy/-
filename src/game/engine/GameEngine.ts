@@ -1,6 +1,7 @@
 import { drawCatAtlasFrame, preloadCatAtlases } from '../assets/catAtlases';
 import { getHdProjectileImage } from '../assets/artPass1Assets';
 import { getHdCatProjectileImage } from '../assets/artPass2Assets';
+import { getDiffEngineImage, preloadArtPass5Assets } from '../assets/artPass5Assets';
 import { drawEntityAtlasFrame, isEntityAtlasId, preloadEntityAtlases } from '../assets/entityAtlases';
 import { preloadCampV4Assets } from '../assets/campV4Assets';
 import { drawCryptProp, getCryptFloorPattern, getCryptV4Image, getFilteredCanvas, preloadCryptV4Assets } from '../assets/cryptV4Assets';
@@ -407,6 +408,7 @@ export class GameEngine {
     preloadCryptV4Assets();
     preloadThemeV4Assets();
     preloadThemeWallsV4Assets();
+    preloadArtPass5Assets();
     preloadShopV4Assets();
     preloadSpecialRoomV4Assets();
     preloadDungeonPropsV4Assets();
@@ -8493,8 +8495,8 @@ export class GameEngine {
       this.renderRoomFloorDecals(ctx, room, wallPal);
     }
 
-    // 2. 起点房操作指引符文（深邃半透明背板确保石砖上清晰可读；移动端触屏隐藏）
-    if (room.type === 'start' && !this.isTouchOrCompactViewport()) {
+    // 2. 起点房操作指引符文（仅第 1 层显示，避免遮挡第 6 层零号差分机及后续楼层视野；移动端触屏隐藏）
+    if (room.type === 'start' && this.stage.stageNumber === 1 && !this.isTouchOrCompactViewport()) {
       const hintText = 'WASD 移动 · 方向键/鼠标 射击 · 空格 猫扑 · Shift/右键 技能 · Q 禁械技';
       ctx.save();
       ctx.font = '700 11.5px "Noto Sans SC", sans-serif';
@@ -9924,27 +9926,67 @@ export class GameEngine {
           const cx = 0;
           const cy = -140;
           const pulse = 0.72 + Math.sin(nowSec * 4.2) * 0.25;
-          ctx.fillStyle = this.observatoryEventDone ? 'rgba(110, 128, 148, 0.35)' : `rgba(108, 232, 255, ${(0.22 * pulse).toFixed(3)})`;
+          const isEngineActive = !this.observatoryEventDone || this.observatorySpared === true;
+          const diffImg = getDiffEngineImage(isEngineActive);
+
+          // 脚下柔和接地阴影与活跃态青蓝星象呼吸光环
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
           ctx.beginPath();
-          ctx.arc(cx, cy, 38, 0, Math.PI * 2);
+          ctx.ellipse(cx, cy + 32, 34, 12, 0, 0, Math.PI * 2);
           ctx.fill();
-          ctx.strokeStyle = this.observatoryEventDone ? '#788496' : '#f59e0b';
-          ctx.lineWidth = 3;
-          ctx.strokeRect(cx - 24, cy - 18, 48, 36);
-          ctx.fillStyle = this.observatoryEventDone ? '#262d38' : '#2a2216';
-          ctx.fillRect(cx - 22, cy - 16, 44, 32);
-          ctx.fillStyle = this.observatoryEventDone ? '#8fa1b5' : '#6ce8ff';
-          ctx.fillRect(cx - 14, cy - 9, 28, 12);
-          ctx.fillStyle = this.observatoryEventDone ? '#9ca3af' : '#fcd34d';
-          ctx.font = 'bold 12px monospace';
+          ctx.fillStyle = isEngineActive
+            ? `rgba(92, 225, 255, ${(this.observatoryEventDone ? 0.14 : 0.22 * pulse).toFixed(3)})`
+            : 'rgba(110, 122, 138, 0.16)';
+          ctx.beginPath();
+          ctx.arc(cx, cy, isEngineActive ? 42 + Math.sin(nowSec * 3.1) * 2.5 : 36, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (diffImg) {
+            const drawSz = 92;
+            const prevSmooth = ctx.imageSmoothingEnabled;
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(diffImg, Math.round(cx - drawSz / 2), Math.round(cy - drawSz / 2), drawSz, drawSz);
+            if (isEngineActive) {
+              // 星象玻璃表盘与电弧的极轻微青蓝辉光呼吸，与暗褐环境拉开层级
+              ctx.save();
+              ctx.globalCompositeOperation = 'lighter';
+              const gAlpha = this.observatoryEventDone ? 0.14 : 0.22 * pulse;
+              const grad = ctx.createRadialGradient(cx, cy - 2, 2, cx, cy - 2, 28);
+              grad.addColorStop(0, `rgba(110, 232, 255, ${gAlpha.toFixed(3)})`);
+              grad.addColorStop(1, 'rgba(110, 232, 255, 0)');
+              ctx.fillStyle = grad;
+              ctx.beginPath();
+              ctx.arc(cx, cy - 2, 28, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+            ctx.imageSmoothingEnabled = prevSmooth;
+          } else {
+            ctx.strokeStyle = isEngineActive ? '#f59e0b' : '#788496';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(cx - 24, cy - 18, 48, 36);
+            ctx.fillStyle = isEngineActive ? '#2a2216' : '#262d38';
+            ctx.fillRect(cx - 22, cy - 16, 44, 32);
+            ctx.fillStyle = isEngineActive ? '#6ce8ff' : '#8fa1b5';
+            ctx.fillRect(cx - 14, cy - 9, 28, 12);
+          }
+
+          ctx.fillStyle = this.observatoryEventDone
+            ? (this.observatorySpared ? '#7ce8ff' : '#9ca3af')
+            : '#fcd34d';
+          ctx.font = 'bold 12px "Noto Sans SC", monospace';
           ctx.textAlign = 'center';
+          ctx.shadowColor = 'rgba(0,0,0,0.85)';
+          ctx.shadowBlur = 4;
           ctx.fillText(
             this.observatoryEventDone
               ? this.observatorySpared ? '⚙ 赫耳墨斯 · 已重启' : '🔥 逆星中枢 · 已拆解'
               : '⚙ 零号差分机 · 走近抉择',
             cx,
-            cy - 26
+            cy - 48
           );
+          ctx.shadowBlur = 0;
         }
         if (this.cocoonSealed) {
           const sealPulse = 0.65 + Math.sin(nowSec * 6.5) * 0.25;
