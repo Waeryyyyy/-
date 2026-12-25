@@ -432,7 +432,11 @@ project/
   - [lore.ts](src/game/config/lore.ts)：`BESTIARY_LORE`「尤格之瞳 · 沉眠母神本体」补齐低降临度下重击/蓄能炮触发 `1.35x` 破眠易伤说明。
   - [R7.5_TASK_FOR_GEMINI.md](R7.5_TASK_FOR_GEMINI.md)：整理第 5~9 层高清透明底像素美术升级完整任务单（`boss_sirena`/`boss_mara`、`observatory`/`belfry`/`dreamcore` 全套、`tide`/`cocoon` 偏小素材补强，WebP 总包预算 ≤ 4.5MB），供 Gemini Neon 施工。
 - **回归验证**：`npx tsc --noEmit`、`test_r7_full.mjs`、`test_r4_vows.mjs`、`test_r25_rail_and_meta.mjs`、`test_r1_save.mjs`（6/6）、`balance-sim.mjs`、`check-dungeon-fairness.mjs`、`npm run build`（主包 `2,603.35 kB`）、`npm run build:single`（`3008.34 KB`）、`check_single_syntax.mjs` 全部通过。
-- **待完成（美术侧，交 Gemini Neon）**：待 [R7.5_TASK_FOR_GEMINI.md](R7.5_TASK_FOR_GEMINI.md) 全部高清美术资产替换并验收 Alpha/体积后，再由用户确认是否将 `R5a ~ R7.5` 合并至 `main` 并推送云端与阿里云。
+- **已完成（美术侧，Gemini Neon 出图 + Antigravity 独立审图验收，2026-12-25）**：
+  - 合入 `r75_hd_assets.json` 全部 **31 张** 高清 WebP 资产（[entityAtlases.ts](src/game/assets/entityAtlases.ts) +2 / [themeV4Assets.ts](src/game/assets/themeV4Assets.ts) +21 / [themeWallsV4Assets.ts](src/game/assets/themeWallsV4Assets.ts) +8），`31/31` URI 字节精确匹配、`git diff` 净 `31 insertions / 31 deletions`。
+  - 独立 Alpha 与目视质检全过：`boss_sirena`（576×144, 28.84 KB）、`boss_mara`（576×144, 31.39 KB）与 5 张 `480×480` 中央法阵、`prop_pillar`、`door_arch` 四角 Alpha 全为 `[0,0,0,0]`、零白边紫边；`fg_full` 顶透明底实心（`[0,0,255,255]`）。
+  - 全套回归与双构建通过：`tsc` 0 错误、`test_r7_full` / `test_r4_vows` / `test_r25_rail_and_meta` / `test_r1_save`（6/6）/ `balance-sim`（500/500）/ `check-dungeon-fairness`（1000/1000 / 1000/1000 / 10/10）、`npm run build`（主包 `3,179.65 kB`）、`npm run build:single`（`3,571.14 KB / 3.49 MB`，≤ 4.5 MB 上限）、`check_single_syntax.mjs` 通过。
+  - **待用户拍板**：将 `R5a ~ R7.5` 合并至 `main` 并推送 GitHub 与阿里云同步盘（`r75_hd_assets.json` 保留在本地未追踪，可按需归档）。
 
 ### R5a 第二幕上：第 5 层 · 潮汐回廊（本地分支 `feat/r5a-stage5-tidal-corridor`，暂未推云，2026-12-24）
 - **Gemini 桌面端独立全栈施工（美术 + 代码 + 验证，12 个源码/资源文件）**：
