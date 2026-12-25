@@ -11,7 +11,9 @@ import {
   TECH_META_CONFIGS,
   TEST_UNLOCK_ALL_TECH,
   UPGRADE_ITEM_CONFIGS,
-  UPGRADE_ITEM_IDS
+  UPGRADE_ITEM_IDS,
+  VOW_CONFIGS,
+  VOW_IDS
 } from '../config/weapons';
 import { ACT1_FINALE_INFO, ACT2_FINALE_INFO, BESTIARY_LORE, ENDING_LEDGER, getEndingEpitaph, LORE_PAGES, WORLD_CHRONICLES } from '../config/lore';
 import type { GameEngine } from '../engine/GameEngine';
@@ -34,7 +36,8 @@ import type {
   RoomType,
   SaveSlotId,
   SpriteId,
-  UpgradeOption
+  UpgradeOption,
+  VowId
 } from '../types';
 
 const ROOM_TYPE_LABELS: Record<RoomType, string> = {
@@ -770,12 +773,12 @@ export class UIManager {
     }
   }
 
-  /** 若对应槽位已有未完局，弹出轻量确认框避免静默覆盖 */
+  /** 若对应槽位已有未完局，弹出轻量确认框避免静默覆盖；普通模式确认后弹出誓约四选一面板 */
   public requestStartWithOverwriteCheck(slot: SaveSlotId): void {
     const existing = this.engine.hasSavedRun(slot);
     if (!existing) {
       if (slot === 'daily') this.engine.startDailyChallenge();
-      else this.engine.startNewGame();
+      else this.openVowPickerModal();
       return;
     }
 
@@ -816,9 +819,94 @@ export class UIManager {
     panel.querySelector('#btn-ov-overwrite')!.addEventListener('click', () => {
       close();
       if (slot === 'daily') this.engine.startDailyChallenge();
-      else this.engine.startNewGame();
+      else this.openVowPickerModal();
     });
     panel.querySelector('#btn-ov-cancel')!.addEventListener('click', close);
+    this.modalContainer.appendChild(panel);
+  }
+
+  /** R9 普通开局与裂隙直入「誓约四选一」面板 + 今日星象一句话说明（每日挑战不弹此面板） */
+  public openVowPickerModal(options?: {
+    customSeed?: string;
+    startStage?: 1 | 4 | 7;
+    observatorySpared?: boolean | null;
+  }): void {
+    const startStage = options?.startStage ?? 1;
+    const previewSeed = options?.customSeed || this.engine.generatePreviewSeed();
+    const bannedArch = this.engine.previewBannedArchetype(previewSeed);
+    const banMeta = bannedArch ? ARCHETYPE_META[bannedArch] : null;
+
+    this.engine.setLobbyModalOpen(true);
+    this.modalContainer.innerHTML = '';
+    this.modalContainer.style.display = 'flex';
+
+    const panel = document.createElement('div');
+    panel.className = 'pixel-panel vow-picker-panel';
+    const titleText =
+      startStage === 7
+        ? '⚙ 第 7 层裂隙跃迁 · 选择本局誓约'
+        : startStage === 4
+        ? '🌌 第 4 层裂隙跃迁 · 选择本局誓约'
+        : '📜 踏入地宫 · 选择本局誓约';
+
+    panel.innerHTML = `
+      <div class="panel-title" style="color:#f4c67a;">${titleText}</div>
+      ${
+        banMeta
+          ? `<div class="vow-starsign-banner" style="border-color:${banMeta.color}66;">
+               <span style="color:#ffe066;">✦ 今日星象：</span>
+               <span class="vow-starsign-pill" style="color:${banMeta.color}; border-color:${banMeta.color};">【${banMeta.icon} ${banMeta.name}】</span>
+               <span>隐入长夜 — 本局不再刷出该流派强化</span>
+             </div>`
+          : ''
+      }
+      <div class="vow-cards-grid" id="vow-cards-grid"></div>
+      <div class="vow-picker-footer">
+        <span style="font-size:11px; color:#98a6b0;">点击任意誓约立即出征（每日挑战仍固定同题派发）</span>
+        <button class="icon-btn" id="btn-vow-cancel" style="padding:8px 16px;">取消返回</button>
+      </div>
+    `;
+
+    const close = () => {
+      this.modalContainer.innerHTML = '';
+      this.modalContainer.style.display = 'none';
+      this.engine.setLobbyModalOpen(false);
+    };
+
+    const grid = panel.querySelector('#vow-cards-grid')!;
+    for (const vowId of VOW_IDS) {
+      const cfg = VOW_CONFIGS[vowId];
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'vow-card';
+      card.style.setProperty('--vow-color', cfg.color);
+      card.innerHTML = `
+        <div class="vow-card-head">
+          <span class="vow-card-icon">${cfg.icon}</span>
+          <span class="vow-card-name" style="color:${cfg.color};">${cfg.name}</span>
+        </div>
+        <div class="vow-card-desc">${cfg.shortDesc}</div>
+        <div class="vow-card-quote">${cfg.quote}</div>
+      `;
+      card.addEventListener('click', () => {
+        close();
+        if (startStage === 4 || startStage === 7) {
+          this.engine.startRiftRun(
+            undefined,
+            undefined,
+            previewSeed,
+            vowId as VowId,
+            startStage,
+            options?.observatorySpared
+          );
+        } else {
+          this.engine.startNewGame(undefined, undefined, previewSeed, false, vowId as VowId);
+        }
+      });
+      grid.appendChild(card);
+    }
+
+    panel.querySelector('#btn-vow-cancel')!.addEventListener('click', close);
     this.modalContainer.appendChild(panel);
   }
 
@@ -829,7 +917,7 @@ export class UIManager {
     const act2Cleared = Boolean(meta.act2Cleared);
 
     if (!existing && !act2Cleared) {
-      this.engine.startRiftRun();
+      this.openVowPickerModal({ startStage: 4 });
       return;
     }
 
@@ -898,7 +986,7 @@ export class UIManager {
     }
     panel.querySelector('#btn-rift-s4')!.addEventListener('click', () => {
       close();
-      this.engine.startRiftRun(undefined, undefined, undefined, undefined, 4);
+      this.openVowPickerModal({ startStage: 4 });
     });
     const s7Btn = panel.querySelector('#btn-rift-s7');
     if (s7Btn) {
@@ -906,7 +994,7 @@ export class UIManager {
         const sel = panel.querySelector<HTMLInputElement>('input[name="rift-obs"]:checked')?.value;
         const obsChoice = sel === 'destroy' ? false : true;
         close();
-        this.engine.startRiftRun(undefined, undefined, undefined, undefined, 7, obsChoice);
+        this.openVowPickerModal({ startStage: 7, observatorySpared: obsChoice });
       });
     }
     panel.querySelector('#btn-rift-cancel')!.addEventListener('click', close);
@@ -1134,35 +1222,50 @@ export class UIManager {
       const wrap = document.createElement('div');
       wrap.className = 'lore-scroll';
 
-      // 可收集的 12 张隐藏主线残页拼图区
+      // R9 可收集的 21 张隐藏主线残页拼图区（按三幕分组）
       const discoveredPages = new Set(meta.discoveredPages ?? []);
+      const allPagesComplete = discoveredPages.size >= LORE_PAGES.length;
       const pagesHeader = document.createElement('div');
       pagesHeader.className = 'lore-section-title';
       pagesHeader.style.cssText = 'color:#ffe066; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;';
-      pagesHeader.innerHTML = `<span>📜 散落的圣卷残页 (${discoveredPages.size}/${LORE_PAGES.length})</span><span style="font-size:11px; color:#b8a8d9; font-weight:400;">散落于地宫各处，集齐可拼出「苍白星烬」与狸花猫身世的真相</span>`;
+      pagesHeader.innerHTML = `<span style="display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap;"><span>📜 散落的圣卷残页 (${discoveredPages.size}/${LORE_PAGES.length})</span>${allPagesComplete ? '<span class="lore-complete-badge">✦ 残卷已完缮</span>' : ''}</span><span style="font-size:11px; color:#b8a8d9; font-weight:400;">散落于三幕地宫各处，集齐可拼出「苍白星烬」与狸花猫身世的真相</span>`;
       wrap.appendChild(pagesHeader);
 
-      const pagesGrid = document.createElement('div');
-      pagesGrid.className = 'lore-pages-grid';
-      for (const page of LORE_PAGES) {
-        const unlocked = discoveredPages.has(page.id);
-        const pc = document.createElement('div');
-        pc.className = `lore-page-card ${unlocked ? 'unlocked' : 'locked'}`;
-        if (unlocked) {
-          pc.innerHTML = `
-            <div class="lore-page-head">残页 ${page.numeral} · 《${page.title}》</div>
-            <div class="lore-quote" style="font-size:11px;">${page.quote}</div>
-            <div class="lore-section-body" style="font-size:12px;">${page.body}</div>
-          `;
-        } else {
-          pc.innerHTML = `
-            <div class="lore-page-head" style="color:#9e95b5;">残页 ${page.numeral} · [封蜡未启]</div>
-            <div style="font-size:11px; color:#85789e; font-style:italic;">寻获线索：${page.hint}</div>
-          `;
+      const pageActGroups = [
+        { label: '第一幕 · 沉钟与裂隙（I ～ XII）', color: '#e6c67c', pages: LORE_PAGES.slice(0, 12) },
+        { label: '第二幕 · 潮汐与虫茧（XIII ～ XVII）', color: '#6ce8ff', pages: LORE_PAGES.slice(12, 17) },
+        { label: '第三幕 · 九目之外（XVIII ～ XXI）', color: '#d8a6ff', pages: LORE_PAGES.slice(17) }
+      ];
+      for (const actGroup of pageActGroups) {
+        const gotCount = actGroup.pages.filter((p) => discoveredPages.has(p.id)).length;
+        const actHeader = document.createElement('div');
+        actHeader.className = 'lore-act-header';
+        actHeader.style.borderLeftColor = actGroup.color;
+        actHeader.innerHTML = `<span style="color:${actGroup.color};">${actGroup.label}</span><span class="lore-act-count">已收集 ${gotCount}/${actGroup.pages.length}</span>`;
+        wrap.appendChild(actHeader);
+
+        const pagesGrid = document.createElement('div');
+        pagesGrid.className = 'lore-pages-grid';
+        for (const page of actGroup.pages) {
+          const unlocked = discoveredPages.has(page.id);
+          const pc = document.createElement('div');
+          pc.className = `lore-page-card ${unlocked ? 'unlocked' : 'locked'}`;
+          if (unlocked) {
+            pc.innerHTML = `
+              <div class="lore-page-head">残页 ${page.numeral} · 《${page.title}》</div>
+              <div class="lore-quote" style="font-size:11px;">${page.quote}</div>
+              <div class="lore-section-body" style="font-size:12px;">${page.body}</div>
+            `;
+          } else {
+            pc.innerHTML = `
+              <div class="lore-page-head" style="color:#9e95b5;">残页 ${page.numeral} · [封蜡未启]</div>
+              <div style="font-size:11px; color:#85789e; font-style:italic;">寻获线索：${page.hint}</div>
+            `;
+          }
+          pagesGrid.appendChild(pc);
         }
-        pagesGrid.appendChild(pc);
+        wrap.appendChild(pagesGrid);
       }
-      wrap.appendChild(pagesGrid);
 
       const worldHeader = document.createElement('div');
       worldHeader.className = 'lore-section-title';
@@ -1289,16 +1392,18 @@ export class UIManager {
       const groupsToRender: ItemArchetype[] =
         this.codexFilter === 'all' ? archetypeOrder : [this.codexFilter];
 
+      const activeBannedArch = this.engine.getCurrentBannedArchetype();
       for (const arch of groupsToRender) {
         const idsInArch = UPGRADE_ITEM_IDS.filter((id) => UPGRADE_ITEM_CONFIGS[id].archetype === arch);
         if (idsInArch.length === 0) continue;
         const meta = ARCHETYPE_META[arch];
         const foundCount = idsInArch.filter((id) => discoveredSet.has(id)).length;
+        const bannedTag = activeBannedArch === arch ? '<span class="codex-banned-badge">今日禁用</span>' : '';
 
         const grpHead = document.createElement('div');
         grpHead.className = 'codex-archetype-header';
         grpHead.style.borderLeftColor = meta.color;
-        grpHead.innerHTML = `<span style="color:${meta.color};">${meta.icon} ${meta.name}流派</span><span class="codex-archetype-count">已邂逅 ${foundCount} / ${idsInArch.length}</span>`;
+        grpHead.innerHTML = `<span style="color:${meta.color}; display:inline-flex; align-items:center; gap:6px;">${meta.icon} ${meta.name}流派 ${bannedTag}</span><span class="codex-archetype-count">已邂逅 ${foundCount} / ${idsInArch.length}</span>`;
         body.appendChild(grpHead);
 
         const grid = document.createElement('div');
@@ -2227,7 +2332,8 @@ export class UIManager {
     `;
 
     panel.querySelector('#btn-retry')!.addEventListener('click', () => {
-      this.engine.startNewGame();
+      if (hud?.isDailyRun) this.engine.startDailyChallenge();
+      else this.openVowPickerModal();
     });
     panel.querySelector('#btn-replay-seed')!.addEventListener('click', () => {
       this.engine.startNewGame(undefined, undefined, runSeed, Boolean(hud?.isDailyRun));

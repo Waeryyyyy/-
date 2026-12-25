@@ -2,7 +2,7 @@ import type { EnemyId, HudSnapshot } from '../types';
 
 /**
  * 《暗夜星烬 · 沉眠之烛》碎片化世界观与隐藏主线（致敬《以撒》× 克苏鲁神话）
- * 真正的完整故事线不直接摊牌，而是分散在 12 张可收集《残页》、圣物引言、猫窝低语与三结局题词中。
+ * 真正的完整故事线不直接摊牌，而是分散在 21 张可收集《残页》、圣物引言、猫窝低语与四结局题词中。
  */
 
 export interface ChronicleSection {
@@ -75,7 +75,7 @@ export const WORLD_CHRONICLES: ChronicleSection[] = [
 ];
 
 /**
- * 12 张可收集的隐藏主线残页（R3 补齐 I~XII：苍白星烬真相 + 叛逆邪神小猫起源 + 逆星观测站伏笔）
+ * 21 张可收集的隐藏主线残页（第一幕 I~XII / 第二幕 XIII~XVII / 第三幕 XVIII~XXI）
  */
 export const LORE_PAGES: LorePage[] = [
   {

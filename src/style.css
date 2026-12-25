@@ -2099,6 +2099,185 @@ body {
   }
 }
 
+/* R9 誓约四选一面板 + 今日星象 + 三幕残页分组 + 禁用徽章 */
+.vow-picker-panel {
+  max-width: 660px;
+  width: min(94vw, 660px);
+  max-height: 92dvh;
+  overflow-y: auto;
+  text-align: left;
+}
+
+.vow-starsign-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px 12px;
+  background: rgba(18, 16, 30, 0.85);
+  border: 1px solid rgba(230, 198, 124, 0.35);
+  font-size: 12px;
+  color: #d6cfc2;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.vow-starsign-pill {
+  padding: 1px 6px;
+  border: 1px solid currentColor;
+  background: rgba(255, 255, 255, 0.06);
+  font-weight: 900;
+}
+
+.vow-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.vow-card {
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  padding: 11px 13px;
+  background: linear-gradient(180deg, #1b1726 0%, #13111c 100%);
+  border: 2px solid color-mix(in srgb, var(--vow-color, #e6c67c) 55%, #2b2538);
+  color: #ece5d8;
+  transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.vow-card:hover,
+.vow-card:focus-visible {
+  border-color: var(--vow-color, #ffe066);
+  box-shadow: 0 0 0 1px var(--vow-color, #ffe066), 0 6px 16px rgba(0, 0, 0, 0.45);
+  transform: translateY(-2px);
+  outline: none;
+}
+
+.vow-card:active {
+  transform: translateY(1px);
+}
+
+.vow-card-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.vow-card-icon {
+  font-size: 16px;
+}
+
+.vow-card-desc {
+  font-size: 12px;
+  color: #e4ddcf;
+  line-height: 1.45;
+  font-weight: 700;
+}
+
+.vow-card-quote {
+  font-size: 11px;
+  font-style: italic;
+  color: #b4a9c9;
+  line-height: 1.4;
+  border-top: 1px dashed rgba(230, 200, 138, 0.22);
+  padding-top: 5px;
+  margin-top: auto;
+}
+
+.vow-picker-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.codex-banned-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 900;
+  color: #ffb3be;
+  background: rgba(158, 25, 42, 0.45);
+  border: 1px solid #d94c5e;
+  letter-spacing: 0.4px;
+}
+
+.lore-act-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 10px 0 6px;
+  padding: 5px 10px;
+  border-left: 3px solid #e6c67c;
+  background: rgba(255, 255, 255, 0.045);
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.lore-act-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: #b8c0cc;
+}
+
+.lore-complete-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #1c1406;
+  background: linear-gradient(180deg, #ffe98a 0%, #e0ab3e 100%);
+  border: 1px solid #fff3bf;
+}
+
+@media (max-width: 560px) {
+  .vow-cards-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .vow-card {
+    padding: 9px 11px;
+  }
+}
+
+@media (max-height: 460px) {
+  .vow-picker-panel {
+    padding: 8px 12px;
+    gap: 6px;
+    max-height: 94dvh;
+  }
+
+  .vow-starsign-banner {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+
+  .vow-cards-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 7px;
+  }
+
+  .vow-card {
+    padding: 7px 9px;
+    gap: 3px;
+  }
+
+  .vow-card-quote {
+    display: none;
+  }
+}
+
 /* 设置中心（半透明实时预览模式方便边拖滑块边看缩放与摇杆位置） */
 .modal-overlay.is-preview {
   background: rgba(9, 7, 14, 0.28);

@@ -296,6 +296,11 @@ export class GameEngine {
   private guardBlockFlash = 0;
   private guardExpandTimer = 0;
   private heroSkillCd = 0;
+  // R9 三英雄专属被动运行期状态（不落盘，切房/开局/读档干净复位）
+  private knightRiposteCd = 0;
+  private rangerHitStreak = 0;
+  private rangerStreakTimer = 0;
+  private rangerGaleTimer = 0;
   private dashTimer = 0;
   private dashDirX = 0;
   private dashDirY = 0;
@@ -1368,6 +1373,24 @@ export class GameEngine {
     return this.runSeed;
   }
 
+  /** R9 生成誓约自选面板预演用的新种子 */
+  public generatePreviewSeed(): string {
+    return generateRunSeed();
+  }
+
+  /** R9 与 initNewRun 严格同源的今日星象被禁流派预览（使用同一 fork('ban') 逻辑） */
+  public previewBannedArchetype(seed: string): ItemArchetype | null {
+    const normalized = normalizeSeedInput(seed) || seed;
+    if (!normalized) return null;
+    const banRng = createSeededRng(normalized).fork('ban');
+    return BANNABLE_ARCHETYPES[Math.floor(banRng.next() * BANNABLE_ARCHETYPES.length)] ?? null;
+  }
+
+  /** R9 查询当前局内生效的今日星象禁用流派（营地未开局时返回 null） */
+  public getCurrentBannedArchetype(): ItemArchetype | null {
+    return this.phase !== 'lobby' ? this.bannedArchetype : null;
+  }
+
   private forkRng(salt: string): SeededRng {
     return this.runRng.fork(salt);
   }
@@ -1533,6 +1556,10 @@ export class GameEngine {
     this.activeSynergyIds = [];
     this.checkSynergies();
     this.heroGuardTimer = Number.isFinite(saved.heroGuardTimer) ? Math.max(0, saved.heroGuardTimer!) : 0;
+    this.knightRiposteCd = 0;
+    this.rangerHitStreak = 0;
+    this.rangerStreakTimer = 0;
+    this.rangerGaleTimer = 0;
     this.heroSkillCd = restoredHeroSkillCd;
     this.dashTimer = Number.isFinite(saved.dashTimer) ? Math.max(0, saved.dashTimer!) : 0;
     this.catSkillCd = restoredCatSkillCd;
@@ -2179,6 +2206,10 @@ export class GameEngine {
     this.heroGuardTimer = 0;
     this.guardBlockFlash = 0;
     this.guardExpandTimer = 0;
+    this.knightRiposteCd = 0;
+    this.rangerHitStreak = 0;
+    this.rangerStreakTimer = 0;
+    this.rangerGaleTimer = 0;
     this.dashGhosts = [];
     this.heroNovaFx = [];
     this.heroSkillCd = 0;
@@ -2631,6 +2662,7 @@ export class GameEngine {
     const u = this.player.upgrades;
     const synergyBonus = (this.hasSynergy('phantom_eye') ? 0.1 : 0) + (this.hasSynergy('eye_of_storm') ? 0.12 : 0);
     const vowCrit = this.activeVowId === 'observatory' ? 0.08 : 0;
+    const passiveCrit = this.player.heroId === 'ranger' && this.rangerGaleTimer > 0 ? 0.12 : 0;
     return Math.min(
       0.85,
       hero.critChance +
@@ -2639,7 +2671,8 @@ export class GameEngine {
         (u.glass_cannon ?? 0) * 0.1 +
         (u.cat_eye ?? 0) * 0.14 +
         synergyBonus +
-        vowCrit
+        vowCrit +
+        passiveCrit
     );
   }
 
@@ -2647,6 +2680,7 @@ export class GameEngine {
     const u = this.player.upgrades;
     const metaSpeed = 1 + (this.metaSave.talents.meta_speed ?? 0) * 0.05;
     const vowSpeed = (this.activeVowId === 'storm' ? 1.1 : 1) * (this.hasSynergy('eye_of_storm') ? 1.1 : 1);
+    const passiveSpeed = this.player.heroId === 'ranger' && this.rangerGaleTimer > 0 ? 1.08 : 1;
     const mult =
       1 +
       (u.swiftness ?? 0) * 0.09 +
@@ -2663,7 +2697,7 @@ export class GameEngine {
     // 守誓举盾期间适度减速，保持边走边挡的流畅衔接
     const guardSlow = this.heroGuardTimer > 0 ? 0.72 : 1;
     const tideSpeed = this.isTideStage() ? (this.tidePhase === 'high' ? 0.88 : this.tidePhase === 'ebb' ? 1.08 : 1) : 1;
-    const val = this.player.baseMoveSpeed * metaSpeed * vowSpeed * tideSpeed * Math.max(0.55, mult) * poisonSlow * silkSlow * tideWaveSlow * guardSlow;
+    const val = this.player.baseMoveSpeed * metaSpeed * vowSpeed * passiveSpeed * tideSpeed * Math.max(0.55, mult) * poisonSlow * silkSlow * tideWaveSlow * guardSlow;
     return Number.isFinite(val) ? val : 195;
   }
 
@@ -2739,7 +2773,9 @@ export class GameEngine {
     // 自动走入北侧传送门或存档裂隙触发开局
     if (this.lobbyPortalCooldown <= 0) {
       if (Math.hypot(this.player.x - 0, this.player.y - -248) < 30) {
-        this.startNewGame(this.selectedHeroId, this.selectedCatVariant);
+        this.lobbyPortalCooldown = 1.2;
+        if (this.callbacks.onRequestStartNewGame) this.callbacks.onRequestStartNewGame('normal');
+        else this.startNewGame(this.selectedHeroId, this.selectedCatVariant);
         return;
       }
       if (this.hasSavedRun() && Math.hypot(this.player.x - 155, this.player.y - -238) < 30) {
@@ -2947,6 +2983,12 @@ export class GameEngine {
     if (this.heroGuardTimer > 0) this.heroGuardTimer = Math.max(0, this.heroGuardTimer - dt);
     if (this.guardBlockFlash > 0) this.guardBlockFlash = Math.max(0, this.guardBlockFlash - dt);
     if (this.guardExpandTimer > 0) this.guardExpandTimer = Math.max(0, this.guardExpandTimer - dt);
+    if (this.knightRiposteCd > 0) this.knightRiposteCd = Math.max(0, this.knightRiposteCd - dt);
+    if (this.rangerStreakTimer > 0) {
+      this.rangerStreakTimer = Math.max(0, this.rangerStreakTimer - dt);
+      if (this.rangerStreakTimer === 0) this.rangerHitStreak = 0;
+    }
+    if (this.rangerGaleTimer > 0) this.rangerGaleTimer = Math.max(0, this.rangerGaleTimer - dt);
     if (this.dashTimer > 0) this.dashTimer = Math.max(0, this.dashTimer - dt);
     for (let i = this.dashGhosts.length - 1; i >= 0; i--) {
       this.dashGhosts[i].timer -= dt;
@@ -3386,6 +3428,10 @@ export class GameEngine {
     this.tideWaves = [];
     this.playerInSilk = false;
     this.playerTideSlowTimer = 0;
+    this.knightRiposteCd = 0;
+    this.rangerHitStreak = 0;
+    this.rangerStreakTimer = 0;
+    this.rangerGaleTimer = 0;
     this.dashGhosts = [];
     this.heroNovaFx = [];
     this.catBellUsedThisRoom = false;
@@ -4218,6 +4264,10 @@ export class GameEngine {
     this.tideWaves = [];
     this.playerInSilk = false;
     this.playerTideSlowTimer = 0;
+    this.knightRiposteCd = 0;
+    this.rangerHitStreak = 0;
+    this.rangerStreakTimer = 0;
+    this.rangerGaleTimer = 0;
     this.dashGhosts = [];
     this.heroNovaFx = [];
     this.player.x = 0;
@@ -4876,6 +4926,69 @@ export class GameEngine {
           const bypassShield = p.pierceLeft > 0 || (this.player.upgrades.piercing ?? 0) > 0;
           this.damageEnemy(enemy, finalDmg, p.x, p.y, kbForce, p.isCrit, bypassShield);
           this.spawnParticles(p.x, p.y, p.trailColor, 4, 90);
+
+          // R9 三英雄专属被动触发（仅主武器弹幕，排除猫弹与索菲亚被动派生弹防递归）
+          if (!p.fromCat && !p.isMagePassive) {
+            if (this.player.heroId === 'ranger') {
+              this.rangerStreakTimer = 2.4;
+              if (this.rangerGaleTimer > 0) {
+                this.rangerGaleTimer = Math.min(3.0, this.rangerGaleTimer + 0.6);
+              } else {
+                this.rangerHitStreak += 1;
+                if (this.rangerHitStreak >= 4) {
+                  this.rangerHitStreak = 0;
+                  this.rangerGaleTimer = 3.0;
+                  this.spawnFloatingText(this.player.x, this.player.y - 36, '疾风!', '#5cffb8', 1.05);
+                  if (!this.settings.reduceFlash) {
+                    this.spawnParticles(this.player.x, this.player.y, '#5cffb8', 8, 120);
+                  }
+                }
+              }
+            } else if (this.player.heroId === 'mage' && enemy.hp > 0) {
+              const nextMark = (enemy.mageMarkCount ?? 0) + 1;
+              if (nextMark >= 3) {
+                enemy.mageMarkCount = 0;
+                if (this.projectiles.length < 395) {
+                  const heroCfg = this.getHeroConfig();
+                  const passiveDmg = Math.max(6, Math.round(heroCfg.baseDamage * this.getDamageMultiplier() * 0.65));
+                  const sideSign = this.uidCounter % 2 === 0 ? 1 : -1;
+                  const toEnemy = Math.atan2(enemy.y - this.player.y, enemy.x - this.player.x);
+                  const spawnX = this.player.x + Math.cos(toEnemy + sideSign * 1.1) * 18;
+                  const spawnY = this.player.y + Math.sin(toEnemy + sideSign * 1.1) * 18;
+                  const launchAng = Math.atan2(enemy.y - spawnY, enemy.x - spawnX);
+                  this.projectiles.push({
+                    uid: this.uidCounter++,
+                    fromCat: false,
+                    isMagePassive: true,
+                    spriteId: 'proj_tear_homing',
+                    x: spawnX,
+                    y: spawnY,
+                    vx: Math.cos(launchAng) * 410,
+                    vy: Math.sin(launchAng) * 410,
+                    radius: 6,
+                    damage: passiveDmg,
+                    isCrit: false,
+                    pierceLeft: 1,
+                    bounceLeft: 0,
+                    homingStrength: 5.2,
+                    chainLevel: 0,
+                    emberLevel: 0,
+                    life: 1.1,
+                    maxLife: 1.1,
+                    hitEnemyIds: new Set(),
+                    trailColor: '#e2a8ff',
+                    angle: launchAng,
+                    scale: 1.45
+                  });
+                  if (!this.settings.reduceFlash) {
+                    this.spawnParticles(spawnX, spawnY, '#f0c8ff', 4, 80);
+                  }
+                }
+              } else {
+                enemy.mageMarkCount = nextMark;
+              }
+            }
+          }
 
           const voltMult = 1 + (this.player.upgrades.volt_capacitor ?? 0) * 0.22;
           if (p.chainLevel > 0) {
@@ -6832,7 +6945,7 @@ export class GameEngine {
   private damagePlayer(amount: number, srcX?: number, srcY?: number): void {
     const u = this.player.upgrades;
 
-    // 守誓举盾（骑士专属技能）：挡下来自瞄准方向正面的一切伤害
+    // 守誓举盾（骑士专属技能）：挡下来自瞄准方向正面的一切伤害，并触发被动「断誓反震」
     if (this.heroGuardTimer > 0 && srcX !== undefined && srcY !== undefined) {
       let diff = Math.abs(Math.atan2(srcY - this.player.y, srcX - this.player.x) - this.player.aimAngle);
       if (diff > Math.PI) diff = Math.PI * 2 - diff;
@@ -6845,7 +6958,61 @@ export class GameEngine {
         this.spawnParticles(sx, sy, '#7bf5ff', 10, 175);
         this.spawnParticles(sx, sy, '#ffe066', 6, 150);
         this.addShake(0.06, 2.2);
-        this.spawnFloatingText(this.player.x, this.player.y - 34, '格挡!', '#ffe066', 1.15);
+
+        if (this.player.heroId === 'knight' && this.knightRiposteCd <= 0) {
+          this.knightRiposteCd = 0.35;
+          const coneRange = 110;
+          const halfCone = (55 * Math.PI) / 180;
+          const aim = this.player.aimAngle;
+          // 清除扇形内敌方弹幕
+          for (let pi = this.enemyProjectiles.length - 1; pi >= 0; pi--) {
+            const ep = this.enemyProjectiles[pi];
+            const dist = Math.hypot(ep.x - this.player.x, ep.y - this.player.y);
+            if (dist <= coneRange + ep.radius) {
+              let aDiff = Math.abs(Math.atan2(ep.y - this.player.y, ep.x - this.player.x) - aim);
+              if (aDiff > Math.PI) aDiff = Math.PI * 2 - aDiff;
+              if (aDiff <= halfCone) {
+                if (!this.settings.reduceFlash) {
+                  this.spawnParticles(ep.x, ep.y, '#fff3a8', 3, 95);
+                }
+                this.enemyProjectiles.splice(pi, 1);
+              }
+            }
+          }
+          // 对扇形内敌人造成 1.4x 圣银反击波伤害并强力击退
+          const heroCfg = this.getHeroConfig();
+          const riposteDmg = Math.max(1, Math.round(heroCfg.baseDamage * this.getDamageMultiplier() * 1.4));
+          for (let ei = 0; ei < this.enemies.length; ei++) {
+            const e = this.enemies[ei];
+            if (!e || e.hp <= 0) continue;
+            const dist = Math.hypot(e.x - this.player.x, e.y - this.player.y);
+            if (dist <= coneRange + e.radius) {
+              let aDiff = Math.abs(Math.atan2(e.y - this.player.y, e.x - this.player.x) - aim);
+              if (aDiff > Math.PI) aDiff = Math.PI * 2 - aDiff;
+              if (aDiff <= halfCone) {
+                this.damageEnemy(e, riposteDmg, this.player.x, this.player.y, 260, false, true);
+              }
+            }
+          }
+          // 圣银金弧斩击视觉（尊重 reduceFlash）
+          if (this.slashArcs.length >= 16) this.slashArcs.shift();
+          this.slashArcs.push({
+            x: this.player.x + Math.cos(aim) * 12,
+            y: this.player.y + Math.sin(aim) * 12,
+            angle: aim,
+            swingSign: this.heroSwingSign,
+            radius: 102,
+            arcSpan: halfCone * 2,
+            color: this.settings.reduceFlash ? '#c9b46e' : '#ffe47a',
+            coreColor: this.settings.reduceFlash ? '#f5ecc8' : '#ffffff',
+            style: 'sword',
+            timer: 0.24,
+            maxTimer: 0.24
+          });
+          this.spawnFloatingText(this.player.x, this.player.y - 36, '反震!', '#fff0a6', 1.2);
+        } else {
+          this.spawnFloatingText(this.player.x, this.player.y - 34, '格挡!', '#ffe066', 1.15);
+        }
         return;
       }
     }
@@ -8512,6 +8679,30 @@ export class GameEngine {
 
     // 10. 玩家角色（动态披风 + 3/4侧身呼吸跨步 + 独立持械瞄准与后坐火花）
     const hero = this.getHeroConfig();
+    // R9 琳被动「鸦羽疾风」脚底克制翡翠微风环（尊重 reduceFlash）
+    if (this.player.heroId === 'ranger' && this.rangerGaleTimer > 0) {
+      const galeFade = Math.min(1, this.rangerGaleTimer * 1.4);
+      const alphaScale = this.settings.reduceFlash ? 0.45 : 0.85;
+      ctx.save();
+      ctx.translate(this.player.x, this.player.y + 15);
+      ctx.scale(1, 0.48);
+      ctx.strokeStyle = '#5cffb8';
+      ctx.lineWidth = 2.2;
+      ctx.globalAlpha = 0.55 * galeFade * alphaScale;
+      ctx.beginPath();
+      ctx.arc(0, 0, 24 + Math.sin(nowSec * 9) * 1.6, 0, Math.PI * 2);
+      ctx.stroke();
+      const rot = nowSec * 5.2;
+      ctx.globalAlpha = 0.82 * galeFade * alphaScale;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 28, rot, rot + 1.35);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 28, rot + Math.PI, rot + Math.PI + 1.35);
+      ctx.stroke();
+      ctx.restore();
+    }
     this.renderHeroEntity(ctx, {
       hero,
       x: this.player.x,

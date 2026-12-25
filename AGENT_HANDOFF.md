@@ -480,3 +480,24 @@ project/
   - `npm run build`：通过（主包 `2,399.26 kB`，CSS `30.81 kB`）
   - `npm run build:single`：通过（[暗夜星烬-EmberSurvivors.html](dist-single/暗夜星烬-EmberSurvivors.html) `2797.94 KB`，`vm.Script()` 语法验证通过）
 - **后续路线**：待用户确认后可合并推送，或继续推进 **R5b（第 6 层 · 逆星观测站 & 关键道德抉择 `observatorySpared`）**。
+
+### R9 誓约自选 + 三英雄专属被动 + 残页三幕分组 + 构建分块（本地分支 `feat/r9-vow-picker-hero-passives-and-chunks`，暂未合并/未推云，2026-12-25）
+- **双线分工**：Antigravity 完成 `vite.config.ts` `manualChunks` 构建分块与 `R9_TASK_FOR_GEMINI.md` 派单；Gemini Neon 完成 6 个源码文件主体施工；Antigravity 完成全量 Code Review、单测/数值/公平性回归、分块双构建及本机 Edge Playwright 实拍验收。
+- **核心改动**：
+  - [vite.config.ts](vite.config.ts)：拆出 `vendor-pixi`（`543.31 kB`）与 `game-assets`（`2,677.15 kB`），逻辑主包 `index.js` 从 `3,377 kB` 降至 **`557.10 kB`（gzip `174.83 kB`）**。
+  - **开局誓约四选一 + 星象预演**（[GameEngine.ts](src/game/engine/GameEngine.ts)、[UIManager.ts](src/game/ui/UIManager.ts)、[style.css](src/style.css)）：普通开局与营地北门/裂隙之门（第 4/7 层）先弹「踏入地宫 · 选择本局誓约」（每日挑战保持固定同题派发不弹面板）；`previewBannedArchetype()` 与 `initNewRun()` 的 `fork('ban')` 100% 同源；新增局内圣物图鉴 `.codex-banned-badge`（「今日禁用」）且营地态不误标。
+  - **三英雄专属被动规则差**（[GameEngine.ts](src/game/engine/GameEngine.ts)、[types.ts](src/game/types.ts)、[weapons.ts](src/game/config/weapons.ts)）：
+    - 艾伦「断誓反震」：举盾格挡朝前方 110px/±55° 扇形清弹幕并释放 `1.4x` 圣银反击波与击退（0.35s CD）；
+    - 琳「鸦羽疾风」：主武器连击命中 4 次触发 3s 疾风（暴击 `+12%`、移速 `+8%`，命中续杯 `+0.6s`，脚底翡翠微风环）；
+    - 索菲亚「三印追泪」：主武器命中同一敌人第 3 次唤出 1 枚紫金追踪星泪补击（`isMagePassive` 防递归、`projectiles.length < 395` 防溢出）。
+  - **圣卷残页三幕分组**（[UIManager.ts](src/game/ui/UIManager.ts)、[lore.ts](src/game/config/lore.ts)）：按 `I~XII` / `XIII~XVII` / `XVIII~XXI` 分幕展示并附集齐徽章；`TEST_UNLOCK_ALL_TECH` 按用户指示**测试期保持 `true`**。
+- **验收结果**：
+  - `npx tsc --noEmit`：通过（0 错误）
+  - 回归单测：`test_r1_save`（6/6）、`test_r25_rail_and_meta`、`test_r4_vows`、`test_r7_full` 全部通过
+  - 校验脚本：`balance-sim`（`500/500`）、`balance-audit-r8`、`check-dungeon-fairness`（`1000/1000` / `1000/1000` / `10/10`）全部通过
+  - 双构建：`npm run build`（`index.js 557.10 kB` / `vendor-pixi 543.31 kB` / `game-assets 2,677.15 kB`）、`npm run build:single`（`3,776.69 KB`）、`check_single_syntax.mjs` 通过
+  - Playwright 实拍（Edge Headless，**0 pageerror / 0 console error**）：`r9_vow_desktop.png`（4 卡 + 星象横幅）、`r9_lore_acts_desktop.png`（三幕分组 1/12 / 0/5 / 0/4）、`r9_in_run_hud.png`（预览 `【⚔ 刃锋】` 与进局 `🚫 禁:刃锋` 精确一致）、`r9_vow_mobile_390x844.png` 与 `r9_vow_mobile_844x390.png` 均零溢出无需滚动。
+- **已知小优化（不阻断 R9，留待 R10 顺手处理）**：
+  - 暂停菜单暂未提供「圣物图鉴」快捷入口，局内查看 `.codex-banned-badge` 缺直达按钮；
+  - 普通局誓约面板文案「今日星象」建议改为「本局星象」以区分每日挑战；
+  - 竖屏 390px 下 `.vow-picker-footer` 换行后「取消返回」按钮靠左，可改为右对齐。

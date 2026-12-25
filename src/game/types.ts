@@ -483,6 +483,8 @@ export interface EnemyInstance {
   waveCooldown?: number;
   /** R8 逆星铜卫 EMP 瘫痪计时（秒） */
   paralyzeTimer?: number;
+  /** R9 索菲亚被动「三印追泪」运行期叠印计数（不落盘） */
+  mageMarkCount?: number;
 }
 
 export interface EnemyProjectile {
@@ -544,6 +546,8 @@ export interface ProjectileInstance {
   scale: number;
   isBoomerang?: boolean;
   returning?: boolean;
+  /** R9 索菲亚被动「三印追泪」派生弹（不二次触发三印与连击） */
+  isMagePassive?: boolean;
 }
 
 export interface LightningBoltEffect {
