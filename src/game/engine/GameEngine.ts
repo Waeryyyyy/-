@@ -1234,12 +1234,14 @@ export class GameEngine {
     this.startNewGame(this.selectedHeroId, this.selectedCatVariant, getDailySeed(), true);
   }
 
-  /** R3 营地「裂隙之门」直入第 4 层群星裂隙（仅清理普通槽，保持双槽隔离） */
+  /** R3/R7.5 营地「裂隙之门」直入第 4 层群星裂隙或第 7 层逆星观测穹顶（仅清理普通槽，保持双槽隔离） */
   public startRiftRun(
     heroId: string = this.selectedHeroId,
     catVariant: CatVariant = this.selectedCatVariant,
     customSeed?: string,
-    chosenVow?: VowId
+    chosenVow?: VowId,
+    startStage: 4 | 7 = 4,
+    chosenObservatorySpared?: boolean | null
   ): void {
     this.sound.unlock();
     this.activeSaveSlot = 'normal';
@@ -1254,7 +1256,7 @@ export class GameEngine {
     this.hitStopUntilMs = 0;
     this.trauma = 0;
     const hero = HERO_CONFIGS.find((h) => h.id === heroId) ?? HERO_CONFIGS[0];
-    this.initNewRun(hero, catVariant, 4, chosenVow);
+    this.initNewRun(hero, catVariant, startStage, chosenVow, chosenObservatorySpared);
     this.setPhase('playing');
     this.tryOpenPendingLevelUps();
     this.saveCurrentRun();
@@ -1962,8 +1964,15 @@ export class GameEngine {
     return earnedShards;
   }
 
-  private initNewRun(hero: HeroConfig, catVariant: CatVariant, startStage = 1, chosenVow?: VowId): void {
+  private initNewRun(
+    hero: HeroConfig,
+    catVariant: CatVariant,
+    startStage = 1,
+    chosenVow?: VowId,
+    chosenObservatorySpared?: boolean | null
+  ): void {
     const isRiftStart = startStage >= 4;
+    const isAct3Start = startStage >= 7;
     this.elapsedSeconds = 0;
     this.endlessMode = false;
     this.runEndedCommitted = false;
@@ -2014,8 +2023,8 @@ export class GameEngine {
       hp: hero.maxHp + bonusHp,
       maxHp: hero.maxHp + bonusHp,
       xp: 0,
-      xpToNext: isRiftStart ? 90 : 20,
-      level: isRiftStart ? 6 : 1,
+      xpToNext: isAct3Start ? 150 : isRiftStart ? 90 : 20,
+      level: isAct3Start ? 10 : isRiftStart ? 6 : 1,
       baseMoveSpeed: hero.moveSpeed,
       basePickupRadius: 68 + hero.pickupRadiusBonus + bonusCatMagnet,
       invulnTimer: 0,
@@ -2027,9 +2036,9 @@ export class GameEngine {
       upgrades: this.createEmptyUpgrades(),
       kills: 0,
       totalDamageDealt: 0,
-      gold: (isRiftStart ? 30 : 0) + vowStartGold,
+      gold: (isAct3Start ? 60 : isRiftStart ? 30 : 0) + vowStartGold,
       keys: 1,
-      pendingLevelUps: isRiftStart ? 2 : 0,
+      pendingLevelUps: isAct3Start ? 3 : isRiftStart ? 2 : 0,
       skillCooldown: 0,
       catSkillCooldown: 0
     };
@@ -2070,12 +2079,21 @@ export class GameEngine {
     this.cocoonSealTimer = 0;
     this.cocoonSealHp = 0;
     this.cocoonHitCooldown = 0;
-    this.observatorySpared = null;
-    this.observatoryEventDone = false;
+    this.observatorySpared = isAct3Start
+      ? chosenObservatorySpared !== undefined
+        ? chosenObservatorySpared
+        : (this.metaSave.observatorySpared ?? null)
+      : null;
+    this.observatoryEventDone = isAct3Start;
     this.levelRerollCount = 0;
     this.unlockLorePage('page_1');
     if (isRiftStart) {
       this.unlockLorePage('page_8', true);
+    }
+    if (isAct3Start) {
+      this.unlockLorePage('page_13', true);
+      this.unlockLorePage('page_15', true);
+      this.unlockLorePage('page_18', true);
     }
 
     this.cat = {
@@ -2701,8 +2719,10 @@ export class GameEngine {
         prompt: this.metaSave.act1Cleared
           ? {
               spotId: 'portal_rift',
-              label: '裂隙之门（直入第 4 层 · 群星裂隙）',
-              actionText: '踏入群星裂隙',
+              label: this.metaSave.act2Cleared
+                ? '裂隙之门（直入第 4 / 7 层）'
+                : '裂隙之门（直入第 4 层 · 群星裂隙）',
+              actionText: this.metaSave.act2Cleared ? '选择跃迁层数' : '踏入群星裂隙',
               accentColor: '#c77dff'
             }
           : {

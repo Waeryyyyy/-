@@ -822,31 +822,63 @@ export class UIManager {
     this.modalContainer.appendChild(panel);
   }
 
-  /** R3 裂隙之门直入第 4 层前检查普通槽是否已有未完局，防止静默覆盖 */
+  /** R3/R7.5 裂隙之门直入第 4 层（或通关第二幕后可选直入第 7 层），并保护普通存档槽 */
   public requestStartRiftWithOverwriteCheck(): void {
     const existing = this.engine.hasSavedRun('normal');
-    if (!existing) {
+    const meta = this.engine.getMetaSave();
+    const act2Cleared = Boolean(meta.act2Cleared);
+
+    if (!existing && !act2Cleared) {
       this.engine.startRiftRun();
       return;
     }
 
-    const hero = HERO_CONFIGS.find((h) => h.id === existing.heroId);
+    const hero = existing ? HERO_CONFIGS.find((h) => h.id === existing.heroId) : undefined;
+    const defaultSpared = meta.observatorySpared !== false;
     this.engine.setLobbyModalOpen(true);
     this.modalContainer.innerHTML = '';
     this.modalContainer.style.display = 'flex';
     const panel = document.createElement('div');
     panel.className = 'pixel-panel';
-    panel.style.maxWidth = '460px';
+    panel.style.maxWidth = '500px';
     panel.style.textAlign = 'center';
     panel.innerHTML = `
-      <div class="panel-title" style="color:#d8a6ff;">🌌 踏入裂隙之门前确认</div>
-      <div style="color:#d6cfc2; font-size:13px; line-height:1.7; margin:10px 0 16px;">
-        检测到普通冒险槽存在未完局：第 <b>${existing.stage.stageNumber}</b> 层 · <b>${hero?.name.split('·')[0].trim() ?? '冒险者'}</b> · LV.<b>${existing.player.level}</b>（${this.formatTime(existing.elapsedSeconds)}）<br/>
-        直入第 4 层「群星裂隙」将只覆盖<b>普通冒险</b>槽位，不影响今日挑战存档。
-      </div>
+      <div class="panel-title" style="color:#d8a6ff;">🌌 裂隙之门 · 跃迁选择</div>
+      ${
+        existing
+          ? `<div style="color:#d6cfc2; font-size:12.5px; line-height:1.65; margin:8px 0 12px;">
+               检测到普通冒险槽存在未完局：第 <b>${existing.stage.stageNumber}</b> 层 · <b>${hero?.name.split('·')[0].trim() ?? '冒险者'}</b> · LV.<b>${existing.player.level}</b>（${this.formatTime(existing.elapsedSeconds)}）<br/>
+               跃迁开局将只覆盖<b>普通冒险</b>槽位，不影响今日挑战存档。
+             </div>`
+          : `<div style="color:#d6cfc2; font-size:12.5px; line-height:1.65; margin:8px 0 12px;">
+               已解锁第二幕通关印记，可选择直入第 4 层或第 7 层体验第三幕终局与多重结局。
+             </div>`
+      }
+      ${
+        act2Cleared
+          ? `<div style="margin:6px 0 14px; padding:8px 12px; background:rgba(20,30,44,0.75); border:1px solid #3f5878; font-size:12px; color:#b9d8f2; display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:wrap;">
+               <span>第 7 层观测站历史状态：</span>
+               <label style="cursor:pointer; display:inline-flex; align-items:center; gap:4px;">
+                 <input type="radio" name="rift-obs" value="spare" ${defaultSpared ? 'checked' : ''} /> ⚙ 保留重启
+               </label>
+               <label style="cursor:pointer; display:inline-flex; align-items:center; gap:4px;">
+                 <input type="radio" name="rift-obs" value="destroy" ${!defaultSpared ? 'checked' : ''} /> 🔥 断电拆解
+               </label>
+             </div>`
+          : ''
+      }
       <div style="display:flex; flex-wrap:wrap; gap:10px; justify-content:center;">
-        <button class="primary-btn" id="btn-rift-resume" style="background:linear-gradient(180deg, #06d6a0 0%, #059669 100%);">▶ 继续普通存档</button>
-        <button class="icon-btn" id="btn-rift-overwrite" style="border-color:#c77dff; color:#e0b8ff; padding:10px 16px; font-weight:800;">覆盖并直入第 4 层</button>
+        ${
+          existing
+            ? `<button class="primary-btn" id="btn-rift-resume" style="background:linear-gradient(180deg, #06d6a0 0%, #059669 100%);">▶ 继续普通存档</button>`
+            : ''
+        }
+        <button class="icon-btn" id="btn-rift-s4" style="border-color:#c77dff; color:#e0b8ff; padding:10px 15px; font-weight:800;">🌌 第 4 层 · 群星裂隙 (Lv.6)</button>
+        ${
+          act2Cleared
+            ? `<button class="icon-btn" id="btn-rift-s7" style="border-color:#6ce8ff; color:#a8f3ff; padding:10px 15px; font-weight:800;">⚙ 第 7 层 · 逆星观测穹顶 (Lv.10)</button>`
+            : ''
+        }
         <button class="icon-btn" id="btn-rift-cancel" style="padding:10px 16px;">取消</button>
       </div>
     `;
@@ -855,16 +887,28 @@ export class UIManager {
       this.modalContainer.style.display = 'none';
       this.engine.setLobbyModalOpen(false);
     };
-    panel.querySelector('#btn-rift-resume')!.addEventListener('click', () => {
+    const resumeBtn = panel.querySelector('#btn-rift-resume');
+    if (resumeBtn) {
+      resumeBtn.addEventListener('click', () => {
+        close();
+        if (!this.engine.resumeSavedRun('normal')) {
+          this.showToast('⚠ 未找到有效存档');
+        }
+      });
+    }
+    panel.querySelector('#btn-rift-s4')!.addEventListener('click', () => {
       close();
-      if (!this.engine.resumeSavedRun('normal')) {
-        this.showToast('⚠ 未找到有效存档');
-      }
+      this.engine.startRiftRun(undefined, undefined, undefined, undefined, 4);
     });
-    panel.querySelector('#btn-rift-overwrite')!.addEventListener('click', () => {
-      close();
-      this.engine.startRiftRun();
-    });
+    const s7Btn = panel.querySelector('#btn-rift-s7');
+    if (s7Btn) {
+      s7Btn.addEventListener('click', () => {
+        const sel = panel.querySelector<HTMLInputElement>('input[name="rift-obs"]:checked')?.value;
+        const obsChoice = sel === 'destroy' ? false : true;
+        close();
+        this.engine.startRiftRun(undefined, undefined, undefined, undefined, 7, obsChoice);
+      });
+    }
     panel.querySelector('#btn-rift-cancel')!.addEventListener('click', close);
     this.modalContainer.appendChild(panel);
   }

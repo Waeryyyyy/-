@@ -425,6 +425,15 @@ project/
 - **回归验证**：`npx tsc --noEmit`、`test_r7_full.mjs`、`test_r4_vows.mjs`（更新为 40 道具）、`test_r25_rail_and_meta.mjs`、`test_r1_save.mjs`（6/6）、`balance-sim.mjs`、`check-dungeon-fairness.mjs`、`npm run build`（主包 `2,601.41 kB`）、`npm run build:single`（`3006.22 KB`）、`check_single_syntax.mjs` 全部通过。
 - **待办建议（交回 Gemini Neon 主力施工）**：将第 5~6 层 `boss_sirena` / `boss_mara` 与第 7~9 层 `observatory` / `belfry` / `dreamcore` 轻量占位图升级为高清精雕透明底图集；可选增加营地第 7 层直达门。
 
+### R7.5 代码侧：营地第 7 层直达入口与图鉴破眠提示（本地分支 `feat/r7.5-act2-act3-hd-art-and-portal`，待美术升级完后验收合并，2026-12-25）
+- **已完成（代码侧，Antigravity）**：
+  - [GameEngine.ts](src/game/engine/GameEngine.ts)：`startRiftRun()` 与 `initNewRun()` 扩展支持 `startStage: 4 | 7 = 4` 及 `chosenObservatorySpared?: boolean | null`（直入第 7 层给 Lv.10、60 金币、3 次待选升级、`xpToNext: 150`，解锁 `page_8/13/15/18` 并标记 `observatoryEventDone = true`）；`portal_rift` 提示在 `metaSave.act2Cleared` 时更新为「裂隙之门（直入第 4 / 7 层）」。
+  - [UIManager.ts](src/game/ui/UIManager.ts)：`requestStartRiftWithOverwriteCheck()` 在通关第二幕后提供「第 4 层 · 群星裂隙 (Lv.6)」「第 7 层 · 逆星观测穹顶 (Lv.10)」（含 `保留重启` / `断电拆解` 单选框）「继续普通存档（如有）」「取消」，保持双槽隔离。
+  - [lore.ts](src/game/config/lore.ts)：`BESTIARY_LORE`「尤格之瞳 · 沉眠母神本体」补齐低降临度下重击/蓄能炮触发 `1.35x` 破眠易伤说明。
+  - [R7.5_TASK_FOR_GEMINI.md](R7.5_TASK_FOR_GEMINI.md)：整理第 5~9 层高清透明底像素美术升级完整任务单（`boss_sirena`/`boss_mara`、`observatory`/`belfry`/`dreamcore` 全套、`tide`/`cocoon` 偏小素材补强，WebP 总包预算 ≤ 4.5MB），供 Gemini Neon 施工。
+- **回归验证**：`npx tsc --noEmit`、`test_r7_full.mjs`、`test_r4_vows.mjs`、`test_r25_rail_and_meta.mjs`、`test_r1_save.mjs`（6/6）、`balance-sim.mjs`、`check-dungeon-fairness.mjs`、`npm run build`（主包 `2,603.35 kB`）、`npm run build:single`（`3008.34 KB`）、`check_single_syntax.mjs` 全部通过。
+- **待完成（美术侧，交 Gemini Neon）**：待 [R7.5_TASK_FOR_GEMINI.md](R7.5_TASK_FOR_GEMINI.md) 全部高清美术资产替换并验收 Alpha/体积后，再由用户确认是否将 `R5a ~ R7.5` 合并至 `main` 并推送云端与阿里云。
+
 ### R5a 第二幕上：第 5 层 · 潮汐回廊（本地分支 `feat/r5a-stage5-tidal-corridor`，暂未推云，2026-12-24）
 - **Gemini 桌面端独立全栈施工（美术 + 代码 + 验证，12 个源码/资源文件）**：
   - **高清像素主题与 Boss 资产注入**（[themeV4Assets.ts](src/game/assets/themeV4Assets.ts)、[themeWallsV4Assets.ts](src/game/assets/themeWallsV4Assets.ts)、[entityAtlases.ts](src/game/assets/entityAtlases.ts)、[pixelSprites.ts](src/game/assets/pixelSprites.ts)）：新增 `'tide'` 主题 7 件透明 WebP 环境素材（`floor_tile` 512×512、`frame` 960×240、`prop_pillar` 180×260、`door_arch` 256×256、`floor_seal` 480×480、`side_wall` 128×512、`fg_full` 960×104）与 `boss_sirena` 4 帧透明图集（`576×144`），全部通过四角透明 Alpha=0 断言并补齐 `pixelSprites` 兜底配色与精灵。
