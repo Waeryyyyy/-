@@ -10347,118 +10347,95 @@ export class GameEngine {
         const cx = d.x + d.w / 2;
         const cy = d.y + d.h / 2;
         const isVerticalWall = d.dir === 'left' || d.dir === 'right';
-
-        // 门洞深邃通道渐变与投射地面的定向溢光（替代生硬纯色矩形）
         const innerX = d.x + (isVerticalWall ? 4 : 8);
         const innerY = d.y + (isVerticalWall ? 8 : 4);
         const innerW = d.w - (isVerticalWall ? 8 : 16);
         const innerH = d.h - (isVerticalWall ? 16 : 8);
         const doorPhase = d.dx * 1.4 + d.dy * 2.1;
-        drawDoorArchInteriorAndSpill(
-          ctx,
-          d.dir,
-          innerX,
-          innerY,
-          innerW,
-          innerH,
-          room.cleared ? frameColor : '#ff4769',
-          room.cleared,
-          nowSec,
-          doorPhase
-        );
+        const activeColor = room.cleared ? frameColor : '#ff4769';
 
-        if (!room.cleared) {
-          // 战斗封门：暗铁锻造闸门与中央猩红符文封印（严格收在拱洞内）
-          drawCombatDoorSeal(ctx, d.dir, innerX, innerY, innerW, innerH, nowSec, doorPhase);
-        }
+        if (d.dir === 'up') {
+          // 北门：完整释放正立面哥特尖拱比例（128×114px 宏伟立于北墙，配深邃逐层石阶走廊与低对比石门槛）
+          drawDoorArchInteriorAndSpill(
+            ctx,
+            d.dir,
+            innerX,
+            innerY,
+            innerW,
+            innerH,
+            activeColor,
+            room.cleared,
+            nowSec,
+            doorPhase
+          );
+          if (!room.cleared) {
+            drawCombatDoorSeal(ctx, d.dir, innerX, innerY, innerW, innerH, nowSec, doorPhase);
+          }
 
-        // 覆盖立体哥特尖拱门框（北门宏伟融入北墙；侧门与南门紧贴墙体厚度不外突悬空 + 石门槛 + 压墙投影 + 进深斜壁）
-        const maxArchH = d.dir === 'up' ? 96 : isVerticalWall ? 44 : 50;
-        const archWSpan = isVerticalWall ? d.h + 26 : d.w + (d.dir === 'up' ? 38 : 28);
-        const naturalArchH = Math.round(archWSpan * (archImg.naturalHeight / archImg.naturalWidth));
-        const drawArchH = Math.round(Math.min(naturalArchH, maxArchH));
-        const localHalfDepth = (isVerticalWall ? d.w : d.h) / 2;
+          const archWSpan = d.w + 40;
+          const drawArchH = Math.min(116, Math.round(archWSpan * (archImg.naturalHeight / archImg.naturalWidth)));
+          const localHalfDepth = d.h / 2;
 
-        ctx.save();
-        ctx.translate(Math.round(cx), Math.round(cy));
-        const rot =
-          d.dir === 'up' ? 0 : d.dir === 'down' ? Math.PI : d.dir === 'left' ? -Math.PI / 2 : Math.PI / 2;
-        ctx.rotate(rot);
+          ctx.save();
+          ctx.translate(Math.round(cx), Math.round(cy));
 
-        // 1. 门框压墙接触阴影（左右与底部外扩柔和暗影，紧贴墙面消除“浮贴纸”感）
-        const shadowGrad = ctx.createRadialGradient(0, localHalfDepth + 4, 6, 0, localHalfDepth + 4, archWSpan * 0.56);
-        shadowGrad.addColorStop(0, 'rgba(4, 5, 10, 0.58)');
-        shadowGrad.addColorStop(0.68, 'rgba(4, 5, 10, 0.2)');
-        shadowGrad.addColorStop(1, 'rgba(4, 5, 10, 0)');
-        ctx.fillStyle = shadowGrad;
-        ctx.beginPath();
-        ctx.ellipse(0, localHalfDepth + 5, archWSpan * 0.56, 13, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        // 2. 门洞内部左右厚石透视斜壁（营造通往幽深走廊的墙体厚度，严格收在门拱内）
-        const innerHalfW = (isVerticalWall ? innerH : innerW) / 2;
-        const jambDepth = d.dir === 'up' ? 12 : 6;
-        for (const sgn of [-1, 1]) {
-          ctx.fillStyle = sgn < 0 ? 'rgba(10, 12, 20, 0.68)' : 'rgba(6, 7, 13, 0.78)';
+          // 柔和压墙投影
+          const sh = ctx.createRadialGradient(0, localHalfDepth + 2, 10, 0, localHalfDepth + 2, archWSpan * 0.56);
+          sh.addColorStop(0, 'rgba(3, 4, 9, 0.58)');
+          sh.addColorStop(1, 'rgba(3, 4, 9, 0)');
+          ctx.fillStyle = sh;
           ctx.beginPath();
-          ctx.moveTo(sgn * innerHalfW, localHalfDepth + 4);
-          ctx.lineTo(sgn * (innerHalfW + jambDepth), localHalfDepth - drawArchH * 0.14);
-          ctx.lineTo(sgn * (innerHalfW + jambDepth), localHalfDepth - drawArchH * 0.72);
-          ctx.lineTo(sgn * (innerHalfW - 5), localHalfDepth - drawArchH * 0.66);
-          ctx.closePath();
+          ctx.ellipse(0, localHalfDepth + 4, archWSpan * 0.56, 15, 0, 0, Math.PI * 2);
           ctx.fill();
-          // 斜壁内棱受光亮线
-          ctx.strokeStyle = 'rgba(195, 210, 232, 0.22)';
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.moveTo(sgn * (innerHalfW - 1), localHalfDepth + 3);
-          ctx.lineTo(sgn * (innerHalfW - 4), localHalfDepth - drawArchH * 0.62);
-          ctx.stroke();
+
+          // 门洞内逐层后退的深邃石阶走廊
+          if (room.cleared) {
+            const stairX = -innerW / 2;
+            const stairTop = localHalfDepth - drawArchH * 0.54;
+            for (let i = 0; i < 4; i++) {
+              const t = i / 4;
+              const yRow = localHalfDepth + 1 - t * (localHalfDepth - stairTop);
+              const shrink = t * 11;
+              ctx.fillStyle = `rgba(${28 - i * 5}, ${34 - i * 6}, ${44 - i * 7}, ${0.88 - i * 0.08})`;
+              ctx.fillRect(stairX + shrink, yRow - 8, innerW - shrink * 2, 8);
+              ctx.fillStyle = `rgba(195, 212, 232, ${(0.22 - i * 0.045).toFixed(3)})`;
+              ctx.fillRect(stairX + shrink + 1, yRow - 8, innerW - shrink * 2 - 2, 1.4);
+            }
+          }
+
+          // 正立面宏伟尖拱门框（完整比例，立体雕石券顶）
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(
+            archImg,
+            Math.round(-archWSpan / 2),
+            Math.round(localHalfDepth + 4 - drawArchH),
+            Math.round(archWSpan),
+            drawArchH
+          );
+
+          // 贴地宽扁暗色石门槛（融进石砖地板，绝不惨白抢戏）
+          const sw = innerW + 22;
+          ctx.fillStyle = 'rgba(18, 22, 30, 0.92)';
+          ctx.fillRect(-sw / 2, localHalfDepth + 1, sw, 8);
+          ctx.fillStyle = 'rgba(92, 108, 130, 0.42)';
+          ctx.fillRect(-sw / 2 + 2, localHalfDepth + 1, sw - 4, 2);
+
+          // 拱顶切面发光宝石
+          drawKeystoneGem(ctx, 0, Math.round(localHalfDepth + 4 - drawArchH * 0.86), activeColor, nowSec, doorPhase);
+          ctx.restore();
+        } else {
+          // 南门 / 左右侧门：放弃旋转拍扁正立面贴纸，改绘真 2.5D 内嵌厚石门廊与透视石阶走廊！
+          this.renderRecessedCorridorDoor(
+            ctx,
+            d,
+            wallPal,
+            activeColor,
+            room.cleared,
+            nowSec,
+            doorPhase
+          );
         }
-
-        // 3. 立体石门槛踏步（前立面暗面 + 顶面磨光亮沿，明确门洞进出落差）
-        const stepW = (isVerticalWall ? innerH : innerW) + 22;
-        const stepY = localHalfDepth + 2;
-        ctx.fillStyle = 'rgba(6, 8, 14, 0.72)';
-        ctx.fillRect(-stepW / 2 - 2, stepY - 1, stepW + 4, 11);
-        ctx.fillStyle = '#323a48';
-        ctx.fillRect(-stepW / 2, stepY - 4, stepW, 8);
-        ctx.fillStyle = '#4c576b';
-        ctx.fillRect(-stepW / 2 + 2, stepY - 4, stepW - 4, 3);
-        ctx.fillStyle = 'rgba(225, 236, 255, 0.22)';
-        ctx.fillRect(-stepW / 2 + 4, stepY - 4, stepW - 8, 1.2);
-        // 门槛两侧石缝刻线
-        ctx.fillStyle = 'rgba(10, 12, 20, 0.55)';
-        ctx.fillRect(-stepW * 0.22, stepY - 4, 1.5, 8);
-        ctx.fillRect(stepW * 0.22, stepY - 4, 1.5, 8);
-
-        // 4. 绘制尖拱门框主体（合理比例，不再强行拍扁，零色块溢出透明边）
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(
-          archImg,
-          Math.round(-archWSpan / 2),
-          Math.round(localHalfDepth + 4 - drawArchH),
-          Math.round(archWSpan),
-          drawArchH
-        );
-        // 门框下方紧贴石门槛的柔和 AO 暗带（不越界透明边缘）
-        const archFootAo = ctx.createLinearGradient(0, localHalfDepth - 10, 0, localHalfDepth + 5);
-        archFootAo.addColorStop(0, 'rgba(4, 6, 12, 0)');
-        archFootAo.addColorStop(1, 'rgba(4, 6, 12, 0.42)');
-        ctx.fillStyle = archFootAo;
-        ctx.fillRect(Math.round(-archWSpan * 0.4), Math.round(localHalfDepth - 10), Math.round(archWSpan * 0.8), 15);
-
-        // 拱顶石中心切面宝石与克制星芒
-        drawKeystoneGem(
-          ctx,
-          0,
-          Math.round(localHalfDepth + 4 - drawArchH * 0.87),
-          room.cleared ? frameColor : '#ff4769',
-          nowSec,
-          doorPhase
-        );
-        ctx.restore();
 
         if (room.cleared) {
           if (revealed && nType === 'secret') {
@@ -11753,6 +11730,183 @@ export class GameEngine {
     ctx.fillRect(-1.5, -5, 3, 10);
     ctx.fillRect(-4.5, -1.5, 9, 3);
     ctx.restore();
+
+    ctx.restore();
+  }
+
+  /**
+   * 渲染南门/左右侧门的真 2.5D 内嵌厚石门廊（彻底告别将正立面贴图旋转拍扁当“纸片耳朵”）：
+   * 含：面向房间的扇形地面溢光 + 透视石阶走廊 + 两侧厚重雕石门墩（受光顶面/暗面立面/古铜箍带/状态灯）+ 封门铁栅
+   */
+  private renderRecessedCorridorDoor(
+    ctx: CanvasRenderingContext2D,
+    d: { dir: Direction; x: number; y: number; w: number; h: number },
+    wallPal: ThemeWallPalette,
+    accentColor: string,
+    cleared: boolean,
+    nowSec: number,
+    phase: number
+  ): void {
+    const cx = d.x + d.w / 2;
+    const cy = d.y + d.h / 2;
+    const isVerticalWall = d.dir === 'left' || d.dir === 'right';
+    const openSpan = (isVerticalWall ? d.h : d.w) - 10; // 净通道宽
+    const wallDepth = Math.max(40, isVerticalWall ? d.w + 10 : d.h + 12); // 真实厚墙体进深
+    const pierW = 20; // 厚重石门墩宽度
+    const pierExtraOut = 5; // 微微凸入室内边缘建立立体咬合
+    const pulse = 0.72 + Math.sin(nowSec * 3.1 + phase) * 0.28;
+
+    // 统一在本地坐标系中绘制：+Y 朝向室内地板，-Y 朝向深邃墙外走廊
+    const rot =
+      d.dir === 'down' ? Math.PI : d.dir === 'left' ? -Math.PI / 2 : Math.PI / 2;
+
+    ctx.save();
+    ctx.translate(Math.round(cx), Math.round(cy));
+    ctx.rotate(rot);
+
+    const innerEdgeY = wallDepth / 2 - 4;
+    const outerEdgeY = -wallDepth / 2 - 2;
+
+    // 1. 面向室内的扇形地面溢光（引导玩家一眼看清可通行方向）
+    const hex = accentColor.replace('#', '');
+    const ar = parseInt(hex.slice(0, 2), 16) || 170;
+    const ag = parseInt(hex.slice(2, 4), 16) || 184;
+    const ab = parseInt(hex.slice(4, 6), 16) || 212;
+    const spillGrad = ctx.createRadialGradient(0, innerEdgeY, 4, 0, innerEdgeY + 8, openSpan * 0.92);
+    spillGrad.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, ${(cleared ? 0.26 * pulse : 0.16 * pulse).toFixed(3)})`);
+    spillGrad.addColorStop(0.55, `rgba(${ar}, ${ag}, ${ab}, ${(cleared ? 0.08 * pulse : 0.05 * pulse).toFixed(3)})`);
+    spillGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = spillGrad;
+    ctx.beginPath();
+    ctx.moveTo(-openSpan * 0.56, innerEdgeY - 2);
+    ctx.lineTo(openSpan * 0.56, innerEdgeY - 2);
+    ctx.lineTo(openSpan * 0.96, innerEdgeY + 46);
+    ctx.lineTo(-openSpan * 0.96, innerEdgeY + 46);
+    ctx.closePath();
+    ctx.fill();
+
+    // 2. 透视梯形深邃石阶走廊（4 级向暗处收窄的真实阶梯）
+    ctx.fillStyle = '#07090f';
+    ctx.fillRect(-openSpan / 2 - 2, outerEdgeY, openSpan + 4, innerEdgeY - outerEdgeY + 4);
+    const steps = 4;
+    for (let i = 0; i < steps; i++) {
+      const t0 = i / steps;
+      const t1 = (i + 1) / steps;
+      const y0 = innerEdgeY - t0 * (innerEdgeY - outerEdgeY);
+      const y1 = innerEdgeY - t1 * (innerEdgeY - outerEdgeY);
+      const inset0 = t0 * 8;
+      const inset1 = t1 * 8;
+      const shade = Math.max(12, 52 - i * 11);
+      ctx.fillStyle = `rgb(${shade}, ${shade + 5}, ${shade + 13})`;
+      ctx.beginPath();
+      ctx.moveTo(-openSpan / 2 + inset0, y0);
+      ctx.lineTo(openSpan / 2 - inset0, y0);
+      ctx.lineTo(openSpan / 2 - inset1, y1);
+      ctx.lineTo(-openSpan / 2 + inset1, y1);
+      ctx.closePath();
+      ctx.fill();
+      // 阶梯前棱磨损受光亮边
+      ctx.strokeStyle = `rgba(198, 214, 236, ${(0.28 - i * 0.06).toFixed(3)})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-openSpan / 2 + inset0 + 1, y0 - 0.5);
+      ctx.lineTo(openSpan / 2 - inset0 - 1, y0 - 0.5);
+      ctx.stroke();
+    }
+    // 走廊深处两侧内壁暗角斜影
+    for (const sgn of [-1, 1]) {
+      ctx.fillStyle = 'rgba(4, 5, 10, 0.55)';
+      ctx.beginPath();
+      ctx.moveTo(sgn * (openSpan / 2), innerEdgeY);
+      ctx.lineTo(sgn * (openSpan / 2 - 8), outerEdgeY);
+      ctx.lineTo(sgn * (openSpan / 2), outerEdgeY);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 3. 门廊上方压顶过梁石条（连接两墩形成厚实门框外口）
+    ctx.fillStyle = '#0c0f17';
+    ctx.fillRect(-openSpan / 2 - pierW, outerEdgeY - 3, openSpan + pierW * 2, 7);
+    ctx.fillStyle = wallPal.wallFace;
+    ctx.fillRect(-openSpan / 2 - pierW + 2, outerEdgeY - 2, openSpan + pierW * 2 - 4, 4);
+
+    // 4. 室内入口微斜石门槛（明确踩过即切房）
+    ctx.fillStyle = 'rgba(5, 6, 12, 0.6)';
+    ctx.fillRect(-openSpan / 2 - 2, innerEdgeY, openSpan + 4, 7);
+    ctx.fillStyle = wallPal.wallFaceLo;
+    ctx.fillRect(-openSpan / 2 - 1, innerEdgeY - 2, openSpan + 2, 6);
+    ctx.fillStyle = 'rgba(218, 232, 250, 0.30)';
+    ctx.fillRect(-openSpan / 2 + 1, innerEdgeY - 2, openSpan - 2, 1.5);
+
+    // 5. 未清房：重型垂直暗铁闸门 + 猩红符文横锁
+    if (!cleared) {
+      const gateY = innerEdgeY - 12;
+      ctx.fillStyle = '#181c26';
+      ctx.fillRect(-openSpan / 2, gateY - 4, openSpan, 8);
+      ctx.fillStyle = '#394256';
+      ctx.fillRect(-openSpan / 2, gateY - 3, openSpan, 2.5);
+      // 垂直粗铁栏
+      const barCount = 5;
+      for (let i = 0; i < barCount; i++) {
+        const bx = -openSpan / 2 + ((i + 0.5) * openSpan) / barCount;
+        ctx.fillStyle = '#11141c';
+        ctx.fillRect(bx - 2.5, outerEdgeY + 2, 5, innerEdgeY - outerEdgeY - 4);
+        ctx.fillStyle = '#536078';
+        ctx.fillRect(bx - 1, outerEdgeY + 3, 2, innerEdgeY - outerEdgeY - 6);
+      }
+      // 中央封印红光菱晶
+      ctx.fillStyle = `rgba(255, 71, 105, ${(0.75 + 0.25 * pulse).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(0, gateY - 7);
+      ctx.lineTo(7, gateY);
+      ctx.lineTo(0, gateY + 7);
+      ctx.lineTo(-7, gateY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffe3e8';
+      ctx.fillRect(-1.5, gateY - 2, 3, 4);
+    }
+
+    // 6. 左右两座厚重 2.5D 雕花石门墩（紧咬墙体，绝不悬空！）
+    for (const sgn of [-1, 1]) {
+      const px = sgn < 0 ? -openSpan / 2 - pierW : openSpan / 2;
+      const pyTop = outerEdgeY - 2;
+      const pH = innerEdgeY - outerEdgeY + pierExtraOut + 2;
+
+      // 门墩外侧压墙接触暗影
+      ctx.fillStyle = 'rgba(4, 5, 10, 0.56)';
+      ctx.fillRect(px + (sgn < 0 ? -3 : 0), pyTop + 2, pierW + 3, pH + 3);
+
+      // 门墩主体石块描边与立面
+      ctx.fillStyle = wallPal.mortar;
+      ctx.fillRect(px, pyTop, pierW, pH);
+      // 面向室内的厚实前立面
+      ctx.fillStyle = wallPal.wallFaceLo;
+      ctx.fillRect(px + 2, innerEdgeY - 4, pierW - 4, pierExtraOut + 3);
+      // 门墩受光顶面
+      ctx.fillStyle = wallPal.wallTop;
+      ctx.fillRect(px + 2, pyTop + 2, pierW - 4, pH - pierExtraOut - 4);
+      // 左上受光切边与立体斜棱
+      ctx.fillStyle = wallPal.wallTopHi;
+      ctx.fillRect(px + 2, pyTop + 2, pierW - 4, 3);
+      ctx.fillRect(sgn < 0 ? px + pierW - 5 : px + 2, pyTop + 2, 3, pH - 4);
+      // 面向通道内侧的暗面厚度线
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+      ctx.fillRect(sgn < 0 ? px + pierW - 2 : px, pyTop + 2, 2, pH - 2);
+      // 古铜铁箍带与铆钉
+      const bandY = pyTop + Math.round(pH * 0.46);
+      ctx.fillStyle = '#8b6e3c';
+      ctx.fillRect(px + 1, bandY, pierW - 2, 4);
+      ctx.fillStyle = '#e0bc72';
+      ctx.fillRect(px + 2, bandY, pierW - 4, 1.5);
+      ctx.fillStyle = '#241b12';
+      ctx.fillRect(px + 4, bandY + 1.5, 2, 2);
+      ctx.fillRect(px + pierW - 6, bandY + 1.5, 2, 2);
+      // 门墩顶镶嵌切面状态灯宝石
+      const gx = px + pierW / 2;
+      const gy = innerEdgeY - 12;
+      drawKeystoneGem(ctx, gx, gy, accentColor, nowSec, phase + sgn * 0.6);
+    }
 
     ctx.restore();
   }
