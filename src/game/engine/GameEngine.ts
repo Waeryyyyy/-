@@ -10372,9 +10372,9 @@ export class GameEngine {
           drawCombatDoorSeal(ctx, d.dir, innerX, innerY, innerW, innerH, nowSec, doorPhase);
         }
 
-        // 覆盖立体哥特尖拱门框（合理比例防纸片压扁 + 石门槛 + 压墙投影 + 进深斜壁）
-        const maxArchH = d.dir === 'up' ? 106 : 64;
-        const archWSpan = isVerticalWall ? d.h + 28 : d.w + (d.dir === 'up' ? 38 : 30);
+        // 覆盖立体哥特尖拱门框（北门宏伟融入北墙；侧门与南门紧贴墙体厚度不外突悬空 + 石门槛 + 压墙投影 + 进深斜壁）
+        const maxArchH = d.dir === 'up' ? 96 : isVerticalWall ? 44 : 50;
+        const archWSpan = isVerticalWall ? d.h + 26 : d.w + (d.dir === 'up' ? 38 : 28);
         const naturalArchH = Math.round(archWSpan * (archImg.naturalHeight / archImg.naturalWidth));
         const drawArchH = Math.round(Math.min(naturalArchH, maxArchH));
         const localHalfDepth = (isVerticalWall ? d.w : d.h) / 2;
@@ -10385,19 +10385,19 @@ export class GameEngine {
           d.dir === 'up' ? 0 : d.dir === 'down' ? Math.PI : d.dir === 'left' ? -Math.PI / 2 : Math.PI / 2;
         ctx.rotate(rot);
 
-        // 1. 门框压墙接触阴影（左右与底部外扩柔和暗影，消除“浮贴纸”感）
-        const shadowGrad = ctx.createRadialGradient(0, localHalfDepth + 4, 8, 0, localHalfDepth + 4, archWSpan * 0.62);
-        shadowGrad.addColorStop(0, 'rgba(4, 5, 10, 0.62)');
-        shadowGrad.addColorStop(0.68, 'rgba(4, 5, 10, 0.24)');
+        // 1. 门框压墙接触阴影（左右与底部外扩柔和暗影，紧贴墙面消除“浮贴纸”感）
+        const shadowGrad = ctx.createRadialGradient(0, localHalfDepth + 4, 6, 0, localHalfDepth + 4, archWSpan * 0.56);
+        shadowGrad.addColorStop(0, 'rgba(4, 5, 10, 0.58)');
+        shadowGrad.addColorStop(0.68, 'rgba(4, 5, 10, 0.2)');
         shadowGrad.addColorStop(1, 'rgba(4, 5, 10, 0)');
         ctx.fillStyle = shadowGrad;
         ctx.beginPath();
-        ctx.ellipse(0, localHalfDepth + 5, archWSpan * 0.62, 16, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, localHalfDepth + 5, archWSpan * 0.56, 13, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // 2. 门洞内部左右厚石透视斜壁（营造通往幽深走廊的墙体厚度）
+        // 2. 门洞内部左右厚石透视斜壁（营造通往幽深走廊的墙体厚度，严格收在门拱内）
         const innerHalfW = (isVerticalWall ? innerH : innerW) / 2;
-        const jambDepth = d.dir === 'up' ? 14 : 10;
+        const jambDepth = d.dir === 'up' ? 12 : 6;
         for (const sgn of [-1, 1]) {
           ctx.fillStyle = sgn < 0 ? 'rgba(10, 12, 20, 0.68)' : 'rgba(6, 7, 13, 0.78)';
           ctx.beginPath();

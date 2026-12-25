@@ -634,7 +634,7 @@ body {
 /* 警示与提示横幅（位于顶部 HUD 栏下方，绝不压挡房间标题与计时器） */
 .boss-banner {
   position: absolute;
-  top: 98px;
+  top: 126px;
   left: 50%;
   transform: translateX(-50%);
   background: linear-gradient(180deg, rgba(102, 26, 38, 0.95) 0%, rgba(58, 16, 25, 0.95) 100%);
