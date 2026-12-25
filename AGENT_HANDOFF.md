@@ -459,6 +459,11 @@ project/
   - 第 5~9 层 Boss 血量曲线回调（`5600/6800/7800/9200/12000` → **`6600/8400/10200/12800/17500`**），中位 TTK 平滑落在 `10.6s ~ 14.0s`（第 9 层深眠 `18.4s` / 破眠 `9.8s` / 半醒暴露 `8.6s`）；小怪 `hpMult` 上限 `5.2 → 6.5`；5 套新遭遇配方扩至 `8~10` 只。
 - **验收状态**：`tsc` / `test_r7_full` / `test_r4_vows` / `test_r25_rail_and_meta` / `test_r1_save`（6/6）/ `balance-sim`（500/500）/ `balance-audit-r8` / `check-dungeon-fairness`（1000/1000 / 1000/1000 / 10/10）/ `npm run build`（主包 `3,365.80 kB`）/ `npm run build:single`（`3754.48 KB / 3.67 MB`，≤ 4.2 MB 上限）全部通过（**未合并 `main`、未推云**）。
 
+### R8.1 视觉精修：三英雄主动技特效 + 立体石柱 + 真 2.5D 内嵌门廊（2026-12-25，已推云）
+- **`6a24d7c`** [GameEngine.ts](src/game/engine/GameEngine.ts)：升级三英雄主动技特效——骑士「守誓举盾」（`renderKnightGuardShield` 多层圣银符文盾 + 鎏金圣徽 + 展开冲击波 + 格挡白金闪击）、游侠「疾影翻滚」（`renderDashGhostsAndNovaFx` 真精灵残影队列 + 5 条疾风速度线 + 起落风环 + 补接 `playDash()`）、法师「星泪新星」（双层反向旋转八芒星阵 + 8 道放射星芒刺 + 圣白内环）。
+- **`be6f6f9`** / **`88b06ed`** / **`201229f`** [GameEngine.ts](src/game/engine/GameEngine.ts) & [style.css](src/style.css)：石柱按碰撞盒放宽比例并补右下方斜向长投影、贴地 AO 与倒角石基座垫台；南门/左右侧门废弃旋转正立面贴纸，重构为 `renderRecessedCorridorDoor` **真 2.5D 内嵌厚石门廊**（古铜箍带石门墩 + 4 级透视石阶走廊 + 扇形地面溢光 + 重型垂直暗铁闸门与猩红封印菱晶）；`.boss-banner` 下移至 `top: 148px` 彻底避开左上三行徽章；版本号更新为 `vR8.1 (20261225)`。
+- **验收**：Edge Headless Playwright 实拍确认 0 控制台报错、双构建与 `check_single_syntax.mjs` 通过，已同步推送 `origin/main`、`backup-r8.1` 与阿里云备份盘。
+
 ### R5a 第二幕上：第 5 层 · 潮汐回廊（本地分支 `feat/r5a-stage5-tidal-corridor`，暂未推云，2026-12-24）
 - **Gemini 桌面端独立全栈施工（美术 + 代码 + 验证，12 个源码/资源文件）**：
   - **高清像素主题与 Boss 资产注入**（[themeV4Assets.ts](src/game/assets/themeV4Assets.ts)、[themeWallsV4Assets.ts](src/game/assets/themeWallsV4Assets.ts)、[entityAtlases.ts](src/game/assets/entityAtlases.ts)、[pixelSprites.ts](src/game/assets/pixelSprites.ts)）：新增 `'tide'` 主题 7 件透明 WebP 环境素材（`floor_tile` 512×512、`frame` 960×240、`prop_pillar` 180×260、`door_arch` 256×256、`floor_seal` 480×480、`side_wall` 128×512、`fg_full` 960×104）与 `boss_sirena` 4 帧透明图集（`576×144`），全部通过四角透明 Alpha=0 断言并补齐 `pixelSprites` 兜底配色与精灵。
