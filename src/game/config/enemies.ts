@@ -142,6 +142,45 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     xpValue: 500,
     knockbackResist: 0.96,
     isBoss: true
+  },
+  boss_august: {
+    id: 'boss_august',
+    name: '铁律观测者 · 奥古斯特残影',
+    spriteFrames: ['boss_august_0', 'boss_august_1'],
+    baseHp: 7800,
+    speed: 112,
+    damage: 33,
+    radius: 36,
+    scale: 3.8,
+    xpValue: 600,
+    knockbackResist: 0.97,
+    isBoss: true
+  },
+  boss_chorus: {
+    id: 'boss_chorus',
+    name: '无瞳圣歌 · 八目共鸣体',
+    spriteFrames: ['boss_chorus_0', 'boss_chorus_1'],
+    baseHp: 9200,
+    speed: 106,
+    damage: 35,
+    radius: 38,
+    scale: 3.8,
+    xpValue: 720,
+    knockbackResist: 0.97,
+    isBoss: true
+  },
+  boss_mother: {
+    id: 'boss_mother',
+    name: '尤格之瞳 · 沉眠母神本体',
+    spriteFrames: ['boss_mother_0', 'boss_mother_1'],
+    baseHp: 12000,
+    speed: 98,
+    damage: 38,
+    radius: 42,
+    scale: 4.1,
+    xpValue: 1200,
+    knockbackResist: 0.98,
+    isBoss: true
   }
 };
 
@@ -293,6 +332,72 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
         scale: 3.7,
         radius: 35,
         adds: ['bat', 'acolyte']
+      }
+    };
+  }
+
+  if (stageNumber === 7) {
+    return {
+      enemyCountMin: 15,
+      enemyCountMax: 21,
+      hpMultiplier: scaleFactor * 1.28,
+      pool: [
+        { id: 'skeleton', weight: 5 },
+        { id: 'knight', weight: 5 },
+        { id: 'acolyte', weight: 3 },
+        { id: 'bat', weight: 3 }
+      ],
+      bossConfig: {
+        id: 'boss_august',
+        name: '铁律观测者 · 奥古斯特残影',
+        hp: 7800,
+        scale: 3.8,
+        radius: 36,
+        adds: ['knight', 'acolyte']
+      }
+    };
+  }
+
+  if (stageNumber === 8) {
+    return {
+      enemyCountMin: 16,
+      enemyCountMax: 22,
+      hpMultiplier: scaleFactor * 1.30,
+      pool: [
+        { id: 'bat', weight: 4 },
+        { id: 'skeleton', weight: 5 },
+        { id: 'knight', weight: 5 },
+        { id: 'acolyte', weight: 3 }
+      ],
+      bossConfig: {
+        id: 'boss_chorus',
+        name: '无瞳圣歌 · 八目共鸣体',
+        hp: 9200,
+        scale: 3.8,
+        radius: 38,
+        adds: ['bat', 'acolyte']
+      }
+    };
+  }
+
+  if (stageNumber === 9) {
+    return {
+      enemyCountMin: 16,
+      enemyCountMax: 22,
+      hpMultiplier: scaleFactor * 1.32,
+      pool: [
+        { id: 'bat', weight: 4 },
+        { id: 'skeleton', weight: 5 },
+        { id: 'knight', weight: 5 },
+        { id: 'acolyte', weight: 3 }
+      ],
+      bossConfig: {
+        id: 'boss_mother',
+        name: '尤格之瞳 · 沉眠母神本体',
+        hp: 12000,
+        scale: 4.1,
+        radius: 42,
+        adds: ['knight', 'acolyte']
       }
     };
   }

@@ -13,7 +13,7 @@ import {
   UPGRADE_ITEM_CONFIGS,
   UPGRADE_ITEM_IDS
 } from '../config/weapons';
-import { ACT1_FINALE_INFO, BESTIARY_LORE, getEndingEpitaph, LORE_PAGES, WORLD_CHRONICLES } from '../config/lore';
+import { ACT1_FINALE_INFO, ACT2_FINALE_INFO, BESTIARY_LORE, ENDING_LEDGER, getEndingEpitaph, LORE_PAGES, WORLD_CHRONICLES } from '../config/lore';
 import type { GameEngine } from '../engine/GameEngine';
 import {
   exportSaveBundle,
@@ -961,6 +961,8 @@ export class UIManager {
       this.renderPauseMenu();
     } else if (phase === 'act1_clear') {
       this.renderAct1ClearMenu(latestHud);
+    } else if (phase === 'act2_clear') {
+      this.renderAct2ClearMenu(latestHud);
     } else if (phase === 'gameover' || phase === 'victory') {
       this.renderEndMenu(phase === 'victory', latestHud);
     }
@@ -1154,6 +1156,34 @@ export class UIManager {
         bGrid.appendChild(bc);
       }
       wrap.appendChild(bGrid);
+
+      // R7 终幕结局图谱（4 大结局解锁进度与触发条件）
+      const unlockedEndings = new Set(meta.endingsUnlocked ?? []);
+      const endTitle = document.createElement('div');
+      endTitle.className = 'lore-section-title';
+      endTitle.style.cssText = 'margin-top:10px; color:#ffe066;';
+      endTitle.textContent = `🌟 终幕结局图谱 (${unlockedEndings.size}/${ENDING_LEDGER.length})`;
+      wrap.appendChild(endTitle);
+
+      const endGrid = document.createElement('div');
+      endGrid.className = 'bestiary-grid';
+      for (const ed of ENDING_LEDGER) {
+        const got = unlockedEndings.has(ed.id);
+        const ec = document.createElement('div');
+        ec.className = 'bestiary-card';
+        ec.style.borderColor = got ? ed.color : '#3b354a';
+        ec.style.opacity = got ? '1' : '0.72';
+        ec.innerHTML = `
+          <div style="font-weight:900; color:${got ? ed.color : '#9d95b0'}; font-size:13px; display:flex; justify-content:space-between; gap:6px;">
+            <span>${ed.title}</span>
+            <span style="font-size:10px; color:${got ? '#44f5ad' : '#85789e'};">${got ? '✓ 已达成' : '未达成'}</span>
+          </div>
+          <div style="font-size:11px; color:#b8c0cc; margin-top:4px;">达成条件：${ed.conditionHint}</div>
+          ${got ? `<div class="lore-quote" style="font-size:11.5px; margin-top:4px;">${ed.quote}</div>` : ''}
+        `;
+        endGrid.appendChild(ec);
+      }
+      wrap.appendChild(endGrid);
       body.appendChild(wrap);
     } else if (this.archiveTab === 'codex') {
       const archetypeOrder: ItemArchetype[] = ['ember', 'storm', 'tech', 'cat', 'curse', 'blade', 'arcane', 'vanguard'];
@@ -2054,21 +2084,75 @@ export class UIManager {
     this.modalContainer.appendChild(panel);
   }
 
+  /** R7 第二幕终（击败第 6 层玛拉后）幕间结算弹窗 */
+  private renderAct2ClearMenu(hud?: HudSnapshot): void {
+    this.modalContainer.innerHTML = '';
+    const panel = document.createElement('div');
+    panel.className = 'pixel-panel';
+    panel.style.maxWidth = '560px';
+
+    const alignmentPct = hud?.alignment?.pct ?? 0;
+    const alignmentName = hud?.alignment?.name ?? '星沉静夜';
+    const alignmentColor = hud?.alignment?.color ?? '#9fd4ff';
+
+    panel.innerHTML = `
+      <div class="panel-title" style="color:#f6c46d;">🦋 ${ACT2_FINALE_INFO.title}</div>
+      <div class="panel-subtitle" style="color:#d6cfc2;">${ACT2_FINALE_INFO.subtitle}</div>
+      <div style="background:#141a21; border:2px solid #e2a856; padding:12px 15px; display:flex; flex-direction:column; gap:6px;">
+        <div style="font-size:12px; font-weight:800; color:#f6c46d; text-align:center;">—— 茧壳织梦者 · 玛拉余音 ——</div>
+        <div class="lore-quote" style="text-align:center; font-size:12.5px; line-height:1.65;">${ACT2_FINALE_INFO.quote}</div>
+      </div>
+      <div class="summary-grid">
+        <div class="summary-item"><span>击杀魔物</span><span class="summary-value">${hud?.kills ?? 0}</span></div>
+        <div class="summary-item"><span>探索耗时</span><span class="summary-value">${this.formatTime(hud?.elapsedSeconds ?? 0)}</span></div>
+        <div class="summary-item"><span>当前等级</span><span class="summary-value">LV.${hud?.level ?? 1}</span></div>
+        <div class="summary-item"><span>群星降临度</span><span class="summary-value" style="color:${alignmentColor};">${alignmentPct}% · ${alignmentName}</span></div>
+      </div>
+      <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:4px;">
+        <button class="primary-btn" id="btn-act2-act3" style="background:linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%);">🔭 深入第三幕 · 逆星观测穹顶</button>
+        <button class="icon-btn" id="btn-act2-lobby" style="padding:12px 18px; font-size:14px; border-color:#e6c67c; color:#f4d58d; font-weight:800;">🔥 结算返回营地</button>
+      </div>
+    `;
+
+    panel.querySelector('#btn-act2-act3')!.addEventListener('click', () => {
+      this.engine.continueIntoAct3();
+    });
+    panel.querySelector('#btn-act2-lobby')!.addEventListener('click', () => {
+      this.engine.settleAct2AndReturnLobby();
+    });
+    this.modalContainer.appendChild(panel);
+  }
+
   private renderEndMenu(isVictory: boolean, hud?: HudSnapshot): void {
     this.modalContainer.innerHTML = '';
     const panel = document.createElement('div');
     panel.className = 'pixel-panel';
-    panel.style.maxWidth = '540px';
+    panel.style.maxWidth = '560px';
 
     const meta = this.engine.getMetaSave();
     const ending = isVictory ? getEndingEpitaph(hud) : null;
+    const unlockedSet = new Set(meta.endingsUnlocked ?? hud?.endingsUnlocked ?? []);
     const runSeed = hud?.runSeed || this.engine.getRunSeed();
     const dailyTag = (hud?.isDailyRun ?? this.engine.getIsDailyRun()) ? ' · 今日挑战' : '';
-    const nextEndlessStage = (hud?.stageNumber ?? 5) + 1;
+    const nextEndlessStage = (hud?.stageNumber ?? 9) + 1;
+
+    const endingsLedgerHtml = isVictory
+      ? `<div style="background:#11161d; border:1px solid #3c4654; padding:8px 10px; display:flex; flex-direction:column; gap:4px; font-size:11px;">
+           <div style="font-weight:800; color:#e6c67c;">🌟 终幕结局收集进度 (${unlockedSet.size}/${ENDING_LEDGER.length})</div>
+           ${ENDING_LEDGER.map((ed) => {
+             const got = unlockedSet.has(ed.id);
+             const isCur = ending?.id === ed.id;
+             return `<div style="display:flex; justify-content:space-between; gap:6px; color:${got ? ed.color : '#8b95a5'};">
+               <span>${isCur ? '▶ ' : ''}${ed.title}</span>
+               <span>${got ? '✓ 已解锁' : '未解锁'}</span>
+             </div>`;
+           }).join('')}
+         </div>`
+      : '';
 
     panel.innerHTML = `
-      <div class="panel-title" style="color:${isVictory ? '#06d6a0' : '#ef476f'}">
-        ${isVictory ? '🌊 潮汐回廊 · 第二幕上已突破' : '💀 力竭倒下 · 探索结束'}
+      <div class="panel-title" style="color:${isVictory ? '#ffd166' : '#ef476f'}">
+        ${isVictory ? '🌟 母神梦核 · 终幕通关' : '💀 力竭倒下 · 探索结束'}
       </div>
       ${
         ending
@@ -2078,6 +2162,7 @@ export class UIManager {
              </div>`
           : `<div class="panel-subtitle">战绩已写入永久档案，可返回营地的【星烬祭坛】强化基础属性！</div>`
       }
+      ${endingsLedgerHtml}
       <div class="summary-grid">
         <div class="summary-item"><span>到达层数</span><span class="summary-value">第 ${hud?.stageNumber ?? 1} 层</span></div>
         <div class="summary-item"><span>最终等级</span><span class="summary-value">LV.${hud?.level ?? 1}</span></div>

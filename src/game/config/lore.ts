@@ -208,11 +208,43 @@ export const LORE_PAGES: LorePage[] = [
     hint: '击败第 6 层「茧壳织梦者 · 玛拉」',
     quote: '“外面那么冷，醒来只会看见冻死的村庄……我只是想替大家多缝一床暖和的梦。”',
     body: '玛拉曾是修道院最慈悲的药剂师。大饥荒与寒夜降临时，她用琥珀树脂与星露调出不会醒来的安眠茧，将整座病区温柔地封进梦乡。直到最后她自己也长出蛾翼，仍固执地守在通往观测穹顶的门前，害怕寒风吹醒她怀里的每一只茧。'
+  },
+  {
+    id: 'page_18',
+    numeral: 'XVIII',
+    title: '倒悬浑天仪校准单',
+    hint: '首次踏入第 7 层「逆星观测穹顶」',
+    quote: '“当所有铜环指向地心，天穹便成了笼子——而我们终于能从笼外望向神明。”',
+    body: '逆星观测穹顶的黄铜记录片。奥古斯特在失踪前亲手把整座天文台倒悬铸造在地底深处，试图借发条与电弧锁死群星的引力潮汐。纸页最下方留着一行极淡的铅笔注脚：“若有一天小猫跑进仪轨，记得先停机——它比群星更重。”'
+  },
+  {
+    id: 'page_19',
+    numeral: 'XIX',
+    title: '无声的第八口钟',
+    hint: '首次踏入第 8 层「忘却钟楼」',
+    quote: '“世人只记得七声钟响，因为第八口钟从不敲给活人听。”',
+    body: '忘却钟楼悬着一口没有钟锤的巨铜钟。每当有人在寒夜里几乎要忘记自己的名字，这口钟便会替他们把名字念进梦核。唯有听见同伴脚步声与篝火噼啪声的人，才能在八目圣歌里守住清醒。'
+  },
+  {
+    id: 'page_20',
+    numeral: 'XX',
+    title: '热力学大橘假说',
+    hint: '携带大橘猫或持有【橘猫暴走】突破任意一幕',
+    quote: '“观测报告附注：当一只橘猫决定压在你的膝盖上打呼噜时，哪怕外神降临也必须排队。”',
+    body: '夹在《第九目观测协议》末页的潦草草稿。学者们测算了三个月，始终无法解释为何这只橘毛幼裔的引力常数总在烤鱼干出炉时暴涨十倍——最终他们只能把结论改成一句话：“别试图驯服星海，喂饱它就行。”'
+  },
+  {
+    id: 'page_21',
+    numeral: 'XXI',
+    title: '黎明后的第一页',
+    hint: '累计解锁任意 2 个终幕结局',
+    quote: '“旧卷至此终结。至于天亮以后要写些什么，留给还握着笔、也还牵着猫的人。”',
+    body: '《星烬残卷》原本只有二十页，这最后一页的墨迹崭新得像今晨才刚干透。页面空白处落着两枚小小的炭黑猫爪印，旁边写着简短的一行祝词：无论你选择篝火、发条还是潮汐，愿你归来时炉火仍暖。'
   }
 ];
 
 /**
- * 第 1~6 层 Boss 首次转阶段（破防）短台词
+ * 第 1~9 层 Boss 首次转阶段（破防）短台词
  */
 export const BOSS_PHASE_LINES: Partial<Record<EnemyId, string>> = {
   boss_bell: '司钟修道士·莫尔斯：“第七声已经停了！别再敲响它——下面有东西在听！”',
@@ -220,8 +252,20 @@ export const BOSS_PHASE_LINES: Partial<Record<EnemyId, string>> = {
   boss_reaper: '深渊死神·卡尔萨斯：“我割下眼睑不是为了迎神……是为了挡住像你一样不知死活的傻瓜！”',
   boss_eye: '尤格之瞳·裂隙投影：“……第九只眼，为何你在凡人的影子里？”',
   boss_sirena: '溺海唱诗长·塞壬娜：“嘘……潮水来了，闭上眼，就不会再听见哭声了……”',
-  boss_mara: '茧壳织梦者·玛拉：“别撕开茧！外面那么冷，留在这里一起做梦不好吗！”'
+  boss_mara: '茧壳织梦者·玛拉：“别撕开茧！外面那么冷，留在这里一起做梦不好吗！”',
+  boss_august: '铁律观测者·奥古斯特：“你们又一次把希望交给了盲目的火堆……那就让我亲手检验你们的愚勇！”',
+  boss_chorus: '无瞳圣歌·八目共鸣体：“艾伦……琳……索菲亚……回梦里来吧，钟声已经停了。”',
+  boss_mother: '尤格之瞳·沉眠母神：“群星已归位——可为何，独缺那最温暖的一眸？”'
 };
+
+export function getBossPhaseLine(bossId: EnemyId, observatorySpared?: boolean | null): string | undefined {
+  if (bossId === 'boss_august') {
+    return observatorySpared === true
+      ? '铁律观测者·奥古斯特：“很好，让我们看看这副黄铜骨架，能否承受真神的目光！”'
+      : '铁律观测者·奥古斯特：“你们又一次把希望交给了盲目的火堆……那就让我亲手检验你们的愚勇！”';
+  }
+  return BOSS_PHASE_LINES[bossId];
+}
 
 /**
  * R3 第一幕终（击败第 3 层卡尔萨斯后）幕间结算文案
@@ -232,13 +276,25 @@ export const ACT1_FINALE_INFO = {
   quote: '“去吧，带那孩子回篝火边。替我再闻一次烤鱼的香味……或者，若你们真敢直面群星，门后的裂隙已经打开。”'
 };
 
+/**
+ * R7 第二幕终（击败第 6 层玛拉后）幕间结算文案
+ */
+export const ACT2_FINALE_INFO = {
+  title: '第二幕终 · 破茧与穹顶',
+  subtitle: '琥珀茧壁在余烬中缓缓融解，上方露出倒悬的黄铜浑天仪——通往第三幕「逆星观测穹顶」的阶梯已经开启。',
+  quote: '“若你们执意醒着走完最后一程……那就去替我们看一看，天亮之后究竟是什么模样。”'
+};
+
 export const STAGE_EPITAPHS: Record<number, string> = {
   1: '“钟声停止之后，回廊里的蜡泪仍在向上淌。”',
   2: '“霜冻锁住了他们的盾牌，却锁不住望向深海的空洞眼眶。”',
   3: '“群星渐近归位。大主教割下眼睑，在此静候最后的祷告。”',
   4: '“石壁消融，群星贴近眉心——真正的母神从不曾闭眼。”',
   5: '“潮水涨起时，沉没的管风琴便会替溺水者重新奏响安眠曲。”',
-  6: '“琥珀色的茧壁缓慢呼吸，温柔地试图把每一道脚步都缝回梦乡。”'
+  6: '“琥珀色的茧壁缓慢呼吸，温柔地试图把每一道脚步都缝回梦乡。”',
+  7: '“倒悬的黄铜星环缓慢咬合，企图用齿轮替群星写下新的法典。”',
+  8: '“八只空洞的瞳孔围着无锤巨钟轻唱，呼唤着每个疲惫的名字。”',
+  9: '“梦核深处，法则倒转——唯独直面狂潮者，才能触及母神睁开的核心。”'
 };
 
 export interface BestiaryEntry {
@@ -302,6 +358,21 @@ export const BESTIARY_LORE: BestiaryEntry[] = [
     name: '茧壳织梦者 · 玛拉',
     title: '沉眠之茧的旧日药剂师',
     lore: '身披半透明琥珀蛾翼的温柔织梦者。她会释放眠粉毒雾并召唤丝膜封堵出口——若被茧丝封门，及时击破丝膜才能脱身。'
+  },
+  {
+    name: '铁律观测者 · 奥古斯特残影',
+    title: '逆星观测穹顶的首席学者',
+    lore: '封存在倒悬浑天仪中的黄铜投影。他在第六层对你是否保留「零号差分机」的抉择铭记在心，并以精密弹道检验你的决意。'
+  },
+  {
+    name: '无瞳圣歌 · 八目共鸣体',
+    title: '忘却钟楼的终末唱诗班',
+    lore: '由八枚星海瞳环绕无锤巨钟而成的共鸣体。它的音波会试图抹去你的名字——唯有不断移动并打断共鸣核心，方能冲破钟楼。'
+  },
+  {
+    name: '尤格之瞳 · 沉眠母神本体',
+    title: '群星梦核的终末凝视',
+    lore: '第九层梦核法则反转：低降临度时母神深眠减伤（0.72x），高降临度（>=50%）时母神半醒弹幕更狂暴，但核心完全暴露、承受 1.55x 易伤！'
   }
 ];
 
@@ -310,35 +381,71 @@ export function getStageEpitaph(stageNumber: number): string {
 }
 
 export interface EndingInfo {
+  id: 'cat_rebel' | 'observatory' | 'tide' | 'bonfire';
   title: string;
   quote: string;
   color: string;
+  conditionHint: string;
 }
 
+export const ENDING_LEDGER: EndingInfo[] = [
+  {
+    id: 'cat_rebel',
+    title: '隐藏彩蛋结局 · 第九目：炉火边的叛神者',
+    quote:
+      '“母神的八只眼在云层后颤栗合拢。你的猫用雪白尾尖轻轻扫灭最后一缕冷星，叼着温热的光陪你走回了篝火旁——它拒绝成为神明，只愿继续当你的猫。”',
+    color: '#ffe066',
+    conditionHint: '触发【叛逆喵裔之眷】共鸣，或持有 2 级以上【狸花猫特训】并在营地与猫互动过'
+  },
+  {
+    id: 'observatory',
+    title: '真结局二 · 观测（黄铜上弦）',
+    quote:
+      '“倒悬浑天仪的最后一枚铜环咔哒锁死。群星被重新编入发条与算表，母神的梦境退回冰冷的轨道——人类第一次用自己的刻度，替神明定下了午夜。”',
+    color: '#6ce8ff',
+    conditionHint: '第 6 层保留【零号差分机】，且携带观测之誓 / 至少 2 件禁械科技 / 激活科技协同'
+  },
+  {
+    id: 'tide',
+    title: '真结局三 · 潮汐（第九目的代价）',
+    quote:
+      '“太多代价与星海潮汐已融进你的血液。母神合拢眼睑时竟发出一声温柔的叹息——门并没有关上，只是换成了你替人间守住潮位。唯有脚边的小猫轻轻蹭了蹭你的靴筒。”',
+    color: '#dc8cff',
+    conditionHint: '单局持有至少 2 件诅咒道具，或终战降临度达到 75% 以上'
+  },
+  {
+    id: 'bonfire',
+    title: '真结局一 · 篝火（温柔合门）',
+    quote:
+      '“你亲手合上了梦核的最后一扇门，冷星退回遥远的夜空。回到星烬营地时，篝火正烧得噼啪作响，烤鱼干的香气飘得很远——漫长的守夜，终于迎来了天亮。”',
+    color: '#ffd166',
+    conditionHint: '击败第 9 层「尤格之瞳 · 沉眠母神本体」的默认真结局'
+  }
+];
+
 /**
- * 依据本局构筑暗线（猫系共鸣 / 双刃剑诅咒）返回不同的隐晦结局题词
+ * R7 严格按优先级判定 4 大终幕结局：
+ * 1. cat_rebel（隐藏彩蛋结局） > 2. observatory（黄铜上弦） > 3. tide（第九目的代价） > 4. bonfire（温柔合门）
  */
 export function getEndingEpitaph(hud?: HudSnapshot): EndingInfo {
-  if (hud?.catResonanceActive || (hud?.upgrades.find((u) => u.id === 'cat_bond')?.level ?? 0) >= 2) {
-    return {
-      title: '隐藏结局 · 炉火边的叛神者',
-      quote:
-        '“母神的八只眼在云层后颤栗合拢。你的狸花猫用雪白尾尖轻轻扫灭最后一缕冷星，叼着温热的光陪你走回了篝火旁——它拒绝成为神明，只愿继续当你的猫。”',
-      color: '#ffe066'
-    };
+  const catBondLv = hud?.upgrades.find((u) => u.id === 'cat_bond')?.level ?? 0;
+  const hasCatOverdrive = (hud?.upgrades.find((u) => u.id === 'cat_overdrive')?.level ?? 0) > 0;
+  const isOrangeGravity = hud?.catVariant === 'orange_tabby' || hasCatOverdrive;
+
+  if (hud?.catResonanceActive || (catBondLv >= 2 && (hud?.catNestInteracted ?? true))) {
+    const base = ENDING_LEDGER[0];
+    return isOrangeGravity
+      ? { ...base, quote: `${base.quote.slice(0, -1)}——以及宇宙第一沉重的橘猫引力。”` }
+      : base;
   }
-  if ((hud?.curseCount ?? 0) >= 2) {
-    return {
-      title: '隐秘结局 · 无名潮汐的第九眼',
-      quote:
-        '“太多代价已融进你的血液。大主教倒下时竟松了口气——因为祭坛并没有熄灭，你只是替他接过了那道无法闭上的目光。只有脚边的猫轻轻喵了一声。”',
-      color: '#dc8cff'
-    };
+  if (
+    hud?.observatorySpared === true &&
+    (hud?.activeVow?.id === 'observatory' || (hud?.techItemCount ?? 0) >= 2 || Boolean(hud?.hasTechSynergy))
+  ) {
+    return ENDING_LEDGER[1];
   }
-  return {
-    title: '结局 · 熄灭的守夜烛',
-    quote:
-      '“你斩落了大主教最后的灯火，地宫沉入长久的寂静。虽然你仍未完全弄清那枚 M 纹印记的来历，但今晚，篝火烧得格外安稳。”',
-    color: '#44f5ad'
-  };
+  if ((hud?.curseCount ?? 0) >= 2 || (hud?.alignment?.pct ?? 0) >= 75) {
+    return ENDING_LEDGER[2];
+  }
+  return ENDING_LEDGER[3];
 }

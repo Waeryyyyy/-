@@ -5,7 +5,7 @@ import { drawCryptProp, getCryptFloorPattern, getCryptV4Image, getFilteredCanvas
 import { getDungeonPropV4Image, preloadDungeonPropsV4Assets, type DungeonPropV4Key } from '../assets/dungeonPropsV4Assets';
 import { getShopV4Image, preloadShopV4Assets } from '../assets/shopV4Assets';
 import { getSpecialRoomV4Image, preloadSpecialRoomV4Assets } from '../assets/specialRoomsV4Assets';
-import { getThemeV4FloorPattern, getThemeV4Image, isExtraThemeV4, preloadThemeV4Assets } from '../assets/themeV4Assets';
+import { getThemeV4FloorPattern, getThemeV4Image, isExtraThemeV4, preloadThemeV4Assets, type ExtraThemeV4Id } from '../assets/themeV4Assets';
 import { getThemeWallV4Image, preloadThemeWallsV4Assets } from '../assets/themeWallsV4Assets';
 import {
   drawPixelSprite,
@@ -29,6 +29,7 @@ import {
   getTechMetaUpgradeCost,
   HERO_CONFIGS,
   SYNERGY_CONFIGS,
+  TECH_ITEM_IDS,
   TECH_META_CONFIGS,
   TEST_UNLOCK_ALL_TECH,
   UPGRADE_ITEM_CONFIGS,
@@ -36,7 +37,7 @@ import {
   VOW_CONFIGS,
   VOW_IDS
 } from '../config/weapons';
-import { BOSS_PHASE_LINES, getStageEpitaph, LORE_PAGES } from '../config/lore';
+import { BOSS_PHASE_LINES, getBossPhaseLine, getEndingEpitaph, getStageEpitaph, LORE_PAGES } from '../config/lore';
 import { generateStage, roomKey } from '../dungeon/dungeonGenerator';
 import {
   drawAmbientVignette,
@@ -306,6 +307,7 @@ export class GameEngine {
   private victoryAfterLevelUps = false;
   // 第一幕终（第 3 层）幕间结算被推迟：先发完清房待选升级
   private act1ClearAfterLevelUps = false;
+  private act2ClearAfterLevelUps = false;
   // R4 本局誓约与今日星象（禁用流派）
   private activeVowId: VowId = 'none';
   private bannedArchetype: ItemArchetype | null = null;
@@ -1445,6 +1447,7 @@ export class GameEngine {
     this.bossPhaseMap.clear();
     this.victoryAfterLevelUps = false;
     this.act1ClearAfterLevelUps = false;
+    this.act2ClearAfterLevelUps = false;
     this.stageModifier = null;
     if (this.endlessMode) this.rollStageModifier();
 
@@ -1802,12 +1805,30 @@ export class GameEngine {
     this.enterLobby();
   }
 
+  /** R7 第二幕终结算 → 继续主线深入第 7 层逆星观测穹顶 */
+  public continueIntoAct3(): void {
+    const room = this.getCurrentRoom();
+    room.hasPortal = true;
+    this.portalArmTimer = 0.8;
+    this.setPhase('playing');
+    this.triggerAlert('🔭 第三幕传送门已开启！踏入中央前往第 7 层 · 逆星观测穹顶');
+    this.saveCurrentRun();
+    this.emitHud();
+  }
+
+  /** R7 第二幕终结算 → 发放魂晶、清理当前槽存档并返回营地 */
+  public settleAct2AndReturnLobby(): void {
+    this.commitRunRewards(true);
+    this.enterLobby();
+  }
+
   public returnToMenu(): void {
     if (
       this.phase === 'playing' ||
       this.phase === 'paused' ||
       this.phase === 'levelup' ||
-      this.phase === 'act1_clear'
+      this.phase === 'act1_clear' ||
+      this.phase === 'act2_clear'
     ) {
       this.saveCurrentRun();
     }
@@ -1846,7 +1867,7 @@ export class GameEngine {
     this.spawnFloatingText(this.player.x, this.player.y - 26, `+${heal} 生命 / +10 金币`, '#e6c67c', 1.15);
     this.currentLevelChoices = [];
     this.setPhase('playing');
-    const pendingFinale = this.victoryAfterLevelUps || this.act1ClearAfterLevelUps;
+    const pendingFinale = this.victoryAfterLevelUps || this.act1ClearAfterLevelUps || this.act2ClearAfterLevelUps;
     if ((this.player.pendingLevelUps ?? 0) > 0 && pendingFinale) {
       this.tryOpenPendingLevelUps();
       if (this.phase === 'levelup') {
@@ -1857,6 +1878,10 @@ export class GameEngine {
     }
     if (this.act1ClearAfterLevelUps) {
       this.finishAct1Clear();
+      return;
+    }
+    if (this.act2ClearAfterLevelUps) {
+      this.finishAct2Clear();
       return;
     }
     if (this.victoryAfterLevelUps) {
@@ -1885,8 +1910,8 @@ export class GameEngine {
     this.currentLevelChoices = [];
     this.setPhase('playing');
 
-    // 还有攒着的升级就继续发；全部发完后若在等待第一幕终或通关结算，则进入结算
-    const pendingFinale = this.victoryAfterLevelUps || this.act1ClearAfterLevelUps;
+    // 还有攒着的升级就继续发；全部发完后若在等待幕间或通关结算，则进入结算
+    const pendingFinale = this.victoryAfterLevelUps || this.act1ClearAfterLevelUps || this.act2ClearAfterLevelUps;
     if ((this.player.pendingLevelUps ?? 0) > 0 && pendingFinale) {
       this.tryOpenPendingLevelUps();
       if (this.phase === 'levelup') {
@@ -1897,6 +1922,10 @@ export class GameEngine {
     }
     if (this.act1ClearAfterLevelUps) {
       this.finishAct1Clear();
+      return;
+    }
+    if (this.act2ClearAfterLevelUps) {
+      this.finishAct2Clear();
       return;
     }
     if (this.victoryAfterLevelUps) {
@@ -2033,6 +2062,7 @@ export class GameEngine {
     this.stageModifier = null;
     this.victoryAfterLevelUps = false;
     this.act1ClearAfterLevelUps = false;
+    this.act2ClearAfterLevelUps = false;
     this.tidePhase = 'ebb';
     this.tideTimer = 0;
     this.cocoonSealActive = false;
@@ -3957,6 +3987,12 @@ export class GameEngine {
       this.unlockLorePage('page_13');
     } else if (nextNum === 6) {
       this.unlockLorePage('page_15');
+    } else if (nextNum === 7) {
+      this.unlockLorePage('page_18');
+    } else if (nextNum === 8) {
+      this.unlockLorePage('page_19');
+    } else if (nextNum === 9) {
+      this.triggerAlert('👁 梦核共鸣 · 法则反转：低降临母神深眠减伤(0.72x)，高降临(≥50%)核心暴露受击×1.55！');
     }
     this.tidePhase = 'ebb';
     this.tideTimer = 0;
@@ -5218,6 +5254,37 @@ export class GameEngine {
               this.spawnHazard('poison_pool', this.player.x + 28, this.player.y - 18, 66, e.damage * 0.52, 4.2);
               this.spawnHazard('poison_pool', this.player.x - 28, this.player.y + 22, 66, e.damage * 0.52, 4.2);
               this.spawnHazard('shock_ring', e.x, e.y, 134, e.damage * 0.72, 0.55);
+            } else if (e.configId === 'boss_august') {
+              // 逆星观测者：十字精密星轨 + 扇形电弧齐射
+              for (let s = 0; s < 12; s++) {
+                const ang = baseAng + (s * Math.PI * 2) / 12;
+                this.spawnEnemyProjectile(e.x, e.y, ang, 224, e.damage * 0.76, 'orb', 7.4);
+              }
+              for (let k = -2; k <= 2; k++) {
+                this.spawnEnemyProjectile(e.x, e.y, baseAng + k * 0.14, 260, e.damage * 0.78, 'scythe', 7.0);
+              }
+              this.spawnHazard('shock_ring', e.x, e.y, 146, e.damage * 0.74, 0.52);
+            } else if (e.configId === 'boss_chorus') {
+              // 八目共鸣体：双环错位星海弹幕 + 震荡音波
+              const spin = (this.elapsedSeconds % 2.4) * 0.7;
+              for (let s = 0; s < 16; s++) {
+                const ang = (s * Math.PI * 2) / 16 + spin;
+                this.spawnEnemyProjectile(e.x, e.y, ang, s % 2 === 0 ? 210 : 172, e.damage * 0.75, 'orb', 7.5);
+              }
+              this.spawnHazard('shock_ring', e.x, e.y, 162, e.damage * 0.76, 0.55);
+            } else if (e.configId === 'boss_mother') {
+              // 沉眠母神本体：降临度反转（>=50% 半醒狂潮 16 弹密集，低降临深眠 10 弹舒缓）
+              const highAlign = this.eldritchSystem.alignment >= 50;
+              const count = highAlign ? 16 : 10;
+              const spd = highAlign ? 232 : 184;
+              const spin = (this.elapsedSeconds % 3.0) * (highAlign ? 0.95 : 0.45);
+              for (let s = 0; s < count; s++) {
+                const ang = baseAng + (s * Math.PI * 2) / count + spin;
+                this.spawnEnemyProjectile(e.x, e.y, ang, spd, e.damage * 0.78, s % 4 === 0 ? 'scythe' : 'orb', 8.0);
+              }
+              if (highAlign) {
+                this.spawnHazard('shock_ring', this.player.x, this.player.y, 92, e.damage * 0.7, 0.65);
+              }
             } else if (e.configId === 'boss_reaper') {
               for (let s = 0; s < 12; s++) {
                 const ang = baseAng + (s * Math.PI * 2) / 12;
@@ -5509,6 +5576,15 @@ export class GameEngine {
         dmg = Math.max(1, Math.round(dmg * 0.45));
       }
     }
+    // R7 第 9 层母神战降临度反转（Alignment Inversion）
+    if (enemy.configId === 'boss_mother') {
+      if (this.eldritchSystem.alignment >= 50) {
+        dmg = Math.max(1, Math.round(dmg * 1.55));
+      } else {
+        const lullabyBonus = knockbackForce >= 180 ? 1.35 : 0.72;
+        dmg = Math.max(1, Math.round(dmg * lullabyBonus));
+      }
+    }
 
     enemy.hp -= dmg;
     enemy.hitFlashTimer = isCrit ? 0.13 : 0.1;
@@ -5605,7 +5681,7 @@ export class GameEngine {
           });
         }
         if (nextStage === 1) {
-          const phaseLine = BOSS_PHASE_LINES[enemy.configId];
+          const phaseLine = getBossPhaseLine(enemy.configId, this.metaSave.observatorySpared);
           if (phaseLine) {
             this.triggerAlert(phaseLine);
           }
@@ -5859,7 +5935,21 @@ export class GameEngine {
       }
 
       if (this.stage.stageNumber === 6 && !this.endlessMode) {
-        // R5b 第 6 层「沉眠之茧」第二幕通关：先发完待选升级，再进入突破结算
+        // R7 第 6 层「沉眠之茧」第二幕终：进入 act2_clear 幕间抉择继续第三幕或返回营地
+        if ((this.player.pendingLevelUps ?? 0) > 0) {
+          this.act2ClearAfterLevelUps = true;
+          this.tryOpenPendingLevelUps();
+          if (this.phase === 'levelup') {
+            this.saveCurrentRun();
+            this.emitHud();
+            return;
+          }
+        }
+        this.finishAct2Clear();
+        return;
+      }
+      if (this.stage.stageNumber === 9 && !this.endlessMode) {
+        // R7 第 9 层「母神梦核」终幕大结局：发完待选升级后进入终幕结算与四结局判定
         if ((this.player.pendingLevelUps ?? 0) > 0) {
           this.victoryAfterLevelUps = true;
           this.tryOpenPendingLevelUps();
@@ -5878,6 +5968,10 @@ export class GameEngine {
         this.triggerAlert('✨ 击破裂隙投影！踏入中央传送门深入第 5 层「潮汐回廊」');
       } else if (this.stage.stageNumber === 5 && !this.endlessMode) {
         this.triggerAlert('✨ 平息潮汐安眠曲！踏入中央传送门深入第 6 层「沉眠之茧」');
+      } else if (this.stage.stageNumber === 7 && !this.endlessMode) {
+        this.triggerAlert('✨ 校准逆星浑天仪！踏入中央传送门前往第 8 层「忘却钟楼」');
+      } else if (this.stage.stageNumber === 8 && !this.endlessMode) {
+        this.triggerAlert('✨ 震碎无瞳圣歌！踏入中央传送门直面第 9 层「母神梦核」');
       } else {
         this.triggerAlert(`✨ 击败首领！踏入中央传送门前往第 ${this.stage.stageNumber + 1} 层`);
       }
@@ -5939,6 +6033,9 @@ export class GameEngine {
     if (this.player.heroId === 'ranger') {
       this.unlockLorePage('page_11', true);
     }
+    if (this.selectedCatVariant === 'orange_tabby' || (this.player.upgrades.cat_overdrive ?? 0) > 0) {
+      this.unlockLorePage('page_20', true);
+    }
     this.grantUnlock(
       'first_victory',
       '🔓 第一幕突破！永久解锁新道具【回响钟铛】，并点亮营地「裂隙之门」与无尽挑战规则'
@@ -5948,9 +6045,59 @@ export class GameEngine {
     this.emitHud();
   }
 
-  /** 第 4 层群星裂隙突破结算：写入战绩并保留开启无尽模式（第 5 层+）入口 */
+  /** R7 第二幕终（第 6 层玛拉击败后）幕间结算：交由玩家抉择直闯第三幕或返回营地 */
+  private finishAct2Clear(): void {
+    this.act2ClearAfterLevelUps = false;
+    this.metaSave.act2Cleared = true;
+    if (this.stage.stageNumber > this.metaSave.bestStage) {
+      this.metaSave.bestStage = this.stage.stageNumber;
+    }
+    saveMetaData(this.metaSave);
+    if (this.selectedCatVariant === 'orange_tabby' || (this.player.upgrades.cat_overdrive ?? 0) > 0) {
+      this.unlockLorePage('page_20', true);
+    }
+    this.setPhase('act2_clear');
+    this.saveCurrentRun();
+    this.emitHud();
+  }
+
+  /** R7 第三幕终幕结算：写入战绩、按优先级判定并持久化 4 大终幕结局，并保留开启无尽模式入口 */
   private finishVictory(): void {
     this.victoryAfterLevelUps = false;
+    if (this.selectedCatVariant === 'orange_tabby' || (this.player.upgrades.cat_overdrive ?? 0) > 0) {
+      this.unlockLorePage('page_20', true);
+    }
+    const techItemCount = TECH_ITEM_IDS.reduce((acc, tid) => acc + ((this.player.upgrades[tid] ?? 0) > 0 ? 1 : 0), 0);
+    const hasTechSynergy = this.activeSynergyIds.some(
+      (id) => id === 'star_coil_grid' || id === 'singularity_rail' || id === 'ninth_eye_protocol'
+    );
+    const ending = getEndingEpitaph({
+      catResonanceActive: this.isCatResonanceActive(),
+      curseCount: this.getCurseCount(),
+      catVariant: this.selectedCatVariant,
+      catNestInteracted: (this.metaSave.catPetCount ?? 0) > 0,
+      observatorySpared: this.metaSave.observatorySpared ?? null,
+      techItemCount,
+      hasTechSynergy,
+      activeVow: { id: this.activeVowId, name: '', color: '', shortDesc: '' },
+      alignment: { pct: Math.round(this.eldritchSystem.alignment), tier: 0, name: '', desc: '', color: '' },
+      upgrades: UPGRADE_ITEM_IDS.filter((id) => this.player.upgrades[id] > 0).map((id) => ({
+        id,
+        name: UPGRADE_ITEM_CONFIGS[id].name,
+        icon: UPGRADE_ITEM_CONFIGS[id].icon,
+        level: this.player.upgrades[id],
+        category: UPGRADE_ITEM_CONFIGS[id].category
+      }))
+    } as unknown as HudSnapshot);
+    const unlocked = Array.isArray(this.metaSave.endingsUnlocked) ? [...this.metaSave.endingsUnlocked] : [];
+    if (!unlocked.includes(ending.id)) {
+      unlocked.push(ending.id);
+      this.metaSave.endingsUnlocked = unlocked;
+      saveMetaData(this.metaSave);
+    }
+    if (unlocked.length >= 2) {
+      this.unlockLorePage('page_21', true);
+    }
     this.commitRunRewards(true);
     this.grantUnlock(
       'first_victory',
@@ -6838,6 +6985,15 @@ export class GameEngine {
               maxHp: this.cocoonSealMaxHp
             }
           : null,
+      alignmentInverted: this.stage.stageNumber === 9 || this.stage.theme === 'dreamcore',
+      catVariant: this.selectedCatVariant,
+      catNestInteracted: (this.metaSave.catPetCount ?? 0) > 0,
+      observatorySpared: this.metaSave.observatorySpared ?? null,
+      techItemCount: TECH_ITEM_IDS.reduce((acc, tid) => acc + ((this.player.upgrades[tid] ?? 0) > 0 ? 1 : 0), 0),
+      hasTechSynergy: this.activeSynergyIds.some(
+        (id) => id === 'star_coil_grid' || id === 'singularity_rail' || id === 'ninth_eye_protocol'
+      ),
+      endingsUnlocked: [...(this.metaSave.endingsUnlocked ?? [])],
       activeBoss: boss
         ? {
             name: bossTitle,
@@ -7302,7 +7458,7 @@ export class GameEngine {
         ? Math.round(enemy.radius * 4.05)
         : Math.round(enemy.radius * 4.0);
       const enemyAnchorY =
-        enemy.configId === 'boss_eye' || enemy.configId === 'boss_sirena' || enemy.configId === 'boss_mara' ? 0.5 : enemy.configId === 'bat' ? 0.54 : 0.64;
+        enemy.configId === 'boss_eye' || enemy.configId === 'boss_sirena' || enemy.configId === 'boss_mara' || enemy.configId === 'boss_august' || enemy.configId === 'boss_chorus' || enemy.configId === 'boss_mother' ? 0.5 : enemy.configId === 'bat' ? 0.54 : 0.64;
       const isHitFlashing = enemy.hitFlashTimer > 0;
       const isWindupFlashing = enemy.aiState === 'windup' && enemy.configId !== 'acolyte';
       const enemyFlashColor = isHitFlashing
@@ -8682,7 +8838,7 @@ export class GameEngine {
   private renderExtraThemeV4Floor(
     ctx: CanvasRenderingContext2D,
     room: RoomData,
-    theme: 'ossuary' | 'abyss' | 'rift' | 'tide' | 'cocoon'
+    theme: ExtraThemeV4Id
   ): boolean {
     const floorPattern = getThemeV4FloorPattern(ctx, theme);
     if (!floorPattern) return false;
@@ -8845,7 +9001,7 @@ export class GameEngine {
   private renderExtraThemeV4TopWall(
     ctx: CanvasRenderingContext2D,
     room: RoomData,
-    theme: 'ossuary' | 'abyss' | 'rift' | 'tide' | 'cocoon',
+    theme: ExtraThemeV4Id,
     nowSec: number
   ): void {
     const frameImg = getThemeV4Image(theme, 'frame');
@@ -8899,7 +9055,7 @@ export class GameEngine {
   private renderExtraThemeV4Walls(
     ctx: CanvasRenderingContext2D,
     room: RoomData,
-    theme: 'ossuary' | 'abyss' | 'rift' | 'tide' | 'cocoon',
+    theme: ExtraThemeV4Id,
     nowSec: number
   ): boolean {
     const frameImg = getThemeV4Image(theme, 'frame');
@@ -9000,7 +9156,7 @@ export class GameEngine {
   private renderExtraThemeV4Foreground(
     ctx: CanvasRenderingContext2D,
     room: RoomData,
-    theme: 'ossuary' | 'abyss' | 'rift' | 'tide' | 'cocoon'
+    theme: ExtraThemeV4Id
   ): void {
     const fgFull = getThemeWallV4Image(theme, 'fg_full');
     if (!fgFull) return;

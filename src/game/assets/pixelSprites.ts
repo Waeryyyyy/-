@@ -833,6 +833,102 @@ const SPRITE_MATRICES: Record<SpriteId, SpriteMatrix> = {
       '............................'
     ]
   },
+  boss_august_0: {
+    rows: [
+      '..........##YYYY##..........',
+      '.......##Y##pppp##Y##.......',
+      '.....##Y#ppYYYYYYpp#Y##.....',
+      '....#Y#pp#YWWWWWWY#pp#Y#....',
+      '...#Y#p#Y#WWppppWW#Y#p#Y#...',
+      '..#Y#p#Y#Wp#YYYY#pW#Y#p#Y#..',
+      '.#Y#p#Y#Wp#YWWWWY#pW#Y#p#Y#.',
+      '..##Y#Wp##YYYYYYYY##pW#Y##..',
+      '...##Wp#pp#mYYYYm#pp#pW##...',
+      '..#ppYYppp#mmYYmm#pppYYpp#..',
+      '...#pp..#pp#mYYm#pp#..pp#...',
+      '..........#..##..#..........'
+    ]
+  },
+  boss_august_1: {
+    rows: [
+      '..........##YYYY##..........',
+      '.......##Y##pppp##Y##.......',
+      '.....##Y#ppYYYYYYpp#Y##.....',
+      '....#Y#pp#YWWWWWWY#pp#Y#....',
+      '...#Y#p#Y#WWppppWW#Y#p#Y#...',
+      '..#Y#p#Y#Wp#YYYY#pW#Y#p#Y#..',
+      '.#Y#p#Y#Wp#YWWWWY#pW#Y#p#Y#.',
+      '..##Y#Wp##YYYYYYYY##pW#Y##..',
+      '...##Wp#pp#mYYYYm#pp#pW##...',
+      '..#ppYYYYpp#mYYm#ppYYYYpp#..',
+      '...#pp..#pp#mYYm#pp#..pp#...',
+      '..........#..##..#..........'
+    ]
+  },
+  boss_chorus_0: {
+    rows: [
+      '..........##YYYY##..........',
+      '.......##Y##pppp##Y##.......',
+      '.....##Y#ppYYYYYYpp#Y##.....',
+      '....#Y#pp#YWWWWWWY#pp#Y#....',
+      '...#Y#p#Y#WWppppWW#Y#p#Y#...',
+      '..#Y#p#Y#Wp#YYYY#pW#Y#p#Y#..',
+      '.#Y#p#Y#Wp#YWWWWY#pW#Y#p#Y#.',
+      '..##Y#Wp##YYYYYYYY##pW#Y##..',
+      '...##Wp#pp#mYYYYm#pp#pW##...',
+      '..#ppYYppp#mmYYmm#pppYYpp#..',
+      '...#pp..#pp#mYYm#pp#..pp#...',
+      '..........#..##..#..........'
+    ]
+  },
+  boss_chorus_1: {
+    rows: [
+      '..........##YYYY##..........',
+      '.......##Y##pppp##Y##.......',
+      '.....##Y#ppYYYYYYpp#Y##.....',
+      '....#Y#pp#YWWWWWWY#pp#Y#....',
+      '...#Y#p#Y#WWppppWW#Y#p#Y#...',
+      '..#Y#p#Y#Wp#YYYY#pW#Y#p#Y#..',
+      '.#Y#p#Y#Wp#YWWWWY#pW#Y#p#Y#.',
+      '..##Y#Wp##YYYYYYYY##pW#Y##..',
+      '...##Wp#pp#mYYYYm#pp#pW##...',
+      '..#ppYYYYpp#mYYm#ppYYYYpp#..',
+      '...#pp..#pp#mYYm#pp#..pp#...',
+      '..........#..##..#..........'
+    ]
+  },
+  boss_mother_0: {
+    rows: [
+      '..........##YYYY##..........',
+      '.......##Y##pppp##Y##.......',
+      '.....##Y#ppYYYYYYpp#Y##.....',
+      '....#Y#pp#YWWWWWWY#pp#Y#....',
+      '...#Y#p#Y#WWppppWW#Y#p#Y#...',
+      '..#Y#p#Y#Wp#YYYY#pW#Y#p#Y#..',
+      '.#Y#p#Y#Wp#YWWWWY#pW#Y#p#Y#.',
+      '..##Y#Wp##YYYYYYYY##pW#Y##..',
+      '...##Wp#pp#mYYYYm#pp#pW##...',
+      '..#ppYYppp#mmYYmm#pppYYpp#..',
+      '...#pp..#pp#mYYm#pp#..pp#...',
+      '..........#..##..#..........'
+    ]
+  },
+  boss_mother_1: {
+    rows: [
+      '..........##YYYY##..........',
+      '.......##Y##pppp##Y##.......',
+      '.....##Y#ppYYYYYYpp#Y##.....',
+      '....#Y#pp#YWWWWWWY#pp#Y#....',
+      '...#Y#p#Y#WWppppWW#Y#p#Y#...',
+      '..#Y#p#Y#Wp#YYYY#pW#Y#p#Y#..',
+      '.#Y#p#Y#Wp#YWWWWY#pW#Y#p#Y#.',
+      '..##Y#Wp##YYYYYYYY##pW#Y##..',
+      '...##Wp#pp#mYYYYm#pp#pW##...',
+      '..#ppYYYYpp#mYYm#ppYYYYpp#..',
+      '...#pp..#pp#mYYm#pp#..pp#...',
+      '..........#..##..#..........'
+    ]
+  },
 
   boss_reaper_1: {
     rows: [
@@ -1659,6 +1755,39 @@ export const THEME_WALL_PALETTES: Record<StageThemeId, ThemeWallPalette> = {
     mortar: '#110814',
     accentGlow: '#f6c46d',
     torchFlame: 'fire'
+  },
+  observatory: {
+    voidBg: '#090d1a',
+    wallTop: '#243054',
+    wallTopHi: '#3d5182',
+    wallFace: '#161e36',
+    wallFaceLo: '#0c1122',
+    wallBorder: '#d8aa54',
+    mortar: '#080b16',
+    accentGlow: '#6ce8ff',
+    torchFlame: 'soul'
+  },
+  belfry: {
+    voidBg: '#100d18',
+    wallTop: '#3c344c',
+    wallTopHi: '#5b4f70',
+    wallFace: '#251f32',
+    wallFaceLo: '#15111d',
+    wallBorder: '#c9a66b',
+    mortar: '#0d0a13',
+    accentGlow: '#e8ce92',
+    torchFlame: 'fire'
+  },
+  dreamcore: {
+    voidBg: '#12071e',
+    wallTop: '#482068',
+    wallTopHi: '#7436a3',
+    wallFace: '#291042',
+    wallFaceLo: '#170826',
+    wallBorder: '#ffd66c',
+    mortar: '#0e0518',
+    accentGlow: '#dc8cff',
+    torchFlame: 'soul'
   }
 };
 
@@ -1755,6 +1884,39 @@ export function getGroundTileCanvas(theme: StageThemeId = 'crypt'): HTMLCanvasEl
       accent1: '#5c3b20',
       accent2: '#b37a3a',
       accent3: '#f6c46d'
+    },
+    observatory: {
+      mortar: '#0a0f1f',
+      stones: ['#1a2340', '#141c34', '#222e50', '#11182c'],
+      hi: '#374a7a',
+      lo: '#0d1224',
+      speck1: '#2a3960',
+      speck2: '#131b30',
+      accent1: '#6e5628',
+      accent2: '#c69e54',
+      accent3: '#6ce8ff'
+    },
+    belfry: {
+      mortar: '#120e1a',
+      stones: ['#2c2638', '#231e2e', '#362f45', '#1d1926'],
+      hi: '#4f4562',
+      lo: '#17131f',
+      speck1: '#3e364f',
+      speck2: '#201b2a',
+      accent1: '#5c4b2e',
+      accent2: '#ba9a66',
+      accent3: '#e8ce92'
+    },
+    dreamcore: {
+      mortar: '#140822',
+      stones: ['#2f164a', '#24103a', '#3c1c5e', '#1e0d30'],
+      hi: '#643096',
+      lo: '#170926',
+      speck1: '#4b2373',
+      speck2: '#220f36',
+      accent1: '#66288a',
+      accent2: '#c068ec',
+      accent3: '#ffd66c'
     }
   };
 

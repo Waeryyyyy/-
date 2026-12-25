@@ -27,7 +27,10 @@ const STAGE_THEMES: Array<{ id: StageThemeId; title: string }> = [
   { id: 'abyss', title: '深渊魔殿' },
   { id: 'rift', title: '群星裂隙' },
   { id: 'tide', title: '潮汐回廊' },
-  { id: 'cocoon', title: '沉眠之茧' }
+  { id: 'cocoon', title: '沉眠之茧' },
+  { id: 'observatory', title: '逆星观测穹顶' },
+  { id: 'belfry', title: '忘却钟楼' },
+  { id: 'dreamcore', title: '母神梦核' }
 ];
 
 function makeCrate(x: number, y: number, w = 36, h = 36): ObstacleBox {

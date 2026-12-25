@@ -2,7 +2,7 @@
  * 游戏核心数据类型定义（以撒式地牢关卡闯关 + 随机房间 + 狸花猫伙伴版）
  */
 
-export type GamePhase = 'lobby' | 'playing' | 'levelup' | 'event' | 'paused' | 'act1_clear' | 'gameover' | 'victory';
+export type GamePhase = 'lobby' | 'playing' | 'levelup' | 'event' | 'paused' | 'act1_clear' | 'act2_clear' | 'gameover' | 'victory';
 
 export type SaveSlotId = 'normal' | 'daily';
 
@@ -110,7 +110,10 @@ export type EnemyId =
   | 'boss_reaper'
   | 'boss_eye'
   | 'boss_sirena'
-  | 'boss_mara';
+  | 'boss_mara'
+  | 'boss_august'
+  | 'boss_chorus'
+  | 'boss_mother';
 
 export type BossEchoId = 'bell_echo' | 'warden_frost';
 
@@ -131,7 +134,7 @@ export interface RoomObjective {
   timeLimit?: number;
 }
 
-export type StageThemeId = 'crypt' | 'ossuary' | 'abyss' | 'rift' | 'tide' | 'cocoon';
+export type StageThemeId = 'crypt' | 'ossuary' | 'abyss' | 'rift' | 'tide' | 'cocoon' | 'observatory' | 'belfry' | 'dreamcore';
 
 /** R5a 第 5 层「潮汐回廊」专属涨落潮相位 */
 export type TidePhase = 'ebb' | 'rising' | 'high';
@@ -248,6 +251,12 @@ export type SpriteId =
   | 'boss_sirena_1'
   | 'boss_mara_0'
   | 'boss_mara_1'
+  | 'boss_august_0'
+  | 'boss_august_1'
+  | 'boss_chorus_0'
+  | 'boss_chorus_1'
+  | 'boss_mother_0'
+  | 'boss_mother_1'
   | 'xp_small'
   | 'xp_medium'
   | 'xp_large'
@@ -655,6 +664,15 @@ export interface HudSnapshot {
   tideState?: { phase: TidePhase; timer: number; duration: number } | null;
   /** R5b 第 6 层沉眠之茧活体墙愈合倒计时与封门膜状态 */
   cocoonState?: { active: boolean; sealed: boolean; timer: number; hp: number; maxHp: number } | null;
+  /** R7 第 9 层母神战降临度反转状态 */
+  alignmentInverted?: boolean;
+  /** R7 结局判定所需字段 */
+  catVariant?: CatVariant;
+  catNestInteracted?: boolean;
+  observatorySpared?: boolean | null;
+  techItemCount?: number;
+  hasTechSynergy?: boolean;
+  endingsUnlocked?: string[];
 }
 
 export type MetaTalentId = 'meta_hp' | 'meta_might' | 'meta_speed' | 'meta_xp' | 'meta_cat';
