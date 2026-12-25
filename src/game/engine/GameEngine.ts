@@ -10347,9 +10347,6 @@ export class GameEngine {
         const cx = d.x + d.w / 2;
         const cy = d.y + d.h / 2;
         const isVerticalWall = d.dir === 'left' || d.dir === 'right';
-        // 加宽尖拱跨度，让左右门柱完整包裹住铁栅与门框，避免矩形四角戳出石拱
-        const archW = (isVerticalWall ? d.h : d.w) + 42;
-        const archH = Math.round(archW * (archImg.naturalHeight / archImg.naturalWidth));
 
         // 门洞深邃通道渐变与投射地面的定向溢光（替代生硬纯色矩形）
         const innerX = d.x + (isVerticalWall ? 4 : 8);
@@ -10375,24 +10372,84 @@ export class GameEngine {
           drawCombatDoorSeal(ctx, d.dir, innerX, innerY, innerW, innerH, nowSec, doorPhase);
         }
 
-        // 覆盖哥特尖拱门框（北门高耸融入北墙带；南/左/右门收紧外突高度，稳固贴合石墙）
+        // 覆盖立体哥特尖拱门框（合理比例防纸片压扁 + 石门槛 + 压墙投影 + 进深斜壁）
+        const maxArchH = d.dir === 'up' ? 106 : 64;
+        const archWSpan = isVerticalWall ? d.h + 28 : d.w + (d.dir === 'up' ? 38 : 30);
+        const naturalArchH = Math.round(archWSpan * (archImg.naturalHeight / archImg.naturalWidth));
+        const drawArchH = Math.round(Math.min(naturalArchH, maxArchH));
+        const localHalfDepth = (isVerticalWall ? d.w : d.h) / 2;
+
         ctx.save();
         ctx.translate(Math.round(cx), Math.round(cy));
         const rot =
           d.dir === 'up' ? 0 : d.dir === 'down' ? Math.PI : d.dir === 'left' ? -Math.PI / 2 : Math.PI / 2;
         ctx.rotate(rot);
+
+        // 1. 门框压墙接触阴影（左右与底部外扩柔和暗影，消除“浮贴纸”感）
+        const shadowGrad = ctx.createRadialGradient(0, localHalfDepth + 4, 8, 0, localHalfDepth + 4, archWSpan * 0.62);
+        shadowGrad.addColorStop(0, 'rgba(4, 5, 10, 0.62)');
+        shadowGrad.addColorStop(0.68, 'rgba(4, 5, 10, 0.24)');
+        shadowGrad.addColorStop(1, 'rgba(4, 5, 10, 0)');
+        ctx.fillStyle = shadowGrad;
+        ctx.beginPath();
+        ctx.ellipse(0, localHalfDepth + 5, archWSpan * 0.62, 16, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 2. 门洞内部左右厚石透视斜壁（营造通往幽深走廊的墙体厚度）
+        const innerHalfW = (isVerticalWall ? innerH : innerW) / 2;
+        const jambDepth = d.dir === 'up' ? 14 : 10;
+        for (const sgn of [-1, 1]) {
+          ctx.fillStyle = sgn < 0 ? 'rgba(10, 12, 20, 0.68)' : 'rgba(6, 7, 13, 0.78)';
+          ctx.beginPath();
+          ctx.moveTo(sgn * innerHalfW, localHalfDepth + 4);
+          ctx.lineTo(sgn * (innerHalfW + jambDepth), localHalfDepth - drawArchH * 0.14);
+          ctx.lineTo(sgn * (innerHalfW + jambDepth), localHalfDepth - drawArchH * 0.72);
+          ctx.lineTo(sgn * (innerHalfW - 5), localHalfDepth - drawArchH * 0.66);
+          ctx.closePath();
+          ctx.fill();
+          // 斜壁内棱受光亮线
+          ctx.strokeStyle = 'rgba(195, 210, 232, 0.22)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(sgn * (innerHalfW - 1), localHalfDepth + 3);
+          ctx.lineTo(sgn * (innerHalfW - 4), localHalfDepth - drawArchH * 0.62);
+          ctx.stroke();
+        }
+
+        // 3. 立体石门槛踏步（前立面暗面 + 顶面磨光亮沿，明确门洞进出落差）
+        const stepW = (isVerticalWall ? innerH : innerW) + 22;
+        const stepY = localHalfDepth + 2;
+        ctx.fillStyle = 'rgba(6, 8, 14, 0.72)';
+        ctx.fillRect(-stepW / 2 - 2, stepY - 1, stepW + 4, 11);
+        ctx.fillStyle = '#323a48';
+        ctx.fillRect(-stepW / 2, stepY - 4, stepW, 8);
+        ctx.fillStyle = '#4c576b';
+        ctx.fillRect(-stepW / 2 + 2, stepY - 4, stepW - 4, 3);
+        ctx.fillStyle = 'rgba(225, 236, 255, 0.22)';
+        ctx.fillRect(-stepW / 2 + 4, stepY - 4, stepW - 8, 1.2);
+        // 门槛两侧石缝刻线
+        ctx.fillStyle = 'rgba(10, 12, 20, 0.55)';
+        ctx.fillRect(-stepW * 0.22, stepY - 4, 1.5, 8);
+        ctx.fillRect(stepW * 0.22, stepY - 4, 1.5, 8);
+
+        // 4. 绘制尖拱门框主体（合理比例，不再强行拍扁，零色块溢出透明边）
         ctx.imageSmoothingEnabled = true;
-        const maxArchH = d.dir === 'up' ? 82 : 50;
-        const drawArchH = Math.round(Math.min(archH, maxArchH));
-        const localHalfDepth = (isVerticalWall ? d.w : d.h) / 2;
+        ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(
           archImg,
-          Math.round(-archW / 2),
+          Math.round(-archWSpan / 2),
           Math.round(localHalfDepth + 4 - drawArchH),
-          Math.round(archW),
+          Math.round(archWSpan),
           drawArchH
         );
-        // 拱顶石中心切面宝石与克制星芒（替代生硬圆点）
+        // 门框下方紧贴石门槛的柔和 AO 暗带（不越界透明边缘）
+        const archFootAo = ctx.createLinearGradient(0, localHalfDepth - 10, 0, localHalfDepth + 5);
+        archFootAo.addColorStop(0, 'rgba(4, 6, 12, 0)');
+        archFootAo.addColorStop(1, 'rgba(4, 6, 12, 0.42)');
+        ctx.fillStyle = archFootAo;
+        ctx.fillRect(Math.round(-archWSpan * 0.4), Math.round(localHalfDepth - 10), Math.round(archWSpan * 0.8), 15);
+
+        // 拱顶石中心切面宝石与克制星芒
         drawKeystoneGem(
           ctx,
           0,
@@ -10604,29 +10661,27 @@ export class GameEngine {
         }
       } else {
         if (this.stage.theme === 'crypt') {
-          const drawW = Math.max(36, Math.min(44, Math.round(box.w * 0.84)));
-          const drawH = Math.min(112, Math.round(drawW * (160 / 59)));
-          ctx.fillStyle = 'rgba(6, 10, 14, 0.56)';
-          ctx.beginPath();
-          ctx.ellipse(box.x, box.y + box.h / 2 + 2, drawW * 0.56, Math.max(6, box.h * 0.22), 0, 0, Math.PI * 2);
-          ctx.fill();
-          if (drawCryptProp(ctx, 'prop_pillar', box.x, box.y + box.h / 2 + 6, drawW, drawH, false)) {
+          const drawW = Math.max(46, Math.min(58, Math.round(box.w * 1.08)));
+          const drawH = Math.min(104, Math.max(82, Math.round(drawW * (160 / 59) * 0.72)));
+          this.renderGroundedPillarBase(ctx, box.x, box.y, box.w, box.h, drawW, wallPal);
+          if (drawCryptProp(ctx, 'prop_pillar', box.x, box.y + box.h / 2 + 2, drawW, drawH, false)) {
+            this.renderPillarVolumeOverlay(ctx, box.x, box.y + box.h / 2 + 2, drawW, drawH);
             continue;
           }
         } else if (isExtraThemeV4(this.stage.theme)) {
           const pillarImg = getThemeV4Image(this.stage.theme, 'prop_pillar');
           if (pillarImg) {
-            const targetH = Math.min(110, Math.max(88, Math.round(box.h * 2.15)));
-            const drawW = Math.max(36, Math.round(targetH * (pillarImg.naturalWidth / pillarImg.naturalHeight)));
-            const bottomY = box.y + box.h / 2 + 6;
-            ctx.fillStyle = 'rgba(6, 8, 16, 0.56)';
-            ctx.beginPath();
-            ctx.ellipse(box.x, box.y + box.h / 2 + 2, Math.max(20, drawW * 0.44), Math.max(6, box.h * 0.22), 0, 0, Math.PI * 2);
-            ctx.fill();
-            const prevSmooth = ctx.imageSmoothingEnabled;
+            const drawW = Math.max(46, Math.min(60, Math.round(box.w * 1.08)));
+            const aspectH = Math.round(drawW * (pillarImg.naturalHeight / Math.max(1, pillarImg.naturalWidth)));
+            const drawH = Math.min(104, Math.max(78, Math.round(aspectH * 0.78)));
+            const bottomY = box.y + box.h / 2 + 2;
+            this.renderGroundedPillarBase(ctx, box.x, box.y, box.w, box.h, drawW, wallPal);
+            ctx.save();
             ctx.imageSmoothingEnabled = true;
-            ctx.drawImage(pillarImg, Math.round(box.x - drawW / 2), Math.round(bottomY - targetH), drawW, targetH);
-            ctx.imageSmoothingEnabled = prevSmooth;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(pillarImg, Math.round(box.x - drawW / 2), Math.round(bottomY - drawH), drawW, drawH);
+            ctx.restore();
+            this.renderPillarVolumeOverlay(ctx, box.x, bottomY, drawW, drawH);
             continue;
           }
         }
@@ -11699,6 +11754,81 @@ export class GameEngine {
     ctx.fillRect(-4.5, -1.5, 9, 3);
     ctx.restore();
 
+    ctx.restore();
+  }
+
+  /** 渲染立体石柱的斜向长投影、贴地双层 AO 接触影与八角石基座垫台 */
+  private renderGroundedPillarBase(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    boxW: number,
+    boxH: number,
+    drawW: number,
+    wallPal: ThemeWallPalette
+  ): void {
+    const baseY = cy + boxH / 2;
+    const plinthW = Math.max(boxW + 6, drawW + 8);
+    const plinthH = 12;
+
+    ctx.save();
+    // 1. 右下方斜向长投影（模拟统一左上主光源）
+    const castGrad = ctx.createLinearGradient(cx, baseY - 2, cx + 26, baseY + 26);
+    castGrad.addColorStop(0, 'rgba(4, 5, 10, 0.56)');
+    castGrad.addColorStop(0.55, 'rgba(4, 5, 10, 0.24)');
+    castGrad.addColorStop(1, 'rgba(4, 5, 10, 0)');
+    ctx.fillStyle = castGrad;
+    ctx.beginPath();
+    ctx.moveTo(cx - plinthW * 0.44, baseY + 4);
+    ctx.lineTo(cx + plinthW * 0.44, baseY - 6);
+    ctx.lineTo(cx + plinthW * 0.72 + 16, baseY + 14);
+    ctx.lineTo(cx - plinthW * 0.14 + 16, baseY + 22);
+    ctx.closePath();
+    ctx.fill();
+
+    // 2. 紧贴底座的深色 AO 接触影
+    ctx.fillStyle = 'rgba(4, 5, 10, 0.62)';
+    ctx.beginPath();
+    ctx.ellipse(cx + 2, baseY + 3, plinthW * 0.54, Math.max(9, boxH * 0.2), 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 3. 立体倒角石基座垫台（暗面立面 + 略亮顶面 + 左上受光切边）
+    const left = cx - plinthW / 2;
+    ctx.fillStyle = wallPal.mortar;
+    ctx.fillRect(left - 1, baseY - plinthH + 1, plinthW + 2, plinthH + 3);
+    // 前立面暗阶
+    ctx.fillStyle = wallPal.wallFaceLo;
+    ctx.fillRect(left, baseY - 4, plinthW, 7);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+    ctx.fillRect(left, baseY + 1, plinthW, 2);
+    // 顶面台阶
+    ctx.fillStyle = wallPal.wallFace;
+    ctx.fillRect(left + 1, baseY - plinthH + 2, plinthW - 2, plinthH - 6);
+    // 受光前缘与左上高光棱线
+    ctx.fillStyle = 'rgba(228, 238, 255, 0.22)';
+    ctx.fillRect(left + 2, baseY - plinthH + 2, plinthW - 4, 2);
+    ctx.fillStyle = 'rgba(228, 238, 255, 0.12)';
+    ctx.fillRect(left + 2, baseY - 4, plinthW * 0.55, 1.5);
+    ctx.restore();
+  }
+
+  /** 为立体石柱叠加柔和贴地柱脚 AO 暗环，不向透明边缘溢出矩形色块 */
+  private renderPillarVolumeOverlay(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    bottomY: number,
+    drawW: number,
+    _drawH: number
+  ): void {
+    ctx.save();
+    const aoGrad = ctx.createRadialGradient(cx, bottomY - 2, 2, cx, bottomY - 2, drawW * 0.56);
+    aoGrad.addColorStop(0, 'rgba(4, 5, 12, 0.42)');
+    aoGrad.addColorStop(0.65, 'rgba(4, 5, 12, 0.16)');
+    aoGrad.addColorStop(1, 'rgba(4, 5, 12, 0)');
+    ctx.fillStyle = aoGrad;
+    ctx.beginPath();
+    ctx.ellipse(cx, bottomY - 2, drawW * 0.54, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 
