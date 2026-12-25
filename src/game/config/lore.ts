@@ -432,7 +432,7 @@ export function getEndingEpitaph(hud?: HudSnapshot): EndingInfo {
   const hasCatOverdrive = (hud?.upgrades.find((u) => u.id === 'cat_overdrive')?.level ?? 0) > 0;
   const isOrangeGravity = hud?.catVariant === 'orange_tabby' || hasCatOverdrive;
 
-  if (hud?.catResonanceActive || (catBondLv >= 2 && (hud?.catNestInteracted ?? true))) {
+  if (hud?.catResonanceActive || (catBondLv >= 2 && (hud?.catNestInteracted ?? false))) {
     const base = ENDING_LEDGER[0];
     return isOrangeGravity
       ? { ...base, quote: `${base.quote.slice(0, -1)}——以及宇宙第一沉重的橘猫引力。”` }

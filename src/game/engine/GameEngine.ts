@@ -3577,6 +3577,13 @@ export class GameEngine {
   private checkPortalEntry(): void {
     const room = this.getCurrentRoom();
     if (!room.hasPortal || this.portalArmTimer > 0) return;
+    if (this.cocoonSealed) {
+      if (Math.hypot(this.player.x, this.player.y) <= 44 && this.bossAlertTimer <= 0) {
+        this.sound.playHit();
+        this.triggerAlert(`🕸 出口被琥珀茧膜封堵！攻击或按 E 撕开茧膜（剩余 ${Math.ceil(this.cocoonSealHp)} HP）`);
+      }
+      return;
+    }
     if (Math.hypot(this.player.x, this.player.y) <= 34) {
       this.advanceToNextStage();
     }
@@ -5554,6 +5561,7 @@ export class GameEngine {
     knockbackForce: number,
     isCrit = false
   ): void {
+    if (enemy.hp <= 0) return;
     // 黑铁盾骑与寒霜圣骸领主正面举盾格挡机制（硬直破绽期或绕背可打满全额伤害！）
     let blocked = false;
     let dmg = Math.max(1, Math.round(rawDamage));
@@ -5681,7 +5689,7 @@ export class GameEngine {
           });
         }
         if (nextStage === 1) {
-          const phaseLine = getBossPhaseLine(enemy.configId, this.metaSave.observatorySpared);
+          const phaseLine = getBossPhaseLine(enemy.configId, this.observatorySpared);
           if (phaseLine) {
             this.triggerAlert(phaseLine);
           }
@@ -6076,7 +6084,7 @@ export class GameEngine {
       curseCount: this.getCurseCount(),
       catVariant: this.selectedCatVariant,
       catNestInteracted: (this.metaSave.catPetCount ?? 0) > 0,
-      observatorySpared: this.metaSave.observatorySpared ?? null,
+      observatorySpared: this.observatorySpared,
       techItemCount,
       hasTechSynergy,
       activeVow: { id: this.activeVowId, name: '', color: '', shortDesc: '' },
@@ -6988,7 +6996,7 @@ export class GameEngine {
       alignmentInverted: this.stage.stageNumber === 9 || this.stage.theme === 'dreamcore',
       catVariant: this.selectedCatVariant,
       catNestInteracted: (this.metaSave.catPetCount ?? 0) > 0,
-      observatorySpared: this.metaSave.observatorySpared ?? null,
+      observatorySpared: this.observatorySpared,
       techItemCount: TECH_ITEM_IDS.reduce((acc, tid) => acc + ((this.player.upgrades[tid] ?? 0) > 0 ? 1 : 0), 0),
       hasTechSynergy: this.activeSynergyIds.some(
         (id) => id === 'star_coil_grid' || id === 'singularity_rail' || id === 'ninth_eye_protocol'
@@ -8056,6 +8064,12 @@ export class GameEngine {
             ? '#5eead4'
             : theme === 'cocoon'
             ? '#fbbf24'
+            : theme === 'observatory'
+            ? '#7fd8ff'
+            : theme === 'belfry'
+            ? '#c9c2e8'
+            : theme === 'dreamcore'
+            ? '#e879f9'
             : '#e6bc6a';
         const rHalfW = room.width / 2;
         const rHalfH = room.height / 2;
@@ -8232,6 +8246,12 @@ export class GameEngine {
               ? [0.36, 0.92, 0.84]
               : theme === 'cocoon'
               ? [0.96, 0.68, 0.24]
+              : theme === 'observatory'
+              ? [0.50, 0.85, 1.0]
+              : theme === 'belfry'
+              ? [0.76, 0.72, 0.92]
+              : theme === 'dreamcore'
+              ? [0.92, 0.44, 0.92]
               : [1.0, 0.70, 0.30];
           this.pushWorldLight(lights, dx, dy, 152, col[0], col[1], col[2], 0.88, camWorldX, camWorldY, effectiveScale, 0.9);
         }
@@ -8851,7 +8871,21 @@ export class GameEngine {
     if (cacheCtx && this.floorCacheCanvas) {
       if (this.floorCacheKey !== cacheKey) {
         const baseFill =
-          theme === 'ossuary' ? '#1a2736' : theme === 'abyss' ? '#1c1218' : theme === 'tide' ? '#0c1a26' : theme === 'cocoon' ? '#1c1510' : '#14182a';
+          theme === 'ossuary'
+            ? '#1a2736'
+            : theme === 'abyss'
+            ? '#1c1218'
+            : theme === 'tide'
+            ? '#0c1a26'
+            : theme === 'cocoon'
+            ? '#1c1510'
+            : theme === 'observatory'
+            ? '#121b28'
+            : theme === 'belfry'
+            ? '#191624'
+            : theme === 'dreamcore'
+            ? '#1a0e22'
+            : '#14182a';
         const centerRgb =
           theme === 'ossuary'
             ? '143, 230, 232'
@@ -8861,6 +8895,12 @@ export class GameEngine {
             ? '94, 234, 212'
             : theme === 'cocoon'
             ? '245, 178, 72'
+            : theme === 'observatory'
+            ? '112, 214, 255'
+            : theme === 'belfry'
+            ? '202, 194, 232'
+            : theme === 'dreamcore'
+            ? '226, 108, 250'
             : '123, 245, 255';
         const bctx = cacheCtx;
         bctx.save();
@@ -8879,6 +8919,12 @@ export class GameEngine {
             ? 'rgba(14, 26, 38, 0.08)'
             : theme === 'abyss'
             ? 'rgba(24, 10, 14, 0.06)'
+            : theme === 'observatory'
+            ? 'rgba(16, 26, 40, 0.08)'
+            : theme === 'belfry'
+            ? 'rgba(24, 20, 34, 0.09)'
+            : theme === 'dreamcore'
+            ? 'rgba(32, 12, 38, 0.08)'
             : 'rgba(14, 18, 34, 0.10)';
         bctx.fillStyle = toneTint;
         bctx.fillRect(-hw, -hh, room.width, room.height);
@@ -9034,6 +9080,12 @@ export class GameEngine {
         ? '94, 234, 212'
         : theme === 'cocoon'
         ? '245, 178, 72'
+        : theme === 'observatory'
+        ? '112, 214, 255'
+        : theme === 'belfry'
+        ? '202, 194, 232'
+        : theme === 'dreamcore'
+        ? '226, 108, 250'
         : '123, 245, 255';
     const ratios =
       theme === 'ossuary'
@@ -9069,13 +9121,69 @@ export class GameEngine {
     const flicker = 0.88 + Math.sin(nowSec * 8.2) * 0.12;
 
     const underlayColor =
-      theme === 'ossuary' ? '#111a24' : theme === 'abyss' ? '#160d12' : theme === 'tide' ? '#08121b' : theme === 'cocoon' ? '#140e0a' : '#101222';
+      theme === 'ossuary'
+        ? '#111a24'
+        : theme === 'abyss'
+        ? '#160d12'
+        : theme === 'tide'
+        ? '#08121b'
+        : theme === 'cocoon'
+        ? '#140e0a'
+        : theme === 'observatory'
+        ? '#0c141f'
+        : theme === 'belfry'
+        ? '#13101d'
+        : theme === 'dreamcore'
+        ? '#14091b'
+        : '#101222';
     const bottomBaseColor =
-      theme === 'ossuary' ? '#172330' : theme === 'abyss' ? '#1c1015' : theme === 'tide' ? '#0f202e' : theme === 'cocoon' ? '#241910' : '#15182e';
+      theme === 'ossuary'
+        ? '#172330'
+        : theme === 'abyss'
+        ? '#1c1015'
+        : theme === 'tide'
+        ? '#0f202e'
+        : theme === 'cocoon'
+        ? '#241910'
+        : theme === 'observatory'
+        ? '#152232'
+        : theme === 'belfry'
+        ? '#1e1a2c'
+        : theme === 'dreamcore'
+        ? '#22102c'
+        : '#15182e';
     const bottomRimColor =
-      theme === 'ossuary' ? '#2c4154' : theme === 'abyss' ? '#3d1d22' : theme === 'tide' ? '#254a61' : theme === 'cocoon' ? '#5c3c1b' : '#2e335c';
+      theme === 'ossuary'
+        ? '#2c4154'
+        : theme === 'abyss'
+        ? '#3d1d22'
+        : theme === 'tide'
+        ? '#254a61'
+        : theme === 'cocoon'
+        ? '#5c3c1b'
+        : theme === 'observatory'
+        ? '#385d7c'
+        : theme === 'belfry'
+        ? '#453e61'
+        : theme === 'dreamcore'
+        ? '#5e2c6b'
+        : '#2e335c';
     const bottomEdgeColor =
-      theme === 'ossuary' ? '#090f16' : theme === 'abyss' ? '#0b0608' : theme === 'tide' ? '#060c12' : theme === 'cocoon' ? '#0d0805' : '#090a14';
+      theme === 'ossuary'
+        ? '#090f16'
+        : theme === 'abyss'
+        ? '#0b0608'
+        : theme === 'tide'
+        ? '#060c12'
+        : theme === 'cocoon'
+        ? '#0d0805'
+        : theme === 'observatory'
+        ? '#070c14'
+        : theme === 'belfry'
+        ? '#0c0914'
+        : theme === 'dreamcore'
+        ? '#0c0512'
+        : '#090a14';
     const glowRgb =
       theme === 'ossuary'
         ? '143, 230, 232'
@@ -9085,6 +9193,12 @@ export class GameEngine {
         ? '94, 234, 212'
         : theme === 'cocoon'
         ? '245, 178, 72'
+        : theme === 'observatory'
+        ? '112, 214, 255'
+        : theme === 'belfry'
+        ? '202, 194, 232'
+        : theme === 'dreamcore'
+        ? '226, 108, 250'
         : '123, 245, 255';
 
     ctx.save();
@@ -11116,6 +11230,12 @@ export class GameEngine {
         return { ambientR: 0.44, ambientG: 0.64, ambientB: 0.74, vignette: 0.22, bloomStrength: 0.80, bloomThreshold: 0.70 };
       case 'cocoon':
         return { ambientR: 0.62, ambientG: 0.52, ambientB: 0.40, vignette: 0.23, bloomStrength: 0.82, bloomThreshold: 0.70 };
+      case 'observatory':
+        return { ambientR: 0.48, ambientG: 0.58, ambientB: 0.78, vignette: 0.21, bloomStrength: 0.84, bloomThreshold: 0.70 };
+      case 'belfry':
+        return { ambientR: 0.54, ambientG: 0.50, ambientB: 0.68, vignette: 0.25, bloomStrength: 0.78, bloomThreshold: 0.72 };
+      case 'dreamcore':
+        return { ambientR: 0.62, ambientG: 0.40, ambientB: 0.68, vignette: 0.26, bloomStrength: 0.90, bloomThreshold: 0.68 };
       case 'crypt':
       default:
         return { ambientR: 0.53, ambientG: 0.63, ambientB: 0.80, vignette: 0.22, bloomStrength: 0.72, bloomThreshold: 0.72 };

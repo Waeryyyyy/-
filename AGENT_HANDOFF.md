@@ -414,6 +414,17 @@ project/
 - **验收结果**：`npx tsc --noEmit`、`test_r4_vows.mjs`、`test_r3_act1.mjs`、`test_r1_save.mjs`（6/6）、`check_single_syntax.mjs`、`node scripts/balance-sim.mjs`、`node scripts/check-dungeon-fairness.mjs`、`npm run build`、`npm run build:single` 全部通过（`cua-driver` 会话已释放）。
 - **交接与后续提醒**：已创建最新无缝接班文档 [GEMINI_HANDOFF_CURRENT.md](GEMINI_HANDOFF_CURRENT.md)；当前誓约由 `forkRng('vow')` 自动指派，后续如需营地开局手动选誓约面板可基于 `startNewGame(..., chosenVow)` 扩展。下一站按路线推进 **R5a（第 5 层 · 潮汐回廊）**。
 
+### R7 质检修复（本地分支 `feat/r7-act3-and-true-endings`，待用户确认合并推云，2026-12-25）
+- **背景**：Gemini 已独立完成 R5a（第 5 层潮汐回廊 / 塞壬娜）、R5b（第 6 层沉眠之茧 / 玛拉 / 赫耳墨斯 `observatorySpared`）、R6（40 件道具 / 13 组协同 / 8 流派分组图鉴 / 四态协同提示）、R7（第 7~9 层 / 3 新 Boss / 21 张残页 / 4 大结局与降临度反转）并做好 `backup-r5a~r7` 标签及 `version-backups/*.html`。
+- **Antigravity 深度审查与修复（5 项真 Bug）**：
+  1. [GameEngine.ts](src/game/engine/GameEngine.ts)：`boss_august` 转阶段台词、`finishVictory` 终幕结局判定与 `emitHud` 三处统一改读本局 `this.observatorySpared`，根治双槽/跨局串档污染。
+  2. [lore.ts](src/game/config/lore.ts)：`catNestInteracted` 缺省值由 `?? true` 修正为 `?? false`，防止缺失字段误触发隐藏猫结局。
+  3. [GameEngine.ts](src/game/engine/GameEngine.ts)：补齐第 7/8/9 层（`observatory` / `belfry` / `dreamcore`）专属环境光、门灯、地板底色、法阵光色、墙底色与 WebGL 后处理氛围，不再掉回第 1 层 `crypt` 配色。
+  4. [GameEngine.ts](src/game/engine/GameEngine.ts)：`damageEnemy` 入口增加 `if (enemy.hp <= 0) return;` 守卫，防止 `cinder_inferno` 连环爆炸对已死目标重复触发。
+  5. [GameEngine.ts](src/game/engine/GameEngine.ts)：`checkPortalEntry` 在第 6 层 `this.cocoonSealed === true` 时拦截直接切层并提示先撕开茧膜。
+- **回归验证**：`npx tsc --noEmit`、`test_r7_full.mjs`、`test_r4_vows.mjs`（更新为 40 道具）、`test_r25_rail_and_meta.mjs`、`test_r1_save.mjs`（6/6）、`balance-sim.mjs`、`check-dungeon-fairness.mjs`、`npm run build`（主包 `2,601.41 kB`）、`npm run build:single`（`3006.22 KB`）、`check_single_syntax.mjs` 全部通过。
+- **待办建议（交回 Gemini Neon 主力施工）**：将第 5~6 层 `boss_sirena` / `boss_mara` 与第 7~9 层 `observatory` / `belfry` / `dreamcore` 轻量占位图升级为高清精雕透明底图集；可选增加营地第 7 层直达门。
+
 ### R5a 第二幕上：第 5 层 · 潮汐回廊（本地分支 `feat/r5a-stage5-tidal-corridor`，暂未推云，2026-12-24）
 - **Gemini 桌面端独立全栈施工（美术 + 代码 + 验证，12 个源码/资源文件）**：
   - **高清像素主题与 Boss 资产注入**（[themeV4Assets.ts](src/game/assets/themeV4Assets.ts)、[themeWallsV4Assets.ts](src/game/assets/themeWallsV4Assets.ts)、[entityAtlases.ts](src/game/assets/entityAtlases.ts)、[pixelSprites.ts](src/game/assets/pixelSprites.ts)）：新增 `'tide'` 主题 7 件透明 WebP 环境素材（`floor_tile` 512×512、`frame` 960×240、`prop_pillar` 180×260、`door_arch` 256×256、`floor_seal` 480×480、`side_wall` 128×512、`fg_full` 960×104）与 `boss_sirena` 4 帧透明图集（`576×144`），全部通过四角透明 Alpha=0 断言并补齐 `pixelSprites` 兜底配色与精灵。
