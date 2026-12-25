@@ -562,3 +562,13 @@ project/
   - [UIManager.ts](src/game/ui/UIManager.ts)：`createItemIconNode()` 接通 `getArtPass2ItemIconUri()`，使 **圣物图鉴 / 升级三选一 / HUD 道具槽** 三处同步高清化（至此 40 件道具中已有 **18 件** 高清化！）。
 - **验收结果**：`npm run build`（`index.js 584.89 kB` / `game-assets 2,912.72 kB`）、`npm run build:single`（`4,037.50 KB / 3.94 MB`）、`check_single_syntax.mjs` 通过；Playwright 实拍 `art2_cat_paw_shot.png`（剑波与金铃猫爪弹同框齐飞）与 `art2_codex_hd_icons.png`（`18/18` 高清图标全解码，**0 `pageerror` / 0 `console error`**）。
 - **下一步可选（Art Pass 3）**：剩余 **22 件普通圣物图标** 一口气高清化，让 40/40 圣物图鉴彻底统一成精品画风！
+
+### Art Pass 3 高清美术收官：剩余 22 件圣物图标（本地分支 `feat/art-pass3-remaining-22-relic-icons`，暂未推云，2026-12-25）
+- **独立质检（Gemini Neon 出图 + Antigravity 逐张审图）**：`art_pass3_assets.json` 全部 **22/22** 张 `96×96` RGBA WebP 通过独立校验——`Missing=[]`、`Extra=[]`、`BAD=0`、四角 Alpha 严格 `[0,0,0,0]`、`whiteRim=0`、`magRim=0`、总原始 WebP **`112.07 KB`**（精确命中 `85~130 KB` 预算）。
+- **资产注入与接线**：新增 [artPass3Assets.ts](src/game/assets/artPass3Assets.ts)（自动归入 `game-assets` 分块）并接通 [UIManager.ts](src/game/ui/UIManager.ts) `createItemIconNode()`。
+- **里程碑达成（Art Pass 1+2+3 合计 44 张新高清透明 WebP，全部 `0` 白边/`0` 紫边/`0` 漏项）**：
+  - **40/40 圣物图鉴 100% 高清化**（Playwright 硬核断言 `boxes: 40, hdImgs: 40, hdOk: 40, fallbackCanvas: 0`）；
+  - **4/4 核心弹体**（剑波 / 银矢 / 星泪 / 猫爪弹）100% 高清化；
+  - **3/3 英雄武备专属图标**（断誓圣剑 / 鸦羽长弓 / 星泪法典）100% 高清化；
+  - **9/9 Boss + 11/11 非 Boss 怪** 100% 高清四帧图集统一。
+- **验收结果**：`npm run build`（`index.js 584.91 kB` / `game-assets 3,066.66 kB`）、`npm run build:single`（`4,187.82 KB / 4.09 MB`）、`check_single_syntax.mjs` 通过；Playwright 实拍 `art3_codex_40_cat_row.png` 与 `art3_codex_40_ember_storm.png`（**0 `pageerror` / 0 `console error`**）。

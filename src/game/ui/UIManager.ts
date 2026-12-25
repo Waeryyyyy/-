@@ -3,6 +3,7 @@ import { TECH_ACTIVE_BTN_URI, getTechItemIconUri } from '../assets/techV4Assets'
 import { ABYSS_V5_URIS } from '../assets/abyssV5Assets';
 import { getHeroWeaponIconUri } from '../assets/artPass1Assets';
 import { getArtPass2ItemIconUri } from '../assets/artPass2Assets';
+import { getArtPass3ItemIconUri } from '../assets/artPass3Assets';
 import {
   ARCHETYPE_META,
   getHeroWeaponUpgradeCost,
@@ -707,9 +708,10 @@ export class UIManager {
     }
   }
 
-  /** 创建道具图标节点：禁械科技与 Art Pass 2 核心圣物优先使用 96×96 高清 WebP，其余沿用点阵 Canvas */
+  /** 创建道具图标节点：全 40 件圣物均优先使用 96×96 高清透明底 WebP（保留点阵 Canvas 兜底） */
   private createItemIconNode(itemId: string | undefined | null, fallbackSprite: SpriteId, scale: number): HTMLElement {
-    const hdUri = getTechItemIconUri(itemId) ?? getArtPass2ItemIconUri(itemId);
+    const hdUri =
+      getTechItemIconUri(itemId) ?? getArtPass2ItemIconUri(itemId) ?? getArtPass3ItemIconUri(itemId);
     if (hdUri) {
       const img = document.createElement('img');
       img.className = 'tech-hd-icon';
