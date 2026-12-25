@@ -291,12 +291,32 @@ export class GameEngine {
   // 守护目标：房间中央的圣烛（被魔物近身啃噬会熄灭）
   private roomCandle: { x: number; y: number; hp: number; maxHp: number; flash: number } | null = null;
   private pillarCrashHintShown = false;
-  // 英雄主动技能：骑士举盾 / 游侠翻滚
+  // 英雄主动技能：骑士举盾 / 游侠翻滚 / 法师星新星视觉状态
   private heroGuardTimer = 0;
+  private guardBlockFlash = 0;
+  private guardExpandTimer = 0;
   private heroSkillCd = 0;
   private dashTimer = 0;
   private dashDirX = 0;
   private dashDirY = 0;
+  private dashTrailTimer = 0;
+  private dashGhosts: Array<{
+    x: number;
+    y: number;
+    facing: 1 | -1;
+    frame: number;
+    timer: number;
+    maxTimer: number;
+  }> = [];
+  private heroNovaFx: Array<{
+    x: number;
+    y: number;
+    maxRadius: number;
+    timer: number;
+    maxTimer: number;
+    rot: number;
+    color: string;
+  }> = [];
   // 猫扑技能冷却与禁械主动技能冷却
   private catSkillCd = 0;
   private techSkillCd = 0;
@@ -785,7 +805,25 @@ export class GameEngine {
 
     if (hero.id === 'knight') {
       this.heroGuardTimer = 1.2;
+      this.guardExpandTimer = 0.28;
+      this.guardBlockFlash = 0.14;
+      this.novas.push({
+        x: this.player.x,
+        y: this.player.y,
+        maxRadius: 68,
+        timer: 0.26,
+        maxTimer: 0.26,
+        color: '#7bf5ff'
+      });
+      this.spawnParticles(
+        this.player.x + Math.cos(this.player.aimAngle) * 26,
+        this.player.y + Math.sin(this.player.aimAngle) * 26,
+        '#c4f9ff',
+        12,
+        140
+      );
       this.sound.playHit();
+      this.addShake(0.08, 2.5);
       this.spawnFloatingText(this.player.x, this.player.y - 34, '守誓举盾!', '#7bf5ff', 1.2);
       return;
     }
@@ -802,13 +840,41 @@ export class GameEngine {
       this.dashDirX = dirX / len;
       this.dashDirY = dirY / len;
       this.dashTimer = 0.18;
+      this.dashTrailTimer = 0;
       this.player.invulnTimer = Math.max(this.player.invulnTimer, 0.35);
-      this.spawnParticles(this.player.x, this.player.y, '#44f5ad', 12, 150);
+      // 起点翠绿风爆环与首帧残影
+      this.novas.push({
+        x: this.player.x,
+        y: this.player.y,
+        maxRadius: 46,
+        timer: 0.24,
+        maxTimer: 0.24,
+        color: '#44f5ad'
+      });
+      this.heroNovaFx.push({
+        x: this.player.x,
+        y: this.player.y,
+        maxRadius: 48,
+        timer: 0.26,
+        maxTimer: 0.26,
+        rot: Math.atan2(this.dashDirY, this.dashDirX),
+        color: '#44f5ad'
+      });
+      this.dashGhosts.push({
+        x: this.player.x,
+        y: this.player.y,
+        facing: this.player.facing,
+        frame: Math.floor(this.player.animTimer) % 4,
+        timer: 0.28,
+        maxTimer: 0.28
+      });
+      this.spawnParticles(this.player.x, this.player.y, '#44f5ad', 16, 175);
+      this.sound.playDash();
       this.spawnFloatingText(this.player.x, this.player.y - 34, '疾影翻滚!', '#44f5ad', 1.15);
       return;
     }
 
-    // 秘法贤者：星泪新星
+    // 秘法贤者：星泪新星（双层扩散波 + 旋转八芒星阵）
     const novaR = 150;
     for (const e of [...this.enemies]) {
       if (e.hp <= 0) continue;
@@ -823,10 +889,28 @@ export class GameEngine {
       x: this.player.x,
       y: this.player.y,
       maxRadius: novaR,
-      timer: 0.38,
-      maxTimer: 0.38,
+      timer: 0.42,
+      maxTimer: 0.42,
       color: '#dc8cff'
     });
+    this.novas.push({
+      x: this.player.x,
+      y: this.player.y,
+      maxRadius: novaR * 0.62,
+      timer: 0.24,
+      maxTimer: 0.24,
+      color: '#fff2ff'
+    });
+    this.heroNovaFx.push({
+      x: this.player.x,
+      y: this.player.y,
+      maxRadius: novaR,
+      timer: 0.46,
+      maxTimer: 0.46,
+      rot: this.player.aimAngle,
+      color: '#dc8cff'
+    });
+    this.spawnParticles(this.player.x, this.player.y, '#e8b4ff', 18, 220);
     this.sound.playNova();
     this.addShake(0.16, 5);
     this.spawnFloatingText(this.player.x, this.player.y - 34, '星泪新星!', '#dc8cff', 1.2);
@@ -1402,6 +1486,8 @@ export class GameEngine {
     this.tideWaves = [];
     this.playerInSilk = false;
     this.playerTideSlowTimer = 0;
+    this.dashGhosts = [];
+    this.heroNovaFx = [];
     this.lightnings = [];
     this.novas = [];
     this.catPawPrints = [];
@@ -2079,6 +2165,8 @@ export class GameEngine {
     this.tideWaves = [];
     this.playerInSilk = false;
     this.playerTideSlowTimer = 0;
+    this.dashGhosts = [];
+    this.heroNovaFx = [];
     this.catBellUsedThisRoom = false;
     this.catResonanceNotified = false;
     this.bossEchoes = [];
@@ -2089,6 +2177,10 @@ export class GameEngine {
     this.roomCandle = null;
     this.pillarCrashHintShown = false;
     this.heroGuardTimer = 0;
+    this.guardBlockFlash = 0;
+    this.guardExpandTimer = 0;
+    this.dashGhosts = [];
+    this.heroNovaFx = [];
     this.heroSkillCd = 0;
     this.dashTimer = 0;
     this.catSkillCd = 0;
@@ -2853,7 +2945,17 @@ export class GameEngine {
     this.techSkillCd = Math.max(0, this.techSkillCd - dt);
     this.consumeBufferedSkills();
     if (this.heroGuardTimer > 0) this.heroGuardTimer = Math.max(0, this.heroGuardTimer - dt);
+    if (this.guardBlockFlash > 0) this.guardBlockFlash = Math.max(0, this.guardBlockFlash - dt);
+    if (this.guardExpandTimer > 0) this.guardExpandTimer = Math.max(0, this.guardExpandTimer - dt);
     if (this.dashTimer > 0) this.dashTimer = Math.max(0, this.dashTimer - dt);
+    for (let i = this.dashGhosts.length - 1; i >= 0; i--) {
+      this.dashGhosts[i].timer -= dt;
+      if (this.dashGhosts[i].timer <= 0) this.dashGhosts.splice(i, 1);
+    }
+    for (let i = this.heroNovaFx.length - 1; i >= 0; i--) {
+      this.heroNovaFx[i].timer -= dt;
+      if (this.heroNovaFx[i].timer <= 0) this.heroNovaFx.splice(i, 1);
+    }
     if (this.echoBellTimer > 0) this.echoBellTimer = Math.max(0, this.echoBellTimer - dt);
     if (this.roomCandle && this.roomCandle.flash > 0) {
       this.roomCandle.flash = Math.max(0, this.roomCandle.flash - dt);
@@ -2972,14 +3074,40 @@ export class GameEngine {
   }
 
   private updatePlayer(dt: number): void {
-    // 疾影翻滚：短时间内沿翻滚方向冲刺，不受常规移速限制
+    // 疾影翻滚：短时间内沿翻滚方向冲刺，采样翠绿幻影残影队列与落点风环
     if (this.dashTimer > 0) {
+      const prevDash = this.dashTimer;
       this.player.vx = this.dashDirX * 1050;
       this.player.vy = this.dashDirY * 1050;
       this.player.x += this.player.vx * dt;
       this.player.y += this.player.vy * dt;
       this.player.animTimer += dt * 14;
+      this.dashTrailTimer -= dt;
+      if (this.dashTrailTimer <= 0) {
+        this.dashTrailTimer = 0.024;
+        this.dashGhosts.push({
+          x: this.player.x,
+          y: this.player.y,
+          facing: this.player.facing,
+          frame: Math.floor(this.player.animTimer) % 4,
+          timer: 0.24,
+          maxTimer: 0.24
+        });
+        if (this.dashGhosts.length > 7) this.dashGhosts.shift();
+      }
       this.resolvePlayerRoomCollision();
+      // 最后一帧在落点展开翡翠收束波
+      if (prevDash - dt <= 0) {
+        this.novas.push({
+          x: this.player.x,
+          y: this.player.y,
+          maxRadius: 34,
+          timer: 0.22,
+          maxTimer: 0.22,
+          color: '#7dffcd'
+        });
+        this.spawnParticles(this.player.x, this.player.y, '#7dffcd', 8, 120);
+      }
       return;
     }
 
@@ -3258,6 +3386,8 @@ export class GameEngine {
     this.tideWaves = [];
     this.playerInSilk = false;
     this.playerTideSlowTimer = 0;
+    this.dashGhosts = [];
+    this.heroNovaFx = [];
     this.catBellUsedThisRoom = false;
     this.lightnings = [];
     this.novas = [];
@@ -4088,6 +4218,8 @@ export class GameEngine {
     this.tideWaves = [];
     this.playerInSilk = false;
     this.playerTideSlowTimer = 0;
+    this.dashGhosts = [];
+    this.heroNovaFx = [];
     this.player.x = 0;
     this.player.y = 0;
     this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.applyVowHeal(25));
@@ -6706,8 +6838,14 @@ export class GameEngine {
       if (diff > Math.PI) diff = Math.PI * 2 - diff;
       if (diff < 1.75) {
         this.sound.playBlock();
-        this.spawnParticles(this.player.x, this.player.y, '#7bf5ff', 8, 140);
-        this.spawnFloatingText(this.player.x, this.player.y - 30, '格挡!', '#7bf5ff', 1.1);
+        this.guardBlockFlash = 0.24;
+        const sx = this.player.x + Math.cos(this.player.aimAngle) * 34;
+        const sy = this.player.y + Math.sin(this.player.aimAngle) * 34;
+        this.novas.push({ x: sx, y: sy, maxRadius: 36, timer: 0.2, maxTimer: 0.2, color: '#fff3a8' });
+        this.spawnParticles(sx, sy, '#7bf5ff', 10, 175);
+        this.spawnParticles(sx, sy, '#ffe066', 6, 150);
+        this.addShake(0.06, 2.2);
+        this.spawnFloatingText(this.player.x, this.player.y - 34, '格挡!', '#ffe066', 1.15);
         return;
       }
     }
@@ -8369,6 +8507,9 @@ export class GameEngine {
     // 9.9 角色脚底攻击方向提醒（细锐方向箭头 + 轻淡引导弧，蓄能/受击动态变色）
     this.renderHeroAimIndicator(ctx, nowSec);
 
+    // 9.95 游侠「疾影翻滚」幻影残影队列与法师/游侠星阵爆环
+    this.renderDashGhostsAndNovaFx(ctx);
+
     // 10. 玩家角色（动态披风 + 3/4侧身呼吸跨步 + 独立持械瞄准与后坐火花）
     const hero = this.getHeroConfig();
     this.renderHeroEntity(ctx, {
@@ -8473,21 +8614,9 @@ export class GameEngine {
       ctx.restore();
     }
 
-    // 10.4 守誓举盾（骑士专属技能）：朝向瞄准方向的弧形圣银盾
+    // 10.4 守誓举盾（骑士专属技能）：多层圣银符文弧形巨盾 + 鎏金圣徽 + 格挡白金闪击
     if (this.heroGuardTimer > 0) {
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, this.heroGuardTimer * 4);
-      ctx.strokeStyle = '#7bf5ff';
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.arc(this.player.x, this.player.y, 34, this.player.aimAngle - 1.75, this.player.aimAngle + 1.75);
-      ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(this.player.x, this.player.y, 34, this.player.aimAngle - 1.6, this.player.aimAngle + 1.6);
-      ctx.stroke();
-      ctx.restore();
+      this.renderKnightGuardShield(ctx, nowSec);
     }
 
     // 10.5 星穹护刃（环绕旋转，冷却中变虚影）
@@ -11310,6 +11439,269 @@ export class GameEngine {
   }
 
   /** 角色脚底攻击方向提醒：细锐方向箭头 + 轻淡引导弧，随蓄能/瞄准/受击动态变色 */
+  /** 渲染游侠「疾影翻滚」幻影残影队列、高速风刃，以及游侠/法师技能星阵爆环 */
+  private renderDashGhostsAndNovaFx(ctx: CanvasRenderingContext2D): void {
+    const hero = this.getHeroConfig();
+    const reduce = this.settings.reduceFlash;
+
+    // 1. 游侠幻影残影队列（复用真实精灵帧，翠绿青白着色渐隐）
+    if (this.dashGhosts.length > 0) {
+      for (const g of this.dashGhosts) {
+        const lifeRatio = Math.max(0, g.timer / g.maxTimer);
+        ctx.save();
+        ctx.globalAlpha = lifeRatio * (reduce ? 0.34 : 0.56);
+        // 残影脚下疾风椭圆辉光
+        const grad = ctx.createRadialGradient(g.x, g.y + 10, 2, g.x, g.y + 10, 24);
+        grad.addColorStop(0, 'rgba(68, 245, 173, 0.5)');
+        grad.addColorStop(1, 'rgba(68, 245, 173, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(g.x, g.y + 10, 24, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (isEntityAtlasId(hero.id)) {
+          drawEntityAtlasFrame(
+            ctx,
+            hero.id,
+            (Math.max(0, Math.min(3, Math.floor(g.frame))) as 0 | 1 | 2 | 3),
+            g.x,
+            g.y - 2,
+            56,
+            g.facing < 0,
+            true,
+            0,
+            1.06 - (1 - lifeRatio) * 0.14,
+            0.96 + (1 - lifeRatio) * 0.08,
+            0.62,
+            '#44f5ad'
+          );
+        }
+        ctx.restore();
+      }
+    }
+
+    // 2. 冲刺进行中的高速风刃速度线
+    if (this.dashTimer > 0) {
+      const ang = Math.atan2(this.dashDirY, this.dashDirX);
+      ctx.save();
+      ctx.translate(this.player.x, this.player.y);
+      ctx.rotate(ang);
+      for (let i = -2; i <= 2; i++) {
+        const oy = i * 9;
+        const len = 34 + (2 - Math.abs(i)) * 12;
+        const g = ctx.createLinearGradient(-len - 8, oy, 10, oy);
+        g.addColorStop(0, 'rgba(68, 245, 173, 0)');
+        g.addColorStop(0.65, reduce ? 'rgba(68, 245, 173, 0.45)' : 'rgba(125, 255, 205, 0.8)');
+        g.addColorStop(1, reduce ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.95)');
+        ctx.strokeStyle = g;
+        ctx.lineWidth = i === 0 ? 3 : 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-len - 8, oy);
+        ctx.lineTo(10, oy);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 3. 游侠起点十字风芒 & 法师「星泪新星」双层旋转八芒星阵
+    for (const fx of this.heroNovaFx) {
+      const p = 1 - Math.max(0, fx.timer / fx.maxTimer);
+      const ease = 1 - Math.pow(1 - p, 2.6);
+      const r = Math.max(6, fx.maxRadius * ease);
+      const alpha = (1 - p) * (reduce ? 0.65 : 0.95);
+      ctx.save();
+      ctx.translate(fx.x, fx.y);
+      ctx.globalAlpha = alpha;
+
+      if (fx.color === '#44f5ad') {
+        // 起点十字疾风星芒
+        ctx.rotate(fx.rot);
+        ctx.strokeStyle = '#d4ffef';
+        ctx.lineWidth = 2.6 * (1 - p * 0.6);
+        for (let i = 0; i < 4; i++) {
+          const a = (i * Math.PI) / 2;
+          const len = r * (i === 0 ? 1.15 : 0.65);
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = '#44f5ad';
+        ctx.lineWidth = 3 * (1 - p * 0.7);
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.72, -1.1, 1.1);
+        ctx.stroke();
+      } else {
+        // 法师：双层旋转八芒星阵 + 8 道星泪芒刺 + 圣白内环
+        const spin = fx.rot + p * 1.45;
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = 2.4 * (1 - p * 0.5);
+        for (let layer = 0; layer < 2; layer++) {
+          const rr = layer === 0 ? r * 0.92 : r * 0.68;
+          const rot = layer === 0 ? spin : -spin * 0.85 + Math.PI / 4;
+          ctx.beginPath();
+          for (let i = 0; i <= 4; i++) {
+            const a = rot + (i * Math.PI) / 2;
+            const px = Math.cos(a) * rr;
+            const py = Math.sin(a) * rr;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        }
+        // 外围 8 道放射星芒刺
+        ctx.strokeStyle = reduce ? '#e8b4ff' : '#fff2ff';
+        ctx.lineWidth = 2.2 * (1 - p * 0.6);
+        for (let i = 0; i < 8; i++) {
+          const a = spin + (i * Math.PI) / 4;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55);
+          ctx.lineTo(Math.cos(a) * r * 1.06, Math.sin(a) * r * 1.06);
+          ctx.stroke();
+        }
+        // 星纹细虚线环
+        ctx.setLineDash([7, 6]);
+        ctx.strokeStyle = '#ffe6a3';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.8, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
+  }
+
+  /** 渲染骑士「守誓举盾」多层圣银符文巨盾 + 地面辉光 + 鎏金圣徽 + 格挡白金闪击 */
+  private renderKnightGuardShield(ctx: CanvasRenderingContext2D, nowSec: number): void {
+    const px = this.player.x;
+    const py = this.player.y;
+    const aim = this.player.aimAngle;
+    const halfSpan = 1.68;
+    const baseR = 40;
+    const expandP = this.guardExpandTimer > 0 ? 1 - this.guardExpandTimer / 0.28 : 1;
+    const expandEase = 1 - Math.pow(1 - expandP, 3);
+    const radius = baseR * (0.7 + 0.3 * expandEase);
+    const fadeInOut = Math.min(1, this.heroGuardTimer * 4.5);
+    const flashRatio = this.guardBlockFlash > 0 ? Math.min(1, this.guardBlockFlash / 0.24) : 0;
+    const reduce = this.settings.reduceFlash;
+    const pulse = 0.5 + 0.5 * Math.sin(nowSec * 12);
+
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(aim);
+    ctx.globalAlpha = fadeInOut;
+
+    // 1. 地面圣银扇形护光投影
+    const floorGrad = ctx.createRadialGradient(0, 0, 8, 0, 0, radius + 12);
+    floorGrad.addColorStop(0, 'rgba(123, 245, 255, 0)');
+    floorGrad.addColorStop(0.65, `rgba(123, 245, 255, ${(0.14 + flashRatio * 0.22) * (reduce ? 0.65 : 1)})`);
+    floorGrad.addColorStop(1, 'rgba(123, 245, 255, 0)');
+    ctx.fillStyle = floorGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, radius + 12, -halfSpan, halfSpan);
+    ctx.closePath();
+    ctx.fill();
+
+    // 2. 厚重半透明圣银能量盾面（带扇环渐变厚度）
+    ctx.beginPath();
+    ctx.arc(0, 0, radius + 4, -halfSpan, halfSpan);
+    ctx.arc(0, 0, radius - 10, halfSpan, -halfSpan, true);
+    ctx.closePath();
+    const shieldGrad = ctx.createRadialGradient(0, 0, radius - 12, 0, 0, radius + 6);
+    if (flashRatio > 0 && !reduce) {
+      shieldGrad.addColorStop(0, 'rgba(255, 243, 168, 0.28)');
+      shieldGrad.addColorStop(0.55, 'rgba(196, 249, 255, 0.65)');
+      shieldGrad.addColorStop(1, 'rgba(255, 255, 255, 0.92)');
+    } else {
+      shieldGrad.addColorStop(0, 'rgba(72, 168, 224, 0.14)');
+      shieldGrad.addColorStop(0.55, 'rgba(123, 245, 255, 0.42)');
+      shieldGrad.addColorStop(1, 'rgba(218, 252, 255, 0.72)');
+    }
+    ctx.fillStyle = shieldGrad;
+    ctx.fill();
+
+    // 3. 外沿鎏金古教团护边 & 主体冰白刃线
+    ctx.strokeStyle = flashRatio > 0 ? '#fff6bd' : '#f4d58d';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius + 4, -halfSpan, halfSpan);
+    ctx.stroke();
+
+    ctx.strokeStyle = flashRatio > 0 ? '#ffffff' : '#9cf8ff';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius - 1, -halfSpan + 0.06, halfSpan - 0.06);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, -halfSpan + 0.14, halfSpan - 0.14);
+    ctx.stroke();
+
+    // 4. 内圈流动圣纹虚线弧
+    ctx.setLineDash([6, 5]);
+    ctx.lineDashOffset = -nowSec * 36;
+    ctx.strokeStyle = `rgba(255, 232, 163, ${0.55 + pulse * 0.35})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius - 9, -halfSpan + 0.12, halfSpan - 0.12);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 5. 两侧盾角尖翼饰
+    for (const sgn of [-1, 1]) {
+      const ea = sgn * halfSpan;
+      const ex = Math.cos(ea) * (radius - 1);
+      const ey = Math.sin(ea) * (radius - 1);
+      ctx.save();
+      ctx.translate(ex, ey);
+      ctx.rotate(ea + (sgn > 0 ? Math.PI / 2 : -Math.PI / 2));
+      ctx.fillStyle = '#f4d58d';
+      ctx.beginPath();
+      ctx.moveTo(0, -6);
+      ctx.lineTo(5, 3);
+      ctx.lineTo(0, 7);
+      ctx.lineTo(-4, 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 6. 盾面双道高速巡游流光
+    const sweep = ((nowSec * 2.2) % 1) * (halfSpan * 1.8) - halfSpan * 0.9;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius - 1, sweep - 0.24, sweep + 0.24);
+    ctx.stroke();
+
+    // 7. 盾心居中暗金十字圣徽
+    const cx = radius + 2;
+    ctx.save();
+    ctx.translate(cx, 0);
+    const sc = 0.92 + pulse * 0.16 + flashRatio * 0.38;
+    ctx.scale(sc, sc);
+    ctx.fillStyle = '#1d2432';
+    ctx.strokeStyle = '#ffe066';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(7, 0);
+    ctx.lineTo(0, 8);
+    ctx.lineTo(-7, 0);
+    ctx.lineTo(0, -8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = flashRatio > 0 ? '#ffffff' : '#9cf8ff';
+    ctx.fillRect(-1.5, -5, 3, 10);
+    ctx.fillRect(-4.5, -1.5, 9, 3);
+    ctx.restore();
+
+    ctx.restore();
+  }
+
   private renderHeroAimIndicator(ctx: CanvasRenderingContext2D, nowSec: number): void {
     const isHurt = this.player.hitFlashTimer > 0;
     const isRailCharging = this.railCharging && this.techSystem.railCharge > 0.02;
