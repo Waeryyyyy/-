@@ -1,5 +1,6 @@
 import { drawCatAtlasFrame, preloadCatAtlases } from '../assets/catAtlases';
 import { getHdProjectileImage } from '../assets/artPass1Assets';
+import { getHdCatProjectileImage } from '../assets/artPass2Assets';
 import { drawEntityAtlasFrame, isEntityAtlasId, preloadEntityAtlases } from '../assets/entityAtlases';
 import { preloadCampV4Assets } from '../assets/campV4Assets';
 import { drawCryptProp, getCryptFloorPattern, getCryptV4Image, getFilteredCanvas, preloadCryptV4Assets } from '../assets/cryptV4Assets';
@@ -5154,7 +5155,7 @@ export class GameEngine {
         maxLife,
         hitEnemyIds: new Set(),
         trailColor: '#ffe066',
-        angle: 0,
+        angle: Math.atan2(Math.sin(angle) * speed + this.player.vy * 0.15, Math.cos(angle) * speed + this.player.vx * 0.15),
         scale: 2.0
       });
     }
@@ -5241,7 +5242,7 @@ export class GameEngine {
           p.vx = Math.cos(nextAngle) * speed;
           p.vy = Math.sin(nextAngle) * speed;
           if (p.spriteId === 'proj_sword') p.angle = nextAngle + Math.PI / 2;
-          else if (p.spriteId === 'proj_dagger') p.angle = nextAngle;
+          else if (p.spriteId === 'proj_dagger' || p.spriteId === 'proj_cat_paw') p.angle = nextAngle;
         }
       }
 
@@ -5350,7 +5351,7 @@ export class GameEngine {
           if (hitWallAxis === 'x') p.vx = -p.vx;
           else p.vy = -p.vy;
           if (p.spriteId === 'proj_sword') p.angle = Math.atan2(p.vy, p.vx) + Math.PI / 2;
-          else if (p.spriteId === 'proj_dagger') p.angle = Math.atan2(p.vy, p.vx);
+          else if (p.spriteId === 'proj_dagger' || p.spriteId === 'proj_cat_paw') p.angle = Math.atan2(p.vy, p.vx);
           this.spawnParticles(p.x, p.y, p.trailColor, 3, 60);
           continue;
         } else {
@@ -5554,7 +5555,11 @@ export class GameEngine {
                 p.vx = Math.cos(ang) * spd;
                 p.vy = Math.sin(ang) * spd;
                 p.angle =
-                  p.spriteId === 'proj_sword' ? ang + Math.PI / 2 : p.spriteId === 'proj_dagger' ? ang : 0;
+                  p.spriteId === 'proj_sword'
+                    ? ang + Math.PI / 2
+                    : p.spriteId === 'proj_dagger' || p.spriteId === 'proj_cat_paw'
+                    ? ang
+                    : 0;
                 continue;
               }
             }
@@ -9582,9 +9587,9 @@ export class GameEngine {
         ctx.restore();
       }
 
-      const hdProj = getHdProjectileImage(p.spriteId);
+      const hdProj = p.spriteId === 'proj_cat_paw' ? getHdCatProjectileImage() : getHdProjectileImage(p.spriteId);
       if (hdProj) {
-        const sizeUnit = p.spriteId === 'proj_sword' ? 24 : p.spriteId === 'proj_dagger' ? 19 : 14;
+        const sizeUnit = p.spriteId === 'proj_sword' ? 24 : p.spriteId === 'proj_dagger' ? 19 : p.spriteId === 'proj_cat_paw' ? 15 : 14;
         const drawSize = sizeUnit * p.scale;
         ctx.save();
         ctx.translate(p.x, p.y);

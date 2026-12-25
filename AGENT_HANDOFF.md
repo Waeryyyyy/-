@@ -553,3 +553,12 @@ project/
   - [GameEngine.ts](src/game/engine/GameEngine.ts)：玩家飞弹渲染优先绘高清弹体（保留手持实体长剑与未解码完兜底）。
   - [UIManager.ts](src/game/ui/UIManager.ts)：祭坛「⚔ 英雄武备」左侧渲染 `48×48` 暗金框高清武器图标替换 Emoji。
 - **验收结果**：`npm run build`（`index.js 584.64 kB` / `game-assets 2,822.10 kB`）、`npm run build:single`（`3,948.79 KB`，稳控 `≤ 4.0 MB`）、`check_single_syntax.mjs` 通过；Playwright 实拍 `art1_altar_weapons_desktop.png`（3 张 `96×96` 图标全解码）、`art1_knight_sword_shot.png`、`art1_ranger_arrow_shot.png`、`art1_mage_tear_shot.png`（三英雄飞弹朝向与大小比例 100% 精准，**0 `pageerror` / 0 `console error`**）。
+
+### Art Pass 2 高清美术升级：小猫星铃爪弹 + 12 件核心高频圣物图标（本地分支 `feat/art-pass2-cat-proj-and-relic-icons`，暂未推云，2026-12-25）
+- **独立质检（Gemini Neon 出图 + Antigravity 逐张审图）**：`art_pass2_assets.json` 全部 **13/13** 张 `96×96` RGBA WebP 通过独立校验——四角 Alpha 严格 `[0,0,0,0]`、`whiteRim=0`、`magRim=0`、总原始 WebP **`65.85 KB`**（精确命中 `50~85 KB` 预算）。
+- **资产注入与接线**：
+  - 新增 [artPass2Assets.ts](src/game/assets/artPass2Assets.ts)（自动归入 `game-assets` 分块）：内联 `proj_cat_paw`（`3.90 KB`）与 12 件核心高频圣物图标（`multishot`/`homing`/`piercing`/`chain_bolt`/`ember_burst`/`glass_cannon`/`heavy_caliber`/`cat_bond`/`might`/`tears_up`/`swiftness`/`vitality`）。
+  - [GameEngine.ts](src/game/engine/GameEngine.ts)：接入 `getHdCatProjectileImage()` 并让 `proj_cat_paw` 跟随飞行/追踪/反弹方向同步旋转（`atan2(vy, vx)`）。
+  - [UIManager.ts](src/game/ui/UIManager.ts)：`createItemIconNode()` 接通 `getArtPass2ItemIconUri()`，使 **圣物图鉴 / 升级三选一 / HUD 道具槽** 三处同步高清化（至此 40 件道具中已有 **18 件** 高清化！）。
+- **验收结果**：`npm run build`（`index.js 584.89 kB` / `game-assets 2,912.72 kB`）、`npm run build:single`（`4,037.50 KB / 3.94 MB`）、`check_single_syntax.mjs` 通过；Playwright 实拍 `art2_cat_paw_shot.png`（剑波与金铃猫爪弹同框齐飞）与 `art2_codex_hd_icons.png`（`18/18` 高清图标全解码，**0 `pageerror` / 0 `console error`**）。
+- **下一步可选（Art Pass 3）**：剩余 **22 件普通圣物图标** 一口气高清化，让 40/40 圣物图鉴彻底统一成精品画风！
