@@ -1,6 +1,6 @@
 # 《暗夜星烬 · Ember Survivors》Agent 协作对接文档
 
-> 最后更新：2026-12-24（本地演进基线：R1~R4 已推云；R5a `backup-r5a`、R5b `backup-r5b`、R6 `backup-r6`、R7 `backup-r7` 第三幕第 7~9 层与 4 大终幕结局已全部本地提交并备份单文件，待验收后统一合入 `main` 并推云；最新接班总览见 [GEMINI_HANDOFF_CURRENT.md](./GEMINI_HANDOFF_CURRENT.md)）
+> 最后更新：2026-12-26（**最新里程碑：`v1.1-art` / tag `milestone-v1.1-hd-art`**，已合并 Art Pass 1~5 并推送 GitHub `main` 与阿里云备份盘；玩法基准 tag `milestone-v1.0-gameplay-baseline` @ `b0768bd`；`TEST_UNLOCK_ALL_TECH` 测试期继续保持 `true`）
 > **整合推进路线与双线分工大纲**：请先阅读 [ROADMAP_SYNC.md](./ROADMAP_SYNC.md)（R1~R7 批次排期、验收标准；**自 R1 起 Gemini 桌面端负责主力代码施工与美术出图，Antigravity 负责架构把关、审查验收、构建测试与同步推送**）。
 > 交流与注释规范：简体中文（代码标识符保持标准英文命名，注释与文档使用简体中文）
 > 线上地址（GitHub Pages）：`https://waeryyyyy.github.io/-/`
@@ -572,3 +572,16 @@ project/
   - **3/3 英雄武备专属图标**（断誓圣剑 / 鸦羽长弓 / 星泪法典）100% 高清化；
   - **9/9 Boss + 11/11 非 Boss 怪** 100% 高清四帧图集统一。
 - **验收结果**：`npm run build`（`index.js 584.91 kB` / `game-assets 3,066.66 kB`）、`npm run build:single`（`4,187.82 KB / 4.09 MB`）、`check_single_syntax.mjs` 通过；Playwright 实拍 `art3_codex_40_cat_row.png` 与 `art3_codex_40_ember_storm.png`（**0 `pageerror` / 0 `console error`**）。
+
+### Art Pass 4 氛围 Shader 与第 5~9 层 V4 主题解锁（提交 `144e71d`，2026-12-25）
+- **PixiJS v8 三幕电影级氛围 Shader**（[pixiWebGLStage.ts](src/game/render/pixiWebGLStage.ts)、[GameEngine.ts](src/game/engine/GameEngine.ts)）：为第 4~9 层分别接入独立氛围效果（`rift` 紫金极光斜纱、`tide` 潮汐水光焦散、`cocoon` 琥珀暖脉雾、`observatory` 黄铜星盘扫光、`belfry` 暗金钟声扩散、`dreamcore` 紫绯虹晕与呼吸暗角），保护高亮弹幕与 UI 文字，尊重 `balanced` 降载与 `reduceFlash`。
+- **修复雪藏已久的重大 Bug**（[themeV4Assets.ts](src/game/assets/themeV4Assets.ts#L70-L81)）：`isExtraThemeV4()` 之前漏写 `'tide' | 'cocoon' | 'observatory' | 'belfry' | 'dreamcore'`，导致第 5~9 层早已打包的 5 整套 480×480 浮雕法阵、精雕墙带、门拱、石柱与前景残墙一直被跳过。放开后零体积增加直接解锁 5 层高清场景。
+- **验收结果**：`npm run build`、`npm run build:single`（`4,192.06 KB`）、`check_single_syntax.mjs` 通过；SwiftShader WebGL 实拍第 5~9 层 **0 `pageerror` / 0 `console error` / 0 `shader warn`**。
+
+### Art Pass 5 收官：第 5/6 层短板补齐与「零号差分机」双态精灵（提交 `49503b3`，2026-12-26）
+- **资产制作与独立质检（5 张 WebP，总原始仅 `60.45 KB`）**：
+  - `tide_floor_tile`（`512×512`，`17.47 KB`）：替换第 5 层潮汐回廊地砖，四方无缝 RMSE `(3.6, 3.9)`。
+  - `cocoon_frame`（`640×148`，`24.34 KB`）& `cocoon_side_wall`（`52×340`，`5.59 KB`）：替换第 6 层沉眠之茧紫红平涂柱与椭圆眼，升级为暗褐哥特拱廊、金蛾浮雕与琥珀提灯侧墙。
+  - 新增 [artPass5Assets.ts](src/game/assets/artPass5Assets.ts)：`prop_diff_engine_on`（`128×128`，`6.75 KB`）与 `prop_diff_engine_off`（`128×128`，`6.29 KB`），均通过绿幕色溢抑制与独立质检（四角 `[0,0,0,0]`、`whiteRim=0 / greenRim=0 / magRim=0`，共享 bbox 零位移对齐）。
+- **体验细节修复**（[GameEngine.ts](src/game/engine/GameEngine.ts)）：第 6 层起始房「零号差分机 · 赫耳墨斯」替换纯色方块占位并加星象青蓝呼吸微光；「`WASD 移动…`」新手操作提示条改为仅第 1 层显示，避免遮挡差分机底座。
+- **验收结果**：`npm run build`、`npm run build:single`（`4,229.74 KB`）、`check_single_syntax.mjs` 通过；Playwright 实拍第 5 层与第 6 层 ON/OFF 双态 **0 `pageerror` / 0 `console error`**。
