@@ -84,13 +84,13 @@ const bundled = esbuild.buildSync({
       console.log('  -> 第9层母神降临度反转窗口（中位构筑 1320 DPS）：');
       console.log(\`     低降临度 深眠(0.72x): \${(b9 / (1320 * 0.72)).toFixed(1)}s | 重击/蓄能破眠(1.35x): \${(b9 / (1320 * 1.35)).toFixed(1)}s | 高降临度 半醒(1.55x): \${(b9 / (1320 * 1.55)).toFixed(1)}s\`);
 
-      console.log('\\n=== [4] 全部 12 套手写遭遇配方 Threat Budget & 预估清房时长（第 2~9 层按 2 波 ×1.6 折算）===');
+      console.log('\\n=== [4] 全部 12 套手写遭遇配方 Threat Budget & 预估清房时长（S1 ×1.0 / S2~4 ×1.4 / S5~9 ×1.3）===');
       // 玩家在房间的有效 AoE/转火利用率约 0.52（走位躲弹 + 目标切换）
       const roomEfficiency = 0.52;
       for (const r of ENCOUNTER_RECIPES) {
         const s = r.minStage;
         const hpM = stageHpMultCapped(s);
-        const waveMult = s >= 2 ? 1.6 : 1.0;
+        const waveMult = s === 1 ? 1.0 : s <= 4 ? 1.4 : 1.3;
         let totalHp = 0, totalThreat = 0, totalUnits = 0, totalXp = 0;
         for (const g of r.groups) {
           const c = ENEMY_CONFIGS[g.id];

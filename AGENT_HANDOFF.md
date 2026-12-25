@@ -518,3 +518,17 @@ project/
   - `test_r1_save`（6/6）、`test_r25_rail_and_meta`、`test_r4_vows`、`test_r7_full`、`balance-sim`（`500/500`）、`balance-audit-r8`、`check-dungeon-fairness`（`1000/1000` / `1000/1000` / `10/10`）全部通过
   - `npm run build`（`index.js 567.58 kB` / `vendor-pixi 543.31 kB` / `game-assets 2,677.15 kB`）、`npm run build:single`（`3,788.21 KB`）、`check_single_syntax.mjs` 通过
   - Playwright 实拍（Edge Headless，**0 `pageerror` / 0 `console error`**）：`r10_pause_desktop.png`、`r10_pause_codex_banned.png`（实测 `🔮 秘法流派 本局禁用 已邂逅 0 / 6`、`← 返回暂停` 正常回退）、`r10_vow_mobile_390x844.png`（「本局星象」+ 取消按钮 `gapRight: 0`）。
+
+### R11 分层专属第 2 波 + 幕间重立誓约 + 本局构筑标签（本地分支 `feat/r11-layer-waves-vow-reforge-and-build-tags`，暂未合并/未推云，2026-12-25）
+- **双线分工**：Antigravity 撰写施工单 [R11_TASK_FOR_GEMINI.md](R11_TASK_FOR_GEMINI.md) 并派发给 Gemini Neon；Gemini Neon 完成 5 个代码/脚本文件施工（**美术资源 `src/game/assets/*` 零变动**）；Antigravity 完成全量 Code Review（修补第 7 层预警线数量与实际激光对齐 + **通过 Playwright 抓出并根治 `setPhase()` 先切弹窗再 `emitHud()` 导致幕间首次拿不到最新 `canReforgeVow`/`buildTags` 的真实 Bug**）、回归单测、分块双构建及实拍验收。
+- **核心改动**：
+  - **分层专属第 2 波增援 + 怪量收敛**（[GameEngine.ts](src/game/engine/GameEngine.ts)、[types.ts](src/game/types.ts)、[balance-audit-r8.mjs](scripts/balance-audit-r8.mjs)）：第 2~4 层增援 `2~4` 只（`×1.4`）、第 5~9 层收敛为 **`2~3` 只（`×1.3`）**；6 套主力配方清房时长优雅落在 **`8.6s ~ 12.1s [OK]`**。第 2~9 层各自独立预警纹样与机制联动（S2 冰雾寒波、S3 暗绯祭印震屏、S4 紫金十字折跃、S5 强制 `flank` 伴随涨潮涌入 + 减速水波、S6 强制 `edge` 贴墙破茧 + 轻茧丝、S7 前 2 落点琥珀校准细线 + 柱可截断掩护光束、S8 钟声余震声波环、S9 `0.6s` 残影显形且屏蔽接触伤害）。
+  - **幕间「坚守领赏 / 温和代价重立誓约」**（[GameEngine.ts](src/game/engine/GameEngine.ts)、[UIManager.ts](src/game/ui/UIManager.ts)、[style.css](src/style.css)）：`act1_clear` 与 `act2_clear` 各提供一次机会——坚守原誓获 `🪙 +10`，改立新誓扣 `10%` 当前生命并使降临度 `+8%`；`actVowReforgedStage` 随 `runFlags` 持久化防重复刷金币。
+  - **「本局构筑标签」微徽章**（[GameEngine.ts](src/game/engine/GameEngine.ts)、[UIManager.ts](src/game/ui/UIManager.ts)、[types.ts](src/game/types.ts)）：第一/二幕终结算与胜利/阵亡结算统一汇总 `誓约` + `前 2 流派` + `前 2 协同` + `禁·流派` + `观测站抉择`。
+  - **关键时序修复**（[GameEngine.ts](src/game/engine/GameEngine.ts)）：`setPhase()` 调整为先 `this.emitHud()` 再 `this.callbacks.onPhaseChange(phase)`，根治所有幕间/结算弹窗（含读档续玩）首次打开拿旧快照的问题。
+  - `TEST_UNLOCK_ALL_TECH` 按用户指示**测试期保持 `true`**。
+- **验收结果**：
+  - `npx tsc --noEmit` 0 错误；`src/game/assets/*` 零变动；新增裸 `Math.random()` 为 `0`；`ctx.save`/`restore` 配对 `1/1`
+  - `test_r1_save`（6/6）、`test_r25_rail_and_meta`、`test_r4_vows`、`test_r7_full`、`balance-sim`（`500/500`）、`balance-audit-r8`、`check-dungeon-fairness`（`1000/1000` / `1000/1000` / `10/10`）全部通过
+  - `npm run build`（`index.js 577.38 kB` / `vendor-pixi 543.31 kB` / `game-assets 2,677.15 kB` / `index.css 35.31 kB`）、`npm run build:single`（`3,799.73 KB`）、`check_single_syntax.mjs` 通过
+  - Playwright 实拍（Edge Headless，**0 `pageerror` / 0 `console error`**）：`r11_act1_reforge_desktop.png`、`r11_act1_reforged_desktop.png`（实测 `🔥 烬火之誓` → `⚡ 荒雷之誓`，归位 `36% → 44%`，生命 `110 → 99`，状态切为 `✓ 本幕已定誓`）、`r11_act1_mobile_390x844.png`（零横向溢出）。

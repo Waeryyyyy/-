@@ -367,6 +367,7 @@ export class GameEngine {
   private shopDiscountStage = 0;
   private shopDiscountTimer = 0;
   private catBlessingStage = 0;
+  private actVowReforgedStage = 0;
   private stageMemoryTimer = 0;
   private stageMemoryKind: 'rift_stars' | 'belfry_blackout' | null = null;
 
@@ -985,21 +986,104 @@ export class GameEngine {
     }
   }
 
+  private getWave2AlertText(stageNum: number): string {
+    if (stageNum === 2) return '❄ 冰雾裂隙 · 寒霜增援逼近！';
+    if (stageNum === 3) return '🩸 暗绯祭印 · 魔殿增援现身！';
+    if (stageNum === 4) return '✦ 星轨折跃 · 裂隙增援降临！';
+    if (stageNum === 5) return '🌊 潮势涌动 · 增援随浪逼近！';
+    if (stageNum === 6) return '🕸 茧壁颤动 · 墙边破茧增援！';
+    if (stageNum === 7) return '🔭 观测校准 · 光束掩护增援！';
+    if (stageNum === 8) return '🔔 钟声余震 · 增援现身！';
+    if (stageNum >= 9) return '👁 梦魇折影 · 残影显形！';
+    return '⚔ 增援来袭（第 2/2 波）';
+  }
+
   private updateWave2Reinforcements(dt: number): void {
     const room = this.getCurrentRoom();
     if (room.cleared || room.type !== 'combat') return;
+    const stg = this.stage.stageNumber;
 
     if (this.wave2TelegraphTimer > 0) {
       this.wave2TelegraphTimer = Math.max(0, this.wave2TelegraphTimer - dt);
       if (this.wave2TelegraphTimer === 0 && this.wave2TelegraphSpots.length > 0) {
         const spawnRng = this.forkRng(
-          `encounter_w2_spawn:${this.stage.stageNumber}:${room.key}:${++this.rngCounters.combat}`
+          `encounter_w2_spawn:${stg}:${room.key}:${++this.rngCounters.combat}`
         );
         const spots = this.wave2TelegraphSpots;
         this.wave2TelegraphSpots = [];
+        const spawnedList: EnemyInstance[] = [];
         for (const spot of spots) {
-          this.spawnRoomEnemyAt(spot.id, spot.x, spot.y, this.roomWave2HpMult, false, room, spawnRng);
-          this.spawnParticles(spot.x, spot.y, '#ff9f43', 6, 110);
+          const spawned = this.spawnRoomEnemyAt(spot.id, spot.x, spot.y, this.roomWave2HpMult, false, room, spawnRng);
+          spawnedList.push(spawned);
+          if (stg === 2) {
+            this.spawnParticles(spot.x, spot.y, '#a6f6ff', 7, 105);
+            this.novas.push({ x: spot.x, y: spot.y, maxRadius: 56, timer: 0.3, maxTimer: 0.3, color: '#a6f6ff' });
+          } else if (stg === 3) {
+            this.spawnParticles(spot.x, spot.y, '#c92a42', 8, 115);
+          } else if (stg === 4) {
+            this.spawnParticles(spot.x, spot.y, '#ffe066', 5, 120);
+            this.spawnParticles(spot.x, spot.y, '#d6b8ff', 5, 110);
+          } else if (stg === 5) {
+            this.spawnParticles(spot.x, spot.y, '#4dd0e1', 7, 110);
+          } else if (stg === 6) {
+            this.spawnParticles(spot.x, spot.y, '#f6c46d', 7, 95);
+            if (Math.hypot(spot.x - this.player.x, spot.y - this.player.y) > 42) {
+              this.silkZones.push({ x: spot.x, y: spot.y, radius: 26, timer: 1.9, maxTimer: 1.9 });
+            }
+          } else if (stg === 7) {
+            this.spawnParticles(spot.x, spot.y, '#ffd166', 6, 110);
+          } else if (stg === 8) {
+            this.spawnParticles(spot.x, spot.y, '#ffd166', 7, 115);
+          } else if (stg >= 9) {
+            spawned.spawnFadeTimer = 0.6;
+            this.spawnParticles(spot.x, spot.y, '#c77dff', 5, 105);
+            this.spawnParticles(spot.x, spot.y, '#ffe066', 4, 95);
+          } else {
+            this.spawnParticles(spot.x, spot.y, '#ff9f43', 6, 110);
+          }
+        }
+        // 分层专属落地整体演出
+        if (stg === 3) {
+          this.addShake(0.08, 2.2);
+        } else if (stg === 5) {
+          if (this.tidePhase !== 'high') {
+            this.tidePhase = 'rising';
+            this.tideTimer = Math.min(this.tideTimer > 0 ? this.tideTimer : 1.5, 1.5);
+          }
+          const lead = spots[0];
+          if (lead) {
+            this.tideWaves.push({
+              x: lead.x,
+              y: lead.y,
+              radius: 18,
+              maxRadius: 155,
+              timer: 1.0,
+              maxTimer: 1.0,
+              hitPlayer: false
+            });
+          }
+        } else if (stg === 7) {
+          const beamCount = Math.min(2, spots.length);
+          for (let i = 0; i < beamCount; i++) {
+            const sp = spots[i];
+            const eDmg = spawnedList[i]?.damage ?? 16;
+            const aimAng = Math.atan2(this.player.y - sp.y, this.player.x - sp.x);
+            const endPt = this.castPrismRay(sp.x, sp.y, aimAng, 780, room);
+            this.prismBeams.push({
+              x1: sp.x,
+              y1: sp.y,
+              x2: endPt.x,
+              y2: endPt.y,
+              timer: 0.24,
+              maxTimer: 0.24,
+              damage: Math.max(6, Math.round(eDmg * 0.65)),
+              hitPlayer: false
+            });
+          }
+        } else if (stg === 8) {
+          this.novas.push({ x: 0, y: 0, maxRadius: 210, timer: 0.45, maxTimer: 0.45, color: '#ffd166' });
+          this.addShake(0.12, 3.2);
+          this.triggerAlert('🔔 钟声震荡 · 增援现身！');
         }
         this.sound.playPortal();
       }
@@ -1010,7 +1094,7 @@ export class GameEngine {
     const threshold = Math.max(1, Math.floor(this.roomWave1Total * 0.3));
     if (this.enemies.length <= threshold) {
       this.roomWave2Spawned = true;
-      const posRng = this.forkRng(`encounter_w2_pos:${this.stage.stageNumber}:${room.key}`);
+      const posRng = this.forkRng(`encounter_w2_pos:${stg}:${room.key}`);
       const queue = this.pendingWave2Queue;
       this.pendingWave2Queue = [];
       this.wave2TelegraphSpots = queue.map((entry) => {
@@ -1019,8 +1103,70 @@ export class GameEngine {
         return { id: entry.id, x: pos.x, y: pos.y, radius };
       });
       this.wave2TelegraphTimer = 0.9;
-      this.triggerAlert('⚔ 增援来袭（第 2/2 波）');
+      this.triggerAlert(this.getWave2AlertText(stg));
     }
+  }
+
+  /** R11 第一/二幕间「坚守领赏 / 温和代价重立誓约」 */
+  public reforgeVowAtActClear(newVowId: VowId): void {
+    if ((this.phase !== 'act1_clear' && this.phase !== 'act2_clear') || !(newVowId in VOW_CONFIGS)) return;
+    if (this.actVowReforgedStage === this.stage.stageNumber) return;
+    this.actVowReforgedStage = this.stage.stageNumber;
+    const targetCfg = VOW_CONFIGS[newVowId];
+    if (newVowId === this.activeVowId) {
+      this.player.gold = (this.player.gold ?? 0) + 10;
+      this.sound.playGem();
+      this.callbacks.onChestOpened(`坚守【${targetCfg.name}】，获得 🪙 +10 军费`);
+    } else {
+      const hpCost = Math.max(1, Math.round(this.player.hp * 0.1));
+      const actualLoss = Math.min(Math.max(0, this.player.hp - 1), hpCost);
+      this.player.hp = Math.max(1, this.player.hp - actualLoss);
+      this.shiftAlignmentAndNotify(8);
+      this.activeVowId = newVowId;
+      this.sound.playChest();
+      this.callbacks.onChestOpened(`改立【${targetCfg.name}】（生命 -${actualLoss} / 归位 +8%）`);
+    }
+    this.saveCurrentRun();
+    this.emitHud();
+  }
+
+  /** R11 汇总本局构筑标签（誓约 / 主投入前 2 流派 / 前 2 协同 / 被禁流派 / 观测站抉择） */
+  private computeBuildTags(): Array<{ label: string; color: string; kind: 'vow' | 'arch' | 'synergy' | 'ban' | 'obs' }> {
+    const tags: Array<{ label: string; color: string; kind: 'vow' | 'arch' | 'synergy' | 'ban' | 'obs' }> = [];
+    const vowCfg = VOW_CONFIGS[this.activeVowId];
+    if (vowCfg) {
+      tags.push({ label: `${vowCfg.icon} ${vowCfg.name}`, color: vowCfg.color, kind: 'vow' });
+    }
+    const archTotals = new Map<ItemArchetype, number>();
+    for (const id of UPGRADE_ITEM_IDS) {
+      const lv = this.player.upgrades[id] ?? 0;
+      if (lv <= 0) continue;
+      const arch = UPGRADE_ITEM_CONFIGS[id].archetype;
+      archTotals.set(arch, (archTotals.get(arch) ?? 0) + lv);
+    }
+    const topArchs = Array.from(archTotals.entries())
+      .filter(([, lv]) => lv > 0)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 2);
+    for (const [arch, lv] of topArchs) {
+      const meta = ARCHETYPE_META[arch];
+      tags.push({ label: `${meta.name}×${lv}`, color: meta.color, kind: 'arch' });
+    }
+    const activeSyns = SYNERGY_CONFIGS.filter((s) => this.activeSynergyIds.includes(s.id)).slice(0, 2);
+    for (const syn of activeSyns) {
+      tags.push({ label: `协同:${syn.name}`, color: '#ffe066', kind: 'synergy' });
+    }
+    if (this.bannedArchetype) {
+      tags.push({ label: `禁·${ARCHETYPE_META[this.bannedArchetype].name}`, color: '#ff8fa3', kind: 'ban' });
+    }
+    if (this.observatorySpared !== null) {
+      tags.push({
+        label: this.observatorySpared ? '保留观测站' : '拆解观测站',
+        color: this.observatorySpared ? '#7bf5ff' : '#ff9f43',
+        kind: 'obs'
+      });
+    }
+    return tags;
   }
 
   private executeCatPounce(): void {
@@ -1552,6 +1698,8 @@ export class GameEngine {
     this.shopDiscountTimer = Number.isFinite(rawShopTimer) && rawShopTimer > 0 ? rawShopTimer : 0;
     const rawCatBlessStage = Number(flags.catBlessingStage);
     this.catBlessingStage = Number.isFinite(rawCatBlessStage) && rawCatBlessStage > 0 ? Math.floor(rawCatBlessStage) : 0;
+    const rawReforgeStage = Number(flags.actVowReforgedStage);
+    this.actVowReforgedStage = Number.isFinite(rawReforgeStage) && rawReforgeStage > 0 ? Math.floor(rawReforgeStage) : 0;
     this.resetWave2State();
     this.stageMemoryTimer = 0;
     this.stageMemoryKind = null;
@@ -1813,7 +1961,8 @@ export class GameEngine {
         observatoryEventDone: this.observatoryEventDone,
         shopDiscountStage: this.shopDiscountStage,
         shopDiscountTimer: Number(this.shopDiscountTimer.toFixed(2)),
-        catBlessingStage: this.catBlessingStage
+        catBlessingStage: this.catBlessingStage,
+        actVowReforgedStage: this.actVowReforgedStage
       },
       enemies: this.enemies.slice(0, 120).map((e) => ({
         configId: e.configId,
@@ -2329,6 +2478,7 @@ export class GameEngine {
     this.shopDiscountStage = 0;
     this.shopDiscountTimer = 0;
     this.catBlessingStage = 0;
+    this.actVowReforgedStage = 0;
     this.stageMemoryTimer = 0;
     this.stageMemoryKind = null;
     this.bossPhaseMap.clear();
@@ -2401,8 +2551,9 @@ export class GameEngine {
     } else {
       this.sound.setScene('paused');
     }
-    this.callbacks.onPhaseChange(phase);
+    // 先同步最新 HUD 快照（确保幕间与结算弹窗拿到最新 phase / canReforgeVow / buildTags），再切换弹窗
     this.emitHud();
+    this.callbacks.onPhaseChange(phase);
   }
 
   // === 输入绑定 ===
@@ -3807,16 +3958,21 @@ export class GameEngine {
       this.spawnRoomEnemyAt(entry.id, pos.x, pos.y, encounter.hpMultiplier, i === eliteIdx, room, encRng);
     }
 
-    // R10 第 2~9 层普通战斗房：准备第 2 波增援队列（约第 1 波的 60%，限 3~5 只，不额外刷精英）
+    // R11 第 2~9 层普通战斗房：分层专属第 2 波增援队列（第 2~4 层 2~4 只 / 第 5~9 层收敛为 2~3 只，靠机制区分）
     if (room.type === 'combat' && stageNum >= 2 && spawnQueue.length > 0) {
       const w2Rng = this.forkRng(`encounter_w2:${stageNum}:${room.key}`);
-      const w2Count = Math.max(3, Math.min(5, Math.round(spawnQueue.length * 0.6)));
+      const w2Count =
+        stageNum <= 4
+          ? Math.max(2, Math.min(4, Math.round(spawnQueue.length * 0.5)))
+          : Math.max(2, Math.min(3, Math.round(spawnQueue.length * 0.35)));
       const preferred = spawnQueue.filter((s) => s.id !== 'acolyte' && s.id !== 'drowned_acolyte');
       const pool = preferred.length > 0 ? preferred : spawnQueue;
       this.pendingWave2Queue = [];
       for (let i = 0; i < w2Count; i++) {
         const picked = pool[Math.floor(w2Rng.next() * pool.length)] ?? pool[0];
-        this.pendingWave2Queue.push({ id: picked.id, placement: picked.placement });
+        const forcedPlacement: PlacementKind =
+          stageNum === 5 ? 'flank' : stageNum === 6 ? 'edge' : picked.placement;
+        this.pendingWave2Queue.push({ id: picked.id, placement: forcedPlacement });
       }
       this.roomWave1Total = spawnQueue.length;
       this.roomWave2HpMult = encounter.hpMultiplier;
@@ -3904,7 +4060,7 @@ export class GameEngine {
     isElite: boolean,
     room: RoomData,
     rng: SeededRng = this.combatRng
-  ): void {
+  ): EnemyInstance {
     const cfg = ENEMY_CONFIGS[id];
     const stageNum = this.stage.stageNumber;
     // 无尽挑战规则：铁壁（生命 +25%）与无情（伤害 +20%），并对高层叠层设置安全上限防止 TTK/单发失控
@@ -3948,6 +4104,7 @@ export class GameEngine {
       this.pushCircleOutOfBox(enemy, enemy.radius, box);
     }
     this.enemies.push(enemy);
+    return enemy;
   }
 
   private checkPortalEntry(): void {
@@ -5811,6 +5968,9 @@ export class GameEngine {
       if (e.hitSquashTimer && e.hitSquashTimer > 0) {
         e.hitSquashTimer = Math.max(0, e.hitSquashTimer - dt);
       }
+      if (e.spawnFadeTimer && e.spawnFadeTimer > 0) {
+        e.spawnFadeTimer = Math.max(0, e.spawnFadeTimer - dt);
+      }
 
       // R8 EMP 瘫痪状态：停止移动、中断蓄力与光环
       if (e.paralyzeTimer && e.paralyzeTimer > 0) {
@@ -6557,7 +6717,11 @@ export class GameEngine {
           candle.hp = Math.max(0, candle.hp - e.damage * dt * 0.9);
           candle.flash = 0.1;
         }
-      } else if (dist < e.radius + this.player.radius - 3 && this.player.invulnTimer <= 0) {
+      } else if (
+        dist < e.radius + this.player.radius - 3 &&
+        this.player.invulnTimer <= 0 &&
+        !(e.spawnFadeTimer && e.spawnFadeTimer > 0)
+      ) {
         this.damagePlayer(e.damage, e.x, e.y);
       }
     }
@@ -8157,6 +8321,10 @@ export class GameEngine {
         (id) => id === 'star_coil_grid' || id === 'singularity_rail' || id === 'ninth_eye_protocol'
       ),
       endingsUnlocked: [...(this.metaSave.endingsUnlocked ?? [])],
+      canReforgeVow:
+        (this.phase === 'act1_clear' || this.phase === 'act2_clear') &&
+        this.actVowReforgedStage !== this.stage.stageNumber,
+      buildTags: this.computeBuildTags(),
       activeBoss: boss
         ? {
             name: bossTitle,
@@ -8462,31 +8630,158 @@ export class GameEngine {
       ctx.stroke();
       ctx.restore();
     }
-    // 7.55 R10 第 2 波增援地板召唤法阵前摇（琥珀/绯红双环脉冲）
+    // 7.55 R11 分层专属第 2 波增援地板预警（按当前层数差异化渲染，尊重 reduceFlash）
     if (this.wave2TelegraphTimer > 0 && this.wave2TelegraphSpots.length > 0) {
       const progress = 1 - Math.max(0, Math.min(1, this.wave2TelegraphTimer / 0.9));
       const reduceFlash = this.settings.reduceFlash;
       const pulse = reduceFlash ? 0.65 : 0.55 + 0.45 * Math.sin(nowSec * 14);
-      for (const spot of this.wave2TelegraphSpots) {
+      const stg = this.stage.stageNumber;
+      for (let si = 0; si < this.wave2TelegraphSpots.length; si++) {
+        const spot = this.wave2TelegraphSpots[si];
         const outerR = Math.max(18, spot.radius + 10);
         const innerR = outerR * (0.35 + 0.65 * progress);
         ctx.save();
-        ctx.globalAlpha = (reduceFlash ? 0.42 : 0.72) * pulse;
-        ctx.strokeStyle = '#ff9f43';
-        ctx.lineWidth = 2.4;
-        ctx.setLineDash([6, 4]);
-        ctx.beginPath();
-        ctx.arc(spot.x, spot.y, outerR, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.setLineDash([]);
-        ctx.strokeStyle = '#ef476f';
-        ctx.fillStyle = `rgba(239, 71, 111, ${(reduceFlash ? 0.12 : 0.22 * pulse).toFixed(3)})`;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(spot.x, spot.y, innerR, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+        if (stg === 2) {
+          // 第 2 层寒霜骨牢：青白冰晶双环
+          ctx.globalAlpha = (reduceFlash ? 0.42 : 0.75) * pulse;
+          ctx.strokeStyle = '#7bf5ff';
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          ctx.arc(spot.x, spot.y, outerR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.strokeStyle = '#d8f8ff';
+          ctx.fillStyle = `rgba(123, 245, 255, ${(reduceFlash ? 0.1 : 0.2 * pulse).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(spot.x, spot.y, innerR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (stg === 3) {
+          // 第 3 层深渊魔殿：暗绯祭印双环
+          ctx.globalAlpha = (reduceFlash ? 0.42 : 0.74) * pulse;
+          ctx.strokeStyle = '#c92a42';
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([7, 4]);
+          ctx.beginPath();
+          ctx.arc(spot.x, spot.y, outerR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.strokeStyle = '#ff6b81';
+          ctx.fillStyle = `rgba(176, 32, 56, ${(reduceFlash ? 0.12 : 0.24 * pulse).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(spot.x, spot.y, innerR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (stg === 4) {
+          // 第 4 层群星裂隙：紫金十字星轨折跃落点
+          ctx.globalAlpha = (reduceFlash ? 0.44 : 0.78) * pulse;
+          ctx.strokeStyle = '#d6b8ff';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.arc(spot.x, spot.y, outerR, nowSec * 2, nowSec * 2 + Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.strokeStyle = '#ffe066';
+          ctx.lineWidth = 2.2;
+          const arm = outerR * (0.65 + 0.35 * progress);
+          ctx.beginPath();
+          ctx.moveTo(spot.x - arm, spot.y);
+          ctx.lineTo(spot.x + arm, spot.y);
+          ctx.moveTo(spot.x, spot.y - arm);
+          ctx.lineTo(spot.x, spot.y + arm);
+          ctx.stroke();
+        } else if (stg === 5) {
+          // 第 5 层潮汐回廊：青蓝海潮涟漪预警
+          ctx.globalAlpha = (reduceFlash ? 0.42 : 0.74) * pulse;
+          ctx.strokeStyle = '#4dd0e1';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(spot.x, spot.y, outerR * (0.75 + 0.35 * progress), 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = '#a6f6ff';
+          ctx.fillStyle = `rgba(77, 208, 225, ${(reduceFlash ? 0.1 : 0.2 * pulse).toFixed(3)})`;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(spot.x, spot.y, innerR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (stg === 6) {
+          // 第 6 层沉眠之茧：琥珀茧丝网纹
+          ctx.globalAlpha = (reduceFlash ? 0.44 : 0.76) * pulse;
+          ctx.strokeStyle = '#f6c46d';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.arc(spot.x, spot.y, outerR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.strokeStyle = '#e2a856';
+          ctx.fillStyle = `rgba(226, 168, 86, ${(reduceFlash ? 0.1 : 0.2 * pulse).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(spot.x, spot.y, innerR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          for (let k = 0; k < 6; k++) {
+            const a = (Math.PI / 3) * k;
+            ctx.beginPath();
+            ctx.moveTo(spot.x, spot.y);
+            ctx.lineTo(spot.x + Math.cos(a) * outerR, spot.y + Math.sin(a) * outerR);
+            ctx.stroke();
+          }
+        } else if (stg === 7) {
+          // 第 7 层逆星观测穹顶：黄铜准星 + 可被石柱截断的校准细线
+          ctx.globalAlpha = (reduceFlash ? 0.44 : 0.76) * pulse;
+          ctx.strokeStyle = '#f6c46d';
+          ctx.lineWidth = 2.1;
+          ctx.beginPath();
+          ctx.arc(spot.x, spot.y, outerR, 0, Math.PI * 2);
+          ctx.stroke();
+          const aimAng = Math.atan2(this.player.y - spot.y, this.player.x - spot.x);
+          if (si < 2) {
+            const endPt = this.castPrismRay(spot.x, spot.y, aimAng, 780, room);
+            ctx.strokeStyle = reduceFlash ? 'rgba(246, 196, 109, 0.45)' : 'rgba(255, 209, 102, 0.72)';
+            ctx.lineWidth = 1.6;
+            ctx.setLineDash([7, 6]);
+            ctx.beginPath();
+            ctx.moveTo(spot.x, spot.y);
+            ctx.lineTo(endPt.x, endPt.y);
+            ctx.stroke();
+          }
+        } else if (stg === 8) {
+          // 第 8 层无瞳钟楼：鎏金铜钟纹双环
+          ctx.globalAlpha = (reduceFlash ? 0.44 : 0.78) * pulse;
+          ctx.strokeStyle = '#ffd166';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.arc(spot.x, spot.y, outerR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = '#d4a359';
+          ctx.fillStyle = `rgba(255, 209, 102, ${(reduceFlash ? 0.1 : 0.2 * pulse).toFixed(3)})`;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(spot.x, spot.y, innerR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          // 第 9 层梦魇核心及无尽层：紫金折影双环
+          ctx.globalAlpha = (reduceFlash ? 0.44 : 0.76) * pulse;
+          ctx.strokeStyle = '#c77dff';
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          ctx.arc(spot.x, spot.y, outerR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.strokeStyle = '#ffe066';
+          ctx.fillStyle = `rgba(199, 125, 255, ${(reduceFlash ? 0.12 : 0.22 * pulse).toFixed(3)})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(spot.x, spot.y, innerR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
         ctx.restore();
       }
     }
@@ -8822,6 +9117,21 @@ export class GameEngine {
         ? '#b8906e'
         : '#ffcf9e';
 
+      const isSpawnFading = Boolean(enemy.spawnFadeTimer && enemy.spawnFadeTimer > 0);
+      if (isSpawnFading) {
+        const fadeProg = 1 - Math.max(0, Math.min(1, (enemy.spawnFadeTimer ?? 0) / 0.6));
+        ctx.save();
+        ctx.globalAlpha = 0.25 + 0.75 * fadeProg;
+        // R11 第 9 层残影显形紫金微晕
+        ctx.strokeStyle = '#d6b8ff';
+        ctx.fillStyle = `rgba(255, 224, 102, ${((this.settings.reduceFlash ? 0.1 : 0.2) * (1 - fadeProg)).toFixed(3)})`;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(enemy.x, enemy.y, enemy.radius + 6 + (1 - fadeProg) * 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
       const entityAtlasDrawn =
         isEntityAtlasId(enemyAtlasKey) &&
         drawEntityAtlasFrame(
@@ -8853,6 +9163,10 @@ export class GameEngine {
           squashX,
           squashY
         );
+      }
+
+      if (isSpawnFading) {
+        ctx.restore();
       }
 
       // 黑铁盾骑、逆星铜卫与寒霜圣骸领主正面举盾弧光（绕背、穿透或等硬直/瘫痪期打满全额伤害！）

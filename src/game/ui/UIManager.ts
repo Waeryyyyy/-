@@ -92,6 +92,7 @@ export class UIManager {
   private activeLobbyModal: 'heroes' | 'altar' | 'archive' | null = null;
   private archiveTab: 'lore' | 'codex' | 'save' = 'lore';
   private archiveReturnToPause = false;
+  private latestHudSnapshot?: HudSnapshot;
   private altarTab: 'talents' | 'tech' = 'talents';
   private codexFilter: 'all' | ItemArchetype = 'all';
   private activeLobbySpotId: LobbySpotId | null = null;
@@ -514,6 +515,7 @@ export class UIManager {
   }
 
   public updateHud(s: HudSnapshot): void {
+    this.latestHudSnapshot = s;
     if (s.phase === 'lobby') {
       this.lobbyHudContainer.style.display = 'flex';
       this.hudContainer.style.display = 'none';
@@ -2212,15 +2214,84 @@ export class UIManager {
   }
 
   /** R3 第一幕终（击败第 3 层卡尔萨斯后）幕间结算弹窗 */
+  /** R11 渲染本局构筑标签微徽章行（适配竖屏与横屏自动换行） */
+  private renderBuildTagsHtml(hud?: HudSnapshot): string {
+    const tags = hud?.buildTags;
+    if (!tags || tags.length === 0) return '';
+    return `<div class="build-tags-row">${tags
+      .map(
+        (t) =>
+          `<span class="build-tag-pill" style="color:${t.color}; border-color:${t.color}66;">${t.label}</span>`
+      )
+      .join('')}</div>`;
+  }
+
+  /** R11 幕间「坚守领赏 / 温和代价重立誓约」区块 HTML */
+  private renderActVowBarHtml(hud?: HudSnapshot): string {
+    const vow = hud?.activeVow;
+    const curVowId: VowId = vow?.id ?? 'none';
+    const curCfg = VOW_CONFIGS[curVowId];
+    const canReforge = Boolean(hud?.canReforgeVow);
+    return `
+      <div class="act-vow-bar" id="act-vow-bar">
+        <div class="act-vow-bar-top">
+          <span>当前誓约：<strong style="color:${curCfg.color};">${curCfg.icon} ${curCfg.name}</strong></span>
+          ${
+            canReforge
+              ? `<button class="icon-btn" id="btn-act-reforge-vow" style="padding:4px 10px; font-size:11.5px; border-color:#f4c67a; color:#ffe066; font-weight:800;">⚖ 重立誓约 / 坚守领赏</button>`
+              : `<span style="font-size:11px; font-weight:800; color:#44f5ad;">✓ 本幕已定誓</span>`
+          }
+        </div>
+        <div class="act-vow-hint">下一幕可坚守原誓（赠 🪙10）或付出温和代价重立誓约</div>
+        <div class="act-vow-reforge-grid" id="act-vow-reforge-grid" style="display:none;">
+          ${VOW_IDS.map((vid) => {
+            const cfg = VOW_CONFIGS[vid];
+            const isCur = vid === curVowId;
+            const badgeHtml = isCur
+              ? `<span class="act-vow-reforge-badge" style="color:#44f5ad; border:1px solid #44f5ad66; background:rgba(6,214,160,0.12);">坚守 · 🪙+10</span>`
+              : `<span class="act-vow-reforge-badge" style="color:#ffb3be; border:1px solid #ef476f66; background:rgba(239,71,111,0.12);">改立 · HP-10% / 归位+8%</span>`;
+            return `
+              <button type="button" class="act-vow-reforge-card ${isCur ? 'is-current' : ''}" data-vow-id="${vid}" style="border-color:${cfg.color}77;">
+                <div class="act-vow-reforge-head">
+                  <span style="color:${cfg.color};">${cfg.icon} ${cfg.name}</span>
+                  ${badgeHtml}
+                </div>
+                <div class="act-vow-reforge-desc">${cfg.shortDesc}</div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  private bindActVowReforge(panel: HTMLElement, onRefreshed: (nextHud?: HudSnapshot) => void): void {
+    const toggleBtn = panel.querySelector<HTMLButtonElement>('#btn-act-reforge-vow');
+    const grid = panel.querySelector<HTMLElement>('#act-vow-reforge-grid');
+    if (!toggleBtn || !grid) return;
+    toggleBtn.addEventListener('click', () => {
+      grid.style.display = grid.style.display === 'none' ? 'grid' : 'none';
+    });
+    grid.querySelectorAll<HTMLButtonElement>('.act-vow-reforge-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        const vid = card.dataset.vowId as VowId | undefined;
+        if (!vid || !(vid in VOW_CONFIGS)) return;
+        this.engine.reforgeVowAtActClear(vid);
+        onRefreshed(this.latestHudSnapshot);
+      });
+    });
+  }
+
   private renderAct1ClearMenu(hud?: HudSnapshot): void {
     this.modalContainer.innerHTML = '';
     const panel = document.createElement('div');
     panel.className = 'pixel-panel';
     panel.style.maxWidth = '560px';
 
-    const alignmentPct = hud?.alignment?.pct ?? 0;
-    const alignmentName = hud?.alignment?.name ?? '星沉静夜';
-    const alignmentColor = hud?.alignment?.color ?? '#9fd4ff';
+    const activeHud = hud ?? this.latestHudSnapshot;
+    const alignmentPct = activeHud?.alignment?.pct ?? 0;
+    const alignmentName = activeHud?.alignment?.name ?? '星沉静夜';
+    const alignmentColor = activeHud?.alignment?.color ?? '#9fd4ff';
 
     panel.innerHTML = `
       <div class="panel-title" style="color:#e6c67c;">🕯️ ${ACT1_FINALE_INFO.title}</div>
@@ -2229,10 +2300,12 @@ export class UIManager {
         <div style="font-size:12px; font-weight:800; color:#d8a6ff; text-align:center;">—— 盲眼大主教 · 卡尔萨斯绝笔 ——</div>
         <div class="lore-quote" style="text-align:center; font-size:12.5px; line-height:1.65;">${ACT1_FINALE_INFO.quote}</div>
       </div>
+      ${this.renderBuildTagsHtml(activeHud)}
+      ${this.renderActVowBarHtml(activeHud)}
       <div class="summary-grid">
-        <div class="summary-item"><span>击杀魔物</span><span class="summary-value">${hud?.kills ?? 0}</span></div>
-        <div class="summary-item"><span>探索耗时</span><span class="summary-value">${this.formatTime(hud?.elapsedSeconds ?? 0)}</span></div>
-        <div class="summary-item"><span>当前等级</span><span class="summary-value">LV.${hud?.level ?? 1}</span></div>
+        <div class="summary-item"><span>击杀魔物</span><span class="summary-value">${activeHud?.kills ?? 0}</span></div>
+        <div class="summary-item"><span>探索耗时</span><span class="summary-value">${this.formatTime(activeHud?.elapsedSeconds ?? 0)}</span></div>
+        <div class="summary-item"><span>当前等级</span><span class="summary-value">LV.${activeHud?.level ?? 1}</span></div>
         <div class="summary-item"><span>群星降临度</span><span class="summary-value" style="color:${alignmentColor};">${alignmentPct}% · ${alignmentName}</span></div>
       </div>
       <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:4px;">
@@ -2241,6 +2314,7 @@ export class UIManager {
       </div>
     `;
 
+    this.bindActVowReforge(panel, (nextHud) => this.renderAct1ClearMenu(nextHud));
     panel.querySelector('#btn-act1-rift')!.addEventListener('click', () => {
       this.engine.continueIntoRift();
     });
@@ -2257,9 +2331,10 @@ export class UIManager {
     panel.className = 'pixel-panel';
     panel.style.maxWidth = '560px';
 
-    const alignmentPct = hud?.alignment?.pct ?? 0;
-    const alignmentName = hud?.alignment?.name ?? '星沉静夜';
-    const alignmentColor = hud?.alignment?.color ?? '#9fd4ff';
+    const activeHud = hud ?? this.latestHudSnapshot;
+    const alignmentPct = activeHud?.alignment?.pct ?? 0;
+    const alignmentName = activeHud?.alignment?.name ?? '星沉静夜';
+    const alignmentColor = activeHud?.alignment?.color ?? '#9fd4ff';
 
     panel.innerHTML = `
       <div class="panel-title" style="color:#f6c46d;">🦋 ${ACT2_FINALE_INFO.title}</div>
@@ -2268,10 +2343,12 @@ export class UIManager {
         <div style="font-size:12px; font-weight:800; color:#f6c46d; text-align:center;">—— 茧壳织梦者 · 玛拉余音 ——</div>
         <div class="lore-quote" style="text-align:center; font-size:12.5px; line-height:1.65;">${ACT2_FINALE_INFO.quote}</div>
       </div>
+      ${this.renderBuildTagsHtml(activeHud)}
+      ${this.renderActVowBarHtml(activeHud)}
       <div class="summary-grid">
-        <div class="summary-item"><span>击杀魔物</span><span class="summary-value">${hud?.kills ?? 0}</span></div>
-        <div class="summary-item"><span>探索耗时</span><span class="summary-value">${this.formatTime(hud?.elapsedSeconds ?? 0)}</span></div>
-        <div class="summary-item"><span>当前等级</span><span class="summary-value">LV.${hud?.level ?? 1}</span></div>
+        <div class="summary-item"><span>击杀魔物</span><span class="summary-value">${activeHud?.kills ?? 0}</span></div>
+        <div class="summary-item"><span>探索耗时</span><span class="summary-value">${this.formatTime(activeHud?.elapsedSeconds ?? 0)}</span></div>
+        <div class="summary-item"><span>当前等级</span><span class="summary-value">LV.${activeHud?.level ?? 1}</span></div>
         <div class="summary-item"><span>群星降临度</span><span class="summary-value" style="color:${alignmentColor};">${alignmentPct}% · ${alignmentName}</span></div>
       </div>
       <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:4px;">
@@ -2280,6 +2357,7 @@ export class UIManager {
       </div>
     `;
 
+    this.bindActVowReforge(panel, (nextHud) => this.renderAct2ClearMenu(nextHud));
     panel.querySelector('#btn-act2-act3')!.addEventListener('click', () => {
       this.engine.continueIntoAct3();
     });
@@ -2295,12 +2373,13 @@ export class UIManager {
     panel.className = 'pixel-panel';
     panel.style.maxWidth = '560px';
 
+    const activeHud = hud ?? this.latestHudSnapshot;
     const meta = this.engine.getMetaSave();
-    const ending = isVictory ? getEndingEpitaph(hud) : null;
-    const unlockedSet = new Set(meta.endingsUnlocked ?? hud?.endingsUnlocked ?? []);
-    const runSeed = hud?.runSeed || this.engine.getRunSeed();
-    const dailyTag = (hud?.isDailyRun ?? this.engine.getIsDailyRun()) ? ' · 今日挑战' : '';
-    const nextEndlessStage = (hud?.stageNumber ?? 9) + 1;
+    const ending = isVictory ? getEndingEpitaph(activeHud) : null;
+    const unlockedSet = new Set(meta.endingsUnlocked ?? activeHud?.endingsUnlocked ?? []);
+    const runSeed = activeHud?.runSeed || this.engine.getRunSeed();
+    const dailyTag = (activeHud?.isDailyRun ?? this.engine.getIsDailyRun()) ? ' · 今日挑战' : '';
+    const nextEndlessStage = (activeHud?.stageNumber ?? 9) + 1;
 
     const endingsLedgerHtml = isVictory
       ? `<div style="background:#11161d; border:1px solid #3c4654; padding:8px 10px; display:flex; flex-direction:column; gap:4px; font-size:11px;">
@@ -2328,11 +2407,12 @@ export class UIManager {
              </div>`
           : `<div class="panel-subtitle">战绩已写入永久档案，可返回营地的【星烬祭坛】强化基础属性！</div>`
       }
+      ${this.renderBuildTagsHtml(activeHud)}
       ${endingsLedgerHtml}
       <div class="summary-grid">
-        <div class="summary-item"><span>到达层数</span><span class="summary-value">第 ${hud?.stageNumber ?? 1} 层</span></div>
-        <div class="summary-item"><span>最终等级</span><span class="summary-value">LV.${hud?.level ?? 1}</span></div>
-        <div class="summary-item"><span>击杀魔物</span><span class="summary-value">${hud?.kills ?? 0}</span></div>
+        <div class="summary-item"><span>到达层数</span><span class="summary-value">第 ${activeHud?.stageNumber ?? 1} 层</span></div>
+        <div class="summary-item"><span>最终等级</span><span class="summary-value">LV.${activeHud?.level ?? 1}</span></div>
+        <div class="summary-item"><span>击杀魔物</span><span class="summary-value">${activeHud?.kills ?? 0}</span></div>
         <div class="summary-item"><span>当前魂晶</span><span class="summary-value">💎 ${meta.shards}</span></div>
       </div>
       <div style="display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; background:#141a21; border:1px solid #4a535e; padding:7px 12px; font-size:12px; color:#b8c0cc;">
@@ -2348,11 +2428,11 @@ export class UIManager {
     `;
 
     panel.querySelector('#btn-retry')!.addEventListener('click', () => {
-      if (hud?.isDailyRun) this.engine.startDailyChallenge();
+      if (activeHud?.isDailyRun) this.engine.startDailyChallenge();
       else this.openVowPickerModal();
     });
     panel.querySelector('#btn-replay-seed')!.addEventListener('click', () => {
-      this.engine.startNewGame(undefined, undefined, runSeed, Boolean(hud?.isDailyRun));
+      this.engine.startNewGame(undefined, undefined, runSeed, Boolean(activeHud?.isDailyRun));
     });
     panel.querySelector('#btn-copy-seed')!.addEventListener('click', () => {
       try {

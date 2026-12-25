@@ -483,6 +483,8 @@ export interface EnemyInstance {
   waveCooldown?: number;
   /** R8 逆星铜卫 EMP 瘫痪计时（秒） */
   paralyzeTimer?: number;
+  /** R11 第 9 层增援残影显形计时（秒，期间半透明且不造成接触伤害） */
+  spawnFadeTimer?: number;
   /** R9 索菲亚被动「三印追泪」运行期叠印计数（不落盘） */
   mageMarkCount?: number;
 }
@@ -707,6 +709,10 @@ export interface HudSnapshot {
   techItemCount?: number;
   hasTechSynergy?: boolean;
   endingsUnlocked?: string[];
+  /** R11 幕间是否可重立誓约或坚守领赏 */
+  canReforgeVow?: boolean;
+  /** R11 本局构筑标签（誓约 / 主投入流派 / 协同 / 被禁流派 / 观测站抉择） */
+  buildTags?: Array<{ label: string; color: string; kind: 'vow' | 'arch' | 'synergy' | 'ban' | 'obs' }>;
 }
 
 export type MetaTalentId = 'meta_hp' | 'meta_might' | 'meta_speed' | 'meta_xp' | 'meta_cat';
