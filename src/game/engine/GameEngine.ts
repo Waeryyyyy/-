@@ -1,4 +1,5 @@
 import { drawCatAtlasFrame, preloadCatAtlases } from '../assets/catAtlases';
+import { getHdProjectileImage } from '../assets/artPass1Assets';
 import { drawEntityAtlasFrame, isEntityAtlasId, preloadEntityAtlases } from '../assets/entityAtlases';
 import { preloadCampV4Assets } from '../assets/campV4Assets';
 import { drawCryptProp, getCryptFloorPattern, getCryptV4Image, getFilteredCanvas, preloadCryptV4Assets } from '../assets/cryptV4Assets';
@@ -9581,7 +9582,18 @@ export class GameEngine {
         ctx.restore();
       }
 
-      drawPixelSprite(ctx, p.spriteId, p.x, p.y, p.scale, false, false, p.angle);
+      const hdProj = getHdProjectileImage(p.spriteId);
+      if (hdProj) {
+        const sizeUnit = p.spriteId === 'proj_sword' ? 24 : p.spriteId === 'proj_dagger' ? 19 : 14;
+        const drawSize = sizeUnit * p.scale;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.drawImage(hdProj, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+        ctx.restore();
+      } else {
+        drawPixelSprite(ctx, p.spriteId, p.x, p.y, p.scale, false, false, p.angle);
+      }
 
       // 修饰层表层：烬火火边弧晕 & 连锁雷弧微电火花（确定性相位，零 Math.random）
       if (mods?.ember || mods?.chain) {

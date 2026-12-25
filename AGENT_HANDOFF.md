@@ -543,3 +543,13 @@ project/
   - 发现初始草案中索菲亚 `Lv.4` 双追泪（`0.65x×2`）单级暴涨 **`+22.9%`** 且 `Lv.0` 已达 `108.6 DPS`（高于脆皮琳）、琳单轨膨胀 **`1.59x`**、艾伦仅 `1.35x` 且 Boss 穿透无收益；
   - 调优后：艾伦 `+5%/级` + `Lv.4` 对 Boss/精英 **`+10%`**（单轨 **`1.38x`**）、琳 `+3.5%伤/+2.5%速/级` 且 `multishot` 多发单箭 **`×0.92`**（单轨 **`1.37x`**）、索菲亚 `+4.5%/级` + 三印追泪 **`0.45x → Lv.4 双枚各 0.38x`**（Lv.3→4 平滑至 **`+12.5%`**，单轨 **`1.33x`**），满局外双轨（淬火Lv5+武备Lv5）统一收敛在 **`1.76x ~ 1.84x`**（1 层 Boss TTK `8.1~9.7s`）。
 - **验收结果**：`tsc` 0 错误、`src/game/assets/*` 零变动、新增裸 `Math.random()` 为 `0`、`ctx.save`/`restore` 配对 `2/2`；`npm run build`（`index.js 584.02 kB` / `game-assets 2,677.15 kB`）、`npm run build:single`（`3,806.66 KB`）、`check_single_syntax.mjs` 通过；Playwright 实拍 `r115_altar_weapons_desktop.png` 与 `r115_altar_weapons_mobile.png`（零横向溢出，淬炼扣费 `120 → 100`，`0` 报错）。
+
+### Art Pass 1 高清美术升级：终幕 3 大 Boss + 3 核心弹体 + 3 武器图标（本地分支 `feat/art-pass1-hd-projectiles-and-bosses`，基于 `milestone-v1.0-gameplay-baseline` / `b0768bd`，待用户拍板合并推云，2026-12-25）
+- **准备与盘点**：重拉完整 `.agents/skills/nb3-pixel-character-craft`；盘点 `entityAtlases.ts` 发现初代 3 Boss 已有 `29~33 KB`，最单薄的其实是终幕 3 位压轴 Boss（`boss_august 12.3 KB` / `boss_chorus 10.8 KB` / `boss_mother 14.5 KB`）。
+- **独立质检（Gemini Neon 出图 + Antigravity 逐张审图）**：`art_pass1_assets.json` 全部 **9/9** 张 RGBA WebP 通过独立校验——四角 Alpha 严格 `[0,0,0,0]`、`whiteRim=0`、`magRim=0`、总原始 WebP **`143.18 KB`**（精确命中 `120~160 KB` 预算）。
+- **资产注入与接线**：
+  - [entityAtlases.ts](src/game/assets/entityAtlases.ts)：精确替换终幕 3 大 Boss 四帧高清图集（`576×144`，`boss_august 37.73 KB` / `boss_chorus 37.13 KB` / `boss_mother 35.21 KB`，其余 20 套未动）。
+  - 新增 [artPass1Assets.ts](src/game/assets/artPass1Assets.ts)（自动归入 `game-assets` 分块）：内联 3 个高清核心弹体（`128×128`：`proj_sword` `7.55 KB` / `proj_dagger` `4.51 KB` / `proj_tear` `5.81 KB`）与 3 把专属武器图标（`96×96`：`wep_knight_sword` `4.83 KB` / `wep_ranger_bow` `4.53 KB` / `wep_mage_tome` `5.88 KB`）。
+  - [GameEngine.ts](src/game/engine/GameEngine.ts)：玩家飞弹渲染优先绘高清弹体（保留手持实体长剑与未解码完兜底）。
+  - [UIManager.ts](src/game/ui/UIManager.ts)：祭坛「⚔ 英雄武备」左侧渲染 `48×48` 暗金框高清武器图标替换 Emoji。
+- **验收结果**：`npm run build`（`index.js 584.64 kB` / `game-assets 2,822.10 kB`）、`npm run build:single`（`3,948.79 KB`，稳控 `≤ 4.0 MB`）、`check_single_syntax.mjs` 通过；Playwright 实拍 `art1_altar_weapons_desktop.png`（3 张 `96×96` 图标全解码）、`art1_knight_sword_shot.png`、`art1_ranger_arrow_shot.png`、`art1_mage_tear_shot.png`（三英雄飞弹朝向与大小比例 100% 精准，**0 `pageerror` / 0 `console error`**）。

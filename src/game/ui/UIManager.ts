@@ -1,6 +1,7 @@
 import { createSpriteIconCanvas } from '../assets/pixelSprites';
 import { TECH_ACTIVE_BTN_URI, getTechItemIconUri } from '../assets/techV4Assets';
 import { ABYSS_V5_URIS } from '../assets/abyssV5Assets';
+import { getHeroWeaponIconUri } from '../assets/artPass1Assets';
 import {
   ARCHETYPE_META,
   getHeroWeaponUpgradeCost,
@@ -1653,12 +1654,16 @@ export class UIManager {
             ? 'color:#ffe066; border:1px solid #e6bc6a; background:rgba(230,188,106,0.16);'
             : 'color:#8591a0; border:1px solid #3c4654; background:rgba(20,26,33,0.7);';
 
+        const wepIconUri = getHeroWeaponIconUri(heroId);
         const row = document.createElement('div');
         row.style.cssText = `display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; background:#141a21; border:2px solid ${cfg.color}77; padding:10px 14px;`;
         row.innerHTML = `
-          <div style="flex:1; min-width:200px; display:flex; flex-direction:column; gap:5px;">
+          <div style="width:48px; height:48px; flex-shrink:0; display:flex; align-items:center; justify-content:center; background:#0d1118; border:1.5px solid ${cfg.color}88; border-radius:4px; box-shadow:inset 0 0 10px ${cfg.color}22;">
+            <img src="${wepIconUri}" alt="${cfg.weaponName}" draggable="false" style="width:42px; height:42px; image-rendering:pixelated; object-fit:contain;" />
+          </div>
+          <div style="flex:1; min-width:190px; display:flex; flex-direction:column; gap:5px;">
             <div style="font-size:15px; font-weight:900; color:${cfg.color};">
-              ${cfg.icon} ${cfg.weaponName}
+              ${cfg.weaponName}
               <span style="color:#c8d1dc; font-size:11.5px; font-weight:700; margin-left:4px;">(${cfg.heroName})</span>
               <span style="color:#e6bc6a; font-size:12px; margin-left:6px;">Lv.${lv}/${cfg.maxLevel}</span>
             </div>
