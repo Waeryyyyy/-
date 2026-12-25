@@ -175,7 +175,7 @@ export interface RoomEventChoice {
 }
 
 export interface RoomEventModalData {
-  roomType: 'altar' | 'cat_den' | 'shop' | 'observatory';
+  roomType: 'altar' | 'cat_den' | 'shop' | 'observatory' | 'shrine';
   title: string;
   subtitle: string;
   choices: RoomEventChoice[];

@@ -84,12 +84,13 @@ const bundled = esbuild.buildSync({
       console.log('  -> 第9层母神降临度反转窗口（中位构筑 1320 DPS）：');
       console.log(\`     低降临度 深眠(0.72x): \${(b9 / (1320 * 0.72)).toFixed(1)}s | 重击/蓄能破眠(1.35x): \${(b9 / (1320 * 1.35)).toFixed(1)}s | 高降临度 半醒(1.55x): \${(b9 / (1320 * 1.55)).toFixed(1)}s\`);
 
-      console.log('\\n=== [4] 全部 12 套手写遭遇配方 Threat Budget & 预估清房时长 ===');
+      console.log('\\n=== [4] 全部 12 套手写遭遇配方 Threat Budget & 预估清房时长（第 2~9 层按 2 波 ×1.6 折算）===');
       // 玩家在房间的有效 AoE/转火利用率约 0.52（走位躲弹 + 目标切换）
       const roomEfficiency = 0.52;
       for (const r of ENCOUNTER_RECIPES) {
         const s = r.minStage;
         const hpM = stageHpMultCapped(s);
+        const waveMult = s >= 2 ? 1.6 : 1.0;
         let totalHp = 0, totalThreat = 0, totalUnits = 0, totalXp = 0;
         for (const g of r.groups) {
           const c = ENEMY_CONFIGS[g.id];
@@ -98,10 +99,14 @@ const bundled = esbuild.buildSync({
           totalXp += c.xpValue * g.count;
           totalThreat += ((c.baseHp * hpM * 0.14 + c.damage * stageDmgMultCapped(s) * 1.8) * (UNIT_ROLE_MULT[g.id] || 1)) * g.count;
         }
-        const clearSec = totalHp / (medianDps[s - 1] * roomEfficiency);
-        const flag = clearSec > 38 ? ' [偏肉!]' : clearSec < 12 ? ' [偏脆!]' : ' [OK]';
+        const effUnits = Math.round(totalUnits * waveMult);
+        const effTotalHp = totalHp * waveMult;
+        const effThreat = totalThreat * waveMult;
+        const effXp = Math.round(totalXp * waveMult);
+        const clearSec = effTotalHp / (medianDps[s - 1] * roomEfficiency);
+        const flag = clearSec > 24 ? ' [偏肉!]' : clearSec < 8 ? ' [偏脆!]' : ' [OK]';
         console.log(
-          \`[S\${s}] \${r.id.padEnd(16)} | 怪数:\${String(totalUnits).padStart(2)} | 总HP:\${String(Math.round(totalHp)).padStart(5)} | 威胁值:\${totalThreat.toFixed(0).padStart(4)} | 经验:\${String(totalXp).padStart(3)} | 预估清房:\${clearSec.toFixed(1).padStart(4)}s\${flag}\`
+          \`[S\${s}] \${r.id.padEnd(16)} | 怪数:\${String(effUnits).padStart(2)} | 总HP:\${String(Math.round(effTotalHp)).padStart(5)} | 威胁值:\${effThreat.toFixed(0).padStart(4)} | 经验:\${String(effXp).padStart(3)} | 预估清房:\${clearSec.toFixed(1).padStart(4)}s\${flag}\`
         );
       }
 

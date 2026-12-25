@@ -501,3 +501,20 @@ project/
   - 暂停菜单暂未提供「圣物图鉴」快捷入口，局内查看 `.codex-banned-badge` 缺直达按钮；
   - 普通局誓约面板文案「今日星象」建议改为「本局星象」以区分每日挑战；
   - 竖屏 390px 下 `.vow-picker-footer` 换行后「取消返回」按钮靠左，可改为右对齐。
+
+### R10 节奏 × 小决定 × 跨幕视觉记忆点（本地分支 `feat/r10-waves-decisions-and-memories`，暂未合并/未推云，2026-12-25）
+- **双线分工**：Antigravity 撰写施工单 [R10_TASK_FOR_GEMINI.md](R10_TASK_FOR_GEMINI.md) 并通过 `cua-driver` 派发给 Gemini Neon；Gemini Neon 完成 5 个文件主体施工；Antigravity 完成全量 Code Review（抓出并修复 `advanceToNextStage` 覆盖第 4/7 层诗意横幅的真 Bug）、单测/数值/公平性回归、分块双构建及 Playwright 实拍验收。
+- **核心改动**：
+  - **第 2~9 层普通战斗房「2 波分批入场」**（[GameEngine.ts](src/game/engine/GameEngine.ts)、[balance-audit-r8.mjs](scripts/balance-audit-r8.mjs)）：保留第 1 波全部配方，剩余 `≤30%`（或空房）时触发 `0.9s` 琥珀/绯红双环召唤法阵前摇，随后生成 `clamp(round(w1*0.6), 3, 5)` 只增援怪（全走 `forkRng('encounter_w2:...')`）；`onRoomCleared` 补 `!hasPendingWave2()` 守卫防提前结算。审计脚本阈值调为 `8~24s`（第 2~9 层按 `×1.6` 折算，6 套主配方进入 `9.8~14.9s [OK]` 区间）。
+  - **非战斗房 3 个小决定**（[GameEngine.ts](src/game/engine/GameEngine.ts)、[types.ts](src/game/types.ts)）：
+    - **黑市限时 7 折**：首次入房激活当层 `60s` 7 折特惠（`getShopPrice()` 展示与扣款同源，写入 `runFlags`）；
+    - **圣泉神龛祷告与献祭**：新增 `shrine` 事件（免费回血 `35%` / 献 `12` 上限换 `1` 钥匙 + `15` 金币 / 随机献 1 件非 `cat_bond` 道具换 2 次升级三选一）；
+    - **幻梦猫窝「喵灵祝祷」**：新增第 4 选项「顺毛撸猫 3 秒」（本层猫扑 CD `-20%`、降临度 `-18%`、回血 `20`、`catPetCount += 1`），`getCatSkillMaxCd()` 统一实际 CD 与 HUD 显示。
+  - **跨幕视觉记忆点**（[GameEngine.ts](src/game/engine/GameEngine.ts)）：第 4 层「星海倒悬」（`3.2s` 紫金星点逆流升空）、第 7 层「万烛同熄」（`1.3s` 柔和熄烛压暗 + `1.9s` 淡黄铜复明）；Antigravity 修复 `triggerStageMemory()` 被后方 `triggerAlert()` 覆盖的 Bug，尊重 `reduceFlash`。
+  - **R9 实拍 3 处小修**（[UIManager.ts](src/game/ui/UIManager.ts)、[style.css](src/style.css)）：暂停菜单补「📖 圣物图鉴」快捷入口（关闭回暂停菜单，局内按每日/普通局自动区分「今日禁用 / 本局禁用」）；普通局星象文案改为「本局星象」；`390×844` 竖屏 `.vow-picker-footer .icon-btn` `margin-left: auto` 精确右对齐。
+  - `TEST_UNLOCK_ALL_TECH` 按用户指示**测试期保持 `true`**。
+- **验收结果**：
+  - `npx tsc --noEmit` 0 错误；新增裸 `Math.random()` 为 `0`；`ctx.save`/`restore` 配对 `2/2`
+  - `test_r1_save`（6/6）、`test_r25_rail_and_meta`、`test_r4_vows`、`test_r7_full`、`balance-sim`（`500/500`）、`balance-audit-r8`、`check-dungeon-fairness`（`1000/1000` / `1000/1000` / `10/10`）全部通过
+  - `npm run build`（`index.js 567.58 kB` / `vendor-pixi 543.31 kB` / `game-assets 2,677.15 kB`）、`npm run build:single`（`3,788.21 KB`）、`check_single_syntax.mjs` 通过
+  - Playwright 实拍（Edge Headless，**0 `pageerror` / 0 `console error`**）：`r10_pause_desktop.png`、`r10_pause_codex_banned.png`（实测 `🔮 秘法流派 本局禁用 已邂逅 0 / 6`、`← 返回暂停` 正常回退）、`r10_vow_mobile_390x844.png`（「本局星象」+ 取消按钮 `gapRight: 0`）。

@@ -246,7 +246,7 @@ export class GameEngine {
   private roomTransitionGrace = 0;
   private eventCooldown = 0;
   private enemyTrapTick = 0;
-  private activeEventType: 'altar' | 'cat_den' | 'shop' | 'observatory' | null = null;
+  private activeEventType: 'altar' | 'cat_den' | 'shop' | 'shrine' | 'observatory' | null = null;
   private bossEchoes: BossEchoId[] = [];
   private runEndedCommitted = false;
   private metaSave: MetaSaveData = loadMetaSave();
@@ -357,6 +357,18 @@ export class GameEngine {
   private observatorySpared: boolean | null = null;
   private observatoryEventDone = false;
   private static readonly COCOON_SEAL_TIME = 18;
+  // R10 第 2~9 层普通战斗房第 2 波增援、黑市限时 7 折、喵灵祝祷与跨幕视觉记忆点
+  private pendingWave2Queue: Array<{ id: EnemyId; placement: PlacementKind }> = [];
+  private roomWave1Total = 0;
+  private roomWave2HpMult = 1;
+  private roomWave2Spawned = false;
+  private wave2TelegraphTimer = 0;
+  private wave2TelegraphSpots: Array<{ id: EnemyId; x: number; y: number; radius: number }> = [];
+  private shopDiscountStage = 0;
+  private shopDiscountTimer = 0;
+  private catBlessingStage = 0;
+  private stageMemoryTimer = 0;
+  private stageMemoryKind: 'rift_stars' | 'belfry_blackout' | null = null;
 
   /** [PLACEHOLDER · 待试玩] 猫扑技能冷却（秒），假设：每间房可用 1 次左右 */
   private static readonly CAT_SKILL_COOLDOWN = 6;
@@ -932,12 +944,89 @@ export class GameEngine {
     this.executeCatPounce();
   }
 
+  // === R10 辅助方法：猫扑冷却、黑市限时 7 折、第 2 波增援与进层视觉记忆点 ===
+  private getCatSkillMaxCd(): number {
+    const u = this.player.upgrades;
+    const blessMult = this.catBlessingStage === this.stage.stageNumber ? 0.8 : 1;
+    const cdMult = Math.pow(0.7, u.overclock_core ?? 0) * this.getVowSkillCdMult() * blessMult;
+    return Math.max(1.2, GameEngine.CAT_SKILL_COOLDOWN * cdMult);
+  }
+
+  private isShopDiscountActive(): boolean {
+    return this.shopDiscountStage === this.stage.stageNumber && this.shopDiscountTimer > 0;
+  }
+
+  private getShopPrice(base: number): number {
+    return this.isShopDiscountActive() ? Math.round(base * 0.7) : base;
+  }
+
+  private resetWave2State(): void {
+    this.pendingWave2Queue = [];
+    this.roomWave1Total = 0;
+    this.roomWave2HpMult = 1;
+    this.roomWave2Spawned = false;
+    this.wave2TelegraphTimer = 0;
+    this.wave2TelegraphSpots = [];
+  }
+
+  private hasPendingWave2(): boolean {
+    return this.pendingWave2Queue.length > 0 || this.wave2TelegraphTimer > 0;
+  }
+
+  private triggerStageMemory(stageNumber: number): void {
+    if (stageNumber === 4) {
+      this.stageMemoryKind = 'rift_stars';
+      this.stageMemoryTimer = 3.2;
+      this.triggerAlert(`🌌 ${this.stage.stageName} —「群星不再悬挂于苍穹——它们正在你脚下苏醒。」`);
+    } else if (stageNumber === 7) {
+      this.stageMemoryKind = 'belfry_blackout';
+      this.stageMemoryTimer = 3.2;
+      this.triggerAlert(`⚙ ${this.stage.stageName} —「穹顶下所有蜡烛同时熄灭了三秒——钟表倒转了一格。」`);
+    }
+  }
+
+  private updateWave2Reinforcements(dt: number): void {
+    const room = this.getCurrentRoom();
+    if (room.cleared || room.type !== 'combat') return;
+
+    if (this.wave2TelegraphTimer > 0) {
+      this.wave2TelegraphTimer = Math.max(0, this.wave2TelegraphTimer - dt);
+      if (this.wave2TelegraphTimer === 0 && this.wave2TelegraphSpots.length > 0) {
+        const spawnRng = this.forkRng(
+          `encounter_w2_spawn:${this.stage.stageNumber}:${room.key}:${++this.rngCounters.combat}`
+        );
+        const spots = this.wave2TelegraphSpots;
+        this.wave2TelegraphSpots = [];
+        for (const spot of spots) {
+          this.spawnRoomEnemyAt(spot.id, spot.x, spot.y, this.roomWave2HpMult, false, room, spawnRng);
+          this.spawnParticles(spot.x, spot.y, '#ff9f43', 6, 110);
+        }
+        this.sound.playPortal();
+      }
+      return;
+    }
+
+    if (this.roomWave2Spawned || this.pendingWave2Queue.length === 0) return;
+    const threshold = Math.max(1, Math.floor(this.roomWave1Total * 0.3));
+    if (this.enemies.length <= threshold) {
+      this.roomWave2Spawned = true;
+      const posRng = this.forkRng(`encounter_w2_pos:${this.stage.stageNumber}:${room.key}`);
+      const queue = this.pendingWave2Queue;
+      this.pendingWave2Queue = [];
+      this.wave2TelegraphSpots = queue.map((entry) => {
+        const radius = ENEMY_CONFIGS[entry.id].radius;
+        const pos = this.findSpawnPosition(entry.placement, room, radius, posRng);
+        return { id: entry.id, x: pos.x, y: pos.y, radius };
+      });
+      this.wave2TelegraphTimer = 0.9;
+      this.triggerAlert('⚔ 增援来袭（第 2/2 波）');
+    }
+  }
+
   private executeCatPounce(): void {
     if (this.phase !== 'playing' || this.catSkillCd > 0) return;
     this.hitStopUntilMs = 0;
-    const u = this.player.upgrades;
-    const cdMult = Math.pow(0.7, u.overclock_core ?? 0) * this.getVowSkillCdMult();
-    this.catSkillCd = Math.max(1.2, GameEngine.CAT_SKILL_COOLDOWN * cdMult);
+    this.catSkillCd = this.getCatSkillMaxCd();
     this.player.catSkillCooldown = this.catSkillCd;
     this.vibrate(16);
 
@@ -1363,6 +1452,7 @@ export class GameEngine {
     this.trauma = 0;
     const hero = HERO_CONFIGS.find((h) => h.id === heroId) ?? HERO_CONFIGS[0];
     this.initNewRun(hero, catVariant, startStage, chosenVow, chosenObservatorySpared);
+    this.triggerStageMemory(startStage);
     this.setPhase('playing');
     this.tryOpenPendingLevelUps();
     this.saveCurrentRun();
@@ -1456,6 +1546,15 @@ export class GameEngine {
     this.cocoonHitCooldown = 0;
     this.observatorySpared = typeof flags.observatorySpared === 'boolean' ? flags.observatorySpared : null;
     this.observatoryEventDone = Boolean(flags.observatoryEventDone);
+    const rawShopStage = Number(flags.shopDiscountStage);
+    this.shopDiscountStage = Number.isFinite(rawShopStage) && rawShopStage > 0 ? Math.floor(rawShopStage) : 0;
+    const rawShopTimer = Number(flags.shopDiscountTimer);
+    this.shopDiscountTimer = Number.isFinite(rawShopTimer) && rawShopTimer > 0 ? rawShopTimer : 0;
+    const rawCatBlessStage = Number(flags.catBlessingStage);
+    this.catBlessingStage = Number.isFinite(rawCatBlessStage) && rawCatBlessStage > 0 ? Math.floor(rawCatBlessStage) : 0;
+    this.resetWave2State();
+    this.stageMemoryTimer = 0;
+    this.stageMemoryKind = null;
     this.isDailyRun = slot === 'daily' ? true : Boolean(saved.isDailyRun);
     this.hitStopUntilMs = 0;
     this.trauma = 0;
@@ -1711,7 +1810,10 @@ export class GameEngine {
         cocoonSealHp: Math.round(this.cocoonSealHp),
         cocoonSealMaxHp: this.cocoonSealMaxHp,
         ...(this.observatorySpared !== null ? { observatorySpared: this.observatorySpared } : {}),
-        observatoryEventDone: this.observatoryEventDone
+        observatoryEventDone: this.observatoryEventDone,
+        shopDiscountStage: this.shopDiscountStage,
+        shopDiscountTimer: Number(this.shopDiscountTimer.toFixed(2)),
+        catBlessingStage: this.catBlessingStage
       },
       enemies: this.enemies.slice(0, 120).map((e) => ({
         configId: e.configId,
@@ -2223,6 +2325,12 @@ export class GameEngine {
     this.techSystem.reset();
     this.eldritchSystem.resetRun();
     this.echoBellTimer = 0;
+    this.resetWave2State();
+    this.shopDiscountStage = 0;
+    this.shopDiscountTimer = 0;
+    this.catBlessingStage = 0;
+    this.stageMemoryTimer = 0;
+    this.stageMemoryKind = null;
     this.bossPhaseMap.clear();
     this.stageModifier = null;
     this.victoryAfterLevelUps = false;
@@ -2999,6 +3107,11 @@ export class GameEngine {
       if (this.heroNovaFx[i].timer <= 0) this.heroNovaFx.splice(i, 1);
     }
     if (this.echoBellTimer > 0) this.echoBellTimer = Math.max(0, this.echoBellTimer - dt);
+    if (this.shopDiscountTimer > 0) this.shopDiscountTimer = Math.max(0, this.shopDiscountTimer - dt);
+    if (this.stageMemoryTimer > 0) {
+      this.stageMemoryTimer = Math.max(0, this.stageMemoryTimer - dt);
+      if (this.stageMemoryTimer === 0) this.stageMemoryKind = null;
+    }
     if (this.roomCandle && this.roomCandle.flash > 0) {
       this.roomCandle.flash = Math.max(0, this.roomCandle.flash - dt);
     }
@@ -3031,6 +3144,7 @@ export class GameEngine {
     this.updateR8Effects(dt);
     this.updateOrbitBlades(dt);
     this.updateEnemies(dt);
+    this.updateWave2Reinforcements(dt);
     this.updateTraps(dt);
     this.updatePickups(dt);
     this.updateEffects(dt);
@@ -3439,6 +3553,9 @@ export class GameEngine {
     this.novas = [];
     this.particles = [];
     this.enemies = [];
+    this.resetWave2State();
+    this.stageMemoryTimer = 0;
+    this.stageMemoryKind = null;
 
     // 从对应入口进入新房间
     const entryOffset = 46;
@@ -3498,7 +3615,9 @@ export class GameEngine {
       this.triggerAlert('🌸 发现幻梦猫窝！这里满是粉色棉花糖和打盹的小猫~');
       this.sayCat('喵呜~回家啦!');
     } else if (nextRoom.type === 'shop' && firstVisit) {
-      this.triggerAlert('🪙 发现赎罪黑市！可用金币交换补给、钥匙或净化');
+      this.shopDiscountStage = this.stage.stageNumber;
+      this.shopDiscountTimer = 60;
+      this.triggerAlert('🪙 赎罪黑市限时 7 折开启（60 秒内购买有效）！');
       this.sayCat('喵~有亮晶晶的摊位!');
     } else if (nextRoom.type === 'secret' && firstVisit) {
       this.triggerAlert('👁 发现隐秘暗室！尘封的藏宝与古卷正等着你');
@@ -3680,11 +3799,28 @@ export class GameEngine {
       eliteIdx = eliteCandidates[Math.floor(encRng.next() * eliteCandidates.length)] ?? -1;
     }
 
+    this.resetWave2State();
     for (let i = 0; i < spawnQueue.length; i++) {
       const entry = spawnQueue[i];
       const radius = ENEMY_CONFIGS[entry.id].radius * (i === eliteIdx ? 1.3 : 1);
       const pos = this.findSpawnPosition(entry.placement, room, radius, encRng);
       this.spawnRoomEnemyAt(entry.id, pos.x, pos.y, encounter.hpMultiplier, i === eliteIdx, room, encRng);
+    }
+
+    // R10 第 2~9 层普通战斗房：准备第 2 波增援队列（约第 1 波的 60%，限 3~5 只，不额外刷精英）
+    if (room.type === 'combat' && stageNum >= 2 && spawnQueue.length > 0) {
+      const w2Rng = this.forkRng(`encounter_w2:${stageNum}:${room.key}`);
+      const w2Count = Math.max(3, Math.min(5, Math.round(spawnQueue.length * 0.6)));
+      const preferred = spawnQueue.filter((s) => s.id !== 'acolyte' && s.id !== 'drowned_acolyte');
+      const pool = preferred.length > 0 ? preferred : spawnQueue;
+      this.pendingWave2Queue = [];
+      for (let i = 0; i < w2Count; i++) {
+        const picked = pool[Math.floor(w2Rng.next() * pool.length)] ?? pool[0];
+        this.pendingWave2Queue.push({ id: picked.id, placement: picked.placement });
+      }
+      this.roomWave1Total = spawnQueue.length;
+      this.roomWave2HpMult = encounter.hpMultiplier;
+      this.roomWave2Spawned = false;
     }
 
     if (hasElite && eliteIdx >= 0) {
@@ -3918,13 +4054,20 @@ export class GameEngine {
       return;
     }
     if (room.eventUsed) return;
-    if (room.type !== 'altar' && room.type !== 'cat_den' && room.type !== 'shop') return;
+    if (room.type !== 'altar' && room.type !== 'cat_den' && room.type !== 'shop' && room.type !== 'shrine') return;
     if (Math.hypot(this.player.x, this.player.y) > 48) return;
 
     this.activeEventType = room.type;
     if (room.type === 'shop') {
       // 黑市改用局内金币消费（星烬魂晶只用于营地祭坛的永久强化）
       const gold = this.player.gold ?? 0;
+      const pRelic = this.getShopPrice(45);
+      const pHeal = this.getShopPrice(20);
+      const pKey = this.getShopPrice(18);
+      const pPurify = this.getShopPrice(45);
+      const pCatnip = this.getShopPrice(35);
+      const discountOn = this.isShopDiscountActive();
+      const discountTag = discountOn ? ` · 🔥 限时7折 · 剩余 ${Math.ceil(this.shopDiscountTimer)}s` : '';
       const curseIds = UPGRADE_ITEM_IDS.filter(
         (id) => UPGRADE_ITEM_CONFIGS[id].category === 'curse' && (this.player.upgrades[id] ?? 0) > 0
       );
@@ -3932,45 +4075,45 @@ export class GameEngine {
         {
           id: 'shop_relic',
           title: '购买古旧圣物箱',
-          badge: '🪙 45 金币',
+          badge: `🪙 ${pRelic} 金币`,
           badgeColor: '#ffd166',
           description: '立刻开启一次升级三选一突破机会！',
-          disabled: gold < 45
+          disabled: gold < pRelic
         },
         {
           id: 'shop_heal',
           title: '赎罪热汤与烤肉',
-          badge: '🪙 20 金币',
+          badge: `🪙 ${pHeal} 金币`,
           badgeColor: '#44f5ad',
           description: '立刻回复 50% 最大生命值。',
-          disabled: gold < 20
+          disabled: gold < pHeal
         },
         {
           id: 'shop_key',
           title: '锈蚀铁钥匙',
-          badge: '🪙 18 金币',
+          badge: `🪙 ${pKey} 金币`,
           badgeColor: '#aab8d4',
           description: '获得 1 把钥匙，用于打开上锁的宝箱房。',
-          disabled: gold < 18
+          disabled: gold < pKey
         },
         {
           id: 'shop_purify',
           title: '银水净化（移除诅咒）',
-          badge: '🪙 45 金币',
+          badge: `🪙 ${pPurify} 金币`,
           badgeColor: '#7bf5ff',
           description:
             curseIds.length > 0
               ? `随机移除 1 层双刃剑诅咒（如【${UPGRADE_ITEM_CONFIGS[curseIds[0]].name}】）并回复 25 生命！`
               : '当前未携带任何双刃剑诅咒。',
-          disabled: gold < 45 || curseIds.length === 0
+          disabled: gold < pPurify || curseIds.length === 0
         },
         {
           id: 'shop_catnip',
           title: '幻梦猫薄荷护符',
-          badge: '🪙 35 金币',
+          badge: `🪙 ${pCatnip} 金币`,
           badgeColor: '#ff94ad',
           description: '狸花猫伙伴立刻获得【狸花猫特训 +1】！',
-          disabled: gold < 35 || this.player.upgrades.cat_bond >= UPGRADE_ITEM_CONFIGS.cat_bond.maxLevel
+          disabled: gold < pCatnip || this.player.upgrades.cat_bond >= UPGRADE_ITEM_CONFIGS.cat_bond.maxLevel
         },
         {
           id: 'leave',
@@ -3983,8 +4126,59 @@ export class GameEngine {
       this.setPhase('event');
       this.callbacks.onRoomEvent({
         roomType: 'shop',
-        title: `🪙 赎罪黑市 · 流浪猫商（当前 🪙${gold}）`,
+        title: `🪙 赎罪黑市 · 流浪猫商（当前 🪙${gold}${discountTag}）`,
         subtitle: '“在群星落下之前，只有温暖的汤和晶莹的碎石最实在，喵。”',
+        choices
+      });
+      return;
+    }
+    if (room.type === 'shrine') {
+      const canTradeMaxHp = this.player.maxHp >= 45;
+      const eligibleReforgeIds = UPGRADE_ITEM_IDS.filter(
+        (id) => id !== 'cat_bond' && (this.player.upgrades[id] ?? 0) > 0
+      );
+      const choices: RoomEventChoice[] = [
+        {
+          id: 'shrine_heal',
+          title: '饮下圣泉清露',
+          badge: '免费回复 35% HP',
+          badgeColor: '#44f5ad',
+          description: `立刻免费回复 ${Math.round(this.player.maxHp * 0.35)} 点生命值，稳妥续航。`
+        },
+        {
+          id: 'shrine_key',
+          title: '以血换钥（泉底暗匣）',
+          badge: '上限 -12 HP',
+          badgeColor: '#ffd166',
+          description: canTradeMaxHp
+            ? '献祭 12 点最大生命上限，立刻获得 🔑 1 把钥匙与 🪙 15 金币！'
+            : '当前最大生命上限不足（需至少 45 点）。',
+          disabled: !canTradeMaxHp
+        },
+        {
+          id: 'shrine_reforge',
+          title: '圣泉重铸（献祭旧物）',
+          badge: '换取 2 次升级',
+          badgeColor: '#7bf5ff',
+          description:
+            eligibleReforgeIds.length > 0
+              ? '随机献祭 1 层已拥有道具（不触碰猫猫特训），立刻换取 2 次升级三选一！'
+              : '当前尚未拥有可重铸的非猫猫特训道具。',
+          disabled: eligibleReforgeIds.length === 0
+        },
+        {
+          id: 'leave',
+          title: '暂不献祭，留待稍后',
+          badge: '安全离开',
+          badgeColor: '#9e95b5',
+          description: '不消耗圣泉机会，稍后可再次回到神龛中央。'
+        }
+      ];
+      this.setPhase('event');
+      this.callbacks.onRoomEvent({
+        roomType: 'shrine',
+        title: '⛲ 圣泉神龛 · 抉择之泉',
+        subtitle: '泉水映出你肩上的伤痕与行囊里的圣物：“你可以安稳饮水，也可以用一点代价换取更深的锋芒。”',
         choices
       });
       return;
@@ -4047,6 +4241,13 @@ export class GameEngine {
           badge: '永久魂晶',
           badgeColor: '#7bf5ff',
           description: '立即获得 💎 15 星烬魂晶（直接存入永久档案）并提升移速！'
+        },
+        {
+          id: 'cat_bless',
+          title: '顺毛撸猫 3 秒 · 喵灵祝祷',
+          badge: '本层猫扑 CD -20%',
+          badgeColor: '#ff94ad',
+          description: '回复 20 点生命，本层猫扑冷却缩减 20%，并计入撸猫亲密度！'
         }
       ];
       this.setPhase('event');
@@ -4139,14 +4340,73 @@ export class GameEngine {
         saveMetaData(this.metaSave);
         this.sayCat('呼噜呼噜~好暖和!');
         this.callbacks.onChestOpened('猫窝小憩：获得 💎 15 星烬魂晶，移动速度提升！');
+      } else if (choiceId === 'cat_bless') {
+        this.catBlessingStage = this.stage.stageNumber;
+        const healAmt = this.applyVowHeal(20);
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
+        this.metaSave.catPetCount = (this.metaSave.catPetCount ?? 0) + 1;
+        saveMetaData(this.metaSave);
+        if (this.metaSave.catPetCount >= 5) {
+          this.unlockLorePage('page_11');
+        }
+        this.sayCat('呼噜呼噜~本层全力出击!');
+        this.spawnFloatingText(this.player.x, this.player.y - 26, `+${healAmt} HP · 猫扑CD-20%`, '#ff94ad', 1.15);
+        this.callbacks.onChestOpened(`喵灵祝祷：回复 ${healAmt} 生命，本层猫扑冷却 -20%！`);
       }
+      this.setPhase('playing');
+    } else if (this.activeEventType === 'shrine') {
+      room.eventUsed = true;
+      this.activeEventType = null;
+      this.sound.playChest();
+      if (choiceId === 'shrine_heal') {
+        const healAmt = this.applyVowHeal(Math.round(this.player.maxHp * 0.35));
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
+        this.spawnFloatingText(this.player.x, this.player.y - 26, `+${healAmt} HP`, '#44f5ad', 1.2);
+        this.callbacks.onChestOpened(`圣泉饮露：免费回复 ${healAmt} 点生命！`);
+      } else if (choiceId === 'shrine_key' && this.player.maxHp >= 45) {
+        this.player.maxHp = Math.max(25, this.player.maxHp - 12);
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp);
+        this.player.keys = (this.player.keys ?? 0) + 1;
+        this.player.gold = (this.player.gold ?? 0) + 15;
+        this.spawnFloatingText(this.player.x, this.player.y - 28, '上限-12 · 🔑+1 🪙+15', '#ffd166', 1.15);
+        this.callbacks.onChestOpened('以血换钥：献祭 12 点最大生命上限，获得 1 把钥匙与 15 金币！');
+      } else if (choiceId === 'shrine_reforge') {
+        const eligibleIds = UPGRADE_ITEM_IDS.filter(
+          (id) => id !== 'cat_bond' && (this.player.upgrades[id] ?? 0) > 0
+        );
+        if (eligibleIds.length > 0) {
+          const shrineRng = this.forkRng(
+            `event:shrine:${this.stage.stageNumber}:${room.key}:${++this.rngCounters.event}`
+          );
+          const targetId = eligibleIds[Math.floor(shrineRng.next() * eligibleIds.length)];
+          this.player.upgrades[targetId] -= 1;
+          this.checkSynergies();
+          this.player.pendingLevelUps = (this.player.pendingLevelUps ?? 0) + 1;
+          this.callbacks.onChestOpened(
+            `圣泉重铸：献祭 1 层【${UPGRADE_ITEM_CONFIGS[targetId].name}】，获得 2 次升级三选一！`
+          );
+          this.sound.playLevelUp();
+          const choices = this.generateUpgradeOptions();
+          this.currentLevelChoices = choices;
+          this.setPhase('levelup');
+          this.callbacks.onLevelUpChoices(choices);
+          this.saveCurrentRun();
+          return;
+        }
+      }
+      this.emitHud();
       this.setPhase('playing');
     } else if (this.activeEventType === 'shop') {
       room.eventUsed = true;
       this.activeEventType = null;
       this.sound.playChest();
-      if (choiceId === 'shop_relic' && (this.player.gold ?? 0) >= 45) {
-        this.player.gold = (this.player.gold ?? 0) - 45;
+      const pRelic = this.getShopPrice(45);
+      const pHeal = this.getShopPrice(20);
+      const pKey = this.getShopPrice(18);
+      const pPurify = this.getShopPrice(45);
+      const pCatnip = this.getShopPrice(35);
+      if (choiceId === 'shop_relic' && (this.player.gold ?? 0) >= pRelic) {
+        this.player.gold = (this.player.gold ?? 0) - pRelic;
         this.sound.playGem();
         const choices = this.generateUpgradeOptions();
         this.currentLevelChoices = choices;
@@ -4154,22 +4414,22 @@ export class GameEngine {
         this.callbacks.onLevelUpChoices(choices);
         this.saveCurrentRun();
         return;
-      } else if (choiceId === 'shop_heal' && (this.player.gold ?? 0) >= 20) {
-        this.player.gold = (this.player.gold ?? 0) - 20;
+      } else if (choiceId === 'shop_heal' && (this.player.gold ?? 0) >= pHeal) {
+        this.player.gold = (this.player.gold ?? 0) - pHeal;
         const healAmt = Math.round(this.player.maxHp * 0.5);
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
         this.spawnFloatingText(this.player.x, this.player.y - 26, `+${healAmt} HP`, '#44f5ad', 1.2);
         this.callbacks.onChestOpened(`购买热汤：回复 ${healAmt} 点生命！`);
-      } else if (choiceId === 'shop_key' && (this.player.gold ?? 0) >= 18) {
-        this.player.gold = (this.player.gold ?? 0) - 18;
+      } else if (choiceId === 'shop_key' && (this.player.gold ?? 0) >= pKey) {
+        this.player.gold = (this.player.gold ?? 0) - pKey;
         this.player.keys = (this.player.keys ?? 0) + 1;
         this.callbacks.onChestOpened('买了 1 把钥匙：可以打开上锁的宝箱房了');
-      } else if (choiceId === 'shop_purify' && (this.player.gold ?? 0) >= 45) {
+      } else if (choiceId === 'shop_purify' && (this.player.gold ?? 0) >= pPurify) {
         const curseIds = UPGRADE_ITEM_IDS.filter(
           (id) => UPGRADE_ITEM_CONFIGS[id].category === 'curse' && (this.player.upgrades[id] ?? 0) > 0
         );
         if (curseIds.length > 0) {
-          this.player.gold = (this.player.gold ?? 0) - 45;
+          this.player.gold = (this.player.gold ?? 0) - pPurify;
           const shopRng = this.forkRng(
             `event:shop:${this.stage.stageNumber}:${room.key}:${++this.rngCounters.event}`
           );
@@ -4179,8 +4439,8 @@ export class GameEngine {
           this.checkSynergies();
           this.callbacks.onChestOpened(`赎罪净化：移除了 1 层【${UPGRADE_ITEM_CONFIGS[targetId].name}】并回复 25 生命！`);
         }
-      } else if (choiceId === 'shop_catnip' && (this.player.gold ?? 0) >= 35) {
-        this.player.gold = (this.player.gold ?? 0) - 35;
+      } else if (choiceId === 'shop_catnip' && (this.player.gold ?? 0) >= pCatnip) {
+        this.player.gold = (this.player.gold ?? 0) - pCatnip;
         if (this.player.upgrades.cat_bond < UPGRADE_ITEM_CONFIGS.cat_bond.maxLevel) {
           this.player.upgrades.cat_bond += 1;
           this.applyItemUpgradeEffects('cat_bond');
@@ -4248,6 +4508,9 @@ export class GameEngine {
     this.cocoonSealTimer = 0;
     this.cocoonSealHp = 0;
     this.cocoonHitCooldown = 0;
+    this.resetWave2State();
+    this.shopDiscountStage = 0;
+    this.shopDiscountTimer = 0;
     this.stage = generateStage(nextNum, this.runSeed);
     this.sound.playPortal();
     this.enemies = [];
@@ -4303,6 +4566,7 @@ export class GameEngine {
     } else {
       this.triggerAlert(`🏰 进入 ${this.stage.stageName} — ${getStageEpitaph(this.stage.stageNumber)}（回复 25 生命）`);
     }
+    this.triggerStageMemory(nextNum);
     this.sayCat(`喵~到达第${nextNum}层!`);
     this.saveCurrentRun();
     this.emitHud();
@@ -6699,9 +6963,9 @@ export class GameEngine {
       this.spawnPickup('xp_small', enemy.x, enemy.y, enemy.xpValue);
     }
 
-    // 检查当前房间是否全部清空
+    // 检查当前房间是否全部清空（若有待刷的第 2 波增援则暂不判清房）
     const room = this.getCurrentRoom();
-    if (!room.cleared && this.enemies.length === 0) {
+    if (!room.cleared && this.enemies.length === 0 && !this.hasPendingWave2()) {
       this.onRoomCleared(room);
     }
   }
@@ -7830,10 +8094,7 @@ export class GameEngine {
       catSkill: {
         name: '猫扑',
         cooldown: this.catSkillCd,
-        maxCooldown: Math.max(
-          1.2,
-          GameEngine.CAT_SKILL_COOLDOWN * Math.pow(0.7, this.player.upgrades.overclock_core ?? 0) * this.getVowSkillCdMult()
-        )
+        maxCooldown: this.getCatSkillMaxCd()
       },
       techSkill: {
         active: TechSystem.hasAnyTechRelic(this.player.upgrades),
@@ -8200,6 +8461,34 @@ export class GameEngine {
       ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
+    }
+    // 7.55 R10 第 2 波增援地板召唤法阵前摇（琥珀/绯红双环脉冲）
+    if (this.wave2TelegraphTimer > 0 && this.wave2TelegraphSpots.length > 0) {
+      const progress = 1 - Math.max(0, Math.min(1, this.wave2TelegraphTimer / 0.9));
+      const reduceFlash = this.settings.reduceFlash;
+      const pulse = reduceFlash ? 0.65 : 0.55 + 0.45 * Math.sin(nowSec * 14);
+      for (const spot of this.wave2TelegraphSpots) {
+        const outerR = Math.max(18, spot.radius + 10);
+        const innerR = outerR * (0.35 + 0.65 * progress);
+        ctx.save();
+        ctx.globalAlpha = (reduceFlash ? 0.42 : 0.72) * pulse;
+        ctx.strokeStyle = '#ff9f43';
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.arc(spot.x, spot.y, outerR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.setLineDash([]);
+        ctx.strokeStyle = '#ef476f';
+        ctx.fillStyle = `rgba(239, 71, 111, ${(reduceFlash ? 0.12 : 0.22 * pulse).toFixed(3)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(spot.x, spot.y, innerR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
     }
     // 7.6 禁械科技底层：奇点引力锚、黄铜电弧信标塔、高压电弧链与 EMP 环
     this.techSystem.renderBackLayer(ctx, this.player.x, this.player.y, nowSec);
@@ -9249,6 +9538,62 @@ export class GameEngine {
         isCatDen ? '148, 66, 104' : '8, 12, 17',
         isCatDen ? 0.28 : 0.42
       );
+    }
+
+    // 15.5 R10 跨幕视觉记忆点（第 4 层星渊帷幕 / 第 7 层钟楼熄烛）
+    if (this.stageMemoryTimer > 0 && this.stageMemoryKind) {
+      const total = 3.2;
+      const elapsed = total - this.stageMemoryTimer;
+      const progress = Math.max(0, Math.min(1, elapsed / total));
+      const reduceFlash = this.settings.reduceFlash;
+      ctx.save();
+      if (this.stageMemoryKind === 'rift_stars') {
+        const fade = Math.sin(progress * Math.PI);
+        const veilAlpha = (reduceFlash ? 0.14 : 0.24) * fade;
+        const grad = ctx.createLinearGradient(0, 0, 0, this.viewH);
+        grad.addColorStop(0, `rgba(43, 22, 68, ${veilAlpha.toFixed(3)})`);
+        grad.addColorStop(1, `rgba(110, 71, 28, ${(veilAlpha * 0.85).toFixed(3)})`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, this.viewW, this.viewH);
+
+        const starCount = 28;
+        for (let i = 0; i < starCount; i++) {
+          const rx = ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1;
+          const ry0 = ((Math.sin(i * 78.233 + 1.7) * 19341.123) % 1 + 1) % 1;
+          const sx = rx * this.viewW;
+          const sy = ((ry0 - progress * 0.24) % 1 + 1) % 1 * this.viewH;
+          const r = 1.4 + (i % 3) * 0.8;
+          const twinkle = reduceFlash ? 0.7 : 0.55 + 0.45 * Math.sin(elapsed * 5 + i * 1.9);
+          ctx.globalAlpha = fade * twinkle * (reduceFlash ? 0.55 : 0.85);
+          ctx.fillStyle = i % 2 === 0 ? '#ffe066' : '#d6b8ff';
+          ctx.beginPath();
+          ctx.arc(sx, sy, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (this.stageMemoryKind === 'belfry_blackout') {
+        if (elapsed <= 1.3) {
+          const p = elapsed / 1.3;
+          const dimAlpha = (reduceFlash ? 0.28 : 0.54) * Math.sin(p * Math.PI);
+          ctx.fillStyle = `rgba(6, 7, 14, ${dimAlpha.toFixed(3)})`;
+          ctx.fillRect(0, 0, this.viewW, this.viewH);
+        } else {
+          const p = (elapsed - 1.3) / (total - 1.3);
+          const glowAlpha = (reduceFlash ? 0.14 : 0.24) * Math.sin(p * Math.PI);
+          const grad = ctx.createRadialGradient(
+            this.viewW * 0.5,
+            this.viewH * 0.45,
+            24,
+            this.viewW * 0.5,
+            this.viewH * 0.45,
+            Math.max(this.viewW, this.viewH) * 0.65
+          );
+          grad.addColorStop(0, `rgba(255, 218, 128, ${glowAlpha.toFixed(3)})`);
+          grad.addColorStop(1, 'rgba(255, 190, 92, 0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, this.viewW, this.viewH);
+        }
+      }
+      ctx.restore();
     }
 
     // 16. 桌面鼠标准星

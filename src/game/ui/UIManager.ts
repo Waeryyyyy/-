@@ -91,6 +91,7 @@ export class UIManager {
   private confirmResetPending = false;
   private activeLobbyModal: 'heroes' | 'altar' | 'archive' | null = null;
   private archiveTab: 'lore' | 'codex' | 'save' = 'lore';
+  private archiveReturnToPause = false;
   private altarTab: 'talents' | 'tech' = 'talents';
   private codexFilter: 'all' | ItemArchetype = 'all';
   private activeLobbySpotId: LobbySpotId | null = null;
@@ -854,7 +855,7 @@ export class UIManager {
       ${
         banMeta
           ? `<div class="vow-starsign-banner" style="border-color:${banMeta.color}66;">
-               <span style="color:#ffe066;">✦ 今日星象：</span>
+               <span style="color:#ffe066;">✦ 本局星象：</span>
                <span class="vow-starsign-pill" style="color:${banMeta.color}; border-color:${banMeta.color};">【${banMeta.icon} ${banMeta.name}】</span>
                <span>隐入长夜 — 本局不再刷出该流派强化</span>
              </div>`
@@ -1102,6 +1103,7 @@ export class UIManager {
 
   public openLobbyModal(kind: 'heroes' | 'altar' | 'archive'): void {
     this.activeLobbyModal = kind;
+    this.archiveReturnToPause = false;
     this.confirmResetPending = false;
     this.engine.setLobbyModalOpen(true);
     this.modalContainer.style.display = 'flex';
@@ -1204,7 +1206,7 @@ export class UIManager {
       </div>
       <div id="archive-body" class="archive-body"></div>
       <div style="display:flex; justify-content:flex-end;">
-        <button class="primary-btn" id="btn-close-archive">← 返回营地</button>
+        <button class="primary-btn" id="btn-close-archive">${this.archiveReturnToPause ? '← 返回暂停' : '← 返回营地'}</button>
       </div>
     `;
 
@@ -1398,7 +1400,8 @@ export class UIManager {
         if (idsInArch.length === 0) continue;
         const meta = ARCHETYPE_META[arch];
         const foundCount = idsInArch.filter((id) => discoveredSet.has(id)).length;
-        const bannedTag = activeBannedArch === arch ? '<span class="codex-banned-badge">今日禁用</span>' : '';
+        const banLabel = this.engine.getIsDailyRun() ? '今日禁用' : '本局禁用';
+        const bannedTag = activeBannedArch === arch ? `<span class="codex-banned-badge">${banLabel}</span>` : '';
 
         const grpHead = document.createElement('div');
         grpHead.className = 'codex-archetype-header';
@@ -1540,7 +1543,14 @@ export class UIManager {
       });
     }
 
-    panel.querySelector('#btn-close-archive')!.addEventListener('click', () => this.closeLobbyModal());
+    panel.querySelector('#btn-close-archive')!.addEventListener('click', () => {
+      if (this.archiveReturnToPause) {
+        this.archiveReturnToPause = false;
+        this.renderPauseMenu();
+      } else {
+        this.closeLobbyModal();
+      }
+    });
     this.modalContainer.appendChild(panel);
   }
 
@@ -1866,6 +1876,7 @@ export class UIManager {
       ${KEY_HELP_HTML}
       <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
         <button class="primary-btn" id="btn-resume">▶ 继续冒险</button>
+        <button class="icon-btn" id="btn-pause-codex" style="padding:10px 16px; font-size:14px;">📖 圣物图鉴</button>
         <button class="icon-btn btn-arcane" id="btn-pause-settings" style="padding:10px 16px; font-size:14px;">⚙ 设置</button>
         <button class="icon-btn btn-verdant" id="btn-pause-save" style="padding:10px 16px; font-size:14px;">💾 立即存档</button>
         <button class="icon-btn" id="btn-restart" style="padding:10px 16px; font-size:14px;">🏕 保存回营地</button>
@@ -1873,6 +1884,11 @@ export class UIManager {
     `;
 
     panel.querySelector('#btn-resume')!.addEventListener('click', () => this.engine.togglePause());
+    panel.querySelector('#btn-pause-codex')!.addEventListener('click', () => {
+      this.archiveReturnToPause = true;
+      this.archiveTab = 'codex';
+      this.renderArchiveModal();
+    });
     panel.querySelector('#btn-pause-settings')!.addEventListener('click', () => {
       this.openSettingsModal('display', false, true);
     });

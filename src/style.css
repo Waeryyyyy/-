@@ -2200,6 +2200,10 @@ body {
   margin-top: 4px;
 }
 
+.vow-picker-footer .icon-btn {
+  margin-left: auto;
+}
+
 .codex-banned-badge {
   display: inline-block;
   padding: 1px 6px;
