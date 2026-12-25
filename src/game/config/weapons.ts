@@ -914,3 +914,66 @@ export function getTechMetaMult(metaLevel: number): number {
   const lv = Number.isFinite(metaLevel) ? Math.max(0, Math.min(3, Math.floor(metaLevel))) : 0;
   return 1 + lv * 0.1;
 }
+
+export type HeroWeaponId = 'knight' | 'ranger' | 'mage';
+
+export interface HeroWeaponMetaConfig {
+  heroId: HeroWeaponId;
+  heroName: string;
+  weaponName: string;
+  icon: string;
+  color: string;
+  maxLevel: number;
+  perLevelDesc: string;
+  milestoneLv2: string;
+  milestoneLv4: string;
+}
+
+export const HERO_WEAPON_META_IDS: HeroWeaponId[] = ['knight', 'ranger', 'mage'];
+
+/**
+ * R11.5 魂晶祭坛「英雄武备」局外武器强化配置（Lv.0~5，含 Lv.2 / Lv.4 质变里程碑）
+ */
+export const HERO_WEAPON_META_CONFIGS: Record<HeroWeaponId, HeroWeaponMetaConfig> = {
+  knight: {
+    heroId: 'knight',
+    heroName: '断誓守夜人 · 艾伦',
+    weaponName: '断誓圣剑',
+    icon: '⚔',
+    color: '#7bf5ff',
+    maxLevel: 5,
+    perLevelDesc: '每级剑气伤害 +5%、剑气尺寸 +4%',
+    milestoneLv2: 'Lv.2 剑气额外穿透 +1',
+    milestoneLv4: 'Lv.4 剑弧 +18% · 「断誓反震」110→130px · 对首领/精英 +10%'
+  },
+  ranger: {
+    heroId: 'ranger',
+    heroName: '鸦羽斥候 · 琳',
+    weaponName: '鸦羽长弓',
+    icon: '🏹',
+    color: '#44f5ad',
+    maxLevel: 5,
+    perLevelDesc: '每级箭矢伤害 +3.5%、射速 +2.5%',
+    milestoneLv2: 'Lv.2 暴击率 +5%',
+    milestoneLv4: 'Lv.4 被动「鸦羽疾风」触发连击 4→3 次'
+  },
+  mage: {
+    heroId: 'mage',
+    heroName: '盲卷抄经僧 · 索菲亚',
+    weaponName: '星泪法典',
+    icon: '📖',
+    color: '#c77dff',
+    maxLevel: 5,
+    perLevelDesc: '每级星泪伤害 +4.5%、微追踪吸附 +0.6',
+    milestoneLv2: 'Lv.2 弹速 +12%',
+    milestoneLv4: 'Lv.4 被动「三印追泪」唤出 2 枚副星泪（各 0.38x 伤害）'
+  }
+};
+
+const HERO_WEAPON_UPGRADE_COSTS = [20, 35, 55, 80, 110] as const;
+
+/** 计算英雄专属武器从当前等级升至下一级所需星烬魂晶（满级返回 0） */
+export function getHeroWeaponUpgradeCost(currentLevel: number): number {
+  const lv = Number.isFinite(currentLevel) ? Math.max(0, Math.floor(currentLevel)) : 0;
+  return HERO_WEAPON_UPGRADE_COSTS[lv] ?? 0;
+}

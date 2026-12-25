@@ -99,7 +99,8 @@ export function getDefaultMetaSave(): MetaSaveData {
     act2Cleared: false,
     observatorySpared: null,
     endingsUnlocked: [],
-    catPetCount: 0
+    catPetCount: 0,
+    weaponLevels: {}
   };
 }
 
@@ -117,6 +118,15 @@ export function loadMetaSave(): MetaSaveData {
       for (const [k, v] of Object.entries(parsed.techLevels)) {
         if (typeof v === 'number' && Number.isFinite(v)) {
           safeTechLevels[k as UpgradeItemId] = Math.max(0, Math.min(3, Math.floor(v)));
+        }
+      }
+    }
+    const safeWeaponLevels: Partial<Record<'knight' | 'ranger' | 'mage', number>> = {};
+    if (parsed.weaponLevels && typeof parsed.weaponLevels === 'object') {
+      for (const hid of ['knight', 'ranger', 'mage'] as const) {
+        const rawLv = parsed.weaponLevels[hid];
+        if (typeof rawLv === 'number' && Number.isFinite(rawLv)) {
+          safeWeaponLevels[hid] = Math.max(0, Math.min(5, Math.floor(rawLv)));
         }
       }
     }
@@ -144,7 +154,8 @@ export function loadMetaSave(): MetaSaveData {
       endingsUnlocked: Array.isArray(parsed.endingsUnlocked)
         ? parsed.endingsUnlocked.filter((e) => typeof e === 'string')
         : [],
-      catPetCount: Number.isFinite(parsed.catPetCount) ? Math.max(0, Math.floor(parsed.catPetCount!)) : 0
+      catPetCount: Number.isFinite(parsed.catPetCount) ? Math.max(0, Math.floor(parsed.catPetCount!)) : 0,
+      weaponLevels: safeWeaponLevels
     };
   } catch {
     return getDefaultMetaSave();

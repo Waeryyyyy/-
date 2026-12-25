@@ -25,9 +25,11 @@ import {
 import {
   ARCHETYPE_META,
   BANNABLE_ARCHETYPES,
+  getHeroWeaponUpgradeCost,
   getTechMetaMult,
   getTechMetaUpgradeCost,
   HERO_CONFIGS,
+  HERO_WEAPON_META_CONFIGS,
   SYNERGY_CONFIGS,
   TECH_ITEM_IDS,
   TECH_META_CONFIGS,
@@ -35,7 +37,8 @@ import {
   UPGRADE_ITEM_CONFIGS,
   UPGRADE_ITEM_IDS,
   VOW_CONFIGS,
-  VOW_IDS
+  VOW_IDS,
+  type HeroWeaponId
 } from '../config/weapons';
 import { BOSS_PHASE_LINES, getBossPhaseLine, getEndingEpitaph, getStageEpitaph, LORE_PAGES } from '../config/lore';
 import { generateStage, roomKey } from '../dungeon/dungeonGenerator';
@@ -2004,6 +2007,33 @@ export class GameEngine {
     return true;
   }
 
+  /** R11.5 读取指定英雄专属武器的局外等级（0~5） */
+  public getHeroWeaponLevel(heroId: string = this.player?.heroId ?? this.selectedHeroId): number {
+    if (heroId !== 'knight' && heroId !== 'ranger' && heroId !== 'mage') return 0;
+    const raw = this.metaSave.weaponLevels?.[heroId] ?? 0;
+    return Number.isFinite(raw) ? Math.max(0, Math.min(5, Math.floor(raw))) : 0;
+  }
+
+  /** R11.5 在魂晶祭坛「英雄武备」页签消耗魂晶升级专属武器 */
+  public upgradeHeroWeapon(heroId: HeroWeaponId): boolean {
+    const cfg = HERO_WEAPON_META_CONFIGS[heroId];
+    if (!cfg) return false;
+    const curLv = this.getHeroWeaponLevel(heroId);
+    if (curLv >= cfg.maxLevel) return false;
+    const cost = getHeroWeaponUpgradeCost(curLv);
+    if (cost <= 0 || this.metaSave.shards < cost) return false;
+
+    this.metaSave.shards -= cost;
+    this.metaSave.weaponLevels = {
+      ...(this.metaSave.weaponLevels ?? {}),
+      [heroId]: curLv + 1
+    };
+    saveMetaData(this.metaSave);
+    this.sound.playLevelUp();
+    this.emitHud();
+    return true;
+  }
+
   public getTechBlueprintCount(): number {
     return this.metaSave.techBlueprints ?? 0;
   }
@@ -2842,9 +2872,13 @@ export class GameEngine {
     const u = this.player.upgrades;
     const metaBonus = (this.metaSave.talents.meta_might ?? 0) * 0.08;
     const vowBonus = this.activeVowId === 'ember' ? 0.18 : 0;
+    const wepLv = this.getHeroWeaponLevel(this.player.heroId);
+    const wepDmgBonus =
+      wepLv * (this.player.heroId === 'ranger' ? 0.035 : this.player.heroId === 'mage' ? 0.045 : 0.05);
     const bonus =
       metaBonus +
       vowBonus +
+      wepDmgBonus +
       (u.might ?? 0) * 0.14 +
       (u.cinder_mantle ?? 0) * 0.1 +
       (u.pyre_flask ?? 0) * 0.14 +
@@ -2865,6 +2899,10 @@ export class GameEngine {
     const hero = this.getHeroConfig();
     const u = this.player.upgrades;
     let mult = Math.pow(0.89, u.tears_up ?? 0);
+    if (this.player.heroId === 'ranger') {
+      const rangerWepLv = this.getHeroWeaponLevel('ranger');
+      if (rangerWepLv > 0) mult /= 1 + rangerWepLv * 0.025;
+    }
     mult *= Math.pow(0.75, u.blood_pact ?? 0);
     if ((this.player.hurtRageTimer ?? 0) > 0) {
       mult *= 0.68;
@@ -2892,8 +2930,10 @@ export class GameEngine {
   private getShotSpeed(): number {
     const hero = this.getHeroConfig();
     const u = this.player.upgrades;
+    const mageSpeedBonus = this.player.heroId === 'mage' && this.getHeroWeaponLevel('mage') >= 2 ? 0.12 : 0;
     const mult =
       1 +
+      mageSpeedBonus +
       (u.tears_up ?? 0) * 0.06 +
       (u.gale_feather ?? 0) * 0.12 -
       (u.homing ?? 0) * 0.1 -
@@ -2922,6 +2962,7 @@ export class GameEngine {
     const synergyBonus = (this.hasSynergy('phantom_eye') ? 0.1 : 0) + (this.hasSynergy('eye_of_storm') ? 0.12 : 0);
     const vowCrit = this.activeVowId === 'observatory' ? 0.08 : 0;
     const passiveCrit = this.player.heroId === 'ranger' && this.rangerGaleTimer > 0 ? 0.12 : 0;
+    const wepCrit = this.player.heroId === 'ranger' && this.getHeroWeaponLevel('ranger') >= 2 ? 0.05 : 0;
     return Math.min(
       0.85,
       hero.critChance +
@@ -2931,7 +2972,8 @@ export class GameEngine {
         (u.cat_eye ?? 0) * 0.14 +
         synergyBonus +
         vowCrit +
-        passiveCrit
+        passiveCrit +
+        wepCrit
     );
   }
 
@@ -4913,33 +4955,46 @@ export class GameEngine {
   private firePlayerVolley(baseAngle: number): void {
     const hero = this.getHeroConfig();
     const u = this.player.upgrades;
+    const wepLv = this.getHeroWeaponLevel(hero.id);
+    const isSword = hero.shotStyle === 'sword_wave';
+    const isArrow = hero.shotStyle === 'ranger_arrow';
+    const isMage = !isSword && !isArrow;
     const count = 1 + u.multishot;
-    const damage = hero.baseDamage * this.getDamageMultiplier();
+    const arrowMultiDmgMult = isArrow && count > 1 ? 0.92 : 1;
+    const damage = hero.baseDamage * this.getDamageMultiplier() * arrowMultiDmgMult;
     const speed = this.getShotSpeed();
     const maxLife = this.getShotRange();
     const critChance = this.getCritChance();
     const radius =
-      (hero.shotStyle === 'sword_wave' ? 12 : 9) *
+      (isSword ? 12 * (1 + wepLv * 0.04) : 9) *
       (1 + u.might * 0.06 + u.heavy_caliber * 0.38);
-    const pierce = 1 + u.piercing + ((u.crimson_edge ?? 0) > 0 ? 1 : 0) + (hero.shotStyle === 'sword_wave' ? 1 : 0);
+    const pierce =
+      1 +
+      u.piercing +
+      ((u.crimson_edge ?? 0) > 0 ? 1 : 0) +
+      (isSword ? 1 + (wepLv >= 2 ? 1 : 0) : 0);
 
-    let spriteId: SpriteId = 'proj_tear';
-    let trailColor = '#7bf5ff';
-    if (u.ember_burst > 0) {
-      spriteId = 'proj_tear_fire';
+    // R11.5 形态层永远只归英雄，道具仅作用于修饰色与 mods 附魔叠加层
+    const spriteId: SpriteId = isSword ? 'proj_sword' : isArrow ? 'proj_dagger' : 'proj_tear';
+    const baseColor = isSword ? '#7bf5ff' : isArrow ? '#44f5ad' : '#9fd4ff';
+    const mods = {
+      ember: u.ember_burst > 0,
+      homing: u.homing > 0,
+      chain: u.chain_bolt > 0,
+      heavy: u.heavy_caliber > 0,
+      critBoost: (u.crimson_edge ?? 0) > 0 || (u.cat_eye ?? 0) > 0
+    };
+    let trailColor = baseColor;
+    if (mods.ember) {
       trailColor = '#ff9e2c';
-    } else if (u.homing > 0) {
-      spriteId = 'proj_tear_homing';
+    } else if (mods.homing) {
       trailColor = '#dc8cff';
-    } else if (hero.shotStyle === 'sword_wave') {
-      spriteId = 'proj_sword';
+    } else if (mods.chain) {
       trailColor = '#7bf5ff';
-    } else if (hero.shotStyle === 'ranger_arrow') {
-      spriteId = 'proj_dagger';
-      trailColor = '#44f5ad';
     }
 
-    const spreadStep = count === 2 ? 0.11 : 0.14;
+    // R11.5 发射方式按三英雄差异化：宽扇形剑气 / 紧凑连珠速箭 / 密集星泪散射
+    const spreadStep = isSword ? (count === 2 ? 0.18 : 0.22) : isArrow ? 0.075 : 0.095;
     const startOffset = -((count - 1) * spreadStep) / 2;
     const inheritVx = this.player.vx * 0.25;
     const inheritVy = this.player.vy * 0.25;
@@ -4955,20 +5010,32 @@ export class GameEngine {
       }
     }
 
+    const centerIdx = (count - 1) / 2;
+    const baseScale =
+      (isSword ? 1.55 * (1 + wepLv * 0.04) : 2.15 * (1 + u.might * 0.05)) *
+      (1 + u.heavy_caliber * 0.38) *
+      (mods.heavy ? (isSword ? 1.12 : isMage ? 1.18 : 1.0) : 1.0);
+    const trailScale = isArrow ? (mods.heavy ? 1.45 : 1.12) : isSword ? (mods.heavy ? 1.1 : 1.0) : 1.0;
+
     for (let i = 0; i < count; i++) {
       if (this.projectiles.length >= 400) break;
+      const offsetIdx = i - centerIdx;
       const angle = baseAngle + startOffset + i * spreadStep;
-      const vx = Math.cos(angle) * speed + inheritVx;
-      const vy = Math.sin(angle) * speed + inheritVy;
-      const visualAngle =
-        spriteId === 'proj_sword' ? Math.atan2(vy, vx) + Math.PI / 2 : Math.atan2(vy, vx);
+      const shotSpeed = isArrow && count > 1 ? speed * (1 + (i % 2 === 0 ? 0.04 : -0.02)) : speed;
+      const spawnDist = isArrow && count > 1 ? 16 + i * 7 : 16;
+      const vx = Math.cos(angle) * shotSpeed + inheritVx;
+      const vy = Math.sin(angle) * shotSpeed + inheritVy;
+      const visualAngle = isSword ? Math.atan2(vy, vx) + Math.PI / 2 : Math.atan2(vy, vx);
+      const perShotScale = isSword
+        ? baseScale * (1 - Math.min(0.18, Math.abs(offsetIdx) * 0.08))
+        : baseScale;
 
       this.projectiles.push({
         uid: this.uidCounter++,
         fromCat: false,
         spriteId,
-        x: this.player.x + Math.cos(angle) * 16,
-        y: this.player.y + Math.sin(angle) * 16,
+        x: this.player.x + Math.cos(angle) * spawnDist,
+        y: this.player.y + Math.sin(angle) * spawnDist,
         vx,
         vy,
         radius,
@@ -4976,7 +5043,7 @@ export class GameEngine {
         isCrit: this.combatRng.next() < critChance,
         pierceLeft: pierce,
         bounceLeft: u.ricochet,
-        homingStrength: u.homing * 4.5 + (u.cat_eye ?? 0) * 2.2,
+        homingStrength: u.homing * 4.5 + (u.cat_eye ?? 0) * 2.2 + (isMage ? wepLv * 0.6 : 0),
         chainLevel: u.chain_bolt,
         emberLevel: u.ember_burst,
         life: maxLife,
@@ -4984,25 +5051,27 @@ export class GameEngine {
         hitEnemyIds: new Set(),
         trailColor,
         angle: visualAngle,
-        scale: (spriteId === 'proj_sword' ? 1.55 : 2.15 * (1 + u.might * 0.05)) * (1 + u.heavy_caliber * 0.38),
+        scale: perShotScale,
         isBoomerang: u.boomerang > 0,
-        returning: false
+        returning: false,
+        mods,
+        trailScale
       });
     }
 
-    // 生成对应武器的动态挥砍刀光 / 弓弦气浪 / 奥术施法弧光
+    // 生成对应武器的动态挥砍刀光 / 弓弦气浪 / 奥术施法弧光（形态 style 永不改变）
     const swingSign = this.heroSwingSign;
     if (this.slashArcs.length >= 16) this.slashArcs.shift();
-    const isSword = hero.shotStyle === 'sword_wave';
-    const isArrow = hero.shotStyle === 'ranger_arrow';
+    const swordArcMult = isSword ? (wepLv >= 4 ? 1.18 : 1) * (mods.ember ? 1.08 : 1) : 1;
+    const arrowHomingStretch = isArrow && mods.homing ? 1.18 : 1;
     this.slashArcs.push({
       x: this.player.x + Math.cos(baseAngle) * (isSword ? 14 : 18),
       y: this.player.y + Math.sin(baseAngle) * (isSword ? 14 : 18),
       angle: baseAngle,
       swingSign,
-      radius: (isSword ? 42 : isArrow ? 26 : 30) * (1 + u.heavy_caliber * 0.22),
-      arcSpan: isSword ? 2.15 : isArrow ? 1.15 : 1.45,
-      color: trailColor,
+      radius: (isSword ? 42 * swordArcMult : isArrow ? 26 * arrowHomingStretch : 30) * (1 + u.heavy_caliber * 0.22),
+      arcSpan: isSword ? 2.15 * swordArcMult : isArrow ? 1.15 : 1.45,
+      color: isArrow && mods.homing ? '#dc8cff' : trailColor,
       coreColor: isSword ? '#fffdf5' : isArrow ? '#e8fff5' : '#f2fbff',
       style: isSword ? 'sword' : isArrow ? 'arrow' : 'arcane',
       timer: isSword ? 0.165 : 0.125,
@@ -5012,7 +5081,7 @@ export class GameEngine {
     if (isSword && this.particles.length < 340) {
       for (let s = 0; s < 2; s++) {
         const sa = baseAngle + swingSign * (0.45 + s * 0.45);
-        const spd = 110 + Math.random() * 80;
+        const spd = 110 + this.combatRng.next() * 80;
         this.particles.push({
           x: this.player.x + Math.cos(sa) * 32,
           y: this.player.y + Math.sin(sa) * 32,
@@ -5345,18 +5414,26 @@ export class GameEngine {
           const finalDmg = (p.isCrit ? p.damage * critScale : p.damage) * meteorMult;
           const kbForce = (p.fromCat ? 70 : 125) * (1 + this.player.upgrades.heavy_caliber * 0.75);
           const bypassShield = p.pierceLeft > 0 || (this.player.upgrades.piercing ?? 0) > 0;
-          this.damageEnemy(enemy, finalDmg, p.x, p.y, kbForce, p.isCrit, bypassShield);
+          const knightBossMult =
+            !p.fromCat &&
+            this.player.heroId === 'knight' &&
+            this.getHeroWeaponLevel('knight') >= 4 &&
+            (enemy.isBoss || enemy.isElite)
+              ? 1.1
+              : 1;
+          this.damageEnemy(enemy, finalDmg * knightBossMult, p.x, p.y, kbForce, p.isCrit, bypassShield);
           this.spawnParticles(p.x, p.y, p.trailColor, 4, 90);
 
-          // R9 三英雄专属被动触发（仅主武器弹幕，排除猫弹与索菲亚被动派生弹防递归）
+          // R9/R11.5 三英雄专属被动触发（仅主武器弹幕，排除猫弹与索菲亚被动派生弹防递归）
           if (!p.fromCat && !p.isMagePassive) {
             if (this.player.heroId === 'ranger') {
               this.rangerStreakTimer = 2.4;
+              const streakNeed = this.getHeroWeaponLevel('ranger') >= 4 ? 3 : 4;
               if (this.rangerGaleTimer > 0) {
                 this.rangerGaleTimer = Math.min(3.0, this.rangerGaleTimer + 0.6);
               } else {
                 this.rangerHitStreak += 1;
-                if (this.rangerHitStreak >= 4) {
+                if (this.rangerHitStreak >= streakNeed) {
                   this.rangerHitStreak = 0;
                   this.rangerGaleTimer = 3.0;
                   this.spawnFloatingText(this.player.x, this.player.y - 36, '疾风!', '#5cffb8', 1.05);
@@ -5369,11 +5446,14 @@ export class GameEngine {
               const nextMark = (enemy.mageMarkCount ?? 0) + 1;
               if (nextMark >= 3) {
                 enemy.mageMarkCount = 0;
-                if (this.projectiles.length < 395) {
-                  const heroCfg = this.getHeroConfig();
-                  const passiveDmg = Math.max(6, Math.round(heroCfg.baseDamage * this.getDamageMultiplier() * 0.65));
-                  const sideSign = this.uidCounter % 2 === 0 ? 1 : -1;
-                  const toEnemy = Math.atan2(enemy.y - this.player.y, enemy.x - this.player.x);
+                const heroCfg = this.getHeroConfig();
+                const mageLv4 = this.getHeroWeaponLevel('mage') >= 4;
+                const passiveMult = mageLv4 ? 0.38 : 0.45;
+                const passiveDmg = Math.max(6, Math.round(heroCfg.baseDamage * this.getDamageMultiplier() * passiveMult));
+                const sideSigns = mageLv4 ? [-1, 1] : [this.uidCounter % 2 === 0 ? 1 : -1];
+                const toEnemy = Math.atan2(enemy.y - this.player.y, enemy.x - this.player.x);
+                for (const sideSign of sideSigns) {
+                  if (this.projectiles.length >= 395) break;
                   const spawnX = this.player.x + Math.cos(toEnemy + sideSign * 1.1) * 18;
                   const spawnY = this.player.y + Math.sin(toEnemy + sideSign * 1.1) * 18;
                   const launchAng = Math.atan2(enemy.y - spawnY, enemy.x - spawnX);
@@ -5381,7 +5461,7 @@ export class GameEngine {
                     uid: this.uidCounter++,
                     fromCat: false,
                     isMagePassive: true,
-                    spriteId: 'proj_tear_homing',
+                    spriteId: 'proj_tear',
                     x: spawnX,
                     y: spawnY,
                     vx: Math.cos(launchAng) * 410,
@@ -5397,9 +5477,10 @@ export class GameEngine {
                     life: 1.1,
                     maxLife: 1.1,
                     hitEnemyIds: new Set(),
-                    trailColor: '#e2a8ff',
+                    trailColor: '#dc8cff',
                     angle: launchAng,
-                    scale: 1.45
+                    scale: 1.45,
+                    mods: { homing: true }
                   });
                   if (!this.settings.reduceFlash) {
                     this.spawnParticles(spawnX, spawnY, '#f0c8ff', 4, 80);
@@ -7389,7 +7470,7 @@ export class GameEngine {
 
         if (this.player.heroId === 'knight' && this.knightRiposteCd <= 0) {
           this.knightRiposteCd = 0.35;
-          const coneRange = 110;
+          const coneRange = this.getHeroWeaponLevel('knight') >= 4 ? 130 : 110;
           const halfCone = (55 * Math.PI) / 180;
           const aim = this.player.aimAngle;
           // 清除扇形内敌方弹幕
@@ -9447,7 +9528,7 @@ export class GameEngine {
     ctx.fillStyle = '#ff4769';
     ctx.fillRect(hpX, hpY, hpW * Math.max(0, this.player.hp / this.player.maxHp), 5);
 
-    // 11. 弹幕投射物
+    // 11. 弹幕投射物（R11.5 三层武器表达：本体形态永不替换 + 通用附魔修饰层）
     for (const p of this.projectiles) {
       ctx.fillStyle = 'rgba(10, 8, 18, 0.38)';
       ctx.beginPath();
@@ -9455,17 +9536,20 @@ export class GameEngine {
       ctx.fill();
 
       const spd = Math.hypot(p.vx, p.vy) || 1;
-      const trailLen = Math.min(34, Math.max(14, spd * 0.052));
+      const trailLen = Math.min(48, Math.max(14, spd * 0.052 * (p.trailScale ?? 1)));
       const tx = p.x - (p.vx / spd) * trailLen;
       const ty = p.y - (p.vy / spd) * trailLen;
+      const reduceFlash = this.settings.reduceFlash;
+      const mods = p.mods;
+
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       const grad = ctx.createLinearGradient(p.x, p.y, tx, ty);
       grad.addColorStop(0, p.isCrit ? '#fff3b0' : p.trailColor);
       grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
       ctx.strokeStyle = grad;
-      ctx.globalAlpha = p.isCrit ? 0.72 : 0.52;
-      ctx.lineWidth = p.isCrit ? 4.4 : 3.2;
+      ctx.globalAlpha = p.isCrit ? 0.72 : 0.54;
+      ctx.lineWidth = (p.isCrit ? 4.4 : 3.2) * (mods?.heavy ? 1.38 : 1);
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(p.x, p.y);
@@ -9473,7 +9557,68 @@ export class GameEngine {
       ctx.stroke();
       ctx.restore();
 
+      // 修饰层底层：重弹稳固光环 & 追踪紫金星环
+      if (mods?.heavy || mods?.homing) {
+        ctx.save();
+        if (mods.heavy) {
+          ctx.strokeStyle = 'rgba(230, 188, 110, 0.55)';
+          ctx.fillStyle = 'rgba(38, 26, 18, 0.28)';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, Math.max(8, p.radius * 0.95), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        if (mods.homing) {
+          ctx.strokeStyle = '#dc8cff';
+          ctx.globalAlpha = reduceFlash ? 0.35 : 0.58;
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, Math.max(9, p.radius + 3), nowSec * 4 + p.uid, nowSec * 4 + p.uid + Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       drawPixelSprite(ctx, p.spriteId, p.x, p.y, p.scale, false, false, p.angle);
+
+      // 修饰层表层：烬火火边弧晕 & 连锁雷弧微电火花（确定性相位，零 Math.random）
+      if (mods?.ember || mods?.chain) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        if (mods.ember) {
+          const flamePulse = reduceFlash ? 0.65 : 0.55 + 0.45 * Math.sin(nowSec * 18 + p.uid * 1.7);
+          ctx.globalAlpha = (reduceFlash ? 0.26 : 0.46) * flamePulse;
+          ctx.strokeStyle = '#ff9e2c';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, Math.max(8, p.radius + 2.5), p.angle - 1.1, p.angle + 1.1);
+          ctx.stroke();
+          ctx.strokeStyle = '#ffe066';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, Math.max(6, p.radius), p.angle - 0.7, p.angle + 0.7);
+          ctx.stroke();
+        }
+        if (mods.chain) {
+          const arcPhase = nowSec * 16 + p.uid * 2.3;
+          const r = Math.max(8, p.radius + 3);
+          const a0 = arcPhase;
+          const a1 = arcPhase + 1.3;
+          const midR = r + 3.5 * Math.sin(arcPhase * 2.1);
+          const midA = (a0 + a1) * 0.5;
+          ctx.globalAlpha = reduceFlash ? 0.38 : 0.72;
+          ctx.strokeStyle = '#7bf5ff';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(p.x + Math.cos(a0) * r, p.y + Math.sin(a0) * r);
+          ctx.lineTo(p.x + Math.cos(midA) * midR, p.y + Math.sin(midA) * midR);
+          ctx.lineTo(p.x + Math.cos(a1) * r, p.y + Math.sin(a1) * r);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
 
     // 11.5 敌方高亮弹幕（高对比白芯红/紫/冰霜外框，清晰可躲）

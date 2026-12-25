@@ -532,3 +532,14 @@ project/
   - `test_r1_save`（6/6）、`test_r25_rail_and_meta`、`test_r4_vows`、`test_r7_full`、`balance-sim`（`500/500`）、`balance-audit-r8`、`check-dungeon-fairness`（`1000/1000` / `1000/1000` / `10/10`）全部通过
   - `npm run build`（`index.js 577.38 kB` / `vendor-pixi 543.31 kB` / `game-assets 2,677.15 kB` / `index.css 35.31 kB`）、`npm run build:single`（`3,799.73 KB`）、`check_single_syntax.mjs` 通过
   - Playwright 实拍（Edge Headless，**0 `pageerror` / 0 `console error`**）：`r11_act1_reforge_desktop.png`、`r11_act1_reforged_desktop.png`（实测 `🔥 烬火之誓` → `⚡ 荒雷之誓`，归位 `36% → 44%`，生命 `110 → 99`，状态切为 `✓ 本幕已定誓`）、`r11_act1_mobile_390x844.png`（零横向溢出）。
+
+### R11.5 三层武器表达分离 + 英雄武备升级 + 数值平衡收敛（本地分支 `feat/r11-layer-waves-vow-reforge-and-build-tags`，暂未合并/未推云，2026-12-25）
+- **双线分工**：Antigravity 撰写施工单 [R11.5_TASK_FOR_GEMINI.md](R11.5_TASK_FOR_GEMINI.md) 派发给 Gemini Neon；Gemini Neon 完成 5 个源码文件施工（`src/game/assets/*` 零变动）；Antigravity 基于 `roguelike-game-designer` + `roguelike` 完成三英雄含被动期望 DPS 深度核算并收口 3 处数值失衡，完成双构建与 Playwright 实拍验收。
+- **核心改动**：
+  - **三层武器表达彻底分离**（[GameEngine.ts](src/game/engine/GameEngine.ts)、[types.ts](src/game/types.ts)）：废弃 `ember_burst`/`homing` 强行把剑波/银箭替换成火球/紫泪的旧分支（艾伦永为 `proj_sword`、琳永为 `proj_dagger`、索菲亚永为 `proj_tear`）；道具仅叠加 `mods` 附魔光效（烬火火边、追踪紫金星环、雷霆青蓝细电弧、重弹厚环与拖尾倍率）与 `slashArcs` 染色而不改 `style`；顺手将剑尖火星 1 处旧 `Math.random()` 迁入 `combatRng`。
+  - **发射方式按英雄差异化**：艾伦 `multishot` 为宽扇形逐道收窄弧形剑气齐劈（`heavy` 厚斩）、琳为紧凑连珠速箭（错开微距与微速，`heavy` 贯穿长箭 `trailScale: 1.45`）、索菲亚为密集星泪散射（`heavy` 饱满巨泪）。
+  - **魂晶祭坛第三页签「⚔ 英雄武备」**（[weapons.ts](src/game/config/weapons.ts)、[saveManager.ts](src/game/storage/saveManager.ts)、[UIManager.ts](src/game/ui/UIManager.ts)）：`MetaSaveData` 增量扩展 `weaponLevels`（0~5，旧档缺省 `{}`）；消耗 `[20,35,55,80,110]` 魂晶淬炼三英雄专属武器（每把满级 `300` 魂晶），含 Lv.2/Lv.4 亮金质变里程碑。
+- **数值审计与调优（`roguelike-game-designer`）**：
+  - 发现初始草案中索菲亚 `Lv.4` 双追泪（`0.65x×2`）单级暴涨 **`+22.9%`** 且 `Lv.0` 已达 `108.6 DPS`（高于脆皮琳）、琳单轨膨胀 **`1.59x`**、艾伦仅 `1.35x` 且 Boss 穿透无收益；
+  - 调优后：艾伦 `+5%/级` + `Lv.4` 对 Boss/精英 **`+10%`**（单轨 **`1.38x`**）、琳 `+3.5%伤/+2.5%速/级` 且 `multishot` 多发单箭 **`×0.92`**（单轨 **`1.37x`**）、索菲亚 `+4.5%/级` + 三印追泪 **`0.45x → Lv.4 双枚各 0.38x`**（Lv.3→4 平滑至 **`+12.5%`**，单轨 **`1.33x`**），满局外双轨（淬火Lv5+武备Lv5）统一收敛在 **`1.76x ~ 1.84x`**（1 层 Boss TTK `8.1~9.7s`）。
+- **验收结果**：`tsc` 0 错误、`src/game/assets/*` 零变动、新增裸 `Math.random()` 为 `0`、`ctx.save`/`restore` 配对 `2/2`；`npm run build`（`index.js 584.02 kB` / `game-assets 2,677.15 kB`）、`npm run build:single`（`3,806.66 KB`）、`check_single_syntax.mjs` 通过；Playwright 实拍 `r115_altar_weapons_desktop.png` 与 `r115_altar_weapons_mobile.png`（零横向溢出，淬炼扣费 `120 → 100`，`0` 报错）。

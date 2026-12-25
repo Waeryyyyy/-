@@ -550,6 +550,16 @@ export interface ProjectileInstance {
   returning?: boolean;
   /** R9 索菲亚被动「三印追泪」派生弹（不二次触发三印与连击） */
   isMagePassive?: boolean;
+  /** R11.5 修饰层外观标记（道具叠加在英雄基础弹体之上，不替换本体形态） */
+  mods?: {
+    ember?: boolean;
+    homing?: boolean;
+    chain?: boolean;
+    heavy?: boolean;
+    critBoost?: boolean;
+  };
+  /** R11.5 仅用于渲染拖尾倍率（如琳重弹贯穿长箭） */
+  trailScale?: number;
 }
 
 export interface LightningBoltEffect {
@@ -745,6 +755,8 @@ export interface MetaSaveData {
   endingsUnlocked?: string[];
   /** R3 营地猫窝互动累计次数（满 5 次解锁残页 XI） */
   catPetCount?: number;
+  /** R11.5 英雄专属武器局外等级（0~5，旧档缺省 {}） */
+  weaponLevels?: Partial<Record<'knight' | 'ranger' | 'mage', number>>;
 }
 
 export interface RunSaveData {

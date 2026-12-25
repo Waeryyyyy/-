@@ -3,9 +3,12 @@ import { TECH_ACTIVE_BTN_URI, getTechItemIconUri } from '../assets/techV4Assets'
 import { ABYSS_V5_URIS } from '../assets/abyssV5Assets';
 import {
   ARCHETYPE_META,
+  getHeroWeaponUpgradeCost,
   getTechMetaMult,
   getTechMetaUpgradeCost,
   HERO_CONFIGS,
+  HERO_WEAPON_META_CONFIGS,
+  HERO_WEAPON_META_IDS,
   SYNERGY_CONFIGS,
   TECH_ITEM_IDS,
   TECH_META_CONFIGS,
@@ -93,7 +96,7 @@ export class UIManager {
   private archiveTab: 'lore' | 'codex' | 'save' = 'lore';
   private archiveReturnToPause = false;
   private latestHudSnapshot?: HudSnapshot;
-  private altarTab: 'talents' | 'tech' = 'talents';
+  private altarTab: 'talents' | 'tech' | 'weapons' = 'talents';
   private codexFilter: 'all' | ItemArchetype = 'all';
   private activeLobbySpotId: LobbySpotId | null = null;
   private settingsOpen = false;
@@ -1565,20 +1568,28 @@ export class UIManager {
     const meta = this.engine.getMetaSave();
     const blueprints = this.engine.getTechBlueprintCount();
     const isTechTab = this.altarTab === 'tech';
+    const isWeaponsTab = this.altarTab === 'weapons';
+
+    const titleColor = isTechTab ? '#7cf6ff' : isWeaponsTab ? '#f4c67a' : '#e0aaff';
+    const titleText = isTechTab
+      ? '⚙ 禁械工坊 · 蓝图解锁与科技强化'
+      : isWeaponsTab
+      ? '⚔ 英雄武备 · 专属武器淬炼'
+      : '🔮 星烬祭坛 · 永久存档强化';
+    const subtitleHtml = isTechTab
+      ? `消耗【禁械蓝图】与【星烬魂晶】解锁并永久强化禁械科技（每级 +10% 科技强度）。当前拥有：<strong style="color:#7cf6ff;">📜 ${blueprints}</strong> · <strong style="color:#e6bc6a;">💎 ${meta.shards}</strong>`
+      : isWeaponsTab
+      ? `消耗【星烬魂晶】淬炼三位英雄的专属武器，达到 Lv.2 与 Lv.4 将解锁质变里程碑。当前拥有：<strong style="color:#e6bc6a;">💎 ${meta.shards}</strong>`
+      : `每次冒险结束都会获得【星烬魂晶】，用于永久提升基础战力与狸花猫亲密度。当前拥有：<strong style="color:#e6bc6a;">💎 ${meta.shards}</strong>`;
 
     panel.innerHTML = `
-      <div class="panel-title" style="color:${isTechTab ? '#7cf6ff' : '#e0aaff'};">${
-      isTechTab ? '⚙ 禁械工坊 · 蓝图解锁与科技强化' : '🔮 星烬祭坛 · 永久存档强化'
-    }</div>
+      <div class="panel-title" style="color:${titleColor};">${titleText}</div>
       <div class="archive-tabs" style="margin-bottom:8px;">
-        <button class="archive-tab ${!isTechTab ? 'active' : ''}" data-altar-tab="talents">🔮 星烬强化</button>
+        <button class="archive-tab ${this.altarTab === 'talents' ? 'active' : ''}" data-altar-tab="talents">🔮 星烬强化</button>
         <button class="archive-tab ${isTechTab ? 'active' : ''}" data-altar-tab="tech">⚙ 禁械工坊</button>
+        <button class="archive-tab ${isWeaponsTab ? 'active' : ''}" data-altar-tab="weapons">⚔ 英雄武备</button>
       </div>
-      <div class="panel-subtitle">${
-        isTechTab
-          ? `消耗【禁械蓝图】与【星烬魂晶】解锁并永久强化禁械科技（每级 +10% 科技强度）。当前拥有：<strong style="color:#7cf6ff;">📜 ${blueprints}</strong> · <strong style="color:#e6bc6a;">💎 ${meta.shards}</strong>`
-          : `每次冒险结束都会获得【星烬魂晶】，用于永久提升基础战力与狸花猫亲密度。当前拥有：<strong style="color:#e6bc6a;">💎 ${meta.shards}</strong>`
-      }</div>
+      <div class="panel-subtitle">${subtitleHtml}</div>
       ${
         isTechTab && TEST_UNLOCK_ALL_TECH
           ? '<div style="margin-bottom:8px; padding:8px 12px; background:rgba(36, 98, 128, 0.28); border:1px solid #5ac8f0; color:#b6f4ff; font-size:12px; font-weight:700;">🧪 测试模式：全部禁械已默认入池解锁，仍可消耗图纸与魂晶测试升级</div>'
@@ -1592,13 +1603,13 @@ export class UIManager {
 
     panel.querySelectorAll<HTMLButtonElement>('[data-altar-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.altarTab = (btn.dataset.altarTab as 'talents' | 'tech') ?? 'talents';
+        this.altarTab = (btn.dataset.altarTab as 'talents' | 'tech' | 'weapons') ?? 'talents';
         this.renderAltarMenu();
       });
     });
 
     const list = panel.querySelector('#altar-list')!;
-    if (!isTechTab) {
+    if (this.altarTab === 'talents') {
       for (const cfg of META_TALENT_CONFIGS) {
         const lv = meta.talents[cfg.id] ?? 0;
         const isMax = lv >= cfg.maxLevel;
@@ -1621,6 +1632,50 @@ export class UIManager {
         const buyBtn = row.querySelector('button')!;
         buyBtn.addEventListener('click', () => {
           if (this.engine.upgradeMetaTalent(cfg.id)) {
+            this.renderAltarMenu();
+          }
+        });
+        list.appendChild(row);
+      }
+    } else if (isWeaponsTab) {
+      for (const heroId of HERO_WEAPON_META_IDS) {
+        const cfg = HERO_WEAPON_META_CONFIGS[heroId];
+        const lv = this.engine.getHeroWeaponLevel(heroId);
+        const isMax = lv >= cfg.maxLevel;
+        const cost = getHeroWeaponUpgradeCost(lv);
+        const canBuy = !isMax && meta.shards >= cost;
+        const lv2Style =
+          lv >= 2
+            ? 'color:#ffe066; border:1px solid #e6bc6a; background:rgba(230,188,106,0.16);'
+            : 'color:#8591a0; border:1px solid #3c4654; background:rgba(20,26,33,0.7);';
+        const lv4Style =
+          lv >= 4
+            ? 'color:#ffe066; border:1px solid #e6bc6a; background:rgba(230,188,106,0.16);'
+            : 'color:#8591a0; border:1px solid #3c4654; background:rgba(20,26,33,0.7);';
+
+        const row = document.createElement('div');
+        row.style.cssText = `display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; background:#141a21; border:2px solid ${cfg.color}77; padding:10px 14px;`;
+        row.innerHTML = `
+          <div style="flex:1; min-width:200px; display:flex; flex-direction:column; gap:5px;">
+            <div style="font-size:15px; font-weight:900; color:${cfg.color};">
+              ${cfg.icon} ${cfg.weaponName}
+              <span style="color:#c8d1dc; font-size:11.5px; font-weight:700; margin-left:4px;">(${cfg.heroName})</span>
+              <span style="color:#e6bc6a; font-size:12px; margin-left:6px;">Lv.${lv}/${cfg.maxLevel}</span>
+            </div>
+            <div style="font-size:12px; color:#b8c4d0;">${cfg.perLevelDesc}</div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:2px;">
+              <span style="font-size:11px; font-weight:800; padding:2px 7px; border-radius:3px; ${lv2Style}">${lv >= 2 ? '✦ ' : ''}${cfg.milestoneLv2}</span>
+              <span style="font-size:11px; font-weight:800; padding:2px 7px; border-radius:3px; ${lv4Style}">${lv >= 4 ? '✦ ' : ''}${cfg.milestoneLv4}</span>
+            </div>
+          </div>
+          <button class="icon-btn" ${canBuy ? '' : 'disabled'} style="min-width:112px; flex-shrink:0; ${
+          canBuy ? 'border-color:#b89150; color:#e6bc6a;' : 'opacity:0.45; cursor:not-allowed;'
+        }">${isMax ? '已满级' : `💎 ${cost} 淬炼`}</button>
+        `;
+
+        const buyBtn = row.querySelector('button')!;
+        buyBtn.addEventListener('click', () => {
+          if (this.engine.upgradeHeroWeapon(heroId)) {
             this.renderAltarMenu();
           }
         });
