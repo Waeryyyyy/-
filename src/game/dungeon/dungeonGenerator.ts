@@ -252,19 +252,19 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
     .sort((a, b) => a.neighbors - b.neighbors || b.dist - a.dist);
   const treasureKey = treasureCandidates[0]?.key ?? '';
 
-  // 其余房间按概率分配给 亵渎祭坛(altar) / 幻梦猫窝(cat_den) / 赎罪黑市(shop) / 渎神密室(cursed) / 隐秘暗室(secret) / 补给神龛(shrine)
-  // 概率为 [PLACEHOLDER · 待试玩]：让每层的房间构成都不同，探索路线需要取舍
+  // 其余房间按概率分配给 亵渎祭坛(altar) / 幻梦猫窝(cat_den) / 余烬坊(shop) / 渎神密室(cursed) / 隐秘暗室(secret) / 补给神龛(shrine)
+  // V1.2 难度重构 A：特殊房不再每层必刷，空位回流为普通战斗房，强化中期路线取舍与战斗密度
   const poolSpecial = stageRng.shuffle(
     allOther.filter((c) => c.key !== bossKey && c.key !== treasureKey)
   );
 
   let specialIdx = 0;
   const takeSpecial = (): string => (poolSpecial.length > specialIdx ? poolSpecial[specialIdx++].key : '');
-  const altarKey = stageRng.next() < 0.8 ? takeSpecial() : '';
+  const altarKey = stageRng.next() < 0.45 ? takeSpecial() : '';
   const catDenKey = stageRng.next() < 0.8 ? takeSpecial() : '';
-  const shopKey = stageRng.next() < 0.75 ? takeSpecial() : '';
-  const cursedKey = stageRng.next() < 0.6 ? takeSpecial() : '';
-  const secretKey = takeSpecial();
+  const shopKey = stageRng.next() < 0.55 ? takeSpecial() : '';
+  const cursedKey = stageRng.next() < 0.35 ? takeSpecial() : '';
+  const secretKey = stageRng.next() < 0.35 ? takeSpecial() : '';
   const shrineKey = takeSpecial();
 
   // 先构建房型映射表，便于首层邻门必战互换后统一生成尺寸/掩体/陷阱/目标

@@ -53,7 +53,7 @@ const ROOM_TYPE_LABELS: Record<RoomType, string> = {
   shrine: '🍖 补给神龛',
   altar: '🕯️ 亵渎祭坛',
   cat_den: '🐾 幻梦猫窝',
-  shop: '🪙 赎罪黑市',
+  shop: '🔥 余烬坊',
   secret: '👁 隐秘暗室',
   boss: '☠ 首领殿堂',
   cursed: '⚠ 渎神密室'
@@ -80,7 +80,7 @@ const UI_SVG = {
 const KEY_HELP_HTML = `
   <div style="text-align:left; font-size:12px; color:#d6cfc2; background:#141a21; border:2px solid #4f585e; padding:8px 12px; line-height:1.8; margin:10px 0;">
     <div style="color:#e6bc6a; font-weight:900; margin-bottom:2px;">⌨ 操作</div>
-    <div><b>WASD</b> 移动 · <b>方向键 / 鼠标</b> 瞄准射击 · <b>E</b> 互动 · <b>ESC</b> 暂停</div>
+    <div><b>WASD</b> 移动 · <b>方向键 / 鼠标</b> 瞄准射击 · <b>E</b> 互动 · <b>C</b> 喂猫鱼干 · <b>ESC</b> 暂停</div>
     <div><b>Shift / 鼠标右键</b> 英雄主动技 · <b>空格</b> 猫扑（也可点右下角按钮）</div>
     <div style="color:#9e95b5;">升级三选一在清房后统一结算；没探索的房间门口只显示 ?，上锁的门需要钥匙</div>
   </div>
@@ -141,12 +141,18 @@ export class UIManager {
 
   private skillBarEl!: HTMLElement;
   private techSkillBtn!: HTMLButtonElement;
+  private fishSkillBtn!: HTMLButtonElement;
   private heroSkillBtn!: HTMLButtonElement;
   private catSkillBtn!: HTMLButtonElement;
   private objectiveEl!: HTMLElement;
   private synergyEl!: HTMLElement;
   private goldPillEl!: HTMLElement;
   private goldNumEl!: HTMLElement;
+  private fishPillEl!: HTMLElement;
+  private fishNumEl!: HTMLElement;
+  private sanityPillEl!: HTMLElement;
+  private sanityTextEl!: HTMLElement;
+  private sanityBarFillEl!: HTMLElement;
   private keysPillEl!: HTMLElement;
   private keysNumEl!: HTMLElement;
   private pendingPillEl!: HTMLElement;
@@ -245,7 +251,13 @@ export class UIManager {
           </div>
           <div class="stat-pill">❤️ <span id="hud-hp">100/100</span></div>
           <div class="stat-pill">💀 <span id="hud-kills">0</span></div>
-          <div class="stat-pill" id="hud-gold" style="display:none; border-color:#8c7250; color:#e6c67c;">🪙 <span id="hud-gold-num">0</span></div>
+          <div class="stat-pill" id="hud-gold" style="display:none; border-color:#8c7250; color:#e6c67c;" title="余烬（在余烬坊交易、回收与淬烬锻打）">🕯 <span id="hud-gold-num">0</span></div>
+          <div class="stat-pill fish-pill" id="hud-fish" style="display:none;" title="炙星鱼干（按 C 喂猫：+45 心智 & 3s 澄明定心）">🐟 <span id="hud-fish-num">0</span></div>
+          <div class="stat-pill sanity-pill" id="hud-sanity" data-tier="lucid" title="心智 100%（澄明）">
+            <span class="sanity-icon">🧠</span>
+            <span class="sanity-text" id="hud-sanity-text">100%</span>
+            <span class="sanity-micro-bar"><span class="sanity-micro-fill" id="hud-sanity-fill" style="width:100%"></span></span>
+          </div>
           <div class="stat-pill" id="hud-keys" style="display:none; border-color:#8c7250; color:#e6c67c;">🔑 <span id="hud-keys-num">0</span></div>
           <div class="stat-pill" id="hud-pending" style="display:none; border-color:#5f8c83; color:#8cc4b9;" title="清理完当前房间后统一结算">✨ <span class="btn-text">待升级 </span><span id="hud-pending-num">0</span></div>
           <button class="icon-btn" id="btn-save" title="立即保存战局进度">${UI_SVG.save}<span class="btn-text">存档</span></button>
@@ -279,6 +291,12 @@ export class UIManager {
         <span class="skill-key">Q</span>
         <span class="skill-cd"></span>
         <span class="skill-cd-text"></span>
+      </button>
+      <button class="skill-btn is-fish-skill" id="btn-fish-skill" title="喂猫吃炙星鱼干（C）：+45 心智 & 3s 澄明定心">
+        <span class="skill-face">🐟</span>
+        <span class="skill-label">喂猫</span>
+        <span class="skill-key">C</span>
+        <span class="fish-count-badge" id="btn-fish-count">0</span>
       </button>
       <button class="skill-btn" id="btn-cat-skill" title="猫扑（空格）">
         <span class="skill-face">${UI_SVG.paw}</span>
@@ -328,6 +346,11 @@ export class UIManager {
     this.synergyEl = this.hudContainer.querySelector('#hud-synergy')!;
     this.goldPillEl = this.hudContainer.querySelector('#hud-gold')!;
     this.goldNumEl = this.hudContainer.querySelector('#hud-gold-num')!;
+    this.fishPillEl = this.hudContainer.querySelector('#hud-fish')!;
+    this.fishNumEl = this.hudContainer.querySelector('#hud-fish-num')!;
+    this.sanityPillEl = this.hudContainer.querySelector('#hud-sanity')!;
+    this.sanityTextEl = this.hudContainer.querySelector('#hud-sanity-text')!;
+    this.sanityBarFillEl = this.hudContainer.querySelector('#hud-sanity-fill')!;
     this.keysPillEl = this.hudContainer.querySelector('#hud-keys')!;
     this.keysNumEl = this.hudContainer.querySelector('#hud-keys-num')!;
     this.pendingPillEl = this.hudContainer.querySelector('#hud-pending')!;
@@ -343,6 +366,7 @@ export class UIManager {
     this.techSkillBtn = this.skillBarEl.querySelector('#btn-tech-skill')!;
     const techIconFace = this.techSkillBtn.querySelector('.skill-face')!;
     techIconFace.innerHTML = `<img class="tech-skill-icon" src="${TECH_ACTIVE_BTN_URI}" alt="" draggable="false" />`;
+    this.fishSkillBtn = this.skillBarEl.querySelector('#btn-fish-skill')!;
     this.heroSkillBtn = this.skillBarEl.querySelector('#btn-hero-skill')!;
     this.catSkillBtn = this.skillBarEl.querySelector('#btn-cat-skill')!;
 
@@ -429,6 +453,7 @@ export class UIManager {
       });
     };
     bindInstantSkill(this.techSkillBtn, () => this.engine.triggerTechSkill());
+    bindInstantSkill(this.fishSkillBtn, () => this.engine.triggerFeedCatFish());
     bindInstantSkill(this.heroSkillBtn, () => this.engine.triggerHeroSkill());
     bindInstantSkill(this.catSkillBtn, () => this.engine.triggerCatPounce());
   }
@@ -552,9 +577,31 @@ export class UIManager {
     this.hpTextEl.textContent = `${s.hp}/${s.maxHp}`;
     this.killsEl.textContent = `${s.kills}`;
 
-    // 局内金币 / 钥匙 / 待结算升级
+    // 局内余烬 / 炙星鱼干 / 心智 / 钥匙 / 待结算升级
     this.goldNumEl.textContent = `${s.gold ?? 0}`;
     this.goldPillEl.style.display = (s.gold ?? 0) > 0 ? 'flex' : 'none';
+    const fishCount = s.driedFish ?? 0;
+    this.fishNumEl.textContent = `${fishCount}`;
+    this.fishPillEl.style.display = fishCount > 0 ? 'flex' : 'none';
+
+    const sanVal = Math.max(0, Math.min(100, Math.round(s.sanity ?? 100)));
+    const sanTier = s.sanityTier ?? 'lucid';
+    const calmActive = Boolean(s.calmActive);
+    const tierMeta: Record<string, { name: string; desc: string }> = {
+      lucid: { name: '澄明', desc: '心智平稳，无负面状态' },
+      uneasy: { name: '躁动', desc: '暴击率 +8%，诅咒/科技伤 +10%，敌方弹速 +8%' },
+      frayed: { name: '失衡', desc: '受到伤害 +20%，回复效率 -25%（暴击 +8%，诅咒/科技 +10%）' },
+      shattered: { name: '溃散', desc: '每 4 秒心悸扣 3 血（最低留 1 HP），受伤 +20%，回复 -25%，请尽快按 C 喂猫！' }
+    };
+    const tm = tierMeta[sanTier] ?? tierMeta.lucid;
+    this.sanityTextEl.textContent = calmActive ? `定心 ${sanVal}%` : `${sanVal}%`;
+    this.sanityBarFillEl.style.width = `${sanVal}%`;
+    this.sanityPillEl.dataset.tier = sanTier;
+    this.sanityPillEl.classList.toggle('is-calm', calmActive);
+    this.sanityPillEl.title = calmActive
+      ? `心智 ${sanVal}%（✨ 澄明定心中：免疫掉 San、减伤 15%）`
+      : `心智 ${sanVal}%（${tm.name}）：${tm.desc}`;
+
     this.keysNumEl.textContent = `${s.keys ?? 0}`;
     this.keysPillEl.style.display = (s.keys ?? 0) > 0 ? 'flex' : 'none';
     this.pendingNumEl.textContent = `${s.pendingLevelUps ?? 0}`;
@@ -636,14 +683,14 @@ export class UIManager {
       this.synergyEl.style.display = 'none';
     }
 
-    // 技能冷却环（包含拥有任意科技遗物后自动解锁的「禁械脉冲」独立按钮）
+    // 技能冷却环（包含「禁械脉冲」+「🐟 喂猫鱼干」+「猫扑」+「英雄技」）
     const techActive = Boolean(s.techSkill?.active);
     this.techSkillBtn.style.display = techActive ? 'flex' : 'none';
     const skillSig = `${s.skill?.name}|${Math.ceil((s.skill?.cooldown ?? 0) * 10)}|${
       s.skill?.maxCooldown
     }|${Math.ceil((s.catSkill?.cooldown ?? 0) * 10)}|${s.catSkill?.maxCooldown}|${techActive ? 1 : 0}|${Math.ceil(
       (s.techSkill?.cooldown ?? 0) * 10
-    )}|${s.techSkill?.maxCooldown ?? 8}`;
+    )}|${s.techSkill?.maxCooldown ?? 8}|f${fishCount}|${sanTier}|${calmActive ? 1 : 0}`;
     if (skillSig !== this.lastSkillSig) {
       this.lastSkillSig = skillSig;
       if (techActive) {
@@ -654,6 +701,15 @@ export class UIManager {
           s.techSkill?.maxCooldown ?? 8
         );
       }
+      const fishBadge = this.fishSkillBtn.querySelector('#btn-fish-count') as HTMLElement | null;
+      if (fishBadge) fishBadge.textContent = `${fishCount}`;
+      this.fishSkillBtn.classList.toggle('is-ready', fishCount > 0);
+      this.fishSkillBtn.classList.toggle('is-empty', fishCount <= 0);
+      this.fishSkillBtn.classList.toggle('is-urgent', fishCount > 0 && (sanTier === 'frayed' || sanTier === 'shattered'));
+      this.fishSkillBtn.title =
+        fishCount > 0
+          ? `喂猫吃炙星鱼干（C · 余 ${fishCount} 条）：+45 心智 & 3s 澄明定心`
+          : '暂无炙星鱼干（首领/精英/暗室/宝箱/余烬坊/猫窝可获）';
       this.paintSkillButton(this.heroSkillBtn, s.skill?.name ?? '', s.skill?.cooldown ?? 0, s.skill?.maxCooldown ?? 1);
       this.paintSkillButton(this.catSkillBtn, s.catSkill?.name ?? '猫扑', s.catSkill?.cooldown ?? 0, s.catSkill?.maxCooldown ?? 6);
     }
@@ -1831,7 +1887,7 @@ export class UIManager {
     rerollBtn.className = 'icon-btn';
     rerollBtn.style.cssText = 'padding:8px 14px; font-size:12px;';
     rerollBtn.disabled = gold < rerollCost;
-    rerollBtn.textContent = `↻ 重随选项（${rerollCost} 金币 · 当前 ${gold}）`;
+    rerollBtn.textContent = `↻ 重随选项（${rerollCost} 余烬 · 当前 ${gold}）`;
     if (gold < rerollCost) rerollBtn.style.opacity = '0.5';
     rerollBtn.addEventListener('click', () => {
       this.engine.rerollLevelUpChoices();
@@ -1839,7 +1895,7 @@ export class UIManager {
     const skipBtn = document.createElement('button');
     skipBtn.className = 'icon-btn btn-parchment';
     skipBtn.style.cssText = 'padding:8px 14px; font-size:12px;';
-    skipBtn.textContent = '跳过（+18 生命 / +10 金币）';
+    skipBtn.textContent = '跳过（+18 生命 / +10 余烬）';
     skipBtn.addEventListener('click', () => {
       this.currentChoices = [];
       this.engine.skipLevelUpChoice();
@@ -1861,12 +1917,15 @@ export class UIManager {
 
     const panel = document.createElement('div');
     panel.className = 'pixel-panel';
-    panel.style.cssText = 'max-width:640px; max-height:92vh; overflow-y:auto; padding:18px 22px;';
+    const isShop = modal.roomType === 'shop';
+    panel.style.cssText = isShop
+      ? 'width:min(95vw, 820px); max-width:820px; max-height:92vh; overflow-y:auto; padding:16px 20px;'
+      : 'max-width:640px; max-height:92vh; overflow-y:auto; padding:18px 22px;';
 
     const title = document.createElement('div');
     title.className = 'panel-title';
     title.style.color =
-      modal.roomType === 'altar' ? '#e0aaff' : modal.roomType === 'shop' ? '#7bf5ff' : '#ffe066';
+      modal.roomType === 'altar' ? '#e0aaff' : isShop ? '#ffb86c' : '#ffe066';
     title.textContent = modal.title;
 
     const sub = document.createElement('div');
@@ -1875,19 +1934,31 @@ export class UIManager {
     sub.textContent = modal.subtitle;
 
     const list = document.createElement('div');
-    list.style.cssText = 'display:flex; flex-direction:column; gap:7px;';
+    list.style.cssText = isShop
+      ? 'display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:7px;'
+      : 'display:flex; flex-direction:column; gap:7px;';
 
+    let lastGroup = '';
     modal.choices.forEach((opt, idx) => {
+      if (opt.group && opt.group !== lastGroup) {
+        lastGroup = opt.group;
+        const groupHdr = document.createElement('div');
+        groupHdr.className = 'workshop-group-header';
+        if (isShop) groupHdr.style.gridColumn = '1 / -1';
+        groupHdr.textContent = opt.group;
+        list.appendChild(groupHdr);
+      }
       const card = document.createElement('button');
       card.className = 'upgrade-card';
       card.disabled = Boolean(opt.disabled);
-      card.style.cssText = `text-align:left; padding:9px 14px; opacity:${opt.disabled ? '0.45' : '1'}; cursor:${
+      const spanFull = isShop && opt.id === 'leave' ? 'grid-column:1 / -1;' : '';
+      card.style.cssText = `${spanFull} text-align:left; padding:8px 12px; opacity:${opt.disabled ? '0.45' : '1'}; cursor:${
         opt.disabled ? 'not-allowed' : 'pointer'
       }; border-color:${modal.roomType === 'altar' ? '#8c3dd9' : '#e39a24'};`;
 
       card.innerHTML = `
         <span class="upgrade-hotkey">${idx + 1}</span>
-        <div style="display:flex; align-items:center; gap:10px;">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
           <div class="upgrade-title">${opt.title}</div>
           <span class="upgrade-badge" style="background:${opt.badgeColor}; color:#110c1e;">${opt.badge}</span>
         </div>
@@ -2305,13 +2376,13 @@ export class UIManager {
               : `<span style="font-size:11px; font-weight:800; color:#44f5ad;">✓ 本幕已定誓</span>`
           }
         </div>
-        <div class="act-vow-hint">下一幕可坚守原誓（赠 🪙10）或付出温和代价重立誓约</div>
+        <div class="act-vow-hint">下一幕可坚守原誓（赠 🕯10 余烬）或付出温和代价重立誓约</div>
         <div class="act-vow-reforge-grid" id="act-vow-reforge-grid" style="display:none;">
           ${VOW_IDS.map((vid) => {
             const cfg = VOW_CONFIGS[vid];
             const isCur = vid === curVowId;
             const badgeHtml = isCur
-              ? `<span class="act-vow-reforge-badge" style="color:#44f5ad; border:1px solid #44f5ad66; background:rgba(6,214,160,0.12);">坚守 · 🪙+10</span>`
+              ? `<span class="act-vow-reforge-badge" style="color:#44f5ad; border:1px solid #44f5ad66; background:rgba(6,214,160,0.12);">坚守 · 🕯+10</span>`
               : `<span class="act-vow-reforge-badge" style="color:#ffb3be; border:1px solid #ef476f66; background:rgba(239,71,111,0.12);">改立 · HP-10% / 归位+8%</span>`;
             return `
               <button type="button" class="act-vow-reforge-card ${isCur ? 'is-current' : ''}" data-vow-id="${vid}" style="border-color:${cfg.color}77;">

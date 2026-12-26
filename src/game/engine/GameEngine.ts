@@ -103,6 +103,7 @@ import type {
   HeroConfig,
   HudSnapshot,
   ItemArchetype,
+  SanityTier,
   LightningBoltEffect,
   LobbyInteractPrompt,
   TidePhase,
@@ -376,6 +377,14 @@ export class GameEngine {
   private actVowReforgedStage = 0;
   private stageMemoryTimer = 0;
   private stageMemoryKind: 'rift_stars' | 'belfry_blackout' | null = null;
+  // V1.2 心智掉 San、炙星鱼干与余烬坊每层限购/强化炉状态
+  private shatteredPulseTimer = 0;
+  private sanityWhisperTimer = 10;
+  private shopFishBoughtStage = 0;
+  private shopForgeStage = 0;
+  private shopForgeCount = 0;
+  private shopBlindStage = 0;
+  private catDenFishStage = 0;
 
   /** [PLACEHOLDER · 待试玩] 猫扑技能冷却（秒），假设：每间房可用 1 次左右 */
   private static readonly CAT_SKILL_COOLDOWN = 6;
@@ -720,10 +729,10 @@ export class GameEngine {
     }
     if (obj.kind === 'timed') {
       const left = Math.max(0, Math.ceil((obj.timeLimit ?? 35) - this.roomTimer));
-      return failed ? '🎯 限时清理：❌ 已超时' : `🎯 限时清理 ${left}s → 金币与经验`;
+      return failed ? '🎯 限时清理：❌ 已超时' : `🎯 限时清理 ${left}s → 余烬与经验`;
     }
     const candleHp = this.roomCandle ? Math.ceil(this.roomCandle.hp) : 0;
-    return failed ? '🎯 守护圣烛：❌ 已熄灭' : `🎯 守护圣烛 ${candleHp}/110 → 宝箱与金币`;
+    return failed ? '🎯 守护圣烛：❌ 已熄灭' : `🎯 守护圣烛 ${candleHp}/110 → 宝箱与余烬`;
   }
 
   // === 清房后统一结算的升级三选一 ===
@@ -1123,7 +1132,7 @@ export class GameEngine {
     if (newVowId === this.activeVowId) {
       this.player.gold = (this.player.gold ?? 0) + 10;
       this.sound.playGem();
-      this.callbacks.onChestOpened(`坚守【${targetCfg.name}】，获得 🪙 +10 军费`);
+      this.callbacks.onChestOpened(`坚守【${targetCfg.name}】，获得 🕯 +10 余烬`);
     } else {
       const hpCost = Math.max(1, Math.round(this.player.hp * 0.1));
       const actualLoss = Math.min(Math.max(0, this.player.hp - 1), hpCost);
@@ -1303,12 +1312,113 @@ export class GameEngine {
     if (this.eldritchSystem.alignment > 0) {
       this.shiftAlignmentAndNotify(-4);
     }
+    // V1.2 禁械脉冲逆星反噬：每次释放消耗 5 点心智（澄明定心期间免疫）
+    this.shiftSanity(-5, { quiet: true });
     this.sound.playNova();
     this.addShake(0.14, 3.8);
     this.spawnParticles(this.player.x, this.player.y, '#7bf5ff', 16, 175);
     const label = triggered.length > 0 ? `禁械脉冲 · ${triggered[0]}!` : '逆星脉冲!';
     this.spawnFloatingText(this.player.x, this.player.y - 46, label, '#7bf5ff', 1.15);
     this.emitHud();
+  }
+
+  // === V1.2 心智系统（0~100）与炙星鱼干喂猫净化 ===
+  private getSanityValue(): number {
+    return Math.max(0, Math.min(100, Math.round(this.player?.sanity ?? 100)));
+  }
+
+  private getSanityTier(val = this.getSanityValue()): SanityTier {
+    if (val >= 70) return 'lucid';
+    if (val >= 40) return 'uneasy';
+    if (val >= 1) return 'frayed';
+    return 'shattered';
+  }
+
+  private shiftSanity(delta: number, opts?: { ignoreCalm?: boolean; quiet?: boolean }): number {
+    if (!this.player || delta === 0) return 0;
+    if (delta < 0 && !opts?.ignoreCalm && (this.player.calmTimer ?? 0) > 0) {
+      if (!opts?.quiet) {
+        this.spawnFloatingText(this.player.x, this.player.y - 42, '澄明护心', '#ffe49e', 0.9);
+      }
+      return 0;
+    }
+    const prev = this.getSanityValue();
+    const prevTier = this.getSanityTier(prev);
+    const next = Math.max(0, Math.min(100, prev + Math.round(delta)));
+    this.player.sanity = next;
+    if (next > 0) this.shatteredPulseTimer = 0;
+    const nextTier = this.getSanityTier(next);
+    if (!opts?.quiet && nextTier !== prevTier) {
+      if (nextTier === 'uneasy' && prevTier === 'lucid') {
+        this.triggerAlert('👁 心智恍惚：暴击 +8% / 异质伤 +10%，但敌弹加速！');
+      } else if (nextTier === 'frayed' && (prevTier === 'lucid' || prevTier === 'uneasy')) {
+        this.triggerAlert('⚠ 心智狂乱：承伤 +20% / 治疗 -25%！按 C 喂猫吃鱼干净化');
+      } else if (nextTier === 'shattered') {
+        this.triggerAlert('☠ 心智蚀心：低语持续侵蚀生命！快喂小猫吃炙星鱼干');
+      }
+    }
+    return next - prev;
+  }
+
+  private grantDriedFish(amount: number, sourceLabel: string): void {
+    if (amount <= 0) return;
+    this.player.driedFish = (this.player.driedFish ?? 0) + amount;
+    this.spawnFloatingText(this.player.x, this.player.y - 44, `🐟 +${amount} 炙星鱼干`, '#ffd166', 1.15);
+    this.callbacks.onChestOpened(`${sourceLabel}：获得 🐟 ${amount} 份炙星鱼干（按 C 喂猫净化心智）！`);
+  }
+
+  public triggerFeedCatFish(): boolean {
+    if (this.phase !== 'playing') return false;
+    const fishCount = this.player.driedFish ?? 0;
+    if (fishCount <= 0) {
+      this.spawnFloatingText(this.player.x, this.player.y - 34, '没有炙星鱼干了喵', '#aab8d4', 1.0);
+      this.sayCat('喵呜…鱼干已经吃光啦!');
+      return false;
+    }
+    const curSan = this.getSanityValue();
+    if (curSan >= 100 && (this.player.calmTimer ?? 0) > 0.25) {
+      this.spawnFloatingText(this.player.x, this.player.y - 34, '心智已满，先省着鱼干', '#7bf5ff', 1.0);
+      this.sayCat('喵~现在很清醒，鱼干留着吧!');
+      return false;
+    }
+    this.player.driedFish = fishCount - 1;
+    const gained = this.shiftSanity(45, { ignoreCalm: true, quiet: true });
+    this.shatteredPulseTimer = 0;
+    this.player.calmTimer = Math.max(this.player.calmTimer ?? 0, 3.0);
+    // 小猫跃到主角身侧蹭脸 + 金色肉球与暖橙光晕
+    this.cat.x = this.player.x + (this.player.facing >= 0 ? 15 : -15);
+    this.cat.y = this.player.y + 4;
+    this.cat.pounceTimer = 0.28;
+    this.novas.push({
+      x: this.player.x,
+      y: this.player.y,
+      maxRadius: 72,
+      timer: 0.36,
+      maxTimer: 0.36,
+      color: '#ffd166'
+    });
+    this.spawnParticles(this.player.x, this.player.y, '#ffd166', 14, 150);
+    this.spawnParticles(this.cat.x, this.cat.y, '#ff9f43', 10, 120);
+    this.catPawPrints.push({
+      x: this.cat.x,
+      y: this.cat.y,
+      radius: 22,
+      timer: 0.7,
+      maxTimer: 0.7
+    });
+    this.sound.playChest();
+    const barks = ['喵！别听它的，吃口暖的！', '呼噜呼噜…我拉住你啦！', '炙星鱼干真香，清醒点喵！'];
+    const barkRng = this.forkRng(`cat:fish:${this.stage.stageNumber}:${++this.rngCounters.event}`);
+    this.sayCat(barks[Math.floor(barkRng.next() * barks.length)]);
+    this.spawnFloatingText(
+      this.player.x,
+      this.player.y - 42,
+      gained > 0 ? `🐟 澄明定心 · 心智 +${gained}` : '🐟 澄明定心 · 3s护心',
+      '#ffe066',
+      1.18
+    );
+    this.emitHud();
+    return true;
   }
 
   /** V5.0 调整「群星归位」降临度，跨阶位时弹出克苏鲁主线叙事横幅 */
@@ -1707,6 +1817,18 @@ export class GameEngine {
     this.catBlessingStage = Number.isFinite(rawCatBlessStage) && rawCatBlessStage > 0 ? Math.floor(rawCatBlessStage) : 0;
     const rawReforgeStage = Number(flags.actVowReforgedStage);
     this.actVowReforgedStage = Number.isFinite(rawReforgeStage) && rawReforgeStage > 0 ? Math.floor(rawReforgeStage) : 0;
+    const rawFishShopStage = Number(flags.shopFishBoughtStage);
+    this.shopFishBoughtStage = Number.isFinite(rawFishShopStage) && rawFishShopStage > 0 ? Math.floor(rawFishShopStage) : 0;
+    const rawForgeStage = Number(flags.shopForgeStage);
+    this.shopForgeStage = Number.isFinite(rawForgeStage) && rawForgeStage > 0 ? Math.floor(rawForgeStage) : 0;
+    const rawForgeCount = Number(flags.shopForgeCount);
+    this.shopForgeCount = Number.isFinite(rawForgeCount) && rawForgeCount > 0 ? Math.floor(rawForgeCount) : 0;
+    const rawBlindStage = Number(flags.shopBlindStage);
+    this.shopBlindStage = Number.isFinite(rawBlindStage) && rawBlindStage > 0 ? Math.floor(rawBlindStage) : 0;
+    const rawCatDenFishStage = Number(flags.catDenFishStage);
+    this.catDenFishStage = Number.isFinite(rawCatDenFishStage) && rawCatDenFishStage > 0 ? Math.floor(rawCatDenFishStage) : 0;
+    this.shatteredPulseTimer = 0;
+    this.sanityWhisperTimer = 10;
     this.resetWave2State();
     this.stageMemoryTimer = 0;
     this.stageMemoryKind = null;
@@ -1739,6 +1861,10 @@ export class GameEngine {
       hurtRageTimer: 0,
       gold: Number.isFinite(saved.player.gold) ? Math.max(0, Math.floor(saved.player.gold!)) : 0,
       keys: Number.isFinite(saved.player.keys) ? Math.max(0, Math.floor(saved.player.keys!)) : 1,
+      driedFish: Number.isFinite(saved.player.driedFish) ? Math.max(0, Math.floor(saved.player.driedFish!)) : 0,
+      sanity: Number.isFinite(saved.player.sanity) ? Math.max(0, Math.min(100, Math.round(saved.player.sanity!))) : 100,
+      calmTimer: Number.isFinite(saved.player.calmTimer) ? Math.max(0, saved.player.calmTimer!) : 0,
+      forgeDamageBonus: Number.isFinite(saved.player.forgeDamageBonus) ? Math.max(0, saved.player.forgeDamageBonus!) : 0,
       pendingLevelUps: Number.isFinite(saved.player.pendingLevelUps) ? Math.max(0, Math.floor(saved.player.pendingLevelUps!)) : 0,
       skillCooldown: restoredHeroSkillCd,
       catSkillCooldown: restoredCatSkillCd,
@@ -1969,7 +2095,12 @@ export class GameEngine {
         shopDiscountStage: this.shopDiscountStage,
         shopDiscountTimer: Number(this.shopDiscountTimer.toFixed(2)),
         catBlessingStage: this.catBlessingStage,
-        actVowReforgedStage: this.actVowReforgedStage
+        actVowReforgedStage: this.actVowReforgedStage,
+        shopFishBoughtStage: this.shopFishBoughtStage,
+        shopForgeStage: this.shopForgeStage,
+        shopForgeCount: this.shopForgeCount,
+        shopBlindStage: this.shopBlindStage,
+        catDenFishStage: this.catDenFishStage
       },
       enemies: this.enemies.slice(0, 120).map((e) => ({
         configId: e.configId,
@@ -2166,8 +2297,10 @@ export class GameEngine {
 
   private applyVowHeal(baseAmount: number): number {
     if (baseAmount <= 0) return 0;
-    const mult = this.activeVowId === 'ember' ? 0.8 : 1;
-    return Math.max(1, Math.round(baseAmount * mult));
+    const vowMult = this.activeVowId === 'ember' ? 0.8 : 1;
+    const sanTier = this.getSanityTier();
+    const sanMult = sanTier === 'frayed' || sanTier === 'shattered' ? 0.75 : 1;
+    return Math.max(1, Math.round(baseAmount * vowMult * sanMult));
   }
 
   public upgradeTechMeta(id: UpgradeItemId): boolean {
@@ -2291,7 +2424,7 @@ export class GameEngine {
     const heal = this.applyVowHeal(18);
     this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
     this.player.gold = (this.player.gold ?? 0) + 10;
-    this.spawnFloatingText(this.player.x, this.player.y - 26, `+${heal} 生命 / +10 金币`, '#e6c67c', 1.15);
+    this.spawnFloatingText(this.player.x, this.player.y - 26, `+${heal} 生命 / +10 余烬`, '#e6c67c', 1.15);
     this.currentLevelChoices = [];
     this.setPhase('playing');
     const pendingFinale = this.victoryAfterLevelUps || this.act1ClearAfterLevelUps || this.act2ClearAfterLevelUps;
@@ -2463,6 +2596,10 @@ export class GameEngine {
       totalDamageDealt: 0,
       gold: (isAct3Start ? 60 : isRiftStart ? 30 : 0) + vowStartGold,
       keys: 1,
+      driedFish: 1,
+      sanity: 100,
+      calmTimer: 0,
+      forgeDamageBonus: 0,
       pendingLevelUps: isAct3Start ? 3 : isRiftStart ? 2 : 0,
       skillCooldown: 0,
       catSkillCooldown: 0
@@ -2513,6 +2650,13 @@ export class GameEngine {
     this.shopDiscountTimer = 0;
     this.catBlessingStage = 0;
     this.actVowReforgedStage = 0;
+    this.shatteredPulseTimer = 0;
+    this.sanityWhisperTimer = 10;
+    this.shopFishBoughtStage = 0;
+    this.shopForgeStage = 0;
+    this.shopForgeCount = 0;
+    this.shopBlindStage = 0;
+    this.catDenFishStage = 0;
     this.stageMemoryTimer = 0;
     this.stageMemoryKind = null;
     this.bossPhaseMap.clear();
@@ -2737,6 +2881,10 @@ export class GameEngine {
       // 禁械科技主动技能
       e.preventDefault();
       if (!e.repeat) this.triggerTechSkill();
+    } else if (key === 'c' && this.phase === 'playing') {
+      // V1.2 喂小猫吃炙星鱼干净化心智
+      e.preventDefault();
+      if (!e.repeat) this.triggerFeedCatFish();
     }
   };
 
@@ -2879,10 +3027,16 @@ export class GameEngine {
     const wepLv = this.getHeroWeaponLevel(this.player.heroId);
     const wepDmgBonus =
       wepLv * (this.player.heroId === 'ranger' ? 0.035 : this.player.heroId === 'mage' ? 0.045 : 0.05);
+    const forgeBonus = this.player.forgeDamageBonus ?? 0;
+    // V1.2 心智恍惚风险回报：持有诅咒或禁械遗物时异质伤害 +10%
+    const uneasyEldritchBonus =
+      this.getSanityTier() === 'uneasy' && (this.getCurseCount() > 0 || TechSystem.hasAnyTechRelic(u)) ? 0.1 : 0;
     const bonus =
       metaBonus +
       vowBonus +
       wepDmgBonus +
+      forgeBonus +
+      uneasyEldritchBonus +
       (u.might ?? 0) * 0.14 +
       (u.cinder_mantle ?? 0) * 0.1 +
       (u.pyre_flask ?? 0) * 0.14 +
@@ -2967,6 +3121,7 @@ export class GameEngine {
     const vowCrit = this.activeVowId === 'observatory' ? 0.08 : 0;
     const passiveCrit = this.player.heroId === 'ranger' && this.rangerGaleTimer > 0 ? 0.12 : 0;
     const wepCrit = this.player.heroId === 'ranger' && this.getHeroWeaponLevel('ranger') >= 2 ? 0.05 : 0;
+    const uneasyCrit = this.getSanityTier() === 'uneasy' ? 0.08 : 0;
     return Math.min(
       0.85,
       hero.critChance +
@@ -2977,7 +3132,8 @@ export class GameEngine {
         synergyBonus +
         vowCrit +
         passiveCrit +
-        wepCrit
+        wepCrit +
+        uneasyCrit
     );
   }
 
@@ -3305,6 +3461,33 @@ export class GameEngine {
     }
     if (this.echoBellTimer > 0) this.echoBellTimer = Math.max(0, this.echoBellTimer - dt);
     if (this.shopDiscountTimer > 0) this.shopDiscountTimer = Math.max(0, this.shopDiscountTimer - dt);
+    if ((this.player.calmTimer ?? 0) > 0) {
+      this.player.calmTimer = Math.max(0, (this.player.calmTimer ?? 0) - dt);
+    }
+    // V1.2 心智蚀心（0%）周期低语脉冲（每 4.0s 扣 3 HP，最低锁 1 HP 绝不即死）与恍惚/狂乱无害低语
+    const curSanTier = this.getSanityTier();
+    if (curSanTier === 'shattered' && (this.player.calmTimer ?? 0) <= 0) {
+      this.shatteredPulseTimer += dt;
+      if (this.shatteredPulseTimer >= 4.0) {
+        this.shatteredPulseTimer = 0;
+        if (this.player.hp > 1) {
+          this.player.hp = Math.max(1, this.player.hp - 3);
+          this.player.hitFlashTimer = 0.14;
+          this.spawnFloatingText(this.player.x, this.player.y - 34, '蚀心低语 -3', '#c77dff', 1.05);
+        } else {
+          this.spawnFloatingText(this.player.x, this.player.y - 34, '蚀心低语…', '#c77dff', 0.95);
+        }
+        this.spawnParticles(this.player.x, this.player.y, '#9d4edd', 6, 80);
+      }
+    } else if (curSanTier === 'uneasy' || curSanTier === 'frayed') {
+      this.sanityWhisperTimer -= dt;
+      if (this.sanityWhisperTimer <= 0) {
+        this.sanityWhisperTimer = curSanTier === 'frayed' ? 10 : 15;
+        const whispers = ['“星群正在靠近…”', '“听见钟声了吗…”', '“回头看看阴影…”', '“别松开灯火…”'];
+        const pick = whispers[Math.floor(this.combatRng.next() * whispers.length)];
+        this.spawnFloatingText(this.player.x, this.player.y - 46, pick, '#c77dff', 0.85);
+      }
+    }
     if (this.stageMemoryTimer > 0) {
       this.stageMemoryTimer = Math.max(0, this.stageMemoryTimer - dt);
       if (this.stageMemoryTimer === 0) this.stageMemoryKind = null;
@@ -3573,7 +3756,7 @@ export class GameEngine {
       if (lockedDir) {
         if (this.bossAlertTimer <= 0) {
           this.sound.playHit();
-          this.triggerAlert('🔒 这扇门上了锁：需要 1 把钥匙（木箱与精英守卫可能掉落，黑市也有售）');
+          this.triggerAlert('🔒 这扇门上了锁：需要 1 把钥匙（木箱与精英守卫可能掉落，余烬坊也有售）');
         }
       } else if (this.cocoonSealed) {
         const atDoor =
@@ -3814,25 +3997,36 @@ export class GameEngine {
     } else if (nextRoom.type === 'shop' && firstVisit) {
       this.shopDiscountStage = this.stage.stageNumber;
       this.shopDiscountTimer = 60;
-      this.triggerAlert('🪙 赎罪黑市限时 7 折开启（60 秒内购买有效）！');
-      this.sayCat('喵~有亮晶晶的摊位!');
+      this.triggerAlert('🔥 余烬坊限时 7 折开启（60 秒内交易有效）！');
+      this.sayCat('喵~有暖烘烘的余烬炉!');
     } else if (nextRoom.type === 'secret' && firstVisit) {
       this.triggerAlert('👁 发现隐秘暗室！尘封的藏宝与古卷正等着你');
       this.sayCat('喵!居然藏着密室!');
       this.metaSave.shards += 12;
       saveMetaData(this.metaSave);
       this.spawnFloatingText(0, -34, '密室发现! 💎+12', '#dc8cff', 1.25);
+      const secretFishRng = this.forkRng(`loot:fish:secret:${this.stage.stageNumber}:${nextRoom.key}`);
+      if (secretFishRng.next() < 0.15) {
+        this.grantDriedFish(1, '隐秘暗室暗格');
+      }
     } else if (nextRoom.type === 'cursed' && firstVisit) {
-      // 渎神密室：付出生命换取战利品
+      // 渎神密室：付出生命与心智换取战利品
       const bloodCost = Math.max(1, Math.round(this.player.maxHp * 0.2));
       this.player.hp = Math.max(1, this.player.hp - bloodCost);
+      this.shiftSanity(-14, { ignoreCalm: true, quiet: true });
       this.player.hitFlashTimer = 0.16;
       this.addShake(0.22, 6);
       this.sound.playPlayerHurt();
-      this.spawnFloatingText(this.player.x, this.player.y - 28, `-${bloodCost}`, '#ef476f', 1.2);
-      this.triggerAlert('🩸 渎神密室：石门吸走了你两成生命，但里面堆满战利品');
+      this.spawnFloatingText(this.player.x, this.player.y - 28, `-${bloodCost} HP / -14 心智`, '#ef476f', 1.15);
+      this.triggerAlert('🩸 渎神密室：石门吸走了你两成生命与 14 点心智，但里面堆满战利品');
       this.sayCat('喵呜...这里好冷!');
       this.grantUnlock('enter_cursed', '🔓 永久解锁新道具【贪财猫爪】：此后会出现在三选一与宝箱中');
+    }
+
+    // V1.2 第 2 层起每次进入新的未清战斗房，微幅侵蚀心智（澄明定心期间免疫）
+    if (!nextRoom.cleared && nextRoom.type === 'combat' && this.stage.stageNumber >= 2) {
+      const drain = 2 + Math.floor(this.stage.stageNumber * 0.6);
+      this.shiftSanity(-drain);
     }
 
     // 每进入一个房间重置目标、爪印特效与月印护符状态，并派生本房战斗子 RNG
@@ -3855,10 +4049,10 @@ export class GameEngine {
       if (obj.kind === 'flawless') {
         this.triggerAlert('🎯 房间目标：无伤清理本房 → 额外奖励圣物宝箱');
       } else if (obj.kind === 'timed') {
-        this.triggerAlert(`🎯 房间目标：${obj.timeLimit ?? 35} 秒内清理本房 → 额外奖励金币与经验`);
+        this.triggerAlert(`🎯 房间目标：${obj.timeLimit ?? 35} 秒内清理本房 → 额外奖励余烬与经验`);
       } else {
         this.roomCandle = { x: 0, y: 0, hp: 110, maxHp: 110, flash: 0 };
-        this.triggerAlert('🎯 房间目标：别让魔物靠近中央圣烛 → 额外奖励圣物宝箱与金币');
+        this.triggerAlert('🎯 房间目标：别让魔物靠近中央圣烛 → 额外奖励圣物宝箱与余烬');
       }
       this.sayCat('喵!这次有点特别!');
     }
@@ -4262,77 +4456,7 @@ export class GameEngine {
 
     this.activeEventType = room.type;
     if (room.type === 'shop') {
-      // 黑市改用局内金币消费（星烬魂晶只用于营地祭坛的永久强化）
-      const gold = this.player.gold ?? 0;
-      const pRelic = this.getShopPrice(45);
-      const pHeal = this.getShopPrice(20);
-      const pKey = this.getShopPrice(18);
-      const pPurify = this.getShopPrice(45);
-      const pCatnip = this.getShopPrice(35);
-      const discountOn = this.isShopDiscountActive();
-      const discountTag = discountOn ? ` · 🔥 限时7折 · 剩余 ${Math.ceil(this.shopDiscountTimer)}s` : '';
-      const curseIds = UPGRADE_ITEM_IDS.filter(
-        (id) => UPGRADE_ITEM_CONFIGS[id].category === 'curse' && (this.player.upgrades[id] ?? 0) > 0
-      );
-      const choices: RoomEventChoice[] = [
-        {
-          id: 'shop_relic',
-          title: '购买古旧圣物箱',
-          badge: `🪙 ${pRelic} 金币`,
-          badgeColor: '#ffd166',
-          description: '立刻开启一次升级三选一突破机会！',
-          disabled: gold < pRelic
-        },
-        {
-          id: 'shop_heal',
-          title: '赎罪热汤与烤肉',
-          badge: `🪙 ${pHeal} 金币`,
-          badgeColor: '#44f5ad',
-          description: '立刻回复 50% 最大生命值。',
-          disabled: gold < pHeal
-        },
-        {
-          id: 'shop_key',
-          title: '锈蚀铁钥匙',
-          badge: `🪙 ${pKey} 金币`,
-          badgeColor: '#aab8d4',
-          description: '获得 1 把钥匙，用于打开上锁的宝箱房。',
-          disabled: gold < pKey
-        },
-        {
-          id: 'shop_purify',
-          title: '银水净化（移除诅咒）',
-          badge: `🪙 ${pPurify} 金币`,
-          badgeColor: '#7bf5ff',
-          description:
-            curseIds.length > 0
-              ? `随机移除 1 层双刃剑诅咒（如【${UPGRADE_ITEM_CONFIGS[curseIds[0]].name}】）并回复 25 生命！`
-              : '当前未携带任何双刃剑诅咒。',
-          disabled: gold < pPurify || curseIds.length === 0
-        },
-        {
-          id: 'shop_catnip',
-          title: '幻梦猫薄荷护符',
-          badge: `🪙 ${pCatnip} 金币`,
-          badgeColor: '#ff94ad',
-          description: '狸花猫伙伴立刻获得【狸花猫特训 +1】！',
-          disabled: gold < pCatnip || this.player.upgrades.cat_bond >= UPGRADE_ITEM_CONFIGS.cat_bond.maxLevel
-        },
-        {
-          id: 'leave',
-          title: '挥爪告别，暂不购买',
-          badge: '离开摊位',
-          badgeColor: '#9e95b5',
-          description: '保留金币继续探索地牢。'
-        }
-      ];
-      this.setPhase('event');
-      this.callbacks.onRoomEvent({
-        roomType: 'shop',
-        title: `🪙 赎罪黑市 · 流浪猫商（当前 🪙${gold}${discountTag}）`,
-        subtitle: '“在群星落下之前，只有温暖的汤和晶莹的碎石最实在，喵。”',
-        choices
-      });
+      this.openEmberWorkshopModal();
       return;
     }
     if (room.type === 'shrine') {
@@ -4354,7 +4478,7 @@ export class GameEngine {
           badge: '上限 -12 HP',
           badgeColor: '#ffd166',
           description: canTradeMaxHp
-            ? '献祭 12 点最大生命上限，立刻获得 🔑 1 把钥匙与 🪙 15 金币！'
+            ? '献祭 12 点最大生命上限，立刻获得 🔑 1 把钥匙与 🕯 15 余烬！'
             : '当前最大生命上限不足（需至少 45 点）。',
           disabled: !canTradeMaxHp
         },
@@ -4392,19 +4516,19 @@ export class GameEngine {
         {
           id: 'pact_power',
           title: '暗影力量契约',
-          badge: '上限 -25 HP',
+          badge: '上限 -25 HP / 心智 -18',
           badgeColor: '#c77dff',
           description: canTradeMaxHp
-            ? '献祭 25 点最大生命上限，立刻随机获得 2 项强力弹幕改造！'
+            ? '献祭 25 点最大生命上限并承受 -18 心智侵蚀，立刻随机获得 2 项强力弹幕改造！'
             : '当前最大生命上限不足（需至少 50 点）。',
           disabled: !canTradeMaxHp
         },
         {
           id: 'pact_level',
           title: '鲜血汲取仪式',
-          badge: '当前生命 -35%',
+          badge: '生命 -35% / 心智 -12',
           badgeColor: '#ef476f',
-          description: '献祭当前 35% 生命值，立刻获得一次升级三选一突破机会！',
+          description: '献祭当前 35% 生命值并承受 -12 心智侵蚀，立刻获得一次升级三选一突破机会！',
           disabled: this.player.hp <= 10
         },
         {
@@ -4412,14 +4536,14 @@ export class GameEngine {
           title: '拒绝契约，退后离开',
           badge: '安全离开',
           badgeColor: '#9e95b5',
-          description: '不作任何交易，保留当前生命继续探索地牢。'
+          description: '不作任何交易，保留当前生命与心智继续探索地牢。'
         }
       ];
       this.setPhase('event');
       this.callbacks.onRoomEvent({
         roomType: 'altar',
         title: '🕯️ 亵渎祭坛 · 星海低语',
-        subtitle: '潮湿的石碑渗出黑墨与海盐气息，一个熟悉又陌生的声音在耳畔轻语：“以一点体温，换取群星的注视吧。”',
+        subtitle: '潮湿的石碑渗出黑墨与海盐气息，一个熟悉又陌生的声音在耳畔轻语：“以一点体温与理智，换取群星的注视吧。”',
         choices
       });
     } else {
@@ -4497,14 +4621,16 @@ export class GameEngine {
         }
         this.checkSynergies();
         this.shiftAlignmentAndNotify(10);
+        this.shiftSanity(-18, { ignoreCalm: true, quiet: true });
         this.sound.playChest();
-        const msg = gained.length > 0 ? `契约达成：获得 ${gained.join(' + ')}！` : '契约达成：获得 100 经验！';
+        const msg = gained.length > 0 ? `契约达成（心智 -18）：获得 ${gained.join(' + ')}！` : '契约达成（心智 -18）：获得 100 经验！';
         if (gained.length === 0) this.gainXp(100);
         this.callbacks.onChestOpened(msg);
         this.setPhase('playing');
       } else if (choiceId === 'pact_level') {
         const cost = Math.max(1, Math.round(this.player.hp * 0.35));
         this.player.hp = Math.max(1, this.player.hp - cost);
+        this.shiftSanity(-12, { ignoreCalm: true, quiet: true });
         this.sound.playLevelUp();
         const choices = this.generateUpgradeOptions();
         this.currentLevelChoices = choices;
@@ -4517,9 +4643,21 @@ export class GameEngine {
       room.eventUsed = true;
       this.activeEventType = null;
       this.unlockLorePage('page_2');
-      // 幻梦猫窝呼噜声安抚：大幅压制母神凝视，群星归位度 -18%
+      // 幻梦猫窝呼噜声安抚：大幅压制母神凝视，群星归位度 -18% 且心智 +35
       this.shiftAlignmentAndNotify(-18, true);
-      this.spawnFloatingText(this.player.x, this.player.y - 52, '喵灵安抚 · 归位-18%', '#ff94ad', 1.05);
+      const sanRestored = this.shiftSanity(35, { ignoreCalm: true, quiet: true });
+      this.spawnFloatingText(
+        this.player.x,
+        this.player.y - 52,
+        sanRestored > 0 ? `喵灵安抚 · 心智+${sanRestored}` : '喵灵安抚 · 归位-18%',
+        '#ff94ad',
+        1.05
+      );
+      // V1.2 每层幻梦猫窝免费赠 1 份炙星鱼干
+      if (this.catDenFishStage !== this.stage.stageNumber) {
+        this.catDenFishStage = this.stage.stageNumber;
+        this.grantDriedFish(1, '幻梦猫窝赠礼');
+      }
       this.sound.playChest();
       if (choiceId === 'cat_party') {
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + 50);
@@ -4527,14 +4665,14 @@ export class GameEngine {
           this.player.upgrades.cat_bond += 1;
         }
         this.sayCat('喵呜~薄荷太香啦!');
-        this.callbacks.onChestOpened('猫猫祝福：回复 50 生命，狸花猫特训等级 +1！');
+        this.callbacks.onChestOpened('猫猫祝福：回复 50 生命、+35 心智，狸花猫特训等级 +1！');
       } else if (choiceId === 'cat_loot') {
         this.spawnPickup('chest', 0, -34, 1);
         this.spawnPickup('meat', -38, 12, 40);
         this.spawnPickup('xp_large', 38, 12, 30);
         this.spawnPickup('xp_medium', 0, 36, 18);
         this.sayCat('喵~好多宝贝!');
-        this.callbacks.onChestOpened('猫猫藏宝罐碎裂，掉出一堆宝物！');
+        this.callbacks.onChestOpened('猫猫藏宝罐碎裂，心智 +35 并掉出一堆宝物！');
       } else if (choiceId === 'cat_nap') {
         if (this.player.upgrades.swiftness < UPGRADE_ITEM_CONFIGS.swiftness.maxLevel) {
           this.player.upgrades.swiftness += 1;
@@ -4542,7 +4680,7 @@ export class GameEngine {
         this.metaSave.shards += 15;
         saveMetaData(this.metaSave);
         this.sayCat('呼噜呼噜~好暖和!');
-        this.callbacks.onChestOpened('猫窝小憩：获得 💎 15 星烬魂晶，移动速度提升！');
+        this.callbacks.onChestOpened('猫窝小憩：心智 +35、获得 💎 15 星烬魂晶，移动速度提升！');
       } else if (choiceId === 'cat_bless') {
         this.catBlessingStage = this.stage.stageNumber;
         const healAmt = this.applyVowHeal(20);
@@ -4554,7 +4692,7 @@ export class GameEngine {
         }
         this.sayCat('呼噜呼噜~本层全力出击!');
         this.spawnFloatingText(this.player.x, this.player.y - 26, `+${healAmt} HP · 猫扑CD-20%`, '#ff94ad', 1.15);
-        this.callbacks.onChestOpened(`喵灵祝祷：回复 ${healAmt} 生命，本层猫扑冷却 -20%！`);
+        this.callbacks.onChestOpened(`喵灵祝祷：回复 ${healAmt} 生命、+35 心智，本层猫扑冷却 -20%！`);
       }
       this.setPhase('playing');
     } else if (this.activeEventType === 'shrine') {
@@ -4571,8 +4709,8 @@ export class GameEngine {
         this.player.hp = Math.min(this.player.maxHp, this.player.hp);
         this.player.keys = (this.player.keys ?? 0) + 1;
         this.player.gold = (this.player.gold ?? 0) + 15;
-        this.spawnFloatingText(this.player.x, this.player.y - 28, '上限-12 · 🔑+1 🪙+15', '#ffd166', 1.15);
-        this.callbacks.onChestOpened('以血换钥：献祭 12 点最大生命上限，获得 1 把钥匙与 15 金币！');
+        this.spawnFloatingText(this.player.x, this.player.y - 28, '上限-12 · 🔑+1 🕯+15', '#ffd166', 1.15);
+        this.callbacks.onChestOpened('以血换钥：献祭 12 点最大生命上限，获得 1 把钥匙与 15 余烬！');
       } else if (choiceId === 'shrine_reforge') {
         const eligibleIds = UPGRADE_ITEM_IDS.filter(
           (id) => id !== 'cat_bond' && (this.player.upgrades[id] ?? 0) > 0
@@ -4600,58 +4738,17 @@ export class GameEngine {
       this.emitHud();
       this.setPhase('playing');
     } else if (this.activeEventType === 'shop') {
-      room.eventUsed = true;
-      this.activeEventType = null;
-      this.sound.playChest();
-      const pRelic = this.getShopPrice(45);
-      const pHeal = this.getShopPrice(20);
-      const pKey = this.getShopPrice(18);
-      const pPurify = this.getShopPrice(45);
-      const pCatnip = this.getShopPrice(35);
-      if (choiceId === 'shop_relic' && (this.player.gold ?? 0) >= pRelic) {
-        this.player.gold = (this.player.gold ?? 0) - pRelic;
-        this.sound.playGem();
-        const choices = this.generateUpgradeOptions();
-        this.currentLevelChoices = choices;
-        this.setPhase('levelup');
-        this.callbacks.onLevelUpChoices(choices);
+      const keepWorkshopOpen = this.resolveEmberWorkshopChoice(choiceId, room);
+      if (keepWorkshopOpen) {
         this.saveCurrentRun();
+        this.emitHud();
+        this.openEmberWorkshopModal();
         return;
-      } else if (choiceId === 'shop_heal' && (this.player.gold ?? 0) >= pHeal) {
-        this.player.gold = (this.player.gold ?? 0) - pHeal;
-        const healAmt = Math.round(this.player.maxHp * 0.5);
-        this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
-        this.spawnFloatingText(this.player.x, this.player.y - 26, `+${healAmt} HP`, '#44f5ad', 1.2);
-        this.callbacks.onChestOpened(`购买热汤：回复 ${healAmt} 点生命！`);
-      } else if (choiceId === 'shop_key' && (this.player.gold ?? 0) >= pKey) {
-        this.player.gold = (this.player.gold ?? 0) - pKey;
-        this.player.keys = (this.player.keys ?? 0) + 1;
-        this.callbacks.onChestOpened('买了 1 把钥匙：可以打开上锁的宝箱房了');
-      } else if (choiceId === 'shop_purify' && (this.player.gold ?? 0) >= pPurify) {
-        const curseIds = UPGRADE_ITEM_IDS.filter(
-          (id) => UPGRADE_ITEM_CONFIGS[id].category === 'curse' && (this.player.upgrades[id] ?? 0) > 0
-        );
-        if (curseIds.length > 0) {
-          this.player.gold = (this.player.gold ?? 0) - pPurify;
-          const shopRng = this.forkRng(
-            `event:shop:${this.stage.stageNumber}:${room.key}:${++this.rngCounters.event}`
-          );
-          const targetId = curseIds[Math.floor(shopRng.next() * curseIds.length)];
-          this.player.upgrades[targetId] -= 1;
-          this.player.hp = Math.min(this.player.maxHp, this.player.hp + 25);
-          this.checkSynergies();
-          this.callbacks.onChestOpened(`赎罪净化：移除了 1 层【${UPGRADE_ITEM_CONFIGS[targetId].name}】并回复 25 生命！`);
-        }
-      } else if (choiceId === 'shop_catnip' && (this.player.gold ?? 0) >= pCatnip) {
-        this.player.gold = (this.player.gold ?? 0) - pCatnip;
-        if (this.player.upgrades.cat_bond < UPGRADE_ITEM_CONFIGS.cat_bond.maxLevel) {
-          this.player.upgrades.cat_bond += 1;
-          this.applyItemUpgradeEffects('cat_bond');
-        }
-        this.callbacks.onChestOpened('猫猫狂喜：狸花猫特训等级 +1！');
       }
       this.emitHud();
-      this.setPhase('playing');
+      if (this.phase === 'event') {
+        this.setPhase('playing');
+      }
     } else if (this.activeEventType === 'observatory') {
       this.activeEventType = null;
       this.observatoryEventDone = true;
@@ -4682,6 +4779,359 @@ export class GameEngine {
 
     this.saveCurrentRun();
     this.emitHud();
+  }
+
+  // === V1.2 余烬坊（原商店升级：交易 + 回收换余烬 + 概率强化炉） ===
+  private getShopFishPrice(): number {
+    const rng = this.forkRng(`shop:fishPrice:${this.stage.stageNumber}`);
+    const base = 32 + Math.floor(rng.next() * 13); // 32~44 余烬
+    return this.getShopPrice(base);
+  }
+
+  private getRecycleRefund(id: UpgradeItemId): number {
+    const cfg = UPGRADE_ITEM_CONFIGS[id];
+    if (cfg.category === 'curse') return 28;
+    if (cfg.maxLevel <= 2) return 32;
+    return 22;
+  }
+
+  private openEmberWorkshopModal(): void {
+    const embers = this.player.gold ?? 0;
+    const sanity = this.getSanityValue();
+    const stageNum = this.stage.stageNumber;
+    const pFish = this.getShopFishPrice();
+    const pIncense = this.getShopPrice(22);
+    const pRelic = this.getShopPrice(45);
+    const pHeal = this.getShopPrice(20);
+    const pKey = this.getShopPrice(18);
+    const pPurify = this.getShopPrice(45);
+    const pCatnip = this.getShopPrice(35);
+    const pTemper = 18;
+    const pBlind = 28;
+    const discountOn = this.isShopDiscountActive();
+    const discountTag = discountOn ? ` · 🔥 限时7折 · 剩余 ${Math.ceil(this.shopDiscountTimer)}s` : '';
+    const fishSoldOut = this.shopFishBoughtStage === stageNum;
+    const forgeUsed = this.shopForgeStage === stageNum ? this.shopForgeCount : 0;
+    const forgeRem = Math.max(0, 3 - forgeUsed);
+    const blindSoldOut = this.shopBlindStage === stageNum;
+    const curseIds = UPGRADE_ITEM_IDS.filter(
+      (id) => UPGRADE_ITEM_CONFIGS[id].category === 'curse' && (this.player.upgrades[id] ?? 0) > 0
+    );
+    const recyclableIds = UPGRADE_ITEM_IDS.filter(
+      (id) => id !== 'cat_bond' && (this.player.upgrades[id] ?? 0) > 0
+    )
+      .sort((a, b) => {
+        const ca = UPGRADE_ITEM_CONFIGS[a].category === 'curse' ? 0 : 1;
+        const cb = UPGRADE_ITEM_CONFIGS[b].category === 'curse' ? 0 : 1;
+        if (ca !== cb) return ca - cb;
+        return (this.player.upgrades[b] ?? 0) - (this.player.upgrades[a] ?? 0);
+      })
+      .slice(0, 2);
+
+    const choices: RoomEventChoice[] = [
+      {
+        id: 'shop_fish',
+        group: '🔥 余烬交易',
+        title: fishSoldOut ? '🐟 炙星鱼干（本层已售罄）' : '🐟 炙星鱼干（限量 1/层）',
+        badge: fishSoldOut ? '已售罄' : `🕯 ${pFish} 余烬`,
+        badgeColor: '#ffd166',
+        description: '按 C 喂猫恢复 +45 心智并获得 3 秒「澄明定心」（免疫掉 San 与 15% 减伤）。',
+        disabled: fishSoldOut || embers < pFish
+      },
+      {
+        id: 'shop_incense',
+        group: '🔥 余烬交易',
+        title: '🕯 宁神安魂熏香',
+        badge: `🕯 ${pIncense} 余烬`,
+        badgeColor: '#7bf5ff',
+        description: `立刻恢复 +25 心智（当前心智 ${sanity}%）。`,
+        disabled: embers < pIncense || sanity >= 100
+      },
+      {
+        id: 'shop_relic',
+        group: '🔥 余烬交易',
+        title: '古旧圣物箱',
+        badge: `🕯 ${pRelic} 余烬`,
+        badgeColor: '#ffd166',
+        description: '立刻开启一次升级三选一突破机会！',
+        disabled: embers < pRelic
+      },
+      {
+        id: 'shop_heal',
+        group: '🔥 余烬交易',
+        title: '炉边热汤与烤肉',
+        badge: `🕯 ${pHeal} 余烬`,
+        badgeColor: '#44f5ad',
+        description: '立刻回复 50% 最大生命值。',
+        disabled: embers < pHeal
+      },
+      {
+        id: 'shop_key',
+        group: '🔥 余烬交易',
+        title: '锈蚀铁钥匙',
+        badge: `🕯 ${pKey} 余烬`,
+        badgeColor: '#aab8d4',
+        description: '获得 1 把钥匙，用于打开上锁的宝箱房。',
+        disabled: embers < pKey
+      },
+      {
+        id: 'shop_purify',
+        group: '🔥 余烬交易',
+        title: '银水净化（移除诅咒）',
+        badge: `🕯 ${pPurify} 余烬`,
+        badgeColor: '#7bf5ff',
+        description:
+          curseIds.length > 0
+            ? `随机移除 1 层诅咒（如【${UPGRADE_ITEM_CONFIGS[curseIds[0]].name}】），回复 25 生命与 +15 心智！`
+            : '当前未携带任何双刃剑诅咒。',
+        disabled: embers < pPurify || curseIds.length === 0
+      },
+      {
+        id: 'shop_catnip',
+        group: '🔥 余烬交易',
+        title: '幻梦猫薄荷护符',
+        badge: `🕯 ${pCatnip} 余烬`,
+        badgeColor: '#ff94ad',
+        description: '小猫伙伴立刻获得【狸花猫特训 +1】！',
+        disabled: embers < pCatnip || this.player.upgrades.cat_bond >= UPGRADE_ITEM_CONFIGS.cat_bond.maxLevel
+      }
+    ];
+
+    if (recyclableIds.length > 0) {
+      for (const rid of recyclableIds) {
+        const rCfg = UPGRADE_ITEM_CONFIGS[rid];
+        const refund = this.getRecycleRefund(rid);
+        const isCurse = rCfg.category === 'curse';
+        choices.push({
+          id: `shop_recycle:${rid}`,
+          group: '♻ 回收余烬',
+          title: `回收【${rCfg.name}】1 层（当前 Lv.${this.player.upgrades[rid]}）`,
+          badge: `+🕯 ${refund} 余烬`,
+          badgeColor: '#6ee7b7',
+          description: isCurse
+            ? `拆解 1 层诅咒遗物，返还 ${refund} 余烬，同时压制 10% 归位度并恢复 +10 心智！`
+            : `熔炼 1 层已有遗物换取 ${refund} 余烬，腾出资源去淬烬锻打或买鱼干。`
+        });
+      }
+    } else {
+      choices.push({
+        id: 'shop_recycle_none',
+        group: '♻ 回收余烬',
+        title: '暂无可回收遗物',
+        badge: '需持有遗物',
+        badgeColor: '#9e95b5',
+        description: '获得除猫猫特训外的任意遗物后，可在此拆解回收余烬。',
+        disabled: true
+      });
+    }
+
+    choices.push(
+      {
+        id: 'shop_forge_temper',
+        group: '🎲 概率强化炉',
+        title: `淬烬锻打（本层剩 ${forgeRem}/3 次）`,
+        badge: forgeRem <= 0 ? '已达上限' : `🕯 ${pTemper} 余烬`,
+        badgeColor: '#ff9f43',
+        description:
+          '60% 大成（本局武器基础伤害 +10%） · 25% 火星溅伤（伤害 +4% 且心智 -6） · 15% 反噬（失败且心智 -10）。',
+        disabled: forgeRem <= 0 || embers < pTemper
+      },
+      {
+        id: 'shop_forge_blind',
+        group: '🎲 概率强化炉',
+        title: blindSoldOut ? '盲炉赌件（本层已锻）' : '盲炉赌件（每层限 1 次）',
+        badge: blindSoldOut ? '已使用' : `🕯 ${pBlind} 余烬`,
+        badgeColor: '#c77dff',
+        description:
+          '45% 随机强力/稀有遗物 +1 级 · 35% 得 1 份🐟炙星鱼干 + 退 12 余烬 · 20% 灰烬诅咒（心智 -12 且归位 +10%）。',
+        disabled: blindSoldOut || embers < pBlind
+      },
+      {
+        id: 'leave',
+        title: '挥爪告别，离开余烬坊',
+        badge: '离开摊位',
+        badgeColor: '#9e95b5',
+        description: '保留余烬继续探索地牢（本层可随时返回交易或锻打）。'
+      }
+    );
+
+    this.activeEventType = 'shop';
+    this.setPhase('event');
+    this.callbacks.onRoomEvent({
+      roomType: 'shop',
+      title: '🔥 余烬坊 · 流浪猫商',
+      subtitle: `🕯 ${embers} 余烬 · 🐟 ${this.player.driedFish ?? 0} 鱼干 · 🧠 心智 ${sanity}%${discountTag}  |  “在群星落下之前，只有余烬、鱼干和滚烫的锻炉最实在，喵。”`,
+      choices
+    });
+  }
+
+  private resolveEmberWorkshopChoice(choiceId: string, room: RoomData): boolean {
+    const embers = this.player.gold ?? 0;
+    const stageNum = this.stage.stageNumber;
+    const pFish = this.getShopFishPrice();
+    const pIncense = this.getShopPrice(22);
+    const pRelic = this.getShopPrice(45);
+    const pHeal = this.getShopPrice(20);
+    const pKey = this.getShopPrice(18);
+    const pPurify = this.getShopPrice(45);
+    const pCatnip = this.getShopPrice(35);
+
+    if (choiceId === 'shop_fish' && this.shopFishBoughtStage !== stageNum && embers >= pFish) {
+      this.player.gold = embers - pFish;
+      this.shopFishBoughtStage = stageNum;
+      this.sound.playChest();
+      this.grantDriedFish(1, '余烬坊购得');
+      return true;
+    }
+    if (choiceId === 'shop_incense' && embers >= pIncense) {
+      this.player.gold = embers - pIncense;
+      this.sound.playGem();
+      const gained = this.shiftSanity(25, { ignoreCalm: true, quiet: true });
+      this.spawnFloatingText(this.player.x, this.player.y - 26, `宁神熏香 · 心智+${gained}`, '#7bf5ff', 1.15);
+      this.callbacks.onChestOpened(`点燃宁神熏香：心智恢复 +${gained}！`);
+      return true;
+    }
+    if (choiceId === 'shop_relic' && embers >= pRelic) {
+      this.player.gold = embers - pRelic;
+      this.activeEventType = null;
+      this.sound.playGem();
+      const choices = this.generateUpgradeOptions();
+      this.currentLevelChoices = choices;
+      this.setPhase('levelup');
+      this.callbacks.onLevelUpChoices(choices);
+      this.saveCurrentRun();
+      return false;
+    }
+    if (choiceId === 'shop_heal' && embers >= pHeal) {
+      this.player.gold = embers - pHeal;
+      const healAmt = this.applyVowHeal(Math.round(this.player.maxHp * 0.5));
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
+      this.sound.playChest();
+      this.spawnFloatingText(this.player.x, this.player.y - 26, `+${healAmt} HP`, '#44f5ad', 1.2);
+      this.callbacks.onChestOpened(`炉边热汤：回复 ${healAmt} 点生命！`);
+      return true;
+    }
+    if (choiceId === 'shop_key' && embers >= pKey) {
+      this.player.gold = embers - pKey;
+      this.player.keys = (this.player.keys ?? 0) + 1;
+      this.sound.playKeyPickup();
+      this.callbacks.onChestOpened('购得 1 把锈蚀铁钥匙！');
+      return true;
+    }
+    if (choiceId === 'shop_purify' && embers >= pPurify) {
+      const curseIds = UPGRADE_ITEM_IDS.filter(
+        (id) => UPGRADE_ITEM_CONFIGS[id].category === 'curse' && (this.player.upgrades[id] ?? 0) > 0
+      );
+      if (curseIds.length > 0) {
+        this.player.gold = embers - pPurify;
+        const shopRng = this.forkRng(`event:shop:${stageNum}:${room.key}:${++this.rngCounters.event}`);
+        const targetId = curseIds[Math.floor(shopRng.next() * curseIds.length)];
+        this.player.upgrades[targetId] -= 1;
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.applyVowHeal(25));
+        this.shiftSanity(15, { ignoreCalm: true, quiet: true });
+        this.checkSynergies();
+        this.sound.playChest();
+        this.callbacks.onChestOpened(`银水净化：移除 1 层【${UPGRADE_ITEM_CONFIGS[targetId].name}】，回复 25 生命与 +15 心智！`);
+      }
+      return true;
+    }
+    if (choiceId === 'shop_catnip' && embers >= pCatnip) {
+      if (this.player.upgrades.cat_bond < UPGRADE_ITEM_CONFIGS.cat_bond.maxLevel) {
+        this.player.gold = embers - pCatnip;
+        this.player.upgrades.cat_bond += 1;
+        this.applyItemUpgradeEffects('cat_bond');
+        this.sound.playChest();
+        this.callbacks.onChestOpened('猫猫狂喜：狸花猫特训等级 +1！');
+      }
+      return true;
+    }
+    if (choiceId.startsWith('shop_recycle:')) {
+      const targetId = choiceId.slice('shop_recycle:'.length) as UpgradeItemId;
+      if (targetId !== 'cat_bond' && (this.player.upgrades[targetId] ?? 0) > 0) {
+        const cfg = UPGRADE_ITEM_CONFIGS[targetId];
+        const refund = this.getRecycleRefund(targetId);
+        this.player.upgrades[targetId] -= 1;
+        this.player.gold = embers + refund;
+        this.checkSynergies();
+        this.sound.playCoinBag();
+        if (cfg.category === 'curse') {
+          this.shiftAlignmentAndNotify(-10, true);
+          this.shiftSanity(10, { ignoreCalm: true, quiet: true });
+          this.callbacks.onChestOpened(`♻ 回收诅咒【${cfg.name}】：返还 🕯 ${refund} 余烬，归位 -10%、心智 +10！`);
+        } else {
+          this.callbacks.onChestOpened(`♻ 回收【${cfg.name}】1 层：返还 🕯 ${refund} 余烬！`);
+        }
+      }
+      return true;
+    }
+    if (choiceId === 'shop_forge_temper') {
+      const used = this.shopForgeStage === stageNum ? this.shopForgeCount : 0;
+      if (used < 3 && embers >= 18) {
+        this.player.gold = embers - 18;
+        this.shopForgeStage = stageNum;
+        this.shopForgeCount = used + 1;
+        const rng = this.forkRng(`event:shop:temper:${stageNum}:${room.key}:${++this.rngCounters.event}`);
+        const roll = rng.next();
+        if (roll < 0.6) {
+          this.player.forgeDamageBonus = (this.player.forgeDamageBonus ?? 0) + 0.1;
+          this.sound.playLevelUp();
+          this.spawnFloatingText(this.player.x, this.player.y - 30, '🔥 淬烬大成 · 伤害 +10%!', '#ffd166', 1.2);
+          this.callbacks.onChestOpened('🔥 淬烬锻打大成！本局武器基础伤害永久 +10%！');
+        } else if (roll < 0.85) {
+          this.player.forgeDamageBonus = (this.player.forgeDamageBonus ?? 0) + 0.04;
+          this.shiftSanity(-6, { ignoreCalm: true, quiet: true });
+          this.sound.playHit();
+          this.callbacks.onChestOpened('⚡ 火星溅伤：武器基础伤害 +4%，但心智 -6！');
+        } else {
+          this.shiftSanity(-10, { ignoreCalm: true, quiet: true });
+          this.sound.playPlayerHurt();
+          this.callbacks.onChestOpened('💨 炉火反噬：本次锻打失败，心智 -10！');
+        }
+      }
+      return true;
+    }
+    if (choiceId === 'shop_forge_blind') {
+      if (this.shopBlindStage !== stageNum && embers >= 28) {
+        this.player.gold = embers - 28;
+        this.shopBlindStage = stageNum;
+        const rng = this.forkRng(`event:shop:blind:${stageNum}:${room.key}:${++this.rngCounters.event}`);
+        const roll = rng.next();
+        if (roll < 0.45) {
+          const strongPool = UPGRADE_ITEM_IDS.filter(
+            (id) =>
+              this.player.upgrades[id] < UPGRADE_ITEM_CONFIGS[id].maxLevel &&
+              this.isItemUnlocked(id) &&
+              (UPGRADE_ITEM_CONFIGS[id].maxLevel <= 2 || UPGRADE_ITEM_CONFIGS[id].category === 'tear_mod')
+          );
+          const fallbackPool = UPGRADE_ITEM_IDS.filter(
+            (id) => this.player.upgrades[id] < UPGRADE_ITEM_CONFIGS[id].maxLevel && this.isItemUnlocked(id)
+          );
+          const pool = strongPool.length > 0 ? strongPool : fallbackPool;
+          if (pool.length > 0) {
+            const picked = pool[Math.floor(rng.next() * pool.length)];
+            this.player.upgrades[picked] += 1;
+            this.applyItemUpgradeEffects(picked);
+            this.checkSynergies();
+            this.sound.playLevelUp();
+            this.callbacks.onChestOpened(`🎲 盲炉异质重铸成功：获得【${UPGRADE_ITEM_CONFIGS[picked].name} Lv.${this.player.upgrades[picked]}】！`);
+          } else {
+            this.player.gold = (this.player.gold ?? 0) + 28;
+            this.callbacks.onChestOpened('🎲 遗物已全部满级，炉火退还了 28 余烬！');
+          }
+        } else if (roll < 0.8) {
+          this.player.gold = (this.player.gold ?? 0) + 12;
+          this.sound.playChest();
+          this.grantDriedFish(1, '盲炉拾珍（并退还 12 余烬）');
+        } else {
+          this.shiftSanity(-12, { ignoreCalm: true, quiet: true });
+          this.shiftAlignmentAndNotify(10);
+          this.sound.playPlayerHurt();
+          this.callbacks.onChestOpened('👁 盲炉触发灰烬诅咒：心智 -12，群星归位 +10%！');
+        }
+      }
+      return true;
+    }
+    return false;
   }
 
   private advanceToNextStage(): void {
@@ -5673,7 +6123,8 @@ export class GameEngine {
   ): void {
     if (this.enemyProjectiles.length >= 160) return;
     const tideProjMult = this.isTideStage() && this.tidePhase === 'high' ? 1.18 : 1;
-    const effSpeed = speed * tideProjMult;
+    const sanProjMult = this.getSanityTier() === 'uneasy' ? 1.08 : 1;
+    const effSpeed = speed * tideProjMult * sanProjMult;
     this.enemyProjectiles.push({
       uid: this.uidCounter++,
       x,
@@ -6059,6 +6510,16 @@ export class GameEngine {
       }
       if (e.spawnFadeTimer && e.spawnFadeTimer > 0) {
         e.spawnFadeTimer = Math.max(0, e.spawnFadeTimer - dt);
+      }
+      // V1.2 第 4~9 层 Boss 50% 血量二阶段锁血转场无敌（暂停移动与攻击）
+      if (e.phase2InvulnTimer && e.phase2InvulnTimer > 0) {
+        e.phase2InvulnTimer = Math.max(0, e.phase2InvulnTimer - dt);
+        e.vx *= Math.exp(-10 * dt);
+        e.vy *= Math.exp(-10 * dt);
+        if (e.phase2InvulnTimer <= 0) {
+          this.spawnParticles(e.x, e.y, '#c77dff', 14, 175);
+        }
+        continue;
       }
 
       // R8 EMP 瘫痪状态：停止移动、中断蓄力与光环
@@ -6866,6 +7327,14 @@ export class GameEngine {
     ignoreWard = false
   ): void {
     if (enemy.hp <= 0) return;
+    // V1.2 Boss 二阶段转场无敌期间免疫伤害
+    if (enemy.isBoss && (enemy.phase2InvulnTimer ?? 0) > 0) {
+      if (enemy.hitFlashTimer <= 0) {
+        enemy.hitFlashTimer = 0.14;
+        this.spawnFloatingText(enemy.x, enemy.y - enemy.radius - 10, '威压免疫', '#dc8cff', 0.9);
+      }
+      return;
+    }
     // 黑铁盾骑、逆星铜卫与寒霜圣骸领主正面举盾格挡机制（硬直/瘫痪、绕背或穿透/磁轨可无视铜盾）
     let blocked = false;
     let dmg = Math.max(1, Math.round(rawDamage));
@@ -6911,6 +7380,43 @@ export class GameEngine {
       } else {
         const lullabyBonus = knockbackForce >= 180 ? 1.35 : 0.72;
         dmg = Math.max(1, Math.round(dmg * lullabyBonus));
+      }
+    }
+    // V1.2 难度重构 D：第 4~9 层 Boss 防瞬秒软帽（超出单次软帽部分按 25% 折算，保留高频构筑爽感）
+    if (enemy.isBoss && this.stage.stageNumber >= 4) {
+      const capRatio = this.stage.stageNumber >= 7 || enemy.configId === 'boss_mother' ? 0.055 : 0.065;
+      const softCap = Math.max(20, Math.round(enemy.maxHp * capRatio));
+      if (dmg > softCap) {
+        dmg = Math.round(softCap + (dmg - softCap) * 0.25);
+      }
+    }
+    // V1.2 第 4~9 层 Boss 50% 血量强制锁血二阶段转场（1.05s 无敌 + 紫金脉冲 + 压迫弹幕）
+    if (enemy.isBoss && this.stage.stageNumber >= 4 && !enemy.phase2Triggered) {
+      const halfHp = Math.ceil(enemy.maxHp * 0.5);
+      if (enemy.hp > halfHp && enemy.hp - dmg <= halfHp) {
+        dmg = Math.max(1, enemy.hp - halfHp);
+        enemy.phase2Triggered = true;
+        enemy.phase2InvulnTimer = 1.05;
+        for (let pi = this.enemyProjectiles.length - 1; pi >= 0; pi--) {
+          const ep = this.enemyProjectiles[pi];
+          if (Math.hypot(ep.x - enemy.x, ep.y - enemy.y) <= 240) {
+            this.enemyProjectiles.splice(pi, 1);
+          }
+        }
+        this.addShake(0.32, 8);
+        this.sound.playNova();
+        this.novas.push(
+          { x: enemy.x, y: enemy.y, maxRadius: 150, timer: 0.55, maxTimer: 0.55, color: '#c77dff' },
+          { x: enemy.x, y: enemy.y, maxRadius: 105, timer: 0.42, maxTimer: 0.42, color: '#ff5c7c' }
+        );
+        this.spawnParticles(enemy.x, enemy.y, '#c77dff', 22, 210);
+        this.triggerAlert('☠ 首领二阶段苏醒！旧日威压爆发！');
+        this.spawnFloatingText(enemy.x, enemy.y - enemy.radius - 16, '二阶段 · 威压解放!', '#ff7aa2', 1.3);
+        const ringCount = 10;
+        for (let k = 0; k < ringCount; k++) {
+          const ang = (k / ringCount) * Math.PI * 2 + 0.18;
+          this.spawnEnemyProjectile(enemy.x, enemy.y, ang, 175, Math.max(10, enemy.damage * 0.78), 'orb', 7.2, 2.8);
+        }
       }
     }
 
@@ -7162,11 +7668,24 @@ export class GameEngine {
     if (enemy.isBoss) {
       this.spawnPickup('chest', enemy.x, Math.min(enemy.y, -48), 1);
       this.spawnPickup('gold', enemy.x + 34, enemy.y, 30);
+      // V1.2 击杀 Boss 恢复 +20 心智，且 60% 掉落 1 份炙星鱼干
+      const bossSan = this.shiftSanity(20, { ignoreCalm: true, quiet: true });
+      if (bossSan > 0) {
+        this.spawnFloatingText(this.player.x, this.player.y - 46, `首领陨落 · 心智+${bossSan}`, '#7bf5ff', 1.05);
+      }
+      const bossFishRng = this.forkRng(`loot:fish:boss:${this.stage.stageNumber}:${enemy.configId}`);
+      if (bossFishRng.next() < 0.6) {
+        this.grantDriedFish(1, '首领战利品');
+      }
     } else if (enemy.isElite) {
       this.spawnPickup('chest', enemy.x, enemy.y, 1);
-      // 精英守卫必掉 1 把钥匙，并额外散落金币
+      // 精英守卫必掉 1 把钥匙，并额外散落余烬；22% 掉落炙星鱼干
       this.spawnPickup('key', enemy.x + 26, enemy.y + 10, 1);
       this.spawnPickup('gold', enemy.x - 26, enemy.y + 10, 12);
+      const eliteFishRng = this.forkRng(`loot:fish:elite:${this.stage.stageNumber}:${this.getCurrentRoom().key}:${++this.rngCounters.drop}`);
+      if (eliteFishRng.next() < 0.22) {
+        this.grantDriedFish(1, '精英战利品');
+      }
       if (enemy.affix) {
         // 镇星微尘：击杀词缀精英压制降临度 -8% 并小幅回血
         this.shiftAlignmentAndNotify(-8, true);
@@ -7363,11 +7882,11 @@ export class GameEngine {
       this.spawnPickup('gold', px + 34, py - 18, 12);
       this.spawnPickup('gold', px - 34, py - 18, 12);
       this.spawnPickup('xp_large', px, py - 36, 30);
-      this.callbacks.onChestOpened('🎯 限时清理达成！奖励：24 金币与大量经验');
+      this.callbacks.onChestOpened('🎯 限时清理达成！奖励：24 余烬与大量经验');
     } else {
       this.spawnPickup('chest', px + 30, py - 20, 1);
       this.spawnPickup('gold', px - 32, py - 18, 20);
-      this.callbacks.onChestOpened('🎯 圣烛守住了！奖励：圣物宝箱与 20 金币');
+      this.callbacks.onChestOpened('🎯 圣烛守住了！奖励：圣物宝箱与 20 余烬');
     }
     this.spawnParticles(px, py, '#ffe066', 16, 150);
     this.spawnFloatingText(px, py - 44, '🎯 目标达成！', '#ffe066', 1.25);
@@ -7536,8 +8055,18 @@ export class GameEngine {
 
     const vowDmgTaken = this.activeVowId === 'storm' ? 1.15 : 1;
     const bastionReduce = Math.max(0.76, 1 - (u.iron_bastion ?? 0) * 0.08);
-    const dmgTakenMult = (1 + u.glass_cannon * 0.3) * (1 + u.greed_curse * 0.22) * vowDmgTaken * bastionReduce;
+    const calmReduce = (this.player.calmTimer ?? 0) > 0 ? 0.85 : 1;
+    const sanTier = this.getSanityTier();
+    const sanDmgMult = sanTier === 'frayed' || sanTier === 'shattered' ? 1.2 : 1;
+    const dmgTakenMult =
+      (1 + u.glass_cannon * 0.3) * (1 + u.greed_curse * 0.22) * vowDmgTaken * bastionReduce * calmReduce * sanDmgMult;
     let finalAmount = Math.max(1, Math.round(amount * dmgTakenMult));
+    // V1.2 受到深渊/噩梦/Boss 攻击时侵蚀心智（澄明定心期间免疫）
+    const curRoom = this.getCurrentRoom();
+    const hitSanDrain = curRoom.type === 'boss' ? 5 : this.stage.stageNumber >= 5 ? 4 : this.stage.stageNumber >= 2 ? 3 : 0;
+    if (hitSanDrain > 0) {
+      this.shiftSanity(-hitSanDrain);
+    }
     // 无尽高层叠加伤害词缀与诅咒时提供柔和单次封顶保护，防止满血一击暴毙
     if (this.endlessMode && this.stage.stageNumber >= 4) {
       finalAmount = Math.min(finalAmount, Math.max(18, Math.round(this.player.maxHp * 0.6)));
@@ -7711,7 +8240,7 @@ export class GameEngine {
       } else {
         this.sound.playCoin();
       }
-      this.spawnFloatingText(this.player.x + 10, this.player.y - 24, `+${gained} 金币`, '#ffd166', 0.95);
+      this.spawnFloatingText(this.player.x + 10, this.player.y - 24, `+${gained} 余烬`, '#ffd166', 0.95);
       if (pawLv > 0) {
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.applyVowHeal(pawLv * 2));
       }
@@ -7769,6 +8298,12 @@ export class GameEngine {
         this.grantTechBlueprint(1, '开启宝箱房');
       }
     }
+    if (curRoom.type === 'treasure' || curRoom.type === 'secret') {
+      const fishChestRng = this.forkRng(`loot:fish:chest:${this.stage.stageNumber}:${curRoom.key}:${this.rngCounters.chest}`);
+      if (fishChestRng.next() < 0.15) {
+        this.grantDriedFish(1, '宝箱暗格');
+      }
+    }
     this.saveCurrentRun();
   }
 
@@ -7782,7 +8317,8 @@ export class GameEngine {
     while (this.player.xp >= this.player.xpToNext) {
       this.player.xp -= this.player.xpToNext;
       this.player.level += 1;
-      this.player.xpToNext = Math.round(24 + this.player.level * 18 + Math.pow(this.player.level, 1.4) * 5);
+      // V1.2 难度重构 A：拉陡 5 级后升级曲线，延后成型节点但不砍构筑上限
+      this.player.xpToNext = Math.round(28 + this.player.level * 22 + Math.pow(this.player.level, 1.65) * 7);
       this.player.pendingLevelUps = (this.player.pendingLevelUps ?? 0) + 1;
     }
     this.tryOpenPendingLevelUps();
@@ -8414,6 +8950,10 @@ export class GameEngine {
         (this.phase === 'act1_clear' || this.phase === 'act2_clear') &&
         this.actVowReforgedStage !== this.stage.stageNumber,
       buildTags: this.computeBuildTags(),
+      driedFish: this.player.driedFish ?? 0,
+      sanity: this.getSanityValue(),
+      sanityTier: this.getSanityTier(),
+      calmActive: (this.player.calmTimer ?? 0) > 0,
       activeBoss: boss
         ? {
             name: bossTitle,
@@ -10089,6 +10629,52 @@ export class GameEngine {
         isCatDen ? '148, 66, 104' : '8, 12, 17',
         isCatDen ? 0.28 : 0.42
       );
+    }
+
+    // 15.3 V1.2 心智掉 San 屏幕边缘紫绯呼吸暗角（尊重 reduceFlash，严守 save/restore 配对）
+    if (this.phase === 'playing') {
+      const sanTier = this.getSanityTier();
+      const calmOn = (this.player.calmTimer ?? 0) > 0;
+      if (calmOn) {
+        ctx.save();
+        const calmAlpha = this.settings.reduceFlash ? 0.1 : 0.14 + Math.sin(nowSec * 4.2) * 0.04;
+        const g = ctx.createRadialGradient(
+          this.viewW * 0.5,
+          this.viewH * 0.5,
+          Math.min(this.viewW, this.viewH) * 0.36,
+          this.viewW * 0.5,
+          this.viewH * 0.5,
+          Math.max(this.viewW, this.viewH) * 0.72
+        );
+        g.addColorStop(0, 'rgba(255, 224, 120, 0)');
+        g.addColorStop(1, `rgba(255, 214, 112, ${calmAlpha.toFixed(3)})`);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, this.viewW, this.viewH);
+        ctx.restore();
+      } else if (sanTier !== 'lucid') {
+        ctx.save();
+        const pulse = this.settings.reduceFlash ? 0.5 : 0.5 + 0.5 * Math.sin(nowSec * (sanTier === 'shattered' ? 4.2 : 2.2));
+        const edgeAlpha =
+          sanTier === 'uneasy'
+            ? 0.12 + pulse * 0.06
+            : sanTier === 'frayed'
+            ? 0.22 + pulse * 0.1
+            : 0.32 + pulse * 0.14;
+        const rgb = sanTier === 'uneasy' ? '122, 58, 178' : sanTier === 'frayed' ? '156, 36, 114' : '142, 18, 58';
+        const g = ctx.createRadialGradient(
+          this.viewW * 0.5,
+          this.viewH * 0.5,
+          Math.min(this.viewW, this.viewH) * 0.3,
+          this.viewW * 0.5,
+          this.viewH * 0.5,
+          Math.max(this.viewW, this.viewH) * 0.72
+        );
+        g.addColorStop(0, `rgba(${rgb}, 0)`);
+        g.addColorStop(1, `rgba(${rgb}, ${edgeAlpha.toFixed(3)})`);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, this.viewW, this.viewH);
+        ctx.restore();
+      }
     }
 
     // 15.5 R10 跨幕视觉记忆点（第 4 层星渊帷幕 / 第 7 层钟楼熄烛）
@@ -12095,9 +12681,9 @@ export class GameEngine {
         ctx.textAlign = 'center';
         ctx.strokeStyle = 'rgba(12, 10, 22, 0.9)';
         ctx.lineWidth = 3.5;
-        ctx.strokeText('🪙 走近交易（消耗金币）', 0, promptY);
-        ctx.fillStyle = '#7bf5ff';
-        ctx.fillText('🪙 走近交易（消耗金币）', 0, promptY);
+        ctx.strokeText('🔥 走近交易 / 回收 / 强化（余烬坊）', 0, promptY);
+        ctx.fillStyle = '#ffd166';
+        ctx.fillText('🔥 走近交易 / 回收 / 强化（余烬坊）', 0, promptY);
         ctx.restore();
       }
     } else if (room.type === 'secret') {

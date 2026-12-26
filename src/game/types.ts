@@ -165,6 +165,8 @@ export interface TrapTile {
   phaseOffset: number;
 }
 
+export type SanityTier = 'lucid' | 'uneasy' | 'frayed' | 'shattered';
+
 export interface RoomEventChoice {
   id: string;
   title: string;
@@ -172,6 +174,8 @@ export interface RoomEventChoice {
   badgeColor: string;
   description: string;
   disabled?: boolean;
+  /** V1.2 余烬坊分组标题（交易 / 回收 / 强化炉） */
+  group?: string;
 }
 
 export interface RoomEventModalData {
@@ -408,10 +412,18 @@ export interface PlayerState {
   upgrades: Record<UpgradeItemId, number>;
   kills: number;
   totalDamageDealt: number;
-  /** 局内货币：金币（黑市消费） */
+  /** 局内货币：余烬（沿用 gold 字段名兼容 v1/v2 旧存档） */
   gold?: number;
   /** 局内消耗品：钥匙（开启上锁的门） */
   keys?: number;
+  /** V1.2 稀有心智净化道具：炙星鱼干（旧存档默认 0，新局默认 1） */
+  driedFish?: number;
+  /** V1.2 心智值（0~100，旧存档默认 100） */
+  sanity?: number;
+  /** V1.2 喂猫「澄明定心」剩余时间（秒，期间免疫掉 San 且减伤 15%） */
+  calmTimer?: number;
+  /** V1.2 余烬坊淬烬锻打累计局内基础伤害加成（小数，如 0.10 表示 +10%） */
+  forgeDamageBonus?: number;
   /** 已获得但尚未结算的升级次数（清房后统一三选一） */
   pendingLevelUps?: number;
   /** 英雄主动技能剩余冷却（秒） */
@@ -487,6 +499,10 @@ export interface EnemyInstance {
   spawnFadeTimer?: number;
   /** R9 索菲亚被动「三印追泪」运行期叠印计数（不落盘） */
   mageMarkCount?: number;
+  /** V1.2 第 4~9 层 Boss 50% 血量二阶段转场是否已触发 */
+  phase2Triggered?: boolean;
+  /** V1.2 Boss 二阶段锁血转场无敌计时（秒） */
+  phase2InvulnTimer?: number;
 }
 
 export interface EnemyProjectile {
@@ -723,6 +739,14 @@ export interface HudSnapshot {
   canReforgeVow?: boolean;
   /** R11 本局构筑标签（誓约 / 主投入流派 / 协同 / 被禁流派 / 观测站抉择） */
   buildTags?: Array<{ label: string; color: string; kind: 'vow' | 'arch' | 'synergy' | 'ban' | 'obs' }>;
+  /** V1.2 稀有净化道具：炙星鱼干数量 */
+  driedFish?: number;
+  /** V1.2 当前心智值（0~100） */
+  sanity?: number;
+  /** V1.2 心智四段状态 */
+  sanityTier?: SanityTier;
+  /** V1.2 喂猫「澄明定心」是否生效中 */
+  calmActive?: boolean;
 }
 
 export type MetaTalentId = 'meta_hp' | 'meta_might' | 'meta_speed' | 'meta_xp' | 'meta_cat';

@@ -64,7 +64,7 @@ export const VOW_CONFIGS: Record<VowId, VowConfig> = {
     id: 'none',
     name: '无誓之誓',
     quote: '“折断旧誓之人，只对今夜的篝火负责。”',
-    shortDesc: '无负面代价 · 开局额外 +15 金币 · 全池自由',
+    shortDesc: '无负面代价 · 开局额外 +15 余烬 · 全池自由',
     color: '#e6c67c',
     icon: '🕯',
     boostedArchetypes: []
@@ -493,7 +493,7 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     perLevelDesc: '经验 +55%、补给掉落翻倍 | 怪物移速 +16%、伤害 +22%。',
     pros: '经验获取 +55%、宝箱/肉块掉落率提升',
     cons: '怪物移速 +16%、怪物伤害 +22%',
-    lore: '“退潮时留在礁石上的金币总是温热的，像刚从某只巨兽掌心滑落。”'
+    lore: '“退潮时留在礁石上的余烬总是温热的，像刚从某只巨兽掌心滑落。”'
   },
   cat_bond: {
     id: 'cat_bond',
@@ -626,12 +626,12 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'stat',
     archetype: 'cat',
     tags: ['cat'],
-    summary: '小猫学会帮你叼金币了：拾取金币更多，还会顺手帮你舔伤口。',
-    perLevelDesc: '每级金币拾取量 +50%；每次拾取金币回复 2 点生命。',
-    pros: '每级金币拾取量 +50%、拾取金币回复 2 点生命',
+    summary: '小猫学会帮你叼余烬了：拾取余烬更多，还会顺手帮你舔伤口。',
+    perLevelDesc: '每级余烬拾取量 +50%；每次拾取余烬回复 2 点生命。',
+    pros: '每级余烬拾取量 +50%、拾取余烬回复 2 点生命',
     unlockId: 'enter_cursed',
     unlockHint: '首次踏入「渎神密室」后解锁',
-    lore: '“它把那枚沾着血的金币叼回来，轻轻放在你脚边——像在说，下次别一个人去。”'
+    lore: '“它把那枚沾着血的余烬叼回来，轻轻放在你脚边——像在说，下次别一个人去。”'
   },
   // === 「逆星科技 · 禁械遗物」支线（以黄铜与钴蓝电弧对抗古神的异质构筑）===
   tesla_pylon: {
@@ -825,11 +825,12 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
 export const UPGRADE_ITEM_IDS = Object.keys(UPGRADE_ITEM_CONFIGS) as UpgradeItemId[];
 
 /**
- * R2.5 测试期全解锁开关：
- * true = 测试版默认全部禁械科技入池解锁（仍可在营地「禁械工坊」消耗蓝图与魂晶升级）；
+ * V1.2 禁械科技全解锁开关（默认 false，回归蓝图与魂晶长线解锁；仅开发调试传 VITE_UNLOCK_ALL_TECH=true 开启）：
+ * true = 调试模式全部禁械科技直接入池；
  * false = 正式版严格按「禁械蓝图 + 魂晶」解锁后才可进入局内三选一与宝箱池。
  */
-export const TEST_UNLOCK_ALL_TECH = true;
+export const TEST_UNLOCK_ALL_TECH =
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_UNLOCK_ALL_TECH === 'true';
 
 export interface TechMetaConfig {
   id: UpgradeItemId;

@@ -483,6 +483,81 @@ body {
   display: block;
 }
 
+/* V1.2 炙星鱼干 & 心智四段状态槽 */
+.fish-pill {
+  color: #ffd166;
+  box-shadow: inset 0 0 0 1px #b88a3c;
+  cursor: help;
+}
+
+.sanity-pill {
+  --san-color: #7ee8c4;
+  color: var(--san-color);
+  box-shadow: inset 0 0 0 1px var(--san-color);
+  cursor: help;
+  gap: 5px;
+}
+
+.sanity-pill[data-tier='lucid'] {
+  --san-color: #7ee8c4;
+}
+
+.sanity-pill[data-tier='uneasy'] {
+  --san-color: #f4d35e;
+}
+
+.sanity-pill[data-tier='frayed'] {
+  --san-color: #d084ff;
+  filter: drop-shadow(0 0 6px rgba(190, 96, 255, 0.45)) drop-shadow(0 2px 0 #080b0f);
+}
+
+.sanity-pill[data-tier='shattered'] {
+  --san-color: #ff5c8a;
+  filter: drop-shadow(0 0 8px rgba(255, 72, 128, 0.65)) drop-shadow(0 2px 0 #080b0f);
+  animation: sanityPulse 1.3s ease-in-out infinite;
+}
+
+.sanity-pill.is-calm {
+  --san-color: #ffe28a;
+  filter: drop-shadow(0 0 8px rgba(255, 220, 120, 0.6)) drop-shadow(0 2px 0 #080b0f);
+}
+
+.sanity-micro-bar {
+  width: 36px;
+  height: 6px;
+  background: rgba(10, 14, 20, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.sanity-micro-fill {
+  display: block;
+  height: 100%;
+  background: var(--san-color);
+  transition: width 0.2s ease, background 0.2s ease;
+}
+
+@keyframes sanityPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+
+/* V1.2 余烬坊三栏分组标题 */
+.workshop-group-header {
+  margin-top: 6px;
+  margin-bottom: 1px;
+  padding: 3px 8px;
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  color: #f5cc7a;
+  background: rgba(255, 184, 108, 0.1);
+  border-left: 3px solid #e39a24;
+  text-align: left;
+}
+
 /* R4 顶部状态栏：克制的誓约与今日禁流派微徽章 */
 .vow-star-row {
   display: flex;
@@ -920,6 +995,53 @@ body {
   height: 30px;
   object-fit: contain;
   display: block;
+}
+
+/* V1.2 喂猫炙星鱼干独立快捷按钮（暖金琥珀色） */
+.skill-btn.is-fish-skill::before {
+  background: linear-gradient(180deg, #e0a94c 0%, #7a4f1d 100%);
+}
+
+.skill-btn.is-fish-skill::after {
+  background: radial-gradient(circle at 50% 35%, #342818 0%, #17120c 100%);
+}
+
+.skill-btn.is-fish-skill.is-ready::before {
+  background: linear-gradient(180deg, #ffe394 0%, #c8862e 100%);
+}
+
+.skill-btn.is-fish-skill.is-urgent {
+  filter: drop-shadow(0 0 12px rgba(255, 208, 96, 0.85)) drop-shadow(0 3px 0 #080b0f);
+  animation: sanityPulse 1.1s ease-in-out infinite;
+}
+
+.skill-btn.is-fish-skill .skill-key {
+  color: #ffe394;
+}
+
+.fish-count-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #141a21;
+  border: 1.5px solid #e8b85c;
+  color: #ffe394;
+  font-size: 10.5px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  z-index: 3;
+}
+
+.skill-btn.is-fish-skill.is-empty .fish-count-badge {
+  border-color: #5c5448;
+  color: #8f887d;
 }
 
 /* 冷却中淡出图标/名称/快捷键，避免与居中倒计时数字重叠 */
@@ -1917,6 +2039,11 @@ body {
     font-size: 10px;
     gap: 3px;
     white-space: nowrap;
+  }
+
+  .sanity-micro-bar {
+    width: 24px;
+    height: 5px;
   }
 
   .icon-btn {

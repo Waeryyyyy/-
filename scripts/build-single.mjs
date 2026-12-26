@@ -16,6 +16,9 @@ async function buildSingleHtml() {
     target: ['es2020'],
     outdir: resolve(rootDir, 'dist-single'),
     write: false,
+    define: {
+      'import.meta.env.VITE_UNLOCK_ALL_TECH': JSON.stringify(process.env.VITE_UNLOCK_ALL_TECH ?? 'false')
+    },
     loader: {
       '.css': 'css'
     }
