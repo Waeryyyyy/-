@@ -1,6 +1,6 @@
 # 《暗夜星烬 · Ember Survivors》Agent 协作对接文档
 
-> 最后更新：2026-12-26（**最新里程碑：`v1.1-art` / tag `milestone-v1.1-hd-art`**，已合并 Art Pass 1~5 并推送 GitHub `main` 与阿里云备份盘；玩法基准 tag `milestone-v1.0-gameplay-baseline` @ `b0768bd`；`TEST_UNLOCK_ALL_TECH` 测试期继续保持 `true`）
+> 最后更新：2026-12-26（**最新里程碑：`v1.2` / tag `milestone-v1.2-sanity-difficulty`**，已完成掉 San 心智、余烬/鱼干双资源、余烬坊、A+B+D 难度重构、放大地牢全图与圣物详注浮卡，已合并推云并同步阿里云备份盘；`TEST_UNLOCK_ALL_TECH` 默认已关闭为 `false`，仅通过环境变量 `VITE_UNLOCK_ALL_TECH=true` 开启）
 > **整合推进路线与双线分工大纲**：请先阅读 [ROADMAP_SYNC.md](./ROADMAP_SYNC.md)（R1~R7 批次排期、验收标准；**自 R1 起 Gemini 桌面端负责主力代码施工与美术出图，Antigravity 负责架构把关、审查验收、构建测试与同步推送**）。
 > 交流与注释规范：简体中文（代码标识符保持标准英文命名，注释与文档使用简体中文）
 > 线上地址（GitHub Pages）：`https://waeryyyyy.github.io/-/`
@@ -585,3 +585,20 @@ project/
   - 新增 [artPass5Assets.ts](src/game/assets/artPass5Assets.ts)：`prop_diff_engine_on`（`128×128`，`6.75 KB`）与 `prop_diff_engine_off`（`128×128`，`6.29 KB`），均通过绿幕色溢抑制与独立质检（四角 `[0,0,0,0]`、`whiteRim=0 / greenRim=0 / magRim=0`，共享 bbox 零位移对齐）。
 - **体验细节修复**（[GameEngine.ts](src/game/engine/GameEngine.ts)）：第 6 层起始房「零号差分机 · 赫耳墨斯」替换纯色方块占位并加星象青蓝呼吸微光；「`WASD 移动…`」新手操作提示条改为仅第 1 层显示，避免遮挡差分机底座。
 - **验收结果**：`npm run build`、`npm run build:single`（`4,229.74 KB`）、`check_single_syntax.mjs` 通过；Playwright 实拍第 5 层与第 6 层 ON/OFF 双态 **0 `pageerror` / 0 `console error`**。
+
+### v1.1.1 试玩 3 项小修复（提交 `59b1f72`，已推送 GitHub `main` 与阿里云，2026-12-26）
+- 修复营地未选中 NPC 英雄同步玩家挥剑/蓄力/转身问题（`campRenderer.ts` 新增 `isPlayer?: boolean` 仅对玩家透传实例动画）。
+- 移除营地传送门与互动点外围悬浮硬线圆圈，改绘贴地柔光溢池、4 段渐隐铭文弧、星辉菱形角标与传送门上升星屑。
+- 重塑地上火圈/火线 `ember_trail`、`shock_ring`/`doom_blast` 与 `this.novas` 爆炸火环视觉质感。
+
+### v1.2 心智掉 San + 双资源经济 + 余烬坊 + A+B+D 难度重构 + QoL（tag `milestone-v1.2-sanity-difficulty`，2026-12-26）
+- **双线分工**：Gemini Neon 完成 V1.2 主体代码施工（提交 `0b0faeb`），Antigravity 完成审查精修（余烬坊布局与 `build-single.mjs` 警告清零）及 QoL 追加（提交 `53289cd`）、全量验收与发布推云。
+- **双资源替代「金币」**：面向玩家 `金币`/`🪙` 清零；主货币 **`🕯 余烬`**（底层复用 `player.gold` 兼容旧档）+ 稀有净化道具 **`🐟 炙星鱼干`**（`player.driedFish`，新开局赠 `1`、旧档缺省 `0`）。
+- **掉 San 心智系统（`player.sanity`, 0~100）**：4 段状态 `lucid`/`uneasy`/`frayed`/`shattered`；`C` 键或右下角「🐟 喂猫」按钮消耗 1 鱼干回 `+45` 心智 + `3s` 澄明定心。
+- **「🔥 余烬坊 · 流浪猫商」**（原商店，三大板块全部落盘防刷档、概率全走 `forkRng`）：`余烬交易` / `回收余烬` / `概率强化炉`（淬烬锻打 3 次/层、盲炉赌件 1 次/层）。
+- **A+B+D 不降上限难度重构**：下调非战斗房密度使战斗房回升至平均 `4.47` 间/层；`xpToNext` 成长曲线拉陡；`TEST_UNLOCK_ALL_TECH` 默认改为 `false`（仅 `VITE_UNLOCK_ALL_TECH=true` 开启）；第 4~9 层 Boss 动态软帽 + `50%` HP 锁血二阶段转场。
+- **QoL 增强**：
+  - 左上角小地图支持点击，电脑端按 `Tab` / `M` 开关放大版地牢全图面板（自动居中缩放、走廊、图标、锁标、完整图例，窄屏 `390×844` 零溢出）；
+  - HUD 道具槽与暂停菜单「当前持有圣物」条均支持点击弹出圣物详注浮卡（高清图标、等级、流派、每级效果、正负代价、协同共鸣状态、lore）；
+  - `Esc` 优先关闭浮卡，状态标志提前到 `togglePause()` 之前避免闪现暂停菜单，关闭恢复战斗时清理 DOM。
+- **验收结果**：`npx tsc --noEmit`、`npm run build`、`npm run build:single`（0 警告）、`check_single_syntax.mjs`、`check-dungeon-fairness.mjs`（1,000/1,000）与 Playwright 桌面/手机 `390×844` 实拍全部通过（`PAGE_ERRORS: 0` / `CONSOLE_ERRORS: 0`）。
