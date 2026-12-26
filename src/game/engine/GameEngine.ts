@@ -385,6 +385,7 @@ export class GameEngine {
   private shopForgeCount = 0;
   private shopBlindStage = 0;
   private catDenFishStage = 0;
+  private lastWorkshopResult?: { text: string; tone: 'win' | 'warn' | 'fail' | 'info' };
 
   /** [PLACEHOLDER · 待试玩] 猫扑技能冷却（秒），假设：每间房可用 1 次左右 */
   private static readonly CAT_SKILL_COOLDOWN = 6;
@@ -4456,6 +4457,7 @@ export class GameEngine {
 
     this.activeEventType = room.type;
     if (room.type === 'shop') {
+      this.lastWorkshopResult = undefined;
       this.openEmberWorkshopModal();
       return;
     }
@@ -4592,6 +4594,7 @@ export class GameEngine {
     if (choiceId === 'leave') {
       this.eventCooldown = 2.5;
       this.activeEventType = null;
+      this.lastWorkshopResult = undefined;
       this.setPhase('playing');
       return;
     }
@@ -4955,13 +4958,16 @@ export class GameEngine {
       }
     );
 
+    const forgeBonusPct = Math.round((this.player.forgeDamageBonus ?? 0) * 100);
+    const forgeTag = forgeBonusPct > 0 ? ` · ⚔ 锻打+${forgeBonusPct}%` : '';
     this.activeEventType = 'shop';
     this.setPhase('event');
     this.callbacks.onRoomEvent({
       roomType: 'shop',
       title: '🔥 余烬坊 · 流浪猫商',
-      subtitle: `🕯 ${embers} 余烬 · 🐟 ${this.player.driedFish ?? 0} 鱼干 · 🧠 心智 ${sanity}%${discountTag}  |  “在群星落下之前，只有余烬、鱼干和滚烫的锻炉最实在，喵。”`,
-      choices
+      subtitle: `🕯 ${embers} 余烬 · 🐟 ${this.player.driedFish ?? 0} 鱼干 · 🧠 心智 ${sanity}%${forgeTag}${discountTag}  |  “在群星落下之前，只有余烬、鱼干和滚烫的锻炉最实在，喵。”`,
+      choices,
+      resultBanner: this.lastWorkshopResult
     });
   }
 
@@ -4981,6 +4987,7 @@ export class GameEngine {
       this.shopFishBoughtStage = stageNum;
       this.sound.playChest();
       this.grantDriedFish(1, '余烬坊购得');
+      this.lastWorkshopResult = { text: '🐟 已购得 1 份【炙星鱼干】！战斗中按 C 或点右下角按钮喂猫定心。', tone: 'win' };
       return true;
     }
     if (choiceId === 'shop_incense' && embers >= pIncense) {
@@ -4988,12 +4995,15 @@ export class GameEngine {
       this.sound.playGem();
       const gained = this.shiftSanity(25, { ignoreCalm: true, quiet: true });
       this.spawnFloatingText(this.player.x, this.player.y - 26, `宁神熏香 · 心智+${gained}`, '#7bf5ff', 1.15);
-      this.callbacks.onChestOpened(`点燃宁神熏香：心智恢复 +${gained}！`);
+      const msg = `点燃宁神熏香：心智恢复 +${gained}！`;
+      this.lastWorkshopResult = { text: `💨 ${msg}`, tone: 'info' };
+      this.callbacks.onChestOpened(msg);
       return true;
     }
     if (choiceId === 'shop_relic' && embers >= pRelic) {
       this.player.gold = embers - pRelic;
       this.activeEventType = null;
+      this.lastWorkshopResult = undefined;
       this.sound.playGem();
       const choices = this.generateUpgradeOptions();
       this.currentLevelChoices = choices;
@@ -5008,14 +5018,18 @@ export class GameEngine {
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
       this.sound.playChest();
       this.spawnFloatingText(this.player.x, this.player.y - 26, `+${healAmt} HP`, '#44f5ad', 1.2);
-      this.callbacks.onChestOpened(`炉边热汤：回复 ${healAmt} 点生命！`);
+      const msg = `炉边热汤：回复 ${healAmt} 点生命！`;
+      this.lastWorkshopResult = { text: `🍲 ${msg}`, tone: 'win' };
+      this.callbacks.onChestOpened(msg);
       return true;
     }
     if (choiceId === 'shop_key' && embers >= pKey) {
       this.player.gold = embers - pKey;
       this.player.keys = (this.player.keys ?? 0) + 1;
       this.sound.playKeyPickup();
-      this.callbacks.onChestOpened('购得 1 把锈蚀铁钥匙！');
+      const msg = '购得 1 把锈蚀铁钥匙！';
+      this.lastWorkshopResult = { text: `🔑 ${msg}`, tone: 'info' };
+      this.callbacks.onChestOpened(msg);
       return true;
     }
     if (choiceId === 'shop_purify' && embers >= pPurify) {
@@ -5031,7 +5045,9 @@ export class GameEngine {
         this.shiftSanity(15, { ignoreCalm: true, quiet: true });
         this.checkSynergies();
         this.sound.playChest();
-        this.callbacks.onChestOpened(`银水净化：移除 1 层【${UPGRADE_ITEM_CONFIGS[targetId].name}】，回复 25 生命与 +15 心智！`);
+        const msg = `银水净化：移除 1 层【${UPGRADE_ITEM_CONFIGS[targetId].name}】，回复 25 生命与 +15 心智！`;
+        this.lastWorkshopResult = { text: `✨ ${msg}`, tone: 'win' };
+        this.callbacks.onChestOpened(msg);
       }
       return true;
     }
@@ -5041,7 +5057,9 @@ export class GameEngine {
         this.player.upgrades.cat_bond += 1;
         this.applyItemUpgradeEffects('cat_bond');
         this.sound.playChest();
-        this.callbacks.onChestOpened('猫猫狂喜：狸花猫特训等级 +1！');
+        const msg = `猫猫狂喜：狸花猫特训升至 Lv.${this.player.upgrades.cat_bond}！`;
+        this.lastWorkshopResult = { text: `🐾 ${msg}`, tone: 'win' };
+        this.callbacks.onChestOpened(msg);
       }
       return true;
     }
@@ -5057,9 +5075,13 @@ export class GameEngine {
         if (cfg.category === 'curse') {
           this.shiftAlignmentAndNotify(-10, true);
           this.shiftSanity(10, { ignoreCalm: true, quiet: true });
-          this.callbacks.onChestOpened(`♻ 回收诅咒【${cfg.name}】：返还 🕯 ${refund} 余烬，归位 -10%、心智 +10！`);
+          const msg = `♻ 回收诅咒【${cfg.name}】：返还 🕯 ${refund} 余烬，归位 -10%、心智 +10！`;
+          this.lastWorkshopResult = { text: msg, tone: 'win' };
+          this.callbacks.onChestOpened(msg);
         } else {
-          this.callbacks.onChestOpened(`♻ 回收【${cfg.name}】1 层：返还 🕯 ${refund} 余烬！`);
+          const msg = `♻ 回收【${cfg.name}】1 层：返还 🕯 ${refund} 余烬！`;
+          this.lastWorkshopResult = { text: msg, tone: 'info' };
+          this.callbacks.onChestOpened(msg);
         }
       }
       return true;
@@ -5074,18 +5096,26 @@ export class GameEngine {
         const roll = rng.next();
         if (roll < 0.6) {
           this.player.forgeDamageBonus = (this.player.forgeDamageBonus ?? 0) + 0.1;
+          const totalPct = Math.round(this.player.forgeDamageBonus * 100);
           this.sound.playLevelUp();
           this.spawnFloatingText(this.player.x, this.player.y - 30, '🔥 淬烬大成 · 伤害 +10%!', '#ffd166', 1.2);
-          this.callbacks.onChestOpened('🔥 淬烬锻打大成！本局武器基础伤害永久 +10%！');
+          const msg = `🔥 淬烬锻打大成！武器基础伤害 +10%（本局累计 +${totalPct}%）`;
+          this.lastWorkshopResult = { text: msg, tone: 'win' };
+          this.callbacks.onChestOpened(msg);
         } else if (roll < 0.85) {
           this.player.forgeDamageBonus = (this.player.forgeDamageBonus ?? 0) + 0.04;
+          const totalPct = Math.round(this.player.forgeDamageBonus * 100);
           this.shiftSanity(-6, { ignoreCalm: true, quiet: true });
           this.sound.playHit();
-          this.callbacks.onChestOpened('⚡ 火星溅伤：武器基础伤害 +4%，但心智 -6！');
+          const msg = `⚡ 火星溅伤：武器基础伤害 +4%（累计 +${totalPct}%），心智 -6`;
+          this.lastWorkshopResult = { text: msg, tone: 'warn' };
+          this.callbacks.onChestOpened(msg);
         } else {
           this.shiftSanity(-10, { ignoreCalm: true, quiet: true });
           this.sound.playPlayerHurt();
-          this.callbacks.onChestOpened('💨 炉火反噬：本次锻打失败，心智 -10！');
+          const msg = '💨 炉火反噬：本次锻打失败，心智 -10！';
+          this.lastWorkshopResult = { text: msg, tone: 'fail' };
+          this.callbacks.onChestOpened(msg);
         }
       }
       return true;
@@ -5113,20 +5143,27 @@ export class GameEngine {
             this.applyItemUpgradeEffects(picked);
             this.checkSynergies();
             this.sound.playLevelUp();
-            this.callbacks.onChestOpened(`🎲 盲炉异质重铸成功：获得【${UPGRADE_ITEM_CONFIGS[picked].name} Lv.${this.player.upgrades[picked]}】！`);
+            const msg = `🎲 盲炉重铸成功：获得【${UPGRADE_ITEM_CONFIGS[picked].name} Lv.${this.player.upgrades[picked]}】！`;
+            this.lastWorkshopResult = { text: msg, tone: 'win' };
+            this.callbacks.onChestOpened(msg);
           } else {
             this.player.gold = (this.player.gold ?? 0) + 28;
-            this.callbacks.onChestOpened('🎲 遗物已全部满级，炉火退还了 28 余烬！');
+            const msg = '🎲 遗物已全部满级，炉火退还了 28 余烬！';
+            this.lastWorkshopResult = { text: msg, tone: 'info' };
+            this.callbacks.onChestOpened(msg);
           }
         } else if (roll < 0.8) {
           this.player.gold = (this.player.gold ?? 0) + 12;
           this.sound.playChest();
           this.grantDriedFish(1, '盲炉拾珍（并退还 12 余烬）');
+          this.lastWorkshopResult = { text: '🐟 盲炉拾珍：获得 1 份【炙星鱼干】并退还 12 余烬！', tone: 'win' };
         } else {
           this.shiftSanity(-12, { ignoreCalm: true, quiet: true });
           this.shiftAlignmentAndNotify(10);
           this.sound.playPlayerHurt();
-          this.callbacks.onChestOpened('👁 盲炉触发灰烬诅咒：心智 -12，群星归位 +10%！');
+          const msg = '👁 盲炉触发灰烬诅咒：心智 -12，群星归位 +10%！';
+          this.lastWorkshopResult = { text: msg, tone: 'fail' };
+          this.callbacks.onChestOpened(msg);
         }
       }
       return true;

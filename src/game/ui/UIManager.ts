@@ -101,6 +101,12 @@ export class UIManager {
   private archiveReturnToPause = false;
   private latestHudSnapshot?: HudSnapshot;
   private altarTab: 'talents' | 'tech' | 'weapons' = 'talents';
+  private altarScrollTopByTab: Record<'talents' | 'tech' | 'weapons', number> = {
+    talents: 0,
+    tech: 0,
+    weapons: 0
+  };
+  private workshopScrollTop = 0;
   private codexFilter: 'all' | ItemArchetype = 'all';
   private activeLobbySpotId: LobbySpotId | null = null;
   private settingsOpen = false;
@@ -327,8 +333,8 @@ export class UIManager {
     this.root.appendChild(this.lobbyHudContainer);
     this.root.appendChild(this.hudContainer);
     this.root.appendChild(this.alertEl);
-    this.root.appendChild(this.toastContainer);
     this.root.appendChild(this.modalContainer);
+    this.root.appendChild(this.toastContainer);
     this.root.appendChild(this.skillBarEl);
 
     this.lobbyLoadoutTextEl = this.lobbyHudContainer.querySelector('#lobby-loadout')!;
@@ -1674,10 +1680,16 @@ export class UIManager {
     this.modalContainer.appendChild(panel);
   }
 
-  private renderAltarMenu(): void {
+  private renderAltarMenu(highlightId?: string): void {
+    const prevList = this.modalContainer.querySelector<HTMLElement>('#altar-list');
+    if (prevList) {
+      this.altarScrollTopByTab[this.altarTab] = prevList.scrollTop;
+    }
+    const savedScroll = this.altarScrollTopByTab[this.altarTab] ?? 0;
+
     this.modalContainer.innerHTML = '';
     const panel = document.createElement('div');
-    panel.className = 'pixel-panel';
+    panel.className = 'pixel-panel altar-panel';
     panel.style.maxWidth = '660px';
 
     const meta = this.engine.getMetaSave();
@@ -1692,10 +1704,10 @@ export class UIManager {
       ? '⚔ 英雄武备 · 专属武器淬炼'
       : '🔮 星烬祭坛 · 永久存档强化';
     const subtitleHtml = isTechTab
-      ? `消耗【禁械蓝图】与【星烬魂晶】解锁并永久强化禁械科技（每级 +10% 科技强度）。当前拥有：<strong style="color:#7cf6ff;">📜 ${blueprints}</strong> · <strong style="color:#e6bc6a;">💎 ${meta.shards}</strong>`
+      ? `消耗【禁械蓝图】与【星烬魂晶】解锁并永久强化禁械科技（每级 +10% 科技强度）。当前拥有：<strong style="color:#7cf6ff; white-space:nowrap;">📜 ${blueprints}</strong> · <strong style="color:#e6bc6a; white-space:nowrap;">💎 ${meta.shards}</strong>`
       : isWeaponsTab
-      ? `消耗【星烬魂晶】淬炼三位英雄的专属武器，达到 Lv.2 与 Lv.4 将解锁质变里程碑。当前拥有：<strong style="color:#e6bc6a;">💎 ${meta.shards}</strong>`
-      : `每次冒险结束都会获得【星烬魂晶】，用于永久提升基础战力与狸花猫亲密度。当前拥有：<strong style="color:#e6bc6a;">💎 ${meta.shards}</strong>`;
+      ? `消耗【星烬魂晶】淬炼三位英雄的专属武器，达到 Lv.2 与 Lv.4 将解锁质变里程碑。当前拥有：<strong style="color:#e6bc6a; white-space:nowrap;">💎 ${meta.shards}</strong>`
+      : `每次冒险结束都会获得【星烬魂晶】，用于永久提升基础战力与狸花猫亲密度。当前拥有：<strong style="color:#e6bc6a; white-space:nowrap;">💎 ${meta.shards}</strong>`;
 
     panel.innerHTML = `
       <div class="panel-title" style="color:${titleColor};">${titleText}</div>
@@ -1710,7 +1722,7 @@ export class UIManager {
           ? '<div style="margin-bottom:8px; padding:8px 12px; background:rgba(36, 98, 128, 0.28); border:1px solid #5ac8f0; color:#b6f4ff; font-size:12px; font-weight:700;">🧪 测试模式：全部禁械已默认入池解锁，仍可消耗图纸与魂晶测试升级</div>'
           : ''
       }
-      <div id="altar-list" style="display:flex; flex-direction:column; gap:10px; max-height:52vh; overflow-y:auto;"></div>
+      <div id="altar-list" style="display:flex; flex-direction:column; gap:10px; max-height:52vh; overflow-y:auto; padding-right:4px;"></div>
       <div style="display:flex; justify-content:flex-end; margin-top:8px;">
         <button class="primary-btn" id="btn-back-menu">← 返回营地</button>
       </div>
@@ -1718,6 +1730,10 @@ export class UIManager {
 
     panel.querySelectorAll<HTMLButtonElement>('[data-altar-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        const curList = panel.querySelector<HTMLElement>('#altar-list');
+        if (curList) {
+          this.altarScrollTopByTab[this.altarTab] = curList.scrollTop;
+        }
         this.altarTab = (btn.dataset.altarTab as 'talents' | 'tech' | 'weapons') ?? 'talents';
         this.renderAltarMenu();
       });
@@ -1732,6 +1748,7 @@ export class UIManager {
         const canBuy = !isMax && meta.shards >= cost;
 
         const row = document.createElement('div');
+        if (highlightId === `talent:${cfg.id}`) row.className = 'altar-row-flash';
         row.style.cssText =
           'display:flex; justify-content:space-between; align-items:center; gap:12px; background:#141a21; border:2px solid #54595c; padding:10px 14px;';
         row.innerHTML = `
@@ -1747,7 +1764,8 @@ export class UIManager {
         const buyBtn = row.querySelector('button')!;
         buyBtn.addEventListener('click', () => {
           if (this.engine.upgradeMetaTalent(cfg.id)) {
-            this.renderAltarMenu();
+            this.showToast(`✨ ${cfg.name} 升至 Lv.${lv + 1}`);
+            this.renderAltarMenu(`talent:${cfg.id}`);
           }
         });
         list.appendChild(row);
@@ -1770,6 +1788,7 @@ export class UIManager {
 
         const wepIconUri = getHeroWeaponIconUri(heroId);
         const row = document.createElement('div');
+        if (highlightId === `wep:${heroId}`) row.className = 'altar-row-flash';
         row.style.cssText = `display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; background:#141a21; border:2px solid ${cfg.color}77; padding:10px 14px;`;
         row.innerHTML = `
           <div style="width:48px; height:48px; flex-shrink:0; display:flex; align-items:center; justify-content:center; background:#0d1118; border:1.5px solid ${cfg.color}88; border-radius:4px; box-shadow:inset 0 0 10px ${cfg.color}22;">
@@ -1795,7 +1814,8 @@ export class UIManager {
         const buyBtn = row.querySelector('button')!;
         buyBtn.addEventListener('click', () => {
           if (this.engine.upgradeHeroWeapon(heroId)) {
-            this.renderAltarMenu();
+            this.showToast(`⚔ ${cfg.weaponName} 淬炼至 Lv.${lv + 1}`);
+            this.renderAltarMenu(`wep:${heroId}`);
           }
         });
         list.appendChild(row);
@@ -1815,6 +1835,7 @@ export class UIManager {
           : `📜${cost.blueprints} 💎${cost.shards} ${lv === 0 && !TEST_UNLOCK_ALL_TECH ? '解锁' : '强化'}`;
 
         const row = document.createElement('div');
+        if (highlightId === `tech:${techId}`) row.className = 'altar-row-flash';
         row.style.cssText =
           'display:flex; justify-content:space-between; align-items:center; gap:12px; background:#101922; border:2px solid #2f6c8a; padding:10px 12px;';
 
@@ -1844,7 +1865,8 @@ export class UIManager {
         buyBtn.textContent = actionLabel;
         buyBtn.addEventListener('click', () => {
           if (this.engine.upgradeTechMeta(techId)) {
-            this.renderAltarMenu();
+            this.showToast(`⚙ ${itemCfg.name} 强化至 Lv.${lv + 1}`);
+            this.renderAltarMenu(`tech:${techId}`);
           }
         });
 
@@ -1856,6 +1878,11 @@ export class UIManager {
 
     panel.querySelector('#btn-back-menu')!.addEventListener('click', () => this.closeLobbyModal());
     this.modalContainer.appendChild(panel);
+    // 恢复升级/强化/淬炼前的列表滚动位置，避免每次操作都弹回顶部
+    const newList = panel.querySelector<HTMLElement>('#altar-list');
+    if (newList && savedScroll > 0) {
+      newList.scrollTop = savedScroll;
+    }
   }
 
   public showUpgradeChoices(choices: UpgradeOption[]): void {
@@ -1966,27 +1993,43 @@ export class UIManager {
   }
 
   public showRoomEventModal(modal: RoomEventModalData): void {
+    const isShop = modal.roomType === 'shop';
+    const prevScrollEl = isShop ? this.modalContainer.querySelector<HTMLElement>('#workshop-scroll-body') : null;
+    if (isShop && prevScrollEl) {
+      this.workshopScrollTop = prevScrollEl.scrollTop;
+    } else if (!isShop) {
+      this.workshopScrollTop = 0;
+    }
+    const savedShopScroll = isShop ? this.workshopScrollTop : 0;
+
     this.currentEventChoices = modal.choices;
     this.modalContainer.style.display = 'flex';
     this.modalContainer.innerHTML = '';
 
     const panel = document.createElement('div');
     panel.className = 'pixel-panel';
-    const isShop = modal.roomType === 'shop';
     panel.style.cssText = isShop
-      ? 'width:min(95vw, 820px); max-width:820px; max-height:92vh; overflow-y:auto; padding:16px 20px;'
+      ? 'width:min(95vw, 820px); max-width:820px; max-height:92vh; overflow:hidden; padding:16px 20px; display:flex; flex-direction:column; gap:8px;'
       : 'max-width:640px; max-height:92vh; overflow-y:auto; padding:18px 22px;';
 
     const title = document.createElement('div');
     title.className = 'panel-title';
     title.style.color =
       modal.roomType === 'altar' ? '#e0aaff' : isShop ? '#ffb86c' : '#ffe066';
+    title.style.flexShrink = '0';
     title.textContent = modal.title;
 
     const sub = document.createElement('div');
     sub.className = 'panel-subtitle';
-    sub.style.marginBottom = '10px';
+    sub.style.marginBottom = '2px';
+    sub.style.flexShrink = '0';
     sub.textContent = modal.subtitle;
+
+    const scrollBody = isShop ? document.createElement('div') : panel;
+    if (isShop) {
+      scrollBody.id = 'workshop-scroll-body';
+      scrollBody.className = 'workshop-scroll-body';
+    }
 
     const list = document.createElement('div');
     list.style.cssText = isShop
@@ -2022,6 +2065,9 @@ export class UIManager {
 
       card.addEventListener('click', () => {
         if (opt.disabled) return;
+        if (isShop) {
+          this.workshopScrollTop = scrollBody.scrollTop;
+        }
         this.currentEventChoices = [];
         this.engine.resolveRoomEvent(opt.id);
       });
@@ -2030,8 +2076,22 @@ export class UIManager {
 
     panel.appendChild(title);
     panel.appendChild(sub);
-    panel.appendChild(list);
+    if (modal.resultBanner) {
+      const banner = document.createElement('div');
+      banner.className = `workshop-result-banner is-${modal.resultBanner.tone}`;
+      banner.textContent = modal.resultBanner.text;
+      panel.appendChild(banner);
+    }
+    if (isShop) {
+      scrollBody.appendChild(list);
+      panel.appendChild(scrollBody);
+    } else {
+      panel.appendChild(list);
+    }
     this.modalContainer.appendChild(panel);
+    if (isShop && savedShopScroll > 0) {
+      scrollBody.scrollTop = savedShopScroll;
+    }
   }
 
   public showToast(message: string): void {

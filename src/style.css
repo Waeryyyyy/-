@@ -233,7 +233,7 @@ body {
   gap: 6px;
   align-items: center;
   pointer-events: none;
-  z-index: 30;
+  z-index: 70;
   max-width: 82vw;
 }
 
@@ -2899,4 +2899,74 @@ body {
 .item-detail-syn.is-active {
   background: rgba(6, 214, 160, 0.1);
   border-left-color: #44f5ad;
+}
+
+/* === v1.2.1 余烬坊驻留结果横幅 + 滚动保持 + 星魂祭坛行内升级闪烁 === */
+.workshop-scroll-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.workshop-result-banner {
+  flex-shrink: 0;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 900;
+  border: 2px solid #b89150;
+  border-left-width: 5px;
+  background: rgba(20, 26, 34, 0.96);
+  color: #ffe8a3;
+  animation: workshop-banner-pop 0.42s ease-out;
+}
+
+.workshop-result-banner.is-win {
+  border-color: #44f5ad;
+  background: rgba(12, 42, 34, 0.94);
+  color: #a3ffe0;
+}
+
+.workshop-result-banner.is-warn {
+  border-color: #ff9f43;
+  background: rgba(48, 30, 12, 0.94);
+  color: #ffd59e;
+}
+
+.workshop-result-banner.is-fail {
+  border-color: #ef476f;
+  background: rgba(48, 14, 24, 0.94);
+  color: #ffb3c4;
+}
+
+.workshop-result-banner.is-info {
+  border-color: #67d8f7;
+  background: rgba(14, 34, 46, 0.94);
+  color: #bcefff;
+}
+
+@keyframes workshop-banner-pop {
+  0% {
+    transform: translateY(-4px) scale(0.985);
+    filter: brightness(1.45);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    filter: brightness(1);
+  }
+}
+
+.altar-row-flash {
+  animation: altar-row-pulse 0.65s ease-out;
+}
+
+@keyframes altar-row-pulse {
+  0% {
+    box-shadow: 0 0 0 2px rgba(255, 224, 102, 0.9), 0 0 18px rgba(255, 224, 102, 0.55);
+    filter: brightness(1.32);
+  }
+  100% {
+    box-shadow: none;
+    filter: brightness(1);
+  }
 }

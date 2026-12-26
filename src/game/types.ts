@@ -178,11 +178,18 @@ export interface RoomEventChoice {
   group?: string;
 }
 
+export interface RoomEventResultBanner {
+  text: string;
+  tone: 'win' | 'warn' | 'fail' | 'info';
+}
+
 export interface RoomEventModalData {
   roomType: 'altar' | 'cat_den' | 'shop' | 'observatory' | 'shrine';
   title: string;
   subtitle: string;
   choices: RoomEventChoice[];
+  /** V1.2.1 驻留在弹窗顶部的最新操作结果横幅（防止重绘或遮挡导致看不到结果） */
+  resultBanner?: RoomEventResultBanner;
 }
 
 export interface RoomData {

@@ -782,36 +782,64 @@ export class TechSystem {
       ctx.translate(w.x, w.y);
       ctx.globalAlpha = fade;
 
-      // (a) 空间凹陷深渊引力井暗影（自然融进暗黑哥特石板）
-      const wellGrad = ctx.createRadialGradient(0, 0, eventR * 0.6, 0, 0, r * 1.08);
+      // (a) 空间凹陷深渊引力井暗影（更柔和宽广的径向过渡，自然融进暗黑哥特石板，无边缘截断）
+      const wellGrad = ctx.createRadialGradient(0, 0, eventR * 0.5, 0, 0, r * 1.18);
       wellGrad.addColorStop(0, 'rgba(2, 2, 8, 0.96)');
-      wellGrad.addColorStop(0.32, 'rgba(18, 12, 42, 0.66)');
-      wellGrad.addColorStop(0.68, 'rgba(28, 72, 132, 0.22)');
-      wellGrad.addColorStop(1, 'rgba(16, 40, 88, 0)');
+      wellGrad.addColorStop(0.28, 'rgba(16, 12, 38, 0.72)');
+      wellGrad.addColorStop(0.58, 'rgba(26, 56, 108, 0.28)');
+      wellGrad.addColorStop(0.84, 'rgba(18, 36, 76, 0.08)');
+      wellGrad.addColorStop(1, 'rgba(16, 32, 68, 0)');
       ctx.fillStyle = wellGrad;
       ctx.beginPath();
-      ctx.arc(0, 0, r * 1.08, 0, Math.PI * 2);
+      ctx.arc(0, 0, r * 1.18, 0, Math.PI * 2);
       ctx.fill();
 
-      // (b) 缓慢反向旋转的外层暗金黄铜蚀刻星轨环
+      // (b) 渐隐流动的引力波弧带（替代生硬虚线分段圆框与三角芒刺）
       ctx.save();
-      ctx.rotate(-nowSec * 0.9 + w.uid);
-      ctx.strokeStyle = 'rgba(218, 180, 102, 0.52)';
-      ctx.lineWidth = 1.4;
-      ctx.setLineDash([14, 10]);
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.84, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      // 4 枚黄铜星盘刻度芒刺
-      ctx.fillStyle = 'rgba(232, 198, 114, 0.72)';
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      for (let band = 0; band < 3; band++) {
+        const bandR = r * (0.64 + band * 0.13);
+        const speed = (band % 2 === 0 ? -0.7 : 0.55) + band * 0.12;
+        const baseA = nowSec * speed + w.uid * 1.7 + band * 2.094;
+        const span = 1.1 + Math.sin(nowSec * 1.8 + band * 2.1 + w.uid) * 0.25;
+        const segs = 14;
+        for (let s = 0; s < segs; s++) {
+          const t0 = s / segs;
+          const t1 = (s + 1) / segs;
+          const tm = (t0 + t1) * 0.5;
+          const fadeA = Math.sin(tm * Math.PI);
+          const a0 = baseA + t0 * span;
+          const a1 = baseA + t1 * span;
+          const wob0 = Math.sin(t0 * Math.PI * 2 + nowSec * 2.4 + band) * 2.2;
+          const wob1 = Math.sin(t1 * Math.PI * 2 + nowSec * 2.4 + band) * 2.2;
+          const color =
+            band === 0
+              ? `rgba(112, 224, 255, ${(0.28 * fadeA).toFixed(3)})`
+              : band === 1
+                ? `rgba(176, 128, 255, ${(0.22 * fadeA).toFixed(3)})`
+                : `rgba(232, 194, 118, ${(0.24 * fadeA).toFixed(3)})`;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = (1.1 + (2 - band) * 0.45) * (0.45 + 0.55 * fadeA);
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a0) * (bandR + wob0), Math.sin(a0) * (bandR + wob0));
+          ctx.lineTo(Math.cos(a1) * (bandR + wob1), Math.sin(a1) * (bandR + wob1));
+          ctx.stroke();
+        }
+      }
+      // 4 枚随引力涟漪轻轻呼吸的细小星屑点（非硬边几何三角）
       for (let k = 0; k < 4; k++) {
-        ctx.rotate(Math.PI * 0.5);
+        const ka = -nowSec * 0.65 + w.uid + k * Math.PI * 0.5;
+        const kr = r * (0.78 + Math.sin(nowSec * 2.2 + k) * 0.04);
+        const kx = Math.cos(ka) * kr;
+        const ky = Math.sin(ka) * kr;
+        const kg = ctx.createRadialGradient(kx, ky, 0, kx, ky, 5);
+        kg.addColorStop(0, 'rgba(245, 220, 152, 0.72)');
+        kg.addColorStop(0.45, 'rgba(130, 228, 255, 0.3)');
+        kg.addColorStop(1, 'rgba(130, 228, 255, 0)');
+        ctx.fillStyle = kg;
         ctx.beginPath();
-        ctx.moveTo(r * 0.78, -2.2);
-        ctx.lineTo(r * 0.9, 0);
-        ctx.lineTo(r * 0.78, 2.2);
-        ctx.closePath();
+        ctx.arc(kx, ky, 5, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -867,27 +895,50 @@ export class TechSystem {
       }
       ctx.restore();
 
-      // (e) 最中心锐利纯黑事件视界与炽亮光子环（Photon Ring）
+      // (e) 最中心深邃纯黑事件视界与柔和双弧引力透镜光子环（去除硬实线圆框）
       const pulse = 1 + Math.sin(nowSec * 11 + w.uid) * 0.06;
-      const haloGrad = ctx.createRadialGradient(0, 0, eventR * 0.85, 0, 0, eventR * 1.9 * pulse);
-      haloGrad.addColorStop(0, 'rgba(182, 248, 255, 0.95)');
-      haloGrad.addColorStop(0.28, 'rgba(104, 196, 255, 0.62)');
-      haloGrad.addColorStop(0.65, 'rgba(154, 88, 255, 0.24)');
+      const haloGrad = ctx.createRadialGradient(0, 0, eventR * 0.78, 0, 0, eventR * 2.05 * pulse);
+      haloGrad.addColorStop(0, 'rgba(196, 248, 255, 0.92)');
+      haloGrad.addColorStop(0.24, 'rgba(104, 196, 255, 0.55)');
+      haloGrad.addColorStop(0.58, 'rgba(148, 86, 245, 0.22)');
       haloGrad.addColorStop(1, 'rgba(120, 68, 220, 0)');
       ctx.fillStyle = haloGrad;
       ctx.beginPath();
-      ctx.arc(0, 0, eventR * 1.9 * pulse, 0, Math.PI * 2);
+      ctx.arc(0, 0, eventR * 2.05 * pulse, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = '#03040a';
+      const coreGrad = ctx.createRadialGradient(0, 0, eventR * 0.55, 0, 0, eventR * 1.12);
+      coreGrad.addColorStop(0, 'rgba(2, 3, 8, 1)');
+      coreGrad.addColorStop(0.76, 'rgba(4, 5, 12, 0.98)');
+      coreGrad.addColorStop(1, 'rgba(4, 5, 12, 0)');
+      ctx.fillStyle = coreGrad;
       ctx.beginPath();
-      ctx.arc(0, 0, eventR, 0, Math.PI * 2);
+      ctx.arc(0, 0, eventR * 1.12, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(218, 250, 255, 0.92)';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(0, 0, eventR + 0.8, 0, Math.PI * 2);
-      ctx.stroke();
+
+      // 柔和旋转的双层渐隐透镜高光弧
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      for (let h = 0; h < 2; h++) {
+        const ha = nowSec * (h === 0 ? 2.2 : -1.7) + w.uid + h * Math.PI;
+        const hr = eventR + 0.8 + h * 1.6;
+        const hSegs = 8;
+        for (let s = 0; s < hSegs; s++) {
+          const t0 = s / hSegs;
+          const t1 = (s + 1) / hSegs;
+          const fa = Math.sin(((t0 + t1) * 0.5) * Math.PI);
+          ctx.strokeStyle =
+            h === 0
+              ? `rgba(218, 250, 255, ${(0.8 * fa).toFixed(3)})`
+              : `rgba(232, 188, 255, ${(0.45 * fa).toFixed(3)})`;
+          ctx.lineWidth = (h === 0 ? 1.8 : 1.1) * (0.4 + 0.6 * fa);
+          ctx.beginPath();
+          ctx.arc(0, 0, hr, ha + t0 * 1.65, ha + t1 * 1.65);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
 
       ctx.restore();
     }
