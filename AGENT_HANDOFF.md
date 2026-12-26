@@ -1,6 +1,6 @@
 # 《暗夜星烬 · Ember Survivors》Agent 协作对接文档
 
-> 最后更新：2026-12-26（**最新里程碑：`v1.2` / tag `milestone-v1.2-sanity-difficulty`**，已完成掉 San 心智、余烬/鱼干双资源、余烬坊、A+B+D 难度重构、放大地牢全图与圣物详注浮卡，已合并推云并同步阿里云备份盘；`TEST_UNLOCK_ALL_TECH` 默认已关闭为 `false`，仅通过环境变量 `VITE_UNLOCK_ALL_TECH=true` 开启）
+> 最后更新：2026-12-26（**最新里程碑：`v1.2.2` / tag `milestone-v1.2.2-economy-c1`**，已合入余烬坊驻留结果横幅、余烬坊/星魂防回弹、Toast 置顶、奇点引力锚黑洞柔化，以及方案 C1 纯享版余烬经济全面重构；已合并推云并同步阿里云备份盘；`TEST_UNLOCK_ALL_TECH` 默认 `false`）
 > **整合推进路线与双线分工大纲**：请先阅读 [ROADMAP_SYNC.md](./ROADMAP_SYNC.md)（R1~R7 批次排期、验收标准；**自 R1 起 Gemini 桌面端负责主力代码施工与美术出图，Antigravity 负责架构把关、审查验收、构建测试与同步推送**）。
 > 交流与注释规范：简体中文（代码标识符保持标准英文命名，注释与文档使用简体中文）
 > 线上地址（GitHub Pages）：`https://waeryyyyy.github.io/-/`
@@ -602,3 +602,16 @@ project/
   - HUD 道具槽与暂停菜单「当前持有圣物」条均支持点击弹出圣物详注浮卡（高清图标、等级、流派、每级效果、正负代价、协同共鸣状态、lore）；
   - `Esc` 优先关闭浮卡，状态标志提前到 `togglePause()` 之前避免闪现暂停菜单，关闭恢复战斗时清理 DOM。
 - **验收结果**：`npx tsc --noEmit`、`npm run build`、`npm run build:single`（0 警告）、`check_single_syntax.mjs`、`check-dungeon-fairness.mjs`（1,000/1,000）与 Playwright 桌面/手机 `390×844` 实拍全部通过（`PAGE_ERRORS: 0` / `CONSOLE_ERRORS: 0`）。
+
+### v1.2.1 体验打磨与奇点黑洞柔化（提交 `92160dd`，已并入 v1.2.2 推云，2026-12-26）
+- **Toast 层级根治**：将 `toastContainer` 移到 `modalContainer` 之后并将 `.toast-stack` 提至 `z-index: 70`（高于 `.modal-overlay` 的 `50`），解决所有弹窗打开期间 Toast 被遮挡的问题。
+- **余烬坊结果驻留与滚动保持**：固定头部 + 新增顶部驻留结果横幅（`win`/`warn`/`fail`/`info` 分色弹出动画），副标题实时显示累计 `⚔ 锻打+X%`；独立滚动区 `#workshop-scroll-body` 操作后保持 `scrollTop` 不弹回顶部。
+- **星魂祭坛防回弹与行内反馈**：三个页签各自记住并恢复 `#altar-list.scrollTop`；强化成功触发 `.altar-row-flash` 亮金脉冲与 Toast 提示；副标题数值加 `white-space: nowrap`。
+- **奇点引力锚黑洞柔化**（`techSystem.ts`）：移除外层 `setLineDash([14, 10])` 分段虚线圆框、4 枚硬边三角芒刺与中心 `lineWidth: 1.6` 硬白实线圆环，改绘为渐隐流动引力波弧带 + 呼吸星屑 + 柔焦双弧光子环。
+
+### v1.2.2 方案 C1 余烬经济全面重构（tag `milestone-v1.2.2-economy-c1`，2026-12-26）
+- **双线分工**：Gemini Neon 完成 1,000 局蒙特卡洛审计（`V1.2.2_ECONOMY_AUDIT.md` + `scripts/audit-economy-v122.mjs`）及方案 C1 主体施工（提交 `3351df8`），Antigravity 完成逐行审查、双构建、公平性与 Playwright 实机验收并发布推云。
+- **全渠道产出压缩（9 层均值 `~2,606 → ~851`，`-67.3%`）**：普通怪 `22%→12%`（单枚 `2~6`）、精英 `12→6`、Boss `30→16`、木箱 `28%→16%`（单箱 `3~5`）、限时/守烛 `24/20 → 10/8`、密室地板 `24→10`、禁封星碑 `12→6`、神龛献血 `15→10`、跳过升级 `10→8`。
+- **余烬坊单一数据源 `getWorkshopCatalogState()`**：显示与扣款严格同源；`shop_relic` 古旧圣物箱每层限 1 次 + 整局跨层递增 `60 + 25×runBought`（**不吃 7 折**）；淬烬锻打限 2 次/层（`24/32`，**不吃 7 折**）；盲炉赌件限 1 次/层（`38`，**不吃 7 折**，满级退 `38`）；熏香/猫薄荷限 1 次/层（`28/45`）；热汤/钥匙限 2 次/层（`24/20`）；回收限 2 次/层且降为常规 `14` / 诅咒 `18` / 稀有 `20`（彻底封死买箱拆件套利）。
+- **存档兼容**：10 项新增状态全部写入既有 `runFlags`，旧档缺省 `0`，开新局对称清零。
+- **验收结果**：`npx tsc --noEmit`、`npm run build`、`npm run build:single`（`4,283.24 KB`，0 警告）、`check_single_syntax.mjs`、`check-dungeon-fairness.mjs`（1,000/1,000）与 Playwright `verify_v122.py`（`85/24/38` 不吃 7 折、淬烬 `24→32→0/2 置灰`、`scroll 181→181`、跳过 `+8 余烬`、`PAGE_ERRORS: 0 / CONSOLE_ERRORS: 0`）全过。
