@@ -1977,7 +1977,7 @@ export class UIManager {
     const skipBtn = document.createElement('button');
     skipBtn.className = 'icon-btn btn-parchment';
     skipBtn.style.cssText = 'padding:8px 14px; font-size:12px;';
-    skipBtn.textContent = '跳过（+18 生命 / +10 余烬）';
+    skipBtn.textContent = '跳过（+18 生命 / +8 余烬）';
     skipBtn.addEventListener('click', () => {
       this.currentChoices = [];
       this.engine.skipLevelUpChoice();

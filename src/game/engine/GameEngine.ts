@@ -384,6 +384,16 @@ export class GameEngine {
   private shopForgeStage = 0;
   private shopForgeCount = 0;
   private shopBlindStage = 0;
+  private shopRelicBoughtRun = 0;
+  private shopRelicBoughtStage = 0;
+  private shopIncenseStage = 0;
+  private shopHealStage = 0;
+  private shopHealCount = 0;
+  private shopKeyStage = 0;
+  private shopKeyCount = 0;
+  private shopCatnipStage = 0;
+  private shopRecycleStage = 0;
+  private shopRecycleCount = 0;
   private catDenFishStage = 0;
   private lastWorkshopResult?: { text: string; tone: 'win' | 'warn' | 'fail' | 'info' };
 
@@ -1438,7 +1448,7 @@ export class GameEngine {
     this.sound.playSparkle();
     this.shiftAlignmentAndNotify(-15, true);
     this.player.hp = Math.min(this.player.maxHp, this.player.hp + 16);
-    this.spawnPickup('gold', ox - 20, oy + 18, 12);
+    this.spawnPickup('gold', ox - 20, oy + 18, 6);
     this.spawnPickup('xp_large', ox + 20, oy + 18, 22);
     this.novas.push({ x: ox, y: oy, maxRadius: 210, timer: 0.45, maxTimer: 0.45, color: '#7bf5ff' });
     this.spawnParticles(ox, oy, '#7bf5ff', 22, 180);
@@ -1826,6 +1836,26 @@ export class GameEngine {
     this.shopForgeCount = Number.isFinite(rawForgeCount) && rawForgeCount > 0 ? Math.floor(rawForgeCount) : 0;
     const rawBlindStage = Number(flags.shopBlindStage);
     this.shopBlindStage = Number.isFinite(rawBlindStage) && rawBlindStage > 0 ? Math.floor(rawBlindStage) : 0;
+    const rawRelicRun = Number(flags.shopRelicBoughtRun);
+    this.shopRelicBoughtRun = Number.isFinite(rawRelicRun) && rawRelicRun > 0 ? Math.floor(rawRelicRun) : 0;
+    const rawRelicStage = Number(flags.shopRelicBoughtStage);
+    this.shopRelicBoughtStage = Number.isFinite(rawRelicStage) && rawRelicStage > 0 ? Math.floor(rawRelicStage) : 0;
+    const rawIncenseStage = Number(flags.shopIncenseStage);
+    this.shopIncenseStage = Number.isFinite(rawIncenseStage) && rawIncenseStage > 0 ? Math.floor(rawIncenseStage) : 0;
+    const rawHealStage = Number(flags.shopHealStage);
+    this.shopHealStage = Number.isFinite(rawHealStage) && rawHealStage > 0 ? Math.floor(rawHealStage) : 0;
+    const rawHealCount = Number(flags.shopHealCount);
+    this.shopHealCount = Number.isFinite(rawHealCount) && rawHealCount > 0 ? Math.floor(rawHealCount) : 0;
+    const rawKeyStage = Number(flags.shopKeyStage);
+    this.shopKeyStage = Number.isFinite(rawKeyStage) && rawKeyStage > 0 ? Math.floor(rawKeyStage) : 0;
+    const rawKeyCount = Number(flags.shopKeyCount);
+    this.shopKeyCount = Number.isFinite(rawKeyCount) && rawKeyCount > 0 ? Math.floor(rawKeyCount) : 0;
+    const rawCatnipStage = Number(flags.shopCatnipStage);
+    this.shopCatnipStage = Number.isFinite(rawCatnipStage) && rawCatnipStage > 0 ? Math.floor(rawCatnipStage) : 0;
+    const rawRecycleStage = Number(flags.shopRecycleStage);
+    this.shopRecycleStage = Number.isFinite(rawRecycleStage) && rawRecycleStage > 0 ? Math.floor(rawRecycleStage) : 0;
+    const rawRecycleCount = Number(flags.shopRecycleCount);
+    this.shopRecycleCount = Number.isFinite(rawRecycleCount) && rawRecycleCount > 0 ? Math.floor(rawRecycleCount) : 0;
     const rawCatDenFishStage = Number(flags.catDenFishStage);
     this.catDenFishStage = Number.isFinite(rawCatDenFishStage) && rawCatDenFishStage > 0 ? Math.floor(rawCatDenFishStage) : 0;
     this.shatteredPulseTimer = 0;
@@ -2101,6 +2131,16 @@ export class GameEngine {
         shopForgeStage: this.shopForgeStage,
         shopForgeCount: this.shopForgeCount,
         shopBlindStage: this.shopBlindStage,
+        shopRelicBoughtRun: this.shopRelicBoughtRun,
+        shopRelicBoughtStage: this.shopRelicBoughtStage,
+        shopIncenseStage: this.shopIncenseStage,
+        shopHealStage: this.shopHealStage,
+        shopHealCount: this.shopHealCount,
+        shopKeyStage: this.shopKeyStage,
+        shopKeyCount: this.shopKeyCount,
+        shopCatnipStage: this.shopCatnipStage,
+        shopRecycleStage: this.shopRecycleStage,
+        shopRecycleCount: this.shopRecycleCount,
         catDenFishStage: this.catDenFishStage
       },
       enemies: this.enemies.slice(0, 120).map((e) => ({
@@ -2424,8 +2464,8 @@ export class GameEngine {
     this.sound.playCoin();
     const heal = this.applyVowHeal(18);
     this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
-    this.player.gold = (this.player.gold ?? 0) + 10;
-    this.spawnFloatingText(this.player.x, this.player.y - 26, `+${heal} 生命 / +10 余烬`, '#e6c67c', 1.15);
+    this.player.gold = (this.player.gold ?? 0) + 8;
+    this.spawnFloatingText(this.player.x, this.player.y - 26, `+${heal} 生命 / +8 余烬`, '#e6c67c', 1.15);
     this.currentLevelChoices = [];
     this.setPhase('playing');
     const pendingFinale = this.victoryAfterLevelUps || this.act1ClearAfterLevelUps || this.act2ClearAfterLevelUps;
@@ -2657,6 +2697,16 @@ export class GameEngine {
     this.shopForgeStage = 0;
     this.shopForgeCount = 0;
     this.shopBlindStage = 0;
+    this.shopRelicBoughtRun = 0;
+    this.shopRelicBoughtStage = 0;
+    this.shopIncenseStage = 0;
+    this.shopHealStage = 0;
+    this.shopHealCount = 0;
+    this.shopKeyStage = 0;
+    this.shopKeyCount = 0;
+    this.shopCatnipStage = 0;
+    this.shopRecycleStage = 0;
+    this.shopRecycleCount = 0;
     this.catDenFishStage = 0;
     this.stageMemoryTimer = 0;
     this.stageMemoryKind = null;
@@ -4480,7 +4530,7 @@ export class GameEngine {
           badge: '上限 -12 HP',
           badgeColor: '#ffd166',
           description: canTradeMaxHp
-            ? '献祭 12 点最大生命上限，立刻获得 🔑 1 把钥匙与 🕯 15 余烬！'
+            ? '献祭 12 点最大生命上限，立刻获得 🔑 1 把钥匙与 🕯 10 余烬！'
             : '当前最大生命上限不足（需至少 45 点）。',
           disabled: !canTradeMaxHp
         },
@@ -4711,9 +4761,9 @@ export class GameEngine {
         this.player.maxHp = Math.max(25, this.player.maxHp - 12);
         this.player.hp = Math.min(this.player.maxHp, this.player.hp);
         this.player.keys = (this.player.keys ?? 0) + 1;
-        this.player.gold = (this.player.gold ?? 0) + 15;
-        this.spawnFloatingText(this.player.x, this.player.y - 28, '上限-12 · 🔑+1 🕯+15', '#ffd166', 1.15);
-        this.callbacks.onChestOpened('以血换钥：献祭 12 点最大生命上限，获得 1 把钥匙与 15 余烬！');
+        this.player.gold = (this.player.gold ?? 0) + 10;
+        this.spawnFloatingText(this.player.x, this.player.y - 28, '上限-12 · 🔑+1 🕯+10', '#ffd166', 1.15);
+        this.callbacks.onChestOpened('以血换钥：献祭 12 点最大生命上限，获得 1 把钥匙与 10 余烬！');
       } else if (choiceId === 'shrine_reforge') {
         const eligibleIds = UPGRADE_ITEM_IDS.filter(
           (id) => id !== 'cat_bond' && (this.player.upgrades[id] ?? 0) > 0
@@ -4784,39 +4834,60 @@ export class GameEngine {
     this.emitHud();
   }
 
-  // === V1.2 余烬坊（原商店升级：交易 + 回收换余烬 + 概率强化炉） ===
+  // === V1.2.2 余烬坊（方案 C1：交易限购 + 跨层递增 + 防套利回收 + 概率强化炉） ===
   private getShopFishPrice(): number {
     const rng = this.forkRng(`shop:fishPrice:${this.stage.stageNumber}`);
-    const base = 32 + Math.floor(rng.next() * 13); // 32~44 余烬
+    const base = 36 + Math.floor(rng.next() * 11); // 36~46 余烬
     return this.getShopPrice(base);
   }
 
   private getRecycleRefund(id: UpgradeItemId): number {
     const cfg = UPGRADE_ITEM_CONFIGS[id];
-    if (cfg.category === 'curse') return 28;
-    if (cfg.maxLevel <= 2) return 32;
-    return 22;
+    if (cfg.category === 'curse') return 18;
+    if (cfg.maxLevel <= 2) return 20;
+    return 14;
+  }
+
+  /** V1.2.2 显示端与扣款端严格同源的价格与限购快照 */
+  private getWorkshopCatalogState() {
+    const stageNum = this.stage.stageNumber;
+    const forgeUsed = this.shopForgeStage === stageNum ? this.shopForgeCount : 0;
+    const healUsed = this.shopHealStage === stageNum ? this.shopHealCount : 0;
+    const keyUsed = this.shopKeyStage === stageNum ? this.shopKeyCount : 0;
+    const recycleUsed = this.shopRecycleStage === stageNum ? this.shopRecycleCount : 0;
+    return {
+      stageNum,
+      pFish: this.getShopFishPrice(),
+      pIncense: this.getShopPrice(28),
+      pRelic: 60 + 25 * this.shopRelicBoughtRun, // 跨层递增，不吃 7 折
+      pHeal: this.getShopPrice(24),
+      pKey: this.getShopPrice(20),
+      pPurify: this.getShopPrice(48),
+      pCatnip: this.getShopPrice(45),
+      pTemper: 24 + 8 * forgeUsed, // 本层递增（24 / 32），不吃 7 折
+      pBlind: 38, // 不吃 7 折
+      fishSoldOut: this.shopFishBoughtStage === stageNum,
+      relicSoldOut: this.shopRelicBoughtStage === stageNum,
+      incenseSoldOut: this.shopIncenseStage === stageNum,
+      catnipSoldOut: this.shopCatnipStage === stageNum,
+      blindSoldOut: this.shopBlindStage === stageNum,
+      healUsed,
+      healRem: Math.max(0, 2 - healUsed),
+      keyUsed,
+      keyRem: Math.max(0, 2 - keyUsed),
+      forgeUsed,
+      forgeRem: Math.max(0, 2 - forgeUsed),
+      recycleUsed,
+      recycleRem: Math.max(0, 2 - recycleUsed)
+    };
   }
 
   private openEmberWorkshopModal(): void {
     const embers = this.player.gold ?? 0;
     const sanity = this.getSanityValue();
-    const stageNum = this.stage.stageNumber;
-    const pFish = this.getShopFishPrice();
-    const pIncense = this.getShopPrice(22);
-    const pRelic = this.getShopPrice(45);
-    const pHeal = this.getShopPrice(20);
-    const pKey = this.getShopPrice(18);
-    const pPurify = this.getShopPrice(45);
-    const pCatnip = this.getShopPrice(35);
-    const pTemper = 18;
-    const pBlind = 28;
+    const cat = this.getWorkshopCatalogState();
     const discountOn = this.isShopDiscountActive();
     const discountTag = discountOn ? ` · 🔥 限时7折 · 剩余 ${Math.ceil(this.shopDiscountTimer)}s` : '';
-    const fishSoldOut = this.shopFishBoughtStage === stageNum;
-    const forgeUsed = this.shopForgeStage === stageNum ? this.shopForgeCount : 0;
-    const forgeRem = Math.max(0, 3 - forgeUsed);
-    const blindSoldOut = this.shopBlindStage === stageNum;
     const curseIds = UPGRADE_ITEM_IDS.filter(
       (id) => UPGRADE_ITEM_CONFIGS[id].category === 'curse' && (this.player.upgrades[id] ?? 0) > 0
     );
@@ -4831,75 +4902,83 @@ export class GameEngine {
       })
       .slice(0, 2);
 
+    const catMaxed = this.player.upgrades.cat_bond >= UPGRADE_ITEM_CONFIGS.cat_bond.maxLevel;
     const choices: RoomEventChoice[] = [
       {
         id: 'shop_fish',
         group: '🔥 余烬交易',
-        title: fishSoldOut ? '🐟 炙星鱼干（本层已售罄）' : '🐟 炙星鱼干（限量 1/层）',
-        badge: fishSoldOut ? '已售罄' : `🕯 ${pFish} 余烬`,
+        title: cat.fishSoldOut ? '🐟 炙星鱼干（本层已售罄）' : '🐟 炙星鱼干（限量 1/层）',
+        badge: cat.fishSoldOut ? '已售罄' : `🕯 ${cat.pFish} 余烬`,
         badgeColor: '#ffd166',
         description: '按 C 喂猫恢复 +45 心智并获得 3 秒「澄明定心」（免疫掉 San 与 15% 减伤）。',
-        disabled: fishSoldOut || embers < pFish
+        disabled: cat.fishSoldOut || embers < cat.pFish
       },
       {
         id: 'shop_incense',
         group: '🔥 余烬交易',
-        title: '🕯 宁神安魂熏香',
-        badge: `🕯 ${pIncense} 余烬`,
+        title: cat.incenseSoldOut ? '🕯 宁神安魂熏香（本层已购）' : '🕯 宁神安魂熏香（限 1/层）',
+        badge: cat.incenseSoldOut ? '已售罄' : `🕯 ${cat.pIncense} 余烬`,
         badgeColor: '#7bf5ff',
         description: `立刻恢复 +25 心智（当前心智 ${sanity}%）。`,
-        disabled: embers < pIncense || sanity >= 100
+        disabled: cat.incenseSoldOut || embers < cat.pIncense || sanity >= 100
       },
       {
         id: 'shop_relic',
         group: '🔥 余烬交易',
-        title: '古旧圣物箱',
-        badge: `🕯 ${pRelic} 余烬`,
+        title: cat.relicSoldOut ? '古旧圣物箱（本层已购）' : '古旧圣物箱（本层限 1 次）',
+        badge: cat.relicSoldOut ? `已售罄 · 下次 🕯 ${cat.pRelic}` : `🕯 ${cat.pRelic} 余烬`,
         badgeColor: '#ffd166',
-        description: '立刻开启一次升级三选一突破机会！',
-        disabled: embers < pRelic
+        description: cat.relicSoldOut
+          ? `本层圣物箱已开封；后续层再次购入需 🕯 ${cat.pRelic} 余烬（不享 7 折）。`
+          : `立刻开启一次升级三选一突破机会（整局跨层递增 +25，不享 7 折，下次需 🕯 ${cat.pRelic + 25}）。`,
+        disabled: cat.relicSoldOut || embers < cat.pRelic
       },
       {
         id: 'shop_heal',
         group: '🔥 余烬交易',
-        title: '炉边热汤与烤肉',
-        badge: `🕯 ${pHeal} 余烬`,
+        title: cat.healRem <= 0 ? '炉边热汤与烤肉（本层已售罄）' : `炉边热汤与烤肉（剩 ${cat.healRem}/2 次）`,
+        badge: cat.healRem <= 0 ? '已售罄' : `🕯 ${cat.pHeal} 余烬`,
         badgeColor: '#44f5ad',
         description: '立刻回复 50% 最大生命值。',
-        disabled: embers < pHeal
+        disabled: cat.healRem <= 0 || embers < cat.pHeal
       },
       {
         id: 'shop_key',
         group: '🔥 余烬交易',
-        title: '锈蚀铁钥匙',
-        badge: `🕯 ${pKey} 余烬`,
+        title: cat.keyRem <= 0 ? '锈蚀铁钥匙（本层已售罄）' : `锈蚀铁钥匙（剩 ${cat.keyRem}/2 次）`,
+        badge: cat.keyRem <= 0 ? '已售罄' : `🕯 ${cat.pKey} 余烬`,
         badgeColor: '#aab8d4',
         description: '获得 1 把钥匙，用于打开上锁的宝箱房。',
-        disabled: embers < pKey
+        disabled: cat.keyRem <= 0 || embers < cat.pKey
       },
       {
         id: 'shop_purify',
         group: '🔥 余烬交易',
         title: '银水净化（移除诅咒）',
-        badge: `🕯 ${pPurify} 余烬`,
+        badge: `🕯 ${cat.pPurify} 余烬`,
         badgeColor: '#7bf5ff',
         description:
           curseIds.length > 0
             ? `随机移除 1 层诅咒（如【${UPGRADE_ITEM_CONFIGS[curseIds[0]].name}】），回复 25 生命与 +15 心智！`
             : '当前未携带任何双刃剑诅咒。',
-        disabled: embers < pPurify || curseIds.length === 0
+        disabled: embers < cat.pPurify || curseIds.length === 0
       },
       {
         id: 'shop_catnip',
         group: '🔥 余烬交易',
-        title: '幻梦猫薄荷护符',
-        badge: `🕯 ${pCatnip} 余烬`,
+        title: catMaxed
+          ? '幻梦猫薄荷护符（已满级）'
+          : cat.catnipSoldOut
+            ? '幻梦猫薄荷护符（本层已购）'
+            : '幻梦猫薄荷护符（限 1/层）',
+        badge: catMaxed ? '已满级' : cat.catnipSoldOut ? '已售罄' : `🕯 ${cat.pCatnip} 余烬`,
         badgeColor: '#ff94ad',
         description: '小猫伙伴立刻获得【狸花猫特训 +1】！',
-        disabled: embers < pCatnip || this.player.upgrades.cat_bond >= UPGRADE_ITEM_CONFIGS.cat_bond.maxLevel
+        disabled: catMaxed || cat.catnipSoldOut || embers < cat.pCatnip
       }
     ];
 
+    const recycleGroupLabel = `♻ 回收余烬（本层剩 ${cat.recycleRem}/2 次）`;
     if (recyclableIds.length > 0) {
       for (const rid of recyclableIds) {
         const rCfg = UPGRADE_ITEM_CONFIGS[rid];
@@ -4907,23 +4986,24 @@ export class GameEngine {
         const isCurse = rCfg.category === 'curse';
         choices.push({
           id: `shop_recycle:${rid}`,
-          group: '♻ 回收余烬',
+          group: recycleGroupLabel,
           title: `回收【${rCfg.name}】1 层（当前 Lv.${this.player.upgrades[rid]}）`,
-          badge: `+🕯 ${refund} 余烬`,
+          badge: cat.recycleRem <= 0 ? '本层已满' : `+🕯 ${refund} 余烬`,
           badgeColor: '#6ee7b7',
           description: isCurse
-            ? `拆解 1 层诅咒遗物，返还 ${refund} 余烬，同时压制 10% 归位度并恢复 +10 心智！`
-            : `熔炼 1 层已有遗物换取 ${refund} 余烬，腾出资源去淬烬锻打或买鱼干。`
+            ? `拆解 1 层诅咒遗物，返还 ${refund} 余烬，同时压制 10% 归位度并恢复 +10 心智（本层剩 ${cat.recycleRem}/2 次）。`
+            : `熔炼 1 层已有遗物换取 ${refund} 余烬，用于应急凑单买鱼干或锻打（本层剩 ${cat.recycleRem}/2 次）。`,
+          disabled: cat.recycleRem <= 0
         });
       }
     } else {
       choices.push({
         id: 'shop_recycle_none',
-        group: '♻ 回收余烬',
+        group: recycleGroupLabel,
         title: '暂无可回收遗物',
         badge: '需持有遗物',
         badgeColor: '#9e95b5',
-        description: '获得除猫猫特训外的任意遗物后，可在此拆解回收余烬。',
+        description: '获得除猫猫特训外的任意遗物后，可在此拆解回收余烬（每层限 2 次）。',
         disabled: true
       });
     }
@@ -4931,23 +5011,23 @@ export class GameEngine {
     choices.push(
       {
         id: 'shop_forge_temper',
-        group: '🎲 概率强化炉',
-        title: `淬烬锻打（本层剩 ${forgeRem}/3 次）`,
-        badge: forgeRem <= 0 ? '已达上限' : `🕯 ${pTemper} 余烬`,
+        group: '🎲 概率强化炉（不享 7 折）',
+        title: `淬烬锻打（本层剩 ${cat.forgeRem}/2 次）`,
+        badge: cat.forgeRem <= 0 ? '已达上限' : `🕯 ${cat.pTemper} 余烬`,
         badgeColor: '#ff9f43',
         description:
-          '60% 大成（本局武器基础伤害 +10%） · 25% 火星溅伤（伤害 +4% 且心智 -6） · 15% 反噬（失败且心智 -10）。',
-        disabled: forgeRem <= 0 || embers < pTemper
+          '60% 大成（本局武器基础伤害 +10%） · 25% 火星溅伤（伤害 +4% 且心智 -6） · 15% 反噬（失败且心智 -10）。本层第 1/2 次分别为 24/32 余烬。',
+        disabled: cat.forgeRem <= 0 || embers < cat.pTemper
       },
       {
         id: 'shop_forge_blind',
-        group: '🎲 概率强化炉',
-        title: blindSoldOut ? '盲炉赌件（本层已锻）' : '盲炉赌件（每层限 1 次）',
-        badge: blindSoldOut ? '已使用' : `🕯 ${pBlind} 余烬`,
+        group: '🎲 概率强化炉（不享 7 折）',
+        title: cat.blindSoldOut ? '盲炉赌件（本层已锻）' : '盲炉赌件（每层限 1 次）',
+        badge: cat.blindSoldOut ? '已使用' : `🕯 ${cat.pBlind} 余烬`,
         badgeColor: '#c77dff',
         description:
           '45% 随机强力/稀有遗物 +1 级 · 35% 得 1 份🐟炙星鱼干 + 退 12 余烬 · 20% 灰烬诅咒（心智 -12 且归位 +10%）。',
-        disabled: blindSoldOut || embers < pBlind
+        disabled: cat.blindSoldOut || embers < cat.pBlind
       },
       {
         id: 'leave',
@@ -4973,25 +5053,20 @@ export class GameEngine {
 
   private resolveEmberWorkshopChoice(choiceId: string, room: RoomData): boolean {
     const embers = this.player.gold ?? 0;
-    const stageNum = this.stage.stageNumber;
-    const pFish = this.getShopFishPrice();
-    const pIncense = this.getShopPrice(22);
-    const pRelic = this.getShopPrice(45);
-    const pHeal = this.getShopPrice(20);
-    const pKey = this.getShopPrice(18);
-    const pPurify = this.getShopPrice(45);
-    const pCatnip = this.getShopPrice(35);
+    const cat = this.getWorkshopCatalogState();
+    const stageNum = cat.stageNum;
 
-    if (choiceId === 'shop_fish' && this.shopFishBoughtStage !== stageNum && embers >= pFish) {
-      this.player.gold = embers - pFish;
+    if (choiceId === 'shop_fish' && !cat.fishSoldOut && embers >= cat.pFish) {
+      this.player.gold = embers - cat.pFish;
       this.shopFishBoughtStage = stageNum;
       this.sound.playChest();
       this.grantDriedFish(1, '余烬坊购得');
       this.lastWorkshopResult = { text: '🐟 已购得 1 份【炙星鱼干】！战斗中按 C 或点右下角按钮喂猫定心。', tone: 'win' };
       return true;
     }
-    if (choiceId === 'shop_incense' && embers >= pIncense) {
-      this.player.gold = embers - pIncense;
+    if (choiceId === 'shop_incense' && !cat.incenseSoldOut && embers >= cat.pIncense && this.getSanityValue() < 100) {
+      this.player.gold = embers - cat.pIncense;
+      this.shopIncenseStage = stageNum;
       this.sound.playGem();
       const gained = this.shiftSanity(25, { ignoreCalm: true, quiet: true });
       this.spawnFloatingText(this.player.x, this.player.y - 26, `宁神熏香 · 心智+${gained}`, '#7bf5ff', 1.15);
@@ -5000,8 +5075,10 @@ export class GameEngine {
       this.callbacks.onChestOpened(msg);
       return true;
     }
-    if (choiceId === 'shop_relic' && embers >= pRelic) {
-      this.player.gold = embers - pRelic;
+    if (choiceId === 'shop_relic' && !cat.relicSoldOut && embers >= cat.pRelic) {
+      this.player.gold = embers - cat.pRelic;
+      this.shopRelicBoughtRun += 1;
+      this.shopRelicBoughtStage = stageNum;
       this.activeEventType = null;
       this.lastWorkshopResult = undefined;
       this.sound.playGem();
@@ -5012,8 +5089,10 @@ export class GameEngine {
       this.saveCurrentRun();
       return false;
     }
-    if (choiceId === 'shop_heal' && embers >= pHeal) {
-      this.player.gold = embers - pHeal;
+    if (choiceId === 'shop_heal' && cat.healRem > 0 && embers >= cat.pHeal) {
+      this.player.gold = embers - cat.pHeal;
+      this.shopHealStage = stageNum;
+      this.shopHealCount = cat.healUsed + 1;
       const healAmt = this.applyVowHeal(Math.round(this.player.maxHp * 0.5));
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
       this.sound.playChest();
@@ -5023,8 +5102,10 @@ export class GameEngine {
       this.callbacks.onChestOpened(msg);
       return true;
     }
-    if (choiceId === 'shop_key' && embers >= pKey) {
-      this.player.gold = embers - pKey;
+    if (choiceId === 'shop_key' && cat.keyRem > 0 && embers >= cat.pKey) {
+      this.player.gold = embers - cat.pKey;
+      this.shopKeyStage = stageNum;
+      this.shopKeyCount = cat.keyUsed + 1;
       this.player.keys = (this.player.keys ?? 0) + 1;
       this.sound.playKeyPickup();
       const msg = '购得 1 把锈蚀铁钥匙！';
@@ -5032,12 +5113,12 @@ export class GameEngine {
       this.callbacks.onChestOpened(msg);
       return true;
     }
-    if (choiceId === 'shop_purify' && embers >= pPurify) {
+    if (choiceId === 'shop_purify' && embers >= cat.pPurify) {
       const curseIds = UPGRADE_ITEM_IDS.filter(
         (id) => UPGRADE_ITEM_CONFIGS[id].category === 'curse' && (this.player.upgrades[id] ?? 0) > 0
       );
       if (curseIds.length > 0) {
-        this.player.gold = embers - pPurify;
+        this.player.gold = embers - cat.pPurify;
         const shopRng = this.forkRng(`event:shop:${stageNum}:${room.key}:${++this.rngCounters.event}`);
         const targetId = curseIds[Math.floor(shopRng.next() * curseIds.length)];
         this.player.upgrades[targetId] -= 1;
@@ -5051,9 +5132,10 @@ export class GameEngine {
       }
       return true;
     }
-    if (choiceId === 'shop_catnip' && embers >= pCatnip) {
+    if (choiceId === 'shop_catnip' && !cat.catnipSoldOut && embers >= cat.pCatnip) {
       if (this.player.upgrades.cat_bond < UPGRADE_ITEM_CONFIGS.cat_bond.maxLevel) {
-        this.player.gold = embers - pCatnip;
+        this.player.gold = embers - cat.pCatnip;
+        this.shopCatnipStage = stageNum;
         this.player.upgrades.cat_bond += 1;
         this.applyItemUpgradeEffects('cat_bond');
         this.sound.playChest();
@@ -5065,9 +5147,11 @@ export class GameEngine {
     }
     if (choiceId.startsWith('shop_recycle:')) {
       const targetId = choiceId.slice('shop_recycle:'.length) as UpgradeItemId;
-      if (targetId !== 'cat_bond' && (this.player.upgrades[targetId] ?? 0) > 0) {
+      if (cat.recycleRem > 0 && targetId !== 'cat_bond' && (this.player.upgrades[targetId] ?? 0) > 0) {
         const cfg = UPGRADE_ITEM_CONFIGS[targetId];
         const refund = this.getRecycleRefund(targetId);
+        this.shopRecycleStage = stageNum;
+        this.shopRecycleCount = cat.recycleUsed + 1;
         this.player.upgrades[targetId] -= 1;
         this.player.gold = embers + refund;
         this.checkSynergies();
@@ -5087,11 +5171,10 @@ export class GameEngine {
       return true;
     }
     if (choiceId === 'shop_forge_temper') {
-      const used = this.shopForgeStage === stageNum ? this.shopForgeCount : 0;
-      if (used < 3 && embers >= 18) {
-        this.player.gold = embers - 18;
+      if (cat.forgeRem > 0 && embers >= cat.pTemper) {
+        this.player.gold = embers - cat.pTemper;
         this.shopForgeStage = stageNum;
-        this.shopForgeCount = used + 1;
+        this.shopForgeCount = cat.forgeUsed + 1;
         const rng = this.forkRng(`event:shop:temper:${stageNum}:${room.key}:${++this.rngCounters.event}`);
         const roll = rng.next();
         if (roll < 0.6) {
@@ -5121,8 +5204,8 @@ export class GameEngine {
       return true;
     }
     if (choiceId === 'shop_forge_blind') {
-      if (this.shopBlindStage !== stageNum && embers >= 28) {
-        this.player.gold = embers - 28;
+      if (!cat.blindSoldOut && embers >= cat.pBlind) {
+        this.player.gold = embers - cat.pBlind;
         this.shopBlindStage = stageNum;
         const rng = this.forkRng(`event:shop:blind:${stageNum}:${room.key}:${++this.rngCounters.event}`);
         const roll = rng.next();
@@ -5147,8 +5230,8 @@ export class GameEngine {
             this.lastWorkshopResult = { text: msg, tone: 'win' };
             this.callbacks.onChestOpened(msg);
           } else {
-            this.player.gold = (this.player.gold ?? 0) + 28;
-            const msg = '🎲 遗物已全部满级，炉火退还了 28 余烬！';
+            this.player.gold = (this.player.gold ?? 0) + cat.pBlind;
+            const msg = `🎲 遗物已全部满级，炉火退还了 ${cat.pBlind} 余烬！`;
             this.lastWorkshopResult = { text: msg, tone: 'info' };
             this.callbacks.onChestOpened(msg);
           }
@@ -5812,15 +5895,15 @@ export class GameEngine {
             `loot:crate:${this.stage.stageNumber}:${room.key}:${++this.rngCounters.crate}`
           );
           const lootRoll = crateRng.next();
-          // [PLACEHOLDER · 待试玩] 木箱战利品：烤肉 22% / 磁石 8% / 钥匙 10% / 金币 28% / 经验 32%
+          // V1.2.2 木箱战利品：烤肉 22% / 磁石 8% / 钥匙 10% / 余烬 16% / 经验 44%
           if (lootRoll < 0.22) {
             this.spawnPickup('meat', hitCrate.x, hitCrate.y, 28);
           } else if (lootRoll < 0.3) {
             this.spawnPickup('magnet_orb', hitCrate.x, hitCrate.y, 1);
           } else if (lootRoll < 0.4) {
             this.spawnPickup('key', hitCrate.x, hitCrate.y, 1);
-          } else if (lootRoll < 0.68) {
-            this.spawnPickup('gold', hitCrate.x, hitCrate.y, 5 + Math.min(10, this.stage.stageNumber));
+          } else if (lootRoll < 0.56) {
+            this.spawnPickup('gold', hitCrate.x, hitCrate.y, 2 + Math.min(3, Math.ceil(this.stage.stageNumber / 3)));
           } else {
             this.spawnPickup(crateRng.next() < 0.35 ? 'xp_medium' : 'xp_small', hitCrate.x, hitCrate.y, 12);
           }
@@ -7704,7 +7787,7 @@ export class GameEngine {
 
     if (enemy.isBoss) {
       this.spawnPickup('chest', enemy.x, Math.min(enemy.y, -48), 1);
-      this.spawnPickup('gold', enemy.x + 34, enemy.y, 30);
+      this.spawnPickup('gold', enemy.x + 34, enemy.y, 16);
       // V1.2 击杀 Boss 恢复 +20 心智，且 60% 掉落 1 份炙星鱼干
       const bossSan = this.shiftSanity(20, { ignoreCalm: true, quiet: true });
       if (bossSan > 0) {
@@ -7718,7 +7801,7 @@ export class GameEngine {
       this.spawnPickup('chest', enemy.x, enemy.y, 1);
       // 精英守卫必掉 1 把钥匙，并额外散落余烬；22% 掉落炙星鱼干
       this.spawnPickup('key', enemy.x + 26, enemy.y + 10, 1);
-      this.spawnPickup('gold', enemy.x - 26, enemy.y + 10, 12);
+      this.spawnPickup('gold', enemy.x - 26, enemy.y + 10, 6);
       const eliteFishRng = this.forkRng(`loot:fish:elite:${this.stage.stageNumber}:${this.getCurrentRoom().key}:${++this.rngCounters.drop}`);
       if (eliteFishRng.next() < 0.22) {
         this.grantDriedFish(1, '精英战利品');
@@ -7755,14 +7838,14 @@ export class GameEngine {
       const roll = dropRng.next();
       const meatChance = 0.03 * (1 + greedLv * 1.4);
       const chestChance = greedLv > 0 ? 0.035 * greedLv : 0;
-      // 收敛局内金币掉率与高层单枚金额上限，防止中后期黑市经济通胀
-      const goldChance = 0.22;
+      // V1.2.2 方案 C1：收敛普通怪余烬掉率与高层单枚金额，保持余烬坊取舍张力
+      const goldChance = 0.12;
       if (roll < chestChance) {
         this.spawnPickup('chest', enemy.x, enemy.y, 1);
       } else if (roll < chestChance + meatChance) {
         this.spawnPickup('meat', enemy.x, enemy.y, 32);
       } else if (roll < chestChance + meatChance + goldChance) {
-        this.spawnPickup('gold', enemy.x, enemy.y, 2 + Math.floor(dropRng.next() * 3) + Math.min(8, this.stage.stageNumber));
+        this.spawnPickup('gold', enemy.x, enemy.y, 2 + Math.floor(dropRng.next() * 2) + Math.min(3, Math.floor(this.stage.stageNumber / 3)));
       } else {
         const xpKind: PickupKind =
           enemy.xpValue >= 22 ? 'xp_large' : enemy.xpValue >= 10 ? 'xp_medium' : 'xp_small';
@@ -7916,14 +7999,14 @@ export class GameEngine {
       this.spawnPickup('chest', px + 30, py - 20, 1);
       this.callbacks.onChestOpened('🎯 无伤清理达成！奖励：圣物宝箱');
     } else if (kind === 'timed') {
-      this.spawnPickup('gold', px + 34, py - 18, 12);
-      this.spawnPickup('gold', px - 34, py - 18, 12);
+      this.spawnPickup('gold', px + 34, py - 18, 5);
+      this.spawnPickup('gold', px - 34, py - 18, 5);
       this.spawnPickup('xp_large', px, py - 36, 30);
-      this.callbacks.onChestOpened('🎯 限时清理达成！奖励：24 余烬与大量经验');
+      this.callbacks.onChestOpened('🎯 限时清理达成！奖励：10 余烬与大量经验');
     } else {
       this.spawnPickup('chest', px + 30, py - 20, 1);
-      this.spawnPickup('gold', px - 32, py - 18, 20);
-      this.callbacks.onChestOpened('🎯 圣烛守住了！奖励：圣物宝箱与 20 余烬');
+      this.spawnPickup('gold', px - 32, py - 18, 8);
+      this.callbacks.onChestOpened('🎯 圣烛守住了！奖励：圣物宝箱与 8 余烬');
     }
     this.spawnParticles(px, py, '#ffe066', 16, 150);
     this.spawnFloatingText(px, py - 44, '🎯 目标达成！', '#ffe066', 1.25);

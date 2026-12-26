@@ -362,8 +362,8 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
     } else if (type === 'cursed') {
       // 渎神密室：进门扣血换取更丰厚的战利品
       savedPickups.push({ kind: 'chest', x: -34, y: 0, value: 1 });
-      savedPickups.push({ kind: 'gold', x: 34, y: -22, value: 12 });
-      savedPickups.push({ kind: 'gold', x: 34, y: 22, value: 12 });
+      savedPickups.push({ kind: 'gold', x: 34, y: -22, value: 5 });
+      savedPickups.push({ kind: 'gold', x: 34, y: 22, value: 5 });
       savedPickups.push({ kind: 'xp_large', x: 0, y: 44, value: 40 });
     }
 
