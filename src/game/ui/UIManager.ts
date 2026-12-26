@@ -42,6 +42,7 @@ import type {
   RoomType,
   SaveSlotId,
   SpriteId,
+  UpgradeItemId,
   UpgradeOption,
   VowId
 } from '../types';
@@ -80,7 +81,7 @@ const UI_SVG = {
 const KEY_HELP_HTML = `
   <div style="text-align:left; font-size:12px; color:#d6cfc2; background:#141a21; border:2px solid #4f585e; padding:8px 12px; line-height:1.8; margin:10px 0;">
     <div style="color:#e6bc6a; font-weight:900; margin-bottom:2px;">⌨ 操作</div>
-    <div><b>WASD</b> 移动 · <b>方向键 / 鼠标</b> 瞄准射击 · <b>E</b> 互动 · <b>C</b> 喂猫鱼干 · <b>ESC</b> 暂停</div>
+    <div><b>WASD</b> 移动 · <b>方向键 / 鼠标</b> 瞄准射击 · <b>E</b> 互动 · <b>C</b> 喂猫鱼干 · <b>Tab</b> 放大地图 · <b>ESC</b> 暂停</div>
     <div><b>Shift / 鼠标右键</b> 英雄主动技 · <b>空格</b> 猫扑（也可点右下角按钮）</div>
     <div style="color:#9e95b5;">升级三选一在清房后统一结算；没探索的房间门口只显示 ?，上锁的门需要钥匙</div>
   </div>
@@ -106,6 +107,13 @@ export class UIManager {
   private settingsTab: 'display' | 'controls' | 'audio' = 'display';
   private settingsResumePlaying = false;
   private settingsFromLobby = false;
+  private bigMapOpen = false;
+  private bigMapResumePlaying = false;
+  private itemDetailOpen = false;
+  private itemDetailResumePlaying = false;
+  private itemDetailReturnToPause = false;
+  private activeDetailItemId: UpgradeItemId | null = null;
+  private activeDetailItemLevel = 1;
   private slotsExpanded = false;
 
   private lobbyHudContainer!: HTMLElement;
@@ -127,6 +135,7 @@ export class UIManager {
   private slotsEl!: HTMLElement;
   private slotsToggleBtn!: HTMLButtonElement;
   private slotsCountEl!: HTMLElement;
+  private minimapBoxEl!: HTMLElement;
   private minimapCanvas!: HTMLCanvasElement;
   private minimapCtx!: CanvasRenderingContext2D;
   private bossBarWrapEl!: HTMLElement;
@@ -219,8 +228,9 @@ export class UIManager {
       </div>
       <div class="hud-stats-row">
         <div class="hud-left">
-          <div class="minimap-box" title="地牢小地图（蓝框=当前 / ?=未探索 / 金边=上锁 / 红=Boss / 紫=渎神密室）">
+          <div class="minimap-box" id="hud-minimap-box" role="button" tabindex="-1" title="点击或按 Tab 展开放大地图（蓝=当前 / ?=未探索 / 金边=上锁 / 红=Boss / 紫=渎神）">
             <canvas class="minimap-canvas" id="hud-minimap" width="112" height="78"></canvas>
+            <span class="minimap-expand-hint" aria-hidden="true">⤢</span>
           </div>
           <div class="slots-wrap">
             <button class="icon-btn slots-toggle-btn" id="btn-slots-toggle" title="展开/收起道具栏" style="display:none;">${UI_SVG.bag}<span id="slots-count">0</span></button>
@@ -336,6 +346,7 @@ export class UIManager {
     this.slotsEl = this.hudContainer.querySelector('#hud-slots')!;
     this.slotsToggleBtn = this.hudContainer.querySelector('#btn-slots-toggle')!;
     this.slotsCountEl = this.hudContainer.querySelector('#slots-count')!;
+    this.minimapBoxEl = this.hudContainer.querySelector('#hud-minimap-box')!;
     this.minimapCanvas = this.hudContainer.querySelector('#hud-minimap')!;
     this.minimapCtx = this.minimapCanvas.getContext('2d')!;
     this.bossBarWrapEl = this.hudContainer.querySelector('#hud-boss-wrap')!;
@@ -423,6 +434,10 @@ export class UIManager {
     });
     this.hudContainer.querySelector('#btn-settings')!.addEventListener('click', () => {
       this.openSettingsModal('controls', false);
+    });
+    this.minimapBoxEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.toggleBigMapModal();
     });
     this.slotsToggleBtn.addEventListener('click', () => {
       this.slotsExpanded = !this.slotsExpanded;
@@ -524,25 +539,60 @@ export class UIManager {
   }
 
   private bindHotkeys(): void {
-    window.addEventListener('keydown', (e) => {
-      if (e.key !== '1' && e.key !== '2' && e.key !== '3') return;
-      const idx = Number(e.key) - 1;
-
-      if (this.currentChoices.length > 0 && this.currentChoices[idx]) {
-        const picked = this.currentChoices[idx];
-        this.currentChoices = [];
-        this.engine.applyUpgradeChoice(picked);
-        return;
-      }
-
-      if (this.currentEventChoices.length > 0 && this.currentEventChoices[idx]) {
-        const picked = this.currentEventChoices[idx];
-        if (!picked.disabled) {
-          this.currentEventChoices = [];
-          this.engine.resolveRoomEvent(picked.id);
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        const lower = e.key.toLowerCase();
+        // Tab / M：战斗中切换放大版地牢全图；Esc 优先关闭放大地图或道具详注浮卡
+        if (lower === 'tab' || lower === 'm') {
+          const canToggle =
+            this.bigMapOpen ||
+            (this.latestHudSnapshot?.phase === 'playing' &&
+              !this.settingsOpen &&
+              !this.itemDetailOpen &&
+              this.hudContainer.style.display !== 'none');
+          if (canToggle) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!e.repeat) this.toggleBigMapModal();
+            return;
+          }
         }
-      }
-    });
+        if (lower === 'escape') {
+          if (this.itemDetailOpen) {
+            e.preventDefault();
+            e.stopPropagation();
+            this.closeItemDetailModal();
+            return;
+          }
+          if (this.bigMapOpen) {
+            e.preventDefault();
+            e.stopPropagation();
+            this.closeBigMapModal();
+            return;
+          }
+        }
+
+        if (e.key !== '1' && e.key !== '2' && e.key !== '3') return;
+        const idx = Number(e.key) - 1;
+
+        if (this.currentChoices.length > 0 && this.currentChoices[idx]) {
+          const picked = this.currentChoices[idx];
+          this.currentChoices = [];
+          this.engine.applyUpgradeChoice(picked);
+          return;
+        }
+
+        if (this.currentEventChoices.length > 0 && this.currentEventChoices[idx]) {
+          const picked = this.currentEventChoices[idx];
+          if (!picked.disabled) {
+            this.currentEventChoices = [];
+            this.engine.resolveRoomEvent(picked.id);
+          }
+        }
+      },
+      true
+    );
   }
 
   public updateHud(s: HudSnapshot): void {
@@ -749,15 +799,20 @@ export class UIManager {
       this.lastSlotsSignature = sig;
       this.slotsEl.innerHTML = '';
       for (const item of s.upgrades) {
-        const box = document.createElement('div');
-        box.className = 'slot-box';
+        const box = document.createElement('button');
+        box.type = 'button';
+        box.className = 'slot-box is-clickable';
         if (getTechItemIconUri(item.id)) box.classList.add('is-tech-slot');
-        box.title = `${item.name} Lv.${item.level}`;
+        box.title = `${item.name} Lv.${item.level}（点击查看详情）`;
         box.appendChild(this.createItemIconNode(item.id, item.icon, 2));
         const lv = document.createElement('span');
         lv.className = 'slot-level';
         lv.textContent = `${item.level}`;
         box.appendChild(lv);
+        box.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.openItemDetailModal(item.id, item.level, false);
+        });
         this.slotsEl.appendChild(box);
       }
       this.applySlotsVisibility();
@@ -1136,7 +1191,7 @@ export class UIManager {
   }
 
   public showPhaseModal(phase: GamePhase, latestHud?: HudSnapshot): void {
-    if (this.settingsOpen) return;
+    if (this.settingsOpen || this.bigMapOpen || this.itemDetailOpen) return;
     if (phase === 'playing') {
       this.activeLobbyModal = null;
       this.modalContainer.classList.remove('is-preview');
@@ -2000,18 +2055,346 @@ export class UIManager {
     return `${mins}:${secs}`;
   }
 
+  // === 放大版地牢全图面板（点击小地图 / Tab / M） ===
+  private toggleBigMapModal(): void {
+    if (this.bigMapOpen) {
+      this.closeBigMapModal();
+    } else {
+      this.openBigMapModal(true);
+    }
+  }
+
+  private openBigMapModal(fromPlaying: boolean): void {
+    const rooms = this.latestHudSnapshot?.minimapRooms ?? [];
+    if (rooms.length === 0) return;
+    const alreadyOpen = this.bigMapOpen;
+    this.bigMapOpen = true;
+    if (!alreadyOpen) {
+      this.bigMapResumePlaying = fromPlaying && this.latestHudSnapshot?.phase === 'playing';
+      if (this.bigMapResumePlaying) {
+        this.engine.togglePause();
+      }
+    }
+    this.skillBarEl.style.display = 'none';
+    this.modalContainer.style.display = 'flex';
+    this.renderBigMapModal();
+  }
+
+  private closeBigMapModal(): void {
+    const resume = this.bigMapResumePlaying;
+    this.bigMapOpen = false;
+    this.bigMapResumePlaying = false;
+    if (resume) {
+      this.modalContainer.innerHTML = '';
+      this.modalContainer.style.display = 'none';
+      this.skillBarEl.style.display = 'flex';
+      this.engine.togglePause();
+    } else {
+      this.modalContainer.style.display = 'flex';
+      this.renderPauseMenu();
+    }
+  }
+
+  private renderBigMapModal(): void {
+    const rooms = this.latestHudSnapshot?.minimapRooms ?? [];
+    const visitedCount = rooms.filter((r) => r.visited).length;
+    const stageLabel = this.latestHudSnapshot?.stageName || `第 ${this.latestHudSnapshot?.stageNumber ?? 1} 层`;
+
+    this.modalContainer.innerHTML = '';
+    const backdrop = document.createElement('div');
+    backdrop.className = 'qol-backdrop-close';
+    backdrop.addEventListener('click', () => this.closeBigMapModal());
+    this.modalContainer.appendChild(backdrop);
+
+    const panel = document.createElement('div');
+    panel.className = 'pixel-panel big-map-panel';
+    panel.addEventListener('click', (e) => e.stopPropagation());
+
+    panel.innerHTML = `
+      <div class="big-map-head">
+        <div class="big-map-title-wrap">
+          <div class="panel-title big-map-title">🗺 ${stageLabel} · 全图勘探</div>
+          <div style="font-size:11.5px; color:#a8b3c2; margin-top:2px;">已踏足 ${visitedCount} 间（当前可见 ${rooms.length} 间）· 按 <b>Tab / Esc</b> 或点空白关闭</div>
+        </div>
+        <button class="icon-btn" id="btn-big-map-close" style="padding:6px 12px; font-size:12px; flex-shrink:0; white-space:nowrap;">✕ 关闭</button>
+      </div>
+      <div class="big-map-canvas-wrap">
+        <canvas id="big-map-canvas" width="520" height="320"></canvas>
+      </div>
+      <div class="big-map-legend">
+        <span><i style="background:#3f8a94; border-color:#ece5d8;"></i>当前</span>
+        <span><i style="background:#ff4769;"></i>首领</span>
+        <span><i style="background:#ffe066;"></i>宝箱</span>
+        <span><i style="background:#ffb86c;"></i>余烬坊</span>
+        <span><i style="background:#c77dff;"></i>祭坛</span>
+        <span><i style="background:#8c3dd9;"></i>渎神</span>
+        <span><i style="background:#ff94ad;"></i>猫窝</span>
+        <span><i style="background:#44f5ad;"></i>神龛</span>
+        <span><i style="background:#dc8cff;"></i>暗室</span>
+        <span><i style="background:#202933; border-color:#b89150;"></i>上锁</span>
+      </div>
+    `;
+    panel.querySelector('#btn-big-map-close')!.addEventListener('click', () => this.closeBigMapModal());
+    this.modalContainer.appendChild(panel);
+
+    const canvas = panel.querySelector('#big-map-canvas') as HTMLCanvasElement;
+    this.drawBigMapCanvas(canvas, rooms);
+  }
+
+  private drawBigMapCanvas(canvas: HTMLCanvasElement, rooms: MinimapRoomInfo[]): void {
+    const ctx = canvas.getContext('2d');
+    if (!ctx || rooms.length === 0) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const wrapW = Math.min(520, Math.max(290, window.innerWidth - 64));
+    const wrapH = Math.min(330, Math.max(230, Math.round(window.innerHeight * 0.46)));
+    canvas.style.width = `${wrapW}px`;
+    canvas.style.height = `${wrapH}px`;
+    canvas.width = Math.round(wrapW * dpr);
+    canvas.height = Math.round(wrapH * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, wrapW, wrapH);
+
+    // 暗沉网格底纹
+    ctx.fillStyle = '#0d1218';
+    ctx.fillRect(0, 0, wrapW, wrapH);
+    ctx.strokeStyle = 'rgba(130, 148, 170, 0.06)';
+    ctx.lineWidth = 1;
+    for (let x = 24; x < wrapW; x += 24) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, wrapH);
+      ctx.stroke();
+    }
+    for (let y = 24; y < wrapH; y += 24) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(wrapW, y);
+      ctx.stroke();
+    }
+
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const r of rooms) {
+      if (r.gx < minX) minX = r.gx;
+      if (r.gx > maxX) maxX = r.gx;
+      if (r.gy < minY) minY = r.gy;
+      if (r.gy > maxY) maxY = r.gy;
+    }
+    const cols = Math.max(1, maxX - minX + 1);
+    const rows = Math.max(1, maxY - minY + 1);
+    const pad = 28;
+    const stepX = Math.min(78, Math.floor((wrapW - pad * 2) / cols));
+    const stepY = Math.min(58, Math.floor((wrapH - pad * 2) / rows));
+    const step = Math.min(stepX, Math.round(stepY * 1.28));
+    const cellW = Math.max(32, Math.round(step * 0.78));
+    const cellH = Math.max(24, Math.round(cellW * 0.72));
+    const gapX = Math.max(8, Math.round(cellW * 0.28));
+    const gapY = Math.max(8, Math.round(cellH * 0.34));
+    const totalW = cols * cellW + (cols - 1) * gapX;
+    const totalH = rows * cellH + (rows - 1) * gapY;
+    const offX = Math.round((wrapW - totalW) / 2);
+    const offY = Math.round((wrapH - totalH) / 2);
+
+    // 先画走廊连线
+    ctx.fillStyle = '#5f6f7e';
+    for (const r of rooms) {
+      const rx = offX + (r.gx - minX) * (cellW + gapX);
+      const ry = offY + (r.gy - minY) * (cellH + gapY);
+      if (r.doors.right) ctx.fillRect(rx + cellW, ry + Math.round(cellH / 2) - 3, gapX, 6);
+      if (r.doors.down) ctx.fillRect(rx + Math.round(cellW / 2) - 3, ry + cellH, 6, gapY);
+    }
+
+    const iconMap: Record<RoomType, { glyph: string; color: string }> = {
+      start: { glyph: '⚑', color: '#8cc4b9' },
+      combat: { glyph: '', color: '#9aa5b5' },
+      boss: { glyph: '☠', color: '#ff5c7c' },
+      treasure: { glyph: '📦', color: '#ffe066' },
+      shrine: { glyph: '🍖', color: '#44f5ad' },
+      altar: { glyph: '🕯', color: '#c77dff' },
+      cat_den: { glyph: '🐾', color: '#ff94ad' },
+      shop: { glyph: '🔥', color: '#ffb86c' },
+      secret: { glyph: '👁', color: '#dc8cff' },
+      cursed: { glyph: '⚠', color: '#a855f7' }
+    };
+
+    for (const r of rooms) {
+      const rx = offX + (r.gx - minX) * (cellW + gapX);
+      const ry = offY + (r.gy - minY) * (cellH + gapY);
+      const revealType = r.visited || !r.hiddenType;
+
+      ctx.fillStyle = r.isCurrent ? '#2e6f7a' : r.visited ? '#34414f' : '#182029';
+      ctx.fillRect(rx, ry, cellW, cellH);
+
+      ctx.strokeStyle = r.isCurrent ? '#ffe9a8' : r.locked ? '#d9a441' : r.visited ? '#8ea0b2' : '#4a545c';
+      ctx.lineWidth = r.isCurrent ? 2.5 : r.locked ? 2 : 1.2;
+      ctx.strokeRect(rx + 0.5, ry + 0.5, cellW - 1, cellH - 1);
+
+      if (r.isCurrent) {
+        ctx.strokeStyle = 'rgba(123, 245, 255, 0.45)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(rx - 2, ry - 2, cellW + 4, cellH + 4);
+      }
+
+      const cx = rx + cellW / 2;
+      const cy = ry + cellH / 2 + 1;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      if (!revealType) {
+        ctx.fillStyle = '#8b80a8';
+        ctx.font = `900 ${Math.round(cellH * 0.56)}px sans-serif`;
+        ctx.fillText('?', cx, cy);
+      } else {
+        const meta = iconMap[r.type] ?? { glyph: '', color: '#c8d2de' };
+        if (meta.glyph) {
+          ctx.font = `${Math.round(cellH * 0.5)}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+          ctx.fillStyle = meta.color;
+          ctx.fillText(meta.glyph, cx, cy);
+        } else if (r.cleared) {
+          ctx.fillStyle = 'rgba(68, 245, 173, 0.65)';
+          ctx.font = `900 ${Math.round(cellH * 0.42)}px sans-serif`;
+          ctx.fillText('✓', cx, cy);
+        }
+      }
+
+      if (r.locked && !r.visited) {
+        ctx.font = `${Math.max(10, Math.round(cellH * 0.34))}px sans-serif`;
+        ctx.fillStyle = '#ffe066';
+        ctx.fillText('🔒', rx + cellW - 8, ry + 8);
+      }
+    }
+  }
+
+  // === 已拥有道具/圣物点击详注浮卡 ===
+  private openItemDetailModal(itemId: UpgradeItemId, level: number, returnToPause: boolean): void {
+    const cfg = UPGRADE_ITEM_CONFIGS[itemId];
+    if (!cfg) return;
+    this.activeDetailItemId = itemId;
+    this.activeDetailItemLevel = level;
+    this.itemDetailReturnToPause = returnToPause;
+    const alreadyOpen = this.itemDetailOpen;
+    this.itemDetailOpen = true;
+    if (!alreadyOpen) {
+      this.itemDetailResumePlaying = !returnToPause && this.latestHudSnapshot?.phase === 'playing';
+      if (this.itemDetailResumePlaying) {
+        this.engine.togglePause();
+      }
+    }
+    this.skillBarEl.style.display = 'none';
+    this.modalContainer.style.display = 'flex';
+    this.renderItemDetailModal();
+  }
+
+  private closeItemDetailModal(): void {
+    const resume = this.itemDetailResumePlaying;
+    const toPause = this.itemDetailReturnToPause;
+    this.itemDetailOpen = false;
+    this.itemDetailResumePlaying = false;
+    this.itemDetailReturnToPause = false;
+    this.activeDetailItemId = null;
+
+    if (toPause) {
+      this.modalContainer.style.display = 'flex';
+      this.renderPauseMenu();
+    } else if (resume) {
+      this.modalContainer.innerHTML = '';
+      this.modalContainer.style.display = 'none';
+      this.skillBarEl.style.display = 'flex';
+      this.engine.togglePause();
+    } else {
+      this.modalContainer.innerHTML = '';
+      this.modalContainer.style.display = 'none';
+    }
+  }
+
+  private renderItemDetailModal(): void {
+    const itemId = this.activeDetailItemId;
+    if (!itemId) return;
+    const cfg = UPGRADE_ITEM_CONFIGS[itemId];
+    const level = this.activeDetailItemLevel;
+    const arch = ARCHETYPE_META[cfg.archetype];
+    const isTech = Boolean(getTechItemIconUri(itemId));
+    const ownedMap = new Map((this.latestHudSnapshot?.upgrades ?? []).map((u) => [u.id, u.level]));
+
+    const synHtml = SYNERGY_CONFIGS.filter((syn) => syn.requires.some((r) => r.id === itemId))
+      .map((syn) => {
+        const active = syn.requires.every((r) => (ownedMap.get(r.id) ?? 0) >= r.level);
+        const missing = syn.requires
+          .filter((r) => (ownedMap.get(r.id) ?? 0) < r.level)
+          .map((r) => `${UPGRADE_ITEM_CONFIGS[r.id].name} Lv.${r.level}`)
+          .join('、');
+        return `<div class="item-detail-syn ${active ? 'is-active' : ''}">
+          <span style="font-weight:900; color:${active ? '#44f5ad' : '#e6bc6a'};">${active ? '✦ 已共鸣' : '◇ 协同'}「${syn.name}」</span>
+          <span style="color:#c8d2de; font-size:11px;">${active ? syn.desc : `尚缺：${missing}`}</span>
+        </div>`;
+      })
+      .join('');
+
+    this.modalContainer.innerHTML = '';
+    const backdrop = document.createElement('div');
+    backdrop.className = 'qol-backdrop-close';
+    backdrop.addEventListener('click', () => this.closeItemDetailModal());
+    this.modalContainer.appendChild(backdrop);
+
+    const panel = document.createElement('div');
+    panel.className = 'pixel-panel item-detail-panel';
+    panel.style.borderColor = isTech ? '#5ce1ff' : arch.color;
+    panel.addEventListener('click', (e) => e.stopPropagation());
+
+    panel.innerHTML = `
+      <div class="item-detail-head">
+        <div class="item-detail-icon ${isTech ? 'is-tech-slot' : ''}" id="item-detail-icon-slot"></div>
+        <div style="flex:1; min-width:0;">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span style="font-size:17px; font-weight:900; color:#f4ecdb;">${cfg.name}</span>
+            <span class="upgrade-badge" style="background:${arch.color}; color:#110c1e;">${arch.icon} ${arch.name}</span>
+            <span class="upgrade-badge" style="background:#26323d; color:#ffe066; border:1px solid #8c7250;">Lv.${level} / ${cfg.maxLevel}</span>
+          </div>
+          <div style="font-size:12px; color:#c8d2de; margin-top:4px; line-height:1.45;">${cfg.summary}</div>
+        </div>
+        <button class="icon-btn" id="btn-item-detail-close" style="padding:5px 10px; font-size:12px; align-self:flex-start;">✕</button>
+      </div>
+      <div class="item-detail-body">
+        <div class="item-detail-block">
+          <div class="item-detail-label">每级效果</div>
+          <div style="font-size:12px; color:#ece5d8; line-height:1.5;">${cfg.perLevelDesc}</div>
+        </div>
+        ${cfg.pros ? `<div class="item-detail-line is-pro">＋ ${cfg.pros}</div>` : ''}
+        ${cfg.cons ? `<div class="item-detail-line is-con">－ ${cfg.cons}</div>` : ''}
+        ${synHtml ? `<div class="item-detail-block" style="gap:5px; display:flex; flex-direction:column;">${synHtml}</div>` : ''}
+        ${cfg.lore ? `<div class="lore-quote" style="font-size:11.5px; margin-top:2px;">${cfg.lore}</div>` : ''}
+      </div>
+      <div style="text-align:right; font-size:11px; color:#8b95a5; margin-top:6px;">点空白处或按 <b>Esc</b> 继续</div>
+    `;
+
+    const iconSlot = panel.querySelector('#item-detail-icon-slot')!;
+    iconSlot.appendChild(this.createItemIconNode(itemId, cfg.icon, 3));
+    panel.querySelector('#btn-item-detail-close')!.addEventListener('click', () => this.closeItemDetailModal());
+    this.modalContainer.appendChild(panel);
+  }
+
   private renderPauseMenu(): void {
     this.modalContainer.innerHTML = '';
     const panel = document.createElement('div');
     panel.className = 'pixel-panel';
     panel.style.maxWidth = '460px';
 
+    const ownedUpgrades = this.latestHudSnapshot?.upgrades ?? [];
+    const ownedHtml =
+      ownedUpgrades.length > 0
+        ? `<div class="pause-relics-wrap">
+            <div class="pause-relics-title">🎒 当前持有圣物（${ownedUpgrades.length} 件 · 点击查看详注）</div>
+            <div class="pause-relics-strip" id="pause-relics-strip"></div>
+          </div>`
+        : '';
+
     panel.innerHTML = `
       <div class="panel-title">⏸ 游戏已暂停</div>
       <div class="panel-subtitle">当前地牢与房间进度已自动存档，你可以随时保存或返回星烬营地</div>
+      ${ownedHtml}
       ${KEY_HELP_HTML}
       <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
         <button class="primary-btn" id="btn-resume">▶ 继续冒险</button>
+        <button class="icon-btn" id="btn-pause-map" style="padding:10px 16px; font-size:14px;">🗺 全图</button>
         <button class="icon-btn" id="btn-pause-codex" style="padding:10px 16px; font-size:14px;">📖 圣物图鉴</button>
         <button class="icon-btn btn-arcane" id="btn-pause-settings" style="padding:10px 16px; font-size:14px;">⚙ 设置</button>
         <button class="icon-btn btn-verdant" id="btn-pause-save" style="padding:10px 16px; font-size:14px;">💾 立即存档</button>
@@ -2019,7 +2402,30 @@ export class UIManager {
       </div>
     `;
 
+    const pauseStrip = panel.querySelector('#pause-relics-strip');
+    if (pauseStrip) {
+      for (const item of ownedUpgrades) {
+        const box = document.createElement('button');
+        box.type = 'button';
+        box.className = 'slot-box is-clickable';
+        if (getTechItemIconUri(item.id)) box.classList.add('is-tech-slot');
+        box.title = `${item.name} Lv.${item.level}（点击查看详情）`;
+        box.appendChild(this.createItemIconNode(item.id, item.icon, 2));
+        const lv = document.createElement('span');
+        lv.className = 'slot-level';
+        lv.textContent = `${item.level}`;
+        box.appendChild(lv);
+        box.addEventListener('click', () => {
+          this.openItemDetailModal(item.id, item.level, true);
+        });
+        pauseStrip.appendChild(box);
+      }
+    }
+
     panel.querySelector('#btn-resume')!.addEventListener('click', () => this.engine.togglePause());
+    panel.querySelector('#btn-pause-map')!.addEventListener('click', () => {
+      this.openBigMapModal(false);
+    });
     panel.querySelector('#btn-pause-codex')!.addEventListener('click', () => {
       this.archiveReturnToPause = true;
       this.archiveTab = 'codex';
