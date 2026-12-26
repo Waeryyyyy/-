@@ -136,6 +136,7 @@ export interface CampRenderState {
       nowSec: number;
       showRing?: boolean;
       ringColor?: string;
+      isPlayer?: boolean;
     }
   ) => void;
   renderCatEntity: (
@@ -1821,25 +1822,91 @@ export function renderCampLobby(camp: CampRenderState): void {
 
     drawWorldLabel(ctx, '试剑假人 · 自由试射', 285, 22, '#e8dac0', 10.5);
 
-    // 11. 若当前靠近某个互动区域，绘制高亮提示光环
+    // 11. 若当前靠近某个互动区域，绘制贴合地面的暗黑哥特微光石印与角标符文（告别悬浮硬线大圆圈）
     if (camp.currentLobbyPrompt) {
-      const ringMap: Record<LobbySpotId, { x: number; y: number; r: number }> = {
-        hero_knight: { x: -335, y: -85, r: 30 },
-        hero_ranger: { x: -335, y: 45, r: 30 },
-        hero_mage: { x: -245, y: 115, r: 30 },
-        cat_nest: { x: -210, y: 210, r: 42 },
-        archive: { x: -250, y: -200, r: 38 },
-        altar: { x: 255, y: -190, r: 38 },
-        portal_new: { x: 0, y: -248, r: 44 },
-        portal_resume: { x: 155, y: -238, r: 36 },
-        portal_rift: { x: -145, y: -238, r: 36 }
+      const targetMap: Record<LobbySpotId, { x: number; y: number; rx: number; ry: number; isPortal?: boolean }> = {
+        hero_knight: { x: -335, y: -67, rx: 28, ry: 11 },
+        hero_ranger: { x: -335, y: 63, rx: 28, ry: 11 },
+        hero_mage: { x: -245, y: 133, rx: 28, ry: 11 },
+        cat_nest: { x: -210, y: 222, rx: 40, ry: 16 },
+        archive: { x: -250, y: -178, rx: 40, ry: 16 },
+        altar: { x: 255, y: -168, rx: 40, ry: 16 },
+        portal_new: { x: 0, y: -198, rx: 48, ry: 16, isPortal: true },
+        portal_resume: { x: 155, y: -196, rx: 38, ry: 13, isPortal: true },
+        portal_rift: { x: -145, y: -196, rx: 38, ry: 13, isPortal: true }
       };
-      const target = ringMap[camp.currentLobbyPrompt.spotId];
-      ctx.strokeStyle = camp.currentLobbyPrompt.accentColor;
-      ctx.lineWidth = 2.5;
+      const target = targetMap[camp.currentLobbyPrompt.spotId];
+      const accent = camp.currentLobbyPrompt.accentColor;
+      const pulse = 0.78 + Math.sin(nowSec * 4.2) * 0.22;
+      const expand = Math.sin(nowSec * 3.6) * 2.5;
+      const rx = target.rx + expand;
+      const ry = target.ry + expand * 0.4;
+
+      ctx.save();
+      ctx.translate(target.x, target.y);
+
+      // (a) 贴合石阶/地面的柔和径向微光溢池（不遮挡传送门黑洞漩涡本体）
+      const poolGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, rx * 1.25);
+      poolGrad.addColorStop(0, accent);
+      poolGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.save();
+      ctx.scale(1, ry / Math.max(1, rx));
+      ctx.globalAlpha = (target.isPortal ? 0.24 : 0.2) * pulse;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = poolGrad;
       ctx.beginPath();
-      ctx.arc(target.x, target.y, target.r + Math.sin(nowSec * 6) * 3, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.arc(0, 0, rx * 1.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // (b) 4 段首尾渐隐的古铜/星辉细铭文弧（取代 360° 死板整圆）
+      ctx.strokeStyle = accent;
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 1.6;
+      const arcSpan = 0.72;
+      for (let i = 0; i < 4; i++) {
+        const baseA = i * (Math.PI / 2) + Math.PI / 4 + Math.sin(nowSec * 1.2) * 0.06;
+        ctx.globalAlpha = (0.48 + 0.34 * pulse) * (i % 2 === 0 ? 1 : 0.85);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, baseA - arcSpan * 0.5, baseA + arcSpan * 0.5);
+        ctx.stroke();
+      }
+
+      // (c) 左右/前后 4 枚微小星辉菱形锚点，清晰指引交互焦点且融入哥特气质
+      ctx.fillStyle = accent;
+      ctx.globalAlpha = 0.75 * pulse;
+      const anchors = [
+        [rx * 1.04, 0, 3.2],
+        [-rx * 1.04, 0, 3.2],
+        [0, ry * 1.08, 2.4],
+        [0, -ry * 1.08, 2.4]
+      ];
+      for (const [ax, ay, sz] of anchors) {
+        ctx.beginPath();
+        ctx.moveTo(ax, ay - sz);
+        ctx.lineTo(ax + sz * 0.9, ay);
+        ctx.lineTo(ax, ay + sz);
+        ctx.lineTo(ax - sz * 0.9, ay);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // (d) 传送门专属：门前两侧缓缓升起的 4 颗微弱星尘火星，强化空间引力感而不突兀
+      if (target.isPortal) {
+        ctx.globalCompositeOperation = 'lighter';
+        for (let k = 0; k < 4; k++) {
+          const p = (nowSec * 0.65 + k * 0.25) % 1;
+          const side = k % 2 === 0 ? -1 : 1;
+          const mx = side * (target.rx * (0.68 - p * 0.28)) + Math.sin(nowSec * 3.1 + k * 1.9) * 3;
+          const my = -6 - p * 38;
+          ctx.globalAlpha = Math.sin(p * Math.PI) * 0.65;
+          ctx.beginPath();
+          ctx.arc(mx, my, 1.4 + (1 - p) * 1.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
     }
 
     // 12. 玩家与狸花猫伙伴（复用共用灵动渲染器）
@@ -1877,7 +1944,8 @@ export function renderCampLobby(camp: CampRenderState): void {
       scale: 2.45,
       nowSec,
       showRing: true,
-      ringColor: 'rgba(123, 245, 255, 0.35)'
+      ringColor: 'rgba(123, 245, 255, 0.35)',
+      isPlayer: true
     });
 
     // 13. 大厅试射弹幕、粒子与木桩飘字

@@ -21,19 +21,97 @@ export function renderGroundHazards(
   for (const h of hazards) {
     ctx.save();
     if (h.kind === 'ember_trail') {
-      // 友方燃烧火线：橙红余烬地面 + 跳动的小火苗
+      // 友方燃烧火线：不规则焦炭余烬裂纹底垫 + 摇曳立体火焰舌 + 上升余烬火星（零 Math.random）
       const fade = Math.min(1, h.timer / 0.6);
-      ctx.globalAlpha = 0.22 + fade * 0.45;
-      ctx.fillStyle = '#ff7a1a';
-      ctx.beginPath();
-      ctx.ellipse(h.x, h.y + 2, h.radius, h.radius * 0.62, 0, 0, Math.PI * 2);
+      const rx = h.radius;
+      const ry = h.radius * 0.62;
+      const pulse = 0.92 + Math.sin(nowSec * 7.5 + h.uid * 1.3) * 0.08;
+      ctx.translate(h.x, h.y + 2);
+
+      // 不规则有机焦地轮廓 helper
+      const drawPatch = (sx: number, sy: number, wobble: number) => {
+        ctx.beginPath();
+        const pts = 10;
+        for (let i = 0; i <= pts; i++) {
+          const a = (i / pts) * Math.PI * 2;
+          const n =
+            1 +
+            Math.sin(a * 3 + h.uid * 1.7) * wobble +
+            Math.cos(a * 4 - h.uid * 0.9 + nowSec * 1.4) * (wobble * 0.45);
+          const px = Math.cos(a) * rx * sx * n;
+          const py = Math.sin(a) * ry * sy * n;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      };
+
+      // (a) 焦黑余烬底层阴影与热晕
+      ctx.globalAlpha = fade * 0.62;
+      drawPatch(1.06, 1.06, 0.11);
+      ctx.fillStyle = '#180c08';
       ctx.fill();
-      const flick = (nowSec * 9 + h.uid) % 1;
-      ctx.globalAlpha = fade * (1 - flick);
-      ctx.fillStyle = '#ffe066';
+
+      const emberGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, rx * 1.25);
+      emberGrad.addColorStop(0, `rgba(255, 118, 28, ${(0.52 * fade * pulse).toFixed(3)})`);
+      emberGrad.addColorStop(0.55, `rgba(196, 48, 12, ${(0.34 * fade).toFixed(3)})`);
+      emberGrad.addColorStop(1, 'rgba(90, 16, 4, 0)');
+      ctx.save();
+      ctx.scale(1, ry / Math.max(1, rx));
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = emberGrad;
       ctx.beginPath();
-      ctx.arc(h.x + Math.sin(h.uid) * 6, h.y - flick * 8, 3, 0, Math.PI * 2);
+      ctx.arc(0, 0, rx * 1.25, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+
+      // (b) 暗红熔岩灰烬内核
+      ctx.globalAlpha = fade * 0.58;
+      drawPatch(0.76, 0.72, 0.13);
+      ctx.fillStyle = '#a82c0c';
+      ctx.fill();
+
+      // (c) 3 道相位错开的摇曳水滴状立体火焰舌
+      ctx.globalCompositeOperation = 'lighter';
+      for (let fi = 0; fi < 3; fi++) {
+        const ang = h.uid * 1.9 + fi * 2.1;
+        const fx = Math.cos(ang) * rx * 0.34;
+        const fy = Math.sin(ang) * ry * 0.28;
+        const fh = (10 + (fi === 1 ? 6 : 3)) * fade * (0.82 + Math.sin(nowSec * 14 + fi * 2.3 + h.uid) * 0.22);
+        const fw = (4.2 + (fi === 1 ? 1.4 : 0.4)) * fade;
+        const sway = Math.sin(nowSec * 12 + fi * 1.7 + h.uid) * 2.6;
+
+        // 外焰橙红
+        ctx.globalAlpha = fade * 0.74;
+        ctx.fillStyle = '#ff6b1a';
+        ctx.beginPath();
+        ctx.moveTo(fx - fw, fy + 1);
+        ctx.quadraticCurveTo(fx - fw * 0.9, fy - fh * 0.55, fx + sway, fy - fh);
+        ctx.quadraticCurveTo(fx + fw * 0.9, fy - fh * 0.55, fx + fw, fy + 1);
+        ctx.closePath();
+        ctx.fill();
+
+        // 内芯金白
+        ctx.globalAlpha = fade * 0.86;
+        ctx.fillStyle = '#ffe999';
+        ctx.beginPath();
+        ctx.moveTo(fx - fw * 0.46, fy + 1);
+        ctx.quadraticCurveTo(fx - fw * 0.4, fy - fh * 0.36, fx + sway * 0.55, fy - fh * 0.62);
+        ctx.quadraticCurveTo(fx + fw * 0.4, fy - fh * 0.36, fx + fw * 0.46, fy + 1);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // (d) 3 粒上升余烬火星
+      for (let k = 0; k < 3; k++) {
+        const sp = (nowSec * (1.25 + k * 0.32) + h.uid * 0.37 + k * 0.33) % 1;
+        const sx = Math.sin(h.uid * 2.4 + k * 2.2) * rx * 0.52 + Math.sin(nowSec * 6 + k) * 2.5;
+        const sy = -sp * (14 + k * 4);
+        ctx.globalAlpha = fade * Math.sin(sp * Math.PI) * 0.88;
+        ctx.fillStyle = k === 0 ? '#fff4b8' : '#ffae42';
+        ctx.fillRect(sx - 1.2, sy - 1.2, 2.4, 2.4);
+      }
+
       ctx.restore();
       continue;
     }
@@ -114,30 +192,72 @@ export function renderGroundHazards(
     const progress = Math.max(0, Math.min(1, 1 - h.timer / Math.max(0.01, h.maxTimer)));
     const isDoom = h.kind === 'doom_blast';
     const rgb = isDoom ? '196, 114, 255' : '255, 148, 52';
+    const coreColor = isDoom ? '#f0c4ff' : '#ffe6a3';
+    const rimColor = isDoom ? 'rgba(220, 148, 255, 0.85)' : 'rgba(255, 178, 72, 0.85)';
+    const lateWarn = progress > 0.78 ? (progress - 0.78) / 0.22 : 0;
     ctx.translate(h.x, h.y);
-    // 柔和径向警示圈 + 内扩充能
+
+    // (a) 柔和热浪/裂隙警示底晕
     const fillGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, h.radius);
-    fillGrad.addColorStop(0, `rgba(${rgb}, ${(0.08 + progress * 0.22).toFixed(3)})`);
-    fillGrad.addColorStop(0.85, `rgba(${rgb}, ${(0.22 + progress * 0.26).toFixed(3)})`);
+    fillGrad.addColorStop(0, `rgba(${rgb}, ${(0.06 + progress * 0.16).toFixed(3)})`);
+    fillGrad.addColorStop(0.75, `rgba(${rgb}, ${(0.18 + progress * 0.24).toFixed(3)})`);
     fillGrad.addColorStop(1, `rgba(${rgb}, 0)`);
     ctx.fillStyle = fillGrad;
     ctx.beginPath();
     ctx.arc(0, 0, h.radius, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = `rgba(${rgb}, ${(0.20 + progress * 0.24).toFixed(3)})`;
+    // (b) 向外扩张的充能光波边（空心渐变环取代廉价实心橙盘）
+    const waveR = Math.max(3, h.radius * progress);
+    const waveGrad = ctx.createRadialGradient(0, 0, Math.max(1, waveR * 0.58), 0, 0, waveR);
+    waveGrad.addColorStop(0, `rgba(${rgb}, 0)`);
+    waveGrad.addColorStop(0.86, `rgba(${rgb}, ${(0.32 + progress * 0.28).toFixed(3)})`);
+    waveGrad.addColorStop(1, `rgba(255, 240, 200, ${(0.22 + lateWarn * 0.5).toFixed(3)})`);
+    ctx.fillStyle = waveGrad;
     ctx.beginPath();
-    ctx.arc(0, 0, h.radius * progress, 0, Math.PI * 2);
+    ctx.arc(0, 0, waveR, 0, Math.PI * 2);
     ctx.fill();
 
-    // 虚线古铜/霓虹外环 + 旋转刻痕（清晰且有仪式感）
-    ctx.strokeStyle = isDoom ? 'rgba(220, 148, 255, 0.82)' : 'rgba(255, 186, 88, 0.82)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([8, 5]);
-    ctx.beginPath();
-    ctx.arc(0, 0, h.radius, nowSec * 1.4, nowSec * 1.4 + Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    // (c) 分段哥特铭文外弧（4 段旋转 + 尾迹渐隐）
+    ctx.strokeStyle = lateWarn > 0 ? coreColor : rimColor;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 2 + lateWarn * 1.2;
+    const baseSpin = nowSec * (isDoom ? -1.35 : 1.15) + h.uid * 0.5;
+    for (let i = 0; i < 4; i++) {
+      const a0 = baseSpin + (i * Math.PI) / 2;
+      ctx.globalAlpha = 0.65 + lateWarn * 0.3;
+      ctx.beginPath();
+      ctx.arc(0, 0, h.radius, a0, a0 + Math.PI * 0.34);
+      ctx.stroke();
+    }
+
+    // (d) 4 枚随进度从外向内收束的菱形危险刻痕
+    const markerR = h.radius * (1.06 - progress * 0.14);
+    ctx.fillStyle = coreColor;
+    ctx.globalAlpha = 0.55 + progress * 0.4;
+    for (let i = 0; i < 4; i++) {
+      const a = baseSpin + (i * Math.PI) / 2 + Math.PI * 0.17;
+      const mx = Math.cos(a) * markerR;
+      const my = Math.sin(a) * markerR;
+      const sz = 2.6 + lateWarn * 1.2;
+      ctx.beginPath();
+      ctx.moveTo(mx + Math.cos(a) * sz, my + Math.sin(a) * sz);
+      ctx.lineTo(mx - Math.sin(a) * sz * 0.7, my + Math.cos(a) * sz * 0.7);
+      ctx.lineTo(mx - Math.cos(a) * sz, my - Math.sin(a) * sz);
+      ctx.lineTo(mx + Math.sin(a) * sz * 0.7, my - Math.cos(a) * sz * 0.7);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // (e) 爆前最后 22% 闪现白金预警细环，给足精准闪避反应窗口
+    if (lateWarn > 0) {
+      ctx.strokeStyle = '#fff6d6';
+      ctx.lineWidth = 1.6;
+      ctx.globalAlpha = lateWarn * 0.9;
+      ctx.beginPath();
+      ctx.arc(0, 0, h.radius * (0.98 - lateWarn * 0.06), 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 }

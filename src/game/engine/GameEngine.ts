@@ -8532,26 +8532,59 @@ export class GameEngine {
       this.renderStagePortal(ctx, nowSec);
     }
 
-    // 6. 星烬爆炸火环
+    // 6. 星烬爆炸火环（渐变冲击波 + 同色径向光晕 + 外散火星锐芒，告别生硬粗圆圈与硬塞橙盘）
     for (const nova of this.novas) {
-      const progress = 1 - nova.timer / nova.maxTimer;
-      const r = nova.maxRadius * (0.2 + 0.8 * progress);
+      const progress = Math.max(0, Math.min(1, 1 - nova.timer / Math.max(0.01, nova.maxTimer)));
+      const ease = 1 - Math.pow(1 - progress, 2.4);
+      const r = Math.max(6, nova.maxRadius * (0.18 + 0.82 * ease));
+      const fade = Math.pow(1 - progress, 1.35);
+      const color = nova.color || '#ff8a3d';
       ctx.save();
-      ctx.globalAlpha = (1 - progress) * 0.82;
-      ctx.strokeStyle = nova.color;
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.arc(nova.x, nova.y, r, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.translate(nova.x, nova.y);
+      ctx.globalCompositeOperation = 'lighter';
 
-      ctx.strokeStyle = '#ffe066';
-      ctx.lineWidth = 2;
+      // (a) 柔和同色径向能量扩散光池
+      const glow = ctx.createRadialGradient(0, 0, Math.max(1, r * 0.25), 0, 0, r * 1.08);
+      glow.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      glow.addColorStop(0.68, color);
+      glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.globalAlpha = fade * 0.28;
+      ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(nova.x, nova.y, Math.max(4, r - 5), 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.fillStyle = 'rgba(255, 159, 28, 0.16)';
+      ctx.arc(0, 0, r * 1.08, 0, Math.PI * 2);
       ctx.fill();
+
+      // (b) 渐薄的主冲击波光弧（外宽柔边 + 内细炽芯）
+      ctx.globalAlpha = fade * 0.72;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(1.2, 5.2 * (1 - progress * 0.72));
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.globalAlpha = fade * 0.8;
+      ctx.strokeStyle = '#fff3c4';
+      ctx.lineWidth = Math.max(0.8, 1.8 * (1 - progress * 0.65));
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(3, r - 3 * (1 - progress)), 0, Math.PI * 2);
+      ctx.stroke();
+
+      // (c) 8 道沿外围迸发的短促碎芒火花（确定性相位，零 Math.random）
+      const seed = (nova.x * 0.13 + nova.y * 0.07) % (Math.PI * 2);
+      const rayLen = Math.max(3, 12 * (1 - progress * 0.7));
+      ctx.strokeStyle = '#ffe9a8';
+      ctx.lineWidth = 1.6 * (1 - progress * 0.6);
+      ctx.lineCap = 'round';
+      ctx.globalAlpha = fade * 0.68;
+      for (let i = 0; i < 8; i++) {
+        const a = seed + (i / 8) * Math.PI * 2 + progress * 0.25;
+        const r0 = Math.max(2, r - rayLen * 0.35);
+        const r1 = r + rayLen * (i % 2 === 0 ? 0.95 : 0.6);
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+        ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
@@ -13692,10 +13725,11 @@ export class GameEngine {
       renderHeroEntity: (ctx, opts) =>
         this.renderHeroEntity(ctx, {
           ...opts,
-          facingScale: this.heroFacingScale,
-          attackAnim: this.heroAttackAnim,
-          railCharge: (this.player.upgrades.rail_capacitor ?? 0) > 0 && this.railCharging ? this.techSystem.railCharge : 0,
-          railReleaseFlash: this.heroRailReleaseFlash
+          // 仅玩家操控的本体继承攻击/转身/蓄力动画，圆木墩上的两位未选中英雄保持静止
+          facingScale: opts.isPlayer ? this.heroFacingScale : 1,
+          attackAnim: opts.isPlayer ? this.heroAttackAnim : 0,
+          railCharge: opts.isPlayer && (this.player.upgrades.rail_capacitor ?? 0) > 0 && this.railCharging ? this.techSystem.railCharge : 0,
+          railReleaseFlash: opts.isPlayer ? this.heroRailReleaseFlash : 0
         }),
       renderCatEntity: (ctx, opts) => this.renderCatEntity(ctx, opts),
       renderVirtualStick: (ctx, stick, dx, dy, label, knob, fill) =>
