@@ -89,6 +89,28 @@ export const VOW_CONFIGS: Record<VowId, VowConfig> = {
 
 export const VOW_IDS: VowId[] = ['ember', 'storm', 'observatory', 'none'];
 
+/** V1.3 P2 终局「星蚀（Ascension）」0~5 阶总表（严格对应设计稿累计倍率） */
+export const ASCENSION_CONFIGS: Array<{
+  level: 0 | 1 | 2 | 3 | 4 | 5;
+  name: string;
+  shortDesc: string;
+  enemyDmgMult: number;
+  shardMult: number;
+  color: string;
+}> = [
+  { level: 0, name: '标准', shortDesc: '基础三幕难度，适合探索构筑与解锁遗物', enemyDmgMult: 1.0, shardMult: 1.0, color: '#c8d2de' },
+  { level: 1, name: '星蚀 I', shortDesc: '精英率 +15% · 敌弹速度 +10% · 敌伤 +6%', enemyDmgMult: 1.06, shardMult: 1.25, color: '#9ecbff' },
+  { level: 2, name: '星蚀 II', shortDesc: '初始心智 85 · 猫窝/神龛治疗 -25% · 敌伤再 +6%', enemyDmgMult: 1.12, shardMult: 1.5, color: '#c4a1ff' },
+  { level: 3, name: '星蚀 III', shortDesc: 'Boss 血量 +35% · 二阶段提前至 60% 血 · 敌伤再 +6%', enemyDmgMult: 1.18, shardMult: 1.75, color: '#ff94ad' },
+  { level: 4, name: '星蚀 IV', shortDesc: '归位增速 +40% · 余烬坊价 +20% · 敌伤再 +6%', enemyDmgMult: 1.24, shardMult: 2.0, color: '#ff9f43' },
+  { level: 5, name: '星蚀 V', shortDesc: '诅咒房必刷双精英 · Boss 免疫首控 · 敌伤再 +6%', enemyDmgMult: 1.3, shardMult: 2.25, color: '#ff4769' }
+];
+
+export function getAscensionConfig(level: number) {
+  const idx = Math.max(0, Math.min(5, Math.floor(level)));
+  return ASCENSION_CONFIGS[idx];
+}
+
 /**
  * 可选英雄角色配置表（各自拥有独立的手动弹幕流派、基础属性与专属主动技能）
  * skillCooldown 为 [PLACEHOLDER · 待试玩] 数值，假设：主动技能每间房可用 1~2 次

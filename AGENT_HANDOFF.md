@@ -1,6 +1,6 @@
 # 《暗夜星烬 · Ember Survivors》Agent 协作对接文档
 
-> 最后更新：2026-12-27（**最新里程碑：`v1.3` / tag `milestone-v1.3-progression-vows`**，已完成 40 件遗物分层解锁 + 旧档回填 + 圣物契约墙买断、免费宝箱压缩、续航/容错收紧、母神归位倒挂修复、Boss 1s 窗口 DPS 阻尼、防稀释保底与 4 张誓约三阶机制重构；已合并推云并同步阿里云备份盘；`TEST_UNLOCK_ALL_TECH` 默认 `false`）
+> 最后更新：2026-12-27（**最新里程碑：`v1.3.1` / 分支 `feat/v1.3-p2-ascension-milestones`**，已完成 V1.3 P2 星蚀 `0~5` 阶难度阶梯、三英雄专属里程碑徽章、星蚀征服者徽章与设置页「重置遗物解锁（留魂晶）」；待用户确认后合并推云）
 > **整合推进路线与双线分工大纲**：请先阅读 [ROADMAP_SYNC.md](./ROADMAP_SYNC.md)（R1~R7 批次排期、验收标准；**自 R1 起 Gemini 桌面端负责主力代码施工与美术出图，Antigravity 负责架构把关、审查验收、构建测试与同步推送**）。
 > 交流与注释规范：简体中文（代码标识符保持标准英文命名，注释与文档使用简体中文）
 > 线上地址（GitHub Pages）：`https://waeryyyyy.github.io/-/`
@@ -624,3 +624,12 @@ project/
 - **4 张誓约三阶机制重构**：烬火（余温殉爆/残血增伤/燃魂护盾，戒律：烤肉/猫窝减半）、荒雷（雷跃超载链雷/返冷却/雷弧路径，戒律：站立 >1.2s 雷噬）、观测（原型观测机/免费重随/超频/减速，戒律：禁诅咒&低 San 减速）、无誓（+25 余烬/+1 钥匙/85 折/存钱增伤/黑市密匣）；幕间坚守改为 `I→II→III` 阶晋升。
 - **局外天赋节奏**：5 项天赋 `baseCost/costStep` 上调约 `×1.6`（满级总计 `2,070` 魂晶）。
 - **验收结果**：`tsc`、`npm run build`、`npm run build:single`（`4,311+ KB`，0 警告）、`check_single_syntax.mjs`、`check-dungeon-fairness.mjs`（1,000/1,000）、`audit-v13-balance.mjs`、`audit-v13-full-mechanics.mjs` 与 Playwright 桌面 + `390×844` 实拍全部通过（`PAGE_ERRORS: 0 / CONSOLE_ERRORS: 0`）。
+
+### v1.3.1（V1.3 P2）终局星蚀 0~5 阶 + 三英雄里程碑徽章 + 独立重置遗物解锁（分支 `feat/v1.3-p2-ascension-milestones`，待推云，2026-12-27）
+- **星蚀 0~5 阶系统**（`types.ts`、`weapons.ts`、`saveManager.ts`、`GameEngine.ts`、`UIManager.ts`、`style.css`）：
+  - `ASCENSION_CONFIGS` 逐阶累加：1 阶精英率 `+15%`/敌弹 `+10%`/魂晶 `+25%`；2 阶初始心智 `85`/猫窝神龛治疗 `-25%`/魂晶 `+50%`；3 阶 Boss 血 `+35%`/二阶提前至 `60%`/魂晶 `+75%`；4 阶归位增速 `+40%`/余烬坊 `+20%`/魂晶 `+100%`；5 阶诅咒房双精英/Boss 免疫首次硬控/魂晶 `+125%`（每阶敌伤 `+6%`）。
+  - 首通第 9 层解锁星蚀 I，逐阶通关解锁下一阶，通关星蚀 V 获 `ascension_conqueror`「星蚀征服者」终极徽章。
+  - 出征誓约面板新增星蚀阶梯选择器（未解锁灰锁 + 累计规则摘要），战斗顶栏 HUD 显示 `· 🌑X`。
+- **三英雄专属里程碑**：`MetaSaveData` 增量新增 `heroBestAct` / `heroVictories` / `heroMaxAscension`（旧档缺省 `{}`）；角色选择卡与「战绩与存档」页签展示各英雄 `M1~M3 / 👑×N / 🌑X` 徽章。
+- **独立「重置遗物解锁（留魂晶）」**：设置页「音频与存档」新增二次确认按钮，仅重置 Tier 1~3 遗物解锁与行为计数，保留魂晶、天赋、武器等级、禁械与星蚀进度。
+- **验收结果**：`npm run build`、`npm run build:single`（`4,321.62 KB`，0 警告）、`check_single_syntax.mjs`、`check-dungeon-fairness.mjs`（1,000/1,000）与 Playwright `verify_v13_p2.py`（星蚀 5 阶初始心智 `85%`、HUD 徽章 `🌑5`、重置遗物保留魂晶 `320` 与 `asc=5`、手机 `390×844` 零溢出、`PAGE_ERRORS: 0 / CONSOLE_ERRORS: 0`）全过。

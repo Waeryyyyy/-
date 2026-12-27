@@ -2970,3 +2970,117 @@ body {
     filter: brightness(1);
   }
 }
+
+/* === v1.3 P2 星蚀难度阶梯选择器 + 三英雄专属里程碑徽章 === */
+.asc-picker-wrap {
+  background: rgba(16, 14, 24, 0.9);
+  border: 1.5px solid #594b75;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.asc-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.asc-chip-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.asc-chip {
+  min-width: 40px;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #cbd5e1;
+  background: #171824;
+  border: 1.5px solid #454a5c;
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.1s ease, background 0.1s ease;
+}
+
+.asc-chip:hover:not(:disabled) {
+  border-color: var(--asc-color, #e6c67c);
+  transform: translateY(-1px);
+}
+
+.asc-chip.is-active {
+  color: #0e0a16;
+  background: var(--asc-color, #e6c67c);
+  border-color: #fff3c4;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--asc-color, #e6c67c) 55%, transparent);
+}
+
+.asc-chip:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.asc-picker-desc {
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.hero-ms-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: center;
+  margin-top: 2px;
+}
+
+.hero-ms-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border: 1px solid #4f5866;
+  background: rgba(18, 24, 34, 0.85);
+  color: #b8c4d0;
+}
+
+.hero-ms-badge.is-act {
+  border-color: #63d2ff88;
+  color: #8ef8ff;
+}
+
+.hero-ms-badge.is-win {
+  border-color: #e6bc6a99;
+  color: #ffe066;
+}
+
+.hero-ms-badge.is-asc {
+  border-color: #ff6b81aa;
+  color: #ffb3be;
+}
+
+.hero-ms-badge.is-none {
+  opacity: 0.6;
+}
+
+.hero-archive-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.hero-archive-pill {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  background: rgba(18, 23, 30, 0.9);
+  border: 1px solid #495261;
+  font-size: 11.5px;
+  color: #d7dee8;
+}

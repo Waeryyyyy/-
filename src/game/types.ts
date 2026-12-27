@@ -389,6 +389,16 @@ export interface UpgradeItemConfig {
   unlockShardCost?: number;
 }
 
+/** V1.3 P2 终局「星蚀（Ascension）」0~5 阶配置 */
+export interface AscensionConfig {
+  level: 0 | 1 | 2 | 3 | 4 | 5;
+  name: string;
+  shortDesc: string;
+  enemyDmgMult: number;
+  shardMult: number;
+  color: string;
+}
+
 export interface EnemyConfig {
   id: EnemyId;
   name: string;
@@ -736,6 +746,8 @@ export interface HudSnapshot {
   isDailyRun?: boolean;
   /** R4/V1.3 当前生效的开局誓约与阶数（I~III 阶） */
   activeVow?: { id: VowId; name: string; color: string; shortDesc: string; tier?: 1 | 2 | 3 };
+  /** V1.3 P2 当前挑战的星蚀阶数（0=标准模式，1~5=星蚀阶） */
+  ascensionLevel?: number;
   /** R4 今日星象禁用的流派（旧档缺省为 null） */
   bannedArchetype?: { id: ItemArchetype; name: string; color: string } | null;
   /** R5a 第 5 层潮汐回廊涨落潮相位（非潮汐层为 null） */
@@ -805,6 +817,11 @@ export interface MetaSaveData {
   shrineBloodSacrifices?: number;
   flawlessRoomsCleared?: number;
   cursedRoomsCleared?: number;
+  /** V1.3 P2 终局「星蚀」最高通关阶数（0~5，旧档缺省 0）与三英雄专属里程碑 */
+  maxAscensionCleared?: number;
+  heroBestAct?: Partial<Record<'knight' | 'ranger' | 'mage', number>>;
+  heroVictories?: Partial<Record<'knight' | 'ranger' | 'mage', number>>;
+  heroMaxAscension?: Partial<Record<'knight' | 'ranger' | 'mage', number>>;
 }
 
 export interface RunSaveData {

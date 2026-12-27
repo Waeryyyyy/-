@@ -106,7 +106,11 @@ export function getDefaultMetaSave(): MetaSaveData {
     shrineInteractions: 0,
     shrineBloodSacrifices: 0,
     flawlessRoomsCleared: 0,
-    cursedRoomsCleared: 0
+    cursedRoomsCleared: 0,
+    maxAscensionCleared: 0,
+    heroBestAct: {},
+    heroVictories: {},
+    heroMaxAscension: {}
   };
 }
 
@@ -160,6 +164,18 @@ export function loadMetaSave(): MetaSaveData {
     }
     const safeNonNegInt = (v: unknown): number =>
       typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0;
+    const safeHeroMap = (raw: unknown, maxVal: number): Partial<Record<'knight' | 'ranger' | 'mage', number>> => {
+      const out: Partial<Record<'knight' | 'ranger' | 'mage', number>> = {};
+      if (raw && typeof raw === 'object') {
+        for (const hid of ['knight', 'ranger', 'mage'] as const) {
+          const v = (raw as Record<string, unknown>)[hid];
+          if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+            out[hid] = Math.min(maxVal, Math.floor(v));
+          }
+        }
+      }
+      return out;
+    };
     return {
       version: 1,
       shards: Number.isFinite(parsed.shards) ? Math.max(0, Math.floor(parsed.shards!)) : 0,
@@ -191,7 +207,11 @@ export function loadMetaSave(): MetaSaveData {
       shrineInteractions: safeNonNegInt(parsed.shrineInteractions),
       shrineBloodSacrifices: safeNonNegInt(parsed.shrineBloodSacrifices),
       flawlessRoomsCleared: safeNonNegInt(parsed.flawlessRoomsCleared),
-      cursedRoomsCleared: safeNonNegInt(parsed.cursedRoomsCleared)
+      cursedRoomsCleared: safeNonNegInt(parsed.cursedRoomsCleared),
+      maxAscensionCleared: Math.min(5, safeNonNegInt(parsed.maxAscensionCleared)),
+      heroBestAct: safeHeroMap(parsed.heroBestAct, 3),
+      heroVictories: safeHeroMap(parsed.heroVictories, 9999),
+      heroMaxAscension: safeHeroMap(parsed.heroMaxAscension, 5)
     };
   } catch {
     return getDefaultMetaSave();

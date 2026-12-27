@@ -33,6 +33,7 @@ import {
   getTechMetaUpgradeCost,
   HERO_CONFIGS,
   HERO_WEAPON_META_CONFIGS,
+  getAscensionConfig,
   SYNERGY_CONFIGS,
   TECH_ITEM_IDS,
   TECH_META_CONFIGS,
@@ -416,6 +417,9 @@ export class GameEngine {
   private obsOverclockStacks = 0;
   private shopBlackMarketStage = 0;
   private sanityDrainAccum = 0;
+  // V1.3 P2 星蚀难度阶梯（0=标准，1~5=星蚀）与 Boss 免疫首控状态
+  private ascensionLevel = 0;
+  private bossFirstControlImmuneUsed = false;
 
   /** V1.3 烬火之誓：叠加余温，满 10 层触发烬火殉爆（II 阶附带清弹幕） */
   private addEmberHeat(amount: number, cx: number, cy: number): void {
@@ -1065,6 +1069,10 @@ export class GameEngine {
     if (this.activeVowId === 'none') {
       p = Math.max(1, Math.round(p * 0.85));
     }
+    // V1.3 P2 星蚀 IV 阶+：余烬坊商品价格 +20%
+    if (this.ascensionLevel >= 4) {
+      p = Math.max(1, Math.round(p * 1.2));
+    }
     return p;
   }
 
@@ -1546,7 +1554,9 @@ export class GameEngine {
 
   /** V5.0 调整「群星归位」降临度，跨阶位时弹出克苏鲁主线叙事横幅 */
   private shiftAlignmentAndNotify(delta: number, quiet = false): void {
-    const crossed = this.eldritchSystem.shiftAlignment(delta);
+    // V1.3 P2 星蚀 IV 阶+：正向归位增速 +40%
+    const adjDelta = delta > 0 && this.ascensionLevel >= 4 ? Math.round(delta * 1.4) : delta;
+    const crossed = this.eldritchSystem.shiftAlignment(adjDelta);
     if (crossed && !quiet) {
       this.sound.playLevelUp();
       this.addShake(0.22, 5.2);
@@ -1794,7 +1804,8 @@ export class GameEngine {
     catVariant: CatVariant = this.selectedCatVariant,
     customSeed?: string,
     isDaily = false,
-    chosenVow?: VowId
+    chosenVow?: VowId,
+    ascensionLevel = 0
   ): void {
     this.sound.unlock();
     const slot: SaveSlotId = isDaily ? 'daily' : 'normal';
@@ -1809,8 +1820,9 @@ export class GameEngine {
     this.isDailyRun = isDaily;
     this.hitStopUntilMs = 0;
     this.trauma = 0;
+    const safeAsc = isDaily ? 0 : Math.max(0, Math.min(this.getUnlockedMaxAscension(), Math.floor(ascensionLevel)));
     const hero = HERO_CONFIGS.find((h) => h.id === heroId) ?? HERO_CONFIGS[0];
-    this.initNewRun(hero, catVariant, 1, isDaily ? undefined : chosenVow);
+    this.initNewRun(hero, catVariant, 1, isDaily ? undefined : chosenVow, null, safeAsc);
     this.setPhase('playing');
     this.saveCurrentRun();
     this.emitHud();
@@ -1827,7 +1839,8 @@ export class GameEngine {
     customSeed?: string,
     chosenVow?: VowId,
     startStage: 4 | 7 = 4,
-    chosenObservatorySpared?: boolean | null
+    chosenObservatorySpared?: boolean | null,
+    ascensionLevel = 0
   ): void {
     this.sound.unlock();
     this.activeSaveSlot = 'normal';
@@ -1841,8 +1854,9 @@ export class GameEngine {
     this.isDailyRun = false;
     this.hitStopUntilMs = 0;
     this.trauma = 0;
+    const safeAsc = Math.max(0, Math.min(this.getUnlockedMaxAscension(), Math.floor(ascensionLevel)));
     const hero = HERO_CONFIGS.find((h) => h.id === heroId) ?? HERO_CONFIGS[0];
-    this.initNewRun(hero, catVariant, startStage, chosenVow, chosenObservatorySpared);
+    this.initNewRun(hero, catVariant, startStage, chosenVow, chosenObservatorySpared, safeAsc);
     this.triggerStageMemory(startStage);
     this.setPhase('playing');
     this.tryOpenPendingLevelUps();
@@ -1852,6 +1866,32 @@ export class GameEngine {
 
   public getRunSeed(): string {
     return this.runSeed;
+  }
+
+  /** V1.3 P2 获取当前账号已解锁的最高可挑战星蚀阶数（首次通关第 9 层解锁星蚀 I，逐阶推进至 V） */
+  public getUnlockedMaxAscension(): number {
+    if ((this.metaSave.victories ?? 0) <= 0) return 0;
+    const cleared = this.metaSave.maxAscensionCleared ?? 0;
+    return Math.min(5, Math.max(1, cleared + 1));
+  }
+
+  /** V1.3 P2 独立重置 Tier 1~3 遗物解锁（保留魂晶、天赋、武器等级、禁械等级与星蚀阶数） */
+  public resetRelicUnlocksOnly(): void {
+    const tierIds = new Set<string>();
+    for (const id of UPGRADE_ITEM_IDS) {
+      const cfg = UPGRADE_ITEM_CONFIGS[id];
+      if (cfg.unlockId && cfg.unlockTier && cfg.unlockTier >= 1 && cfg.unlockTier <= 3) {
+        tierIds.add(cfg.unlockId);
+      }
+    }
+    this.metaSave.unlocks = (this.metaSave.unlocks ?? []).filter((u) => !tierIds.has(u));
+    this.metaSave.catDenVisits = 0;
+    this.metaSave.shrineInteractions = 0;
+    this.metaSave.shrineBloodSacrifices = 0;
+    this.metaSave.flawlessRoomsCleared = 0;
+    this.metaSave.cursedRoomsCleared = 0;
+    saveMetaData(this.metaSave);
+    this.emitHud();
   }
 
   /** R9 生成誓约自选面板预演用的新种子 */
@@ -1985,6 +2025,9 @@ export class GameEngine {
     this.obsFreeRerolls = Number.isFinite(rawObsRerolls) && rawObsRerolls > 0 ? Math.floor(rawObsRerolls) : 0;
     const rawBmStage = Number(flags.shopBlackMarketStage);
     this.shopBlackMarketStage = Number.isFinite(rawBmStage) && rawBmStage > 0 ? Math.floor(rawBmStage) : 0;
+    const rawAsc = Number(flags.ascensionLevel);
+    this.ascensionLevel = Number.isFinite(rawAsc) && rawAsc > 0 ? Math.min(5, Math.floor(rawAsc)) : 0;
+    this.bossFirstControlImmuneUsed = false;
     this.emberHeatStacks = 0;
     this.emberTempShield = 0;
     this.stormLeapTimer = 0;
@@ -2288,7 +2331,8 @@ export class GameEngine {
         catBellRoomCooldown: this.catBellRoomCooldown,
         vowTier: this.vowTier,
         obsFreeRerolls: this.obsFreeRerolls,
-        shopBlackMarketStage: this.shopBlackMarketStage
+        shopBlackMarketStage: this.shopBlackMarketStage,
+        ascensionLevel: this.ascensionLevel
       },
       enemies: this.enemies.slice(0, 120).map((e) => ({
         configId: e.configId,
@@ -2483,11 +2527,13 @@ export class GameEngine {
     return (this.activeVowId === 'storm' ? 0.88 : 1) * itemCdMult;
   }
 
-  private applyVowHeal(baseAmount: number, source: 'default' | 'meat' | 'cat_den' = 'default'): number {
+  private applyVowHeal(baseAmount: number, source: 'default' | 'meat' | 'cat_den' | 'shrine' = 'default'): number {
     if (baseAmount <= 0) return 0;
     // V1.3 烬火之誓戒律：仅地图烤肉与猫窝回血减半（-50%），神龛/热汤/精英汲血全额保留
     const vowMult = this.activeVowId === 'ember' && (source === 'meat' || source === 'cat_den') ? 0.5 : 1;
-    return Math.max(1, Math.round(baseAmount * vowMult));
+    // V1.3 P2 星蚀 II 阶+：猫窝与神龛治疗效果 -25%
+    const ascHealMult = this.ascensionLevel >= 2 && (source === 'cat_den' || source === 'shrine') ? 0.75 : 1;
+    return Math.max(1, Math.round(baseAmount * vowMult * ascHealMult));
   }
 
   /** V1.3 营地「圣物契约墙」：消耗魂晶提前买断未解锁的 Tier 1~3 遗物 */
@@ -2708,13 +2754,14 @@ export class GameEngine {
     if (this.runEndedCommitted) return 0;
     this.runEndedCommitted = true;
 
-    // 魂晶仅按积极战斗与推层结算发放，移除存活时间项以防安全房挂机刷取
-    const earnedShards = Math.max(
+    // 魂晶仅按积极战斗与推层结算发放，并乘算 V1.3 P2 星蚀收益加成（+25% ~ +125%）
+    const baseShards = Math.max(
       3,
       Math.floor(this.player.kills / 3) +
         (this.stage.stageNumber - 1) * 14 +
         (isVictory ? 45 : 0)
     );
+    const earnedShards = Math.round(baseShards * getAscensionConfig(this.ascensionLevel).shardMult);
     this.metaSave.shards += earnedShards;
     this.metaSave.totalKills += this.player.kills;
     this.metaSave.bestTimeSeconds = Math.max(this.metaSave.bestTimeSeconds, this.elapsedSeconds);
@@ -2723,6 +2770,22 @@ export class GameEngine {
     this.metaSave.runsPlayed += 1;
     if (isVictory) {
       this.metaSave.victories += 1;
+      const curAsc = this.ascensionLevel;
+      if (curAsc > (this.metaSave.maxAscensionCleared ?? 0)) {
+        this.metaSave.maxAscensionCleared = curAsc;
+      }
+      const hid = this.player.heroId as 'knight' | 'ranger' | 'mage';
+      if (hid === 'knight' || hid === 'ranger' || hid === 'mage') {
+        if (!this.metaSave.heroBestAct) this.metaSave.heroBestAct = {};
+        if (!this.metaSave.heroVictories) this.metaSave.heroVictories = {};
+        if (!this.metaSave.heroMaxAscension) this.metaSave.heroMaxAscension = {};
+        this.metaSave.heroBestAct[hid] = 3;
+        this.metaSave.heroVictories[hid] = (this.metaSave.heroVictories[hid] ?? 0) + 1;
+        this.metaSave.heroMaxAscension[hid] = Math.max(this.metaSave.heroMaxAscension[hid] ?? 0, curAsc);
+      }
+      if (curAsc >= 5) {
+        this.grantUnlock('ascension_conqueror', '🌑 荣膺终极徽章【星蚀征服者】！');
+      }
     }
     saveMetaData(this.metaSave);
     clearRunData(this.activeSaveSlot);
@@ -2734,8 +2797,11 @@ export class GameEngine {
     catVariant: CatVariant,
     startStage = 1,
     chosenVow?: VowId,
-    chosenObservatorySpared?: boolean | null
+    chosenObservatorySpared?: boolean | null,
+    ascensionLevel = 0
   ): void {
+    this.ascensionLevel = Math.max(0, Math.min(5, Math.floor(ascensionLevel)));
+    this.bossFirstControlImmuneUsed = false;
     const isRiftStart = startStage >= 4;
     const isAct3Start = startStage >= 7;
     this.elapsedSeconds = 0;
@@ -2806,7 +2872,7 @@ export class GameEngine {
       gold: (isAct3Start ? 60 : isRiftStart ? 30 : 0) + vowStartGold,
       keys: vowStartKeys,
       driedFish: 1,
-      sanity: 100,
+      sanity: this.ascensionLevel >= 2 ? 85 : 100,
       calmTimer: 0,
       forgeDamageBonus: 0,
       pendingLevelUps: isAct3Start ? 3 : isRiftStart ? 2 : 0,
@@ -4415,6 +4481,10 @@ export class GameEngine {
       const hasBell = this.bossEchoes.includes('bell_echo');
       const hasFrost = this.bossEchoes.includes('warden_frost');
       const speedMult = b.id === 'boss_warden' && hasBell ? 1.1 : 1;
+      const ascBossHpMult = this.ascensionLevel >= 3 ? 1.35 : 1;
+      const ascDmgMult = getAscensionConfig(this.ascensionLevel).enemyDmgMult;
+      const bossMaxHp = Math.round(b.hp * ascBossHpMult);
+      this.bossFirstControlImmuneUsed = false;
 
       this.enemies.push({
         uid: this.uidCounter++,
@@ -4424,10 +4494,10 @@ export class GameEngine {
         vx: 0,
         vy: 0,
         facing: 1,
-        hp: b.hp,
-        maxHp: b.hp,
+        hp: bossMaxHp,
+        maxHp: bossMaxHp,
         speed: cfg.speed * (1 + (this.stage.stageNumber - 1) * 0.08) * speedMult,
-        damage: Math.round(cfg.damage * (1 + (this.stage.stageNumber - 1) * 0.15)),
+        damage: Math.round(cfg.damage * (1 + (this.stage.stageNumber - 1) * 0.15) * ascDmgMult),
         radius: b.radius,
         scale: b.scale,
         xpValue: 180 + this.stage.stageNumber * 60,
@@ -4498,26 +4568,36 @@ export class GameEngine {
     const encRng = this.forkRng(`encounter:${stageNum}:${room.key}`);
     const usableRecipes = ENCOUNTER_RECIPES.filter((r) => r.minStage <= stageNum);
     const recipe = usableRecipes[Math.floor(encRng.next() * usableRecipes.length)] ?? ENCOUNTER_RECIPES[0];
-    const eliteChance = this.modifierActive('elite_surge') ? 0.44 : 0.22;
-    const hasElite = stageNum >= 2 && encRng.next() < eliteChance;
+    const baseEliteChance = this.modifierActive('elite_surge') ? 0.44 : 0.22;
+    const eliteChance = Math.min(0.85, baseEliteChance + (this.ascensionLevel >= 1 ? 0.15 : 0));
+    const hasElite = (stageNum >= 2 && encRng.next() < eliteChance) || (room.type === 'cursed' && this.ascensionLevel >= 5);
 
     // 先展开生成清单，再随机指定一只非辅助怪成为精英守卫
     const spawnQueue: Array<{ id: EnemyId; placement: PlacementKind }> = [];
     for (const group of recipe.groups) {
       for (let i = 0; i < group.count; i++) spawnQueue.push({ id: group.id, placement: group.placement });
     }
-    let eliteIdx = -1;
+    const eliteIdxSet = new Set<number>();
     if (hasElite) {
       const eliteCandidates = spawnQueue.map((s, idx) => (s.id === 'acolyte' ? -1 : idx)).filter((idx) => idx >= 0);
-      eliteIdx = eliteCandidates[Math.floor(encRng.next() * eliteCandidates.length)] ?? -1;
+      if (eliteCandidates.length > 0) {
+        const pick1 = eliteCandidates.splice(Math.floor(encRng.next() * eliteCandidates.length), 1)[0];
+        if (pick1 !== undefined) eliteIdxSet.add(pick1);
+        // V1.3 P2 星蚀 V 阶：诅咒房必刷双精英
+        if (room.type === 'cursed' && this.ascensionLevel >= 5 && eliteCandidates.length > 0) {
+          const pick2 = eliteCandidates[Math.floor(encRng.next() * eliteCandidates.length)];
+          if (pick2 !== undefined) eliteIdxSet.add(pick2);
+        }
+      }
     }
 
     this.resetWave2State();
     for (let i = 0; i < spawnQueue.length; i++) {
       const entry = spawnQueue[i];
-      const radius = ENEMY_CONFIGS[entry.id].radius * (i === eliteIdx ? 1.3 : 1);
+      const isEl = eliteIdxSet.has(i);
+      const radius = ENEMY_CONFIGS[entry.id].radius * (isEl ? 1.3 : 1);
       const pos = this.findSpawnPosition(entry.placement, room, radius, encRng);
-      this.spawnRoomEnemyAt(entry.id, pos.x, pos.y, encounter.hpMultiplier, i === eliteIdx, room, encRng);
+      this.spawnRoomEnemyAt(entry.id, pos.x, pos.y, encounter.hpMultiplier, isEl, room, encRng);
     }
 
     // R11 第 2~9 层普通战斗房：分层专属第 2 波增援队列（第 2~4 层 2~4 只 / 第 5~9 层收敛为 2~3 只，靠机制区分）
@@ -4541,8 +4621,8 @@ export class GameEngine {
       this.roomWave2Spawned = false;
     }
 
-    if (hasElite && eliteIdx >= 0) {
-      this.triggerAlert('⚠ 房间内出现了精英守卫！');
+    if (hasElite && eliteIdxSet.size > 0) {
+      this.triggerAlert(eliteIdxSet.size >= 2 ? '⚠ 星蚀诅咒：房间内出现了双精英守卫！' : '⚠ 房间内出现了精英守卫！');
     }
   }
 
@@ -4632,7 +4712,12 @@ export class GameEngine {
       2.35,
       1 + (stageNum - 1) * 0.2 + (stageNum >= 4 ? 0.1 : 0) + (stageNum >= 7 ? 0.1 : 0)
     );
-    const dmgMultWithModifier = Math.min(2.75, stageDmgMult * (this.modifierActive('no_mercy') ? 1.2 : 1));
+    const dmgMultWithModifier = Math.min(
+      3.4,
+      stageDmgMult *
+        (this.modifierActive('no_mercy') ? 1.2 : 1) *
+        getAscensionConfig(this.ascensionLevel).enemyDmgMult
+    );
     const eliteHpFactor = isElite ? (stageNum >= 5 ? 2.0 : 2.4) : 1;
     const mult = hpMultWithModifier * eliteHpFactor;
     const maxHp = Math.round(cfg.baseHp * mult);
@@ -5040,7 +5125,7 @@ export class GameEngine {
         this.grantUnlock('use_shrine_3', '🔓 永久解锁新道具【灶火护符】：累计与圣泉神龛交互 3 次达成');
       }
       if (choiceId === 'shrine_heal') {
-        const healAmt = this.applyVowHeal(Math.round(this.player.maxHp * 0.25));
+        const healAmt = this.applyVowHeal(Math.round(this.player.maxHp * 0.25), 'shrine');
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
         this.spawnFloatingText(this.player.x, this.player.y - 26, `+${healAmt} HP`, '#44f5ad', 1.2);
         this.callbacks.onChestOpened(`圣泉饮露：免费回复 ${healAmt} 点生命！`);
@@ -6590,11 +6675,12 @@ export class GameEngine {
   ): void {
     if (this.enemyProjectiles.length >= 160) return;
     const tideProjMult = this.isTideStage() && this.tidePhase === 'high' ? 1.18 : 1;
-    // V1.3 心智动摇 (35~69%) 敌弹 +10%，群星归位 Tier 3 (75%+) 敌弹 +20%
+    // V1.3 心智动摇 (35~69%) 敌弹 +10%，群星归位 Tier 3 (75%+) 敌弹 +20%，星蚀 I 阶+ 敌弹 +10%
     const sanTier = this.getSanityTier();
     const sanProjMult = sanTier === 'uneasy' ? 1.1 : 1;
     const alignProjMult = this.eldritchSystem.alignment >= 75 ? 1.2 : 1;
-    const effSpeed = speed * tideProjMult * sanProjMult * alignProjMult;
+    const ascProjMult = this.ascensionLevel >= 1 ? 1.1 : 1;
+    const effSpeed = speed * tideProjMult * sanProjMult * alignProjMult * ascProjMult;
     this.enemyProjectiles.push({
       uid: this.uidCounter++,
       x,
@@ -7872,9 +7958,18 @@ export class GameEngine {
       }
       this.bossWindowDmg += dmg;
     }
-    // V1.2/V1.3 第 4~9 层 Boss 二阶段锁血转场（归位 Tier 3 提前至 65% 血量，否则 50%）
+    // V1.3 P2 星蚀 V 阶：Boss 免疫首次硬控/强击退
+    if (enemy.isBoss && this.ascensionLevel >= 5 && !this.bossFirstControlImmuneUsed && knockbackForce >= 120) {
+      this.bossFirstControlImmuneUsed = true;
+      knockbackForce = 0;
+      this.spawnFloatingText(enemy.x, enemy.y - enemy.radius - 14, '🌑 免疫首控', '#ff6b81', 1.05);
+    }
+    // V1.2/V1.3 第 4~9 层 Boss 二阶段锁血转场（归位 Tier 3 提前至 65%，星蚀 III 阶+ 提前至 60%，否则 50%）
     if (enemy.isBoss && this.stage.stageNumber >= 4 && !enemy.phase2Triggered) {
-      const p2Ratio = this.eldritchSystem.alignment >= 75 ? 0.65 : 0.5;
+      const p2Ratio = Math.max(
+        this.eldritchSystem.alignment >= 75 ? 0.65 : 0.5,
+        this.ascensionLevel >= 3 ? 0.6 : 0.5
+      );
       const halfHp = Math.ceil(enemy.maxHp * p2Ratio);
       if (enemy.hp > halfHp && enemy.hp - dmg <= halfHp) {
         dmg = Math.max(1, enemy.hp - halfHp);
@@ -8470,6 +8565,11 @@ export class GameEngine {
   private finishAct1Clear(): void {
     this.act1ClearAfterLevelUps = false;
     this.metaSave.act1Cleared = true;
+    const h1 = this.player.heroId as 'knight' | 'ranger' | 'mage';
+    if (h1 === 'knight' || h1 === 'ranger' || h1 === 'mage') {
+      if (!this.metaSave.heroBestAct) this.metaSave.heroBestAct = {};
+      this.metaSave.heroBestAct[h1] = Math.max(this.metaSave.heroBestAct[h1] ?? 0, 1);
+    }
     if (this.stage.stageNumber > this.metaSave.bestStage) {
       this.metaSave.bestStage = this.stage.stageNumber;
     }
@@ -8493,6 +8593,11 @@ export class GameEngine {
   private finishAct2Clear(): void {
     this.act2ClearAfterLevelUps = false;
     this.metaSave.act2Cleared = true;
+    const h2 = this.player.heroId as 'knight' | 'ranger' | 'mage';
+    if (h2 === 'knight' || h2 === 'ranger' || h2 === 'mage') {
+      if (!this.metaSave.heroBestAct) this.metaSave.heroBestAct = {};
+      this.metaSave.heroBestAct[h2] = Math.max(this.metaSave.heroBestAct[h2] ?? 0, 2);
+    }
     if (this.stage.stageNumber > this.metaSave.bestStage) {
       this.metaSave.bestStage = this.stage.stageNumber;
     }
@@ -9572,6 +9677,7 @@ export class GameEngine {
         const v = VOW_CONFIGS[this.activeVowId];
         return { id: v.id, name: v.name, color: v.color, shortDesc: v.shortDesc, tier: this.vowTier };
       })(),
+      ascensionLevel: this.ascensionLevel,
       bannedArchetype: this.bannedArchetype
         ? {
             id: this.bannedArchetype,

@@ -11,6 +11,8 @@ import {
   getTechMetaUpgradeCost,
   HERO_CONFIGS,
   HERO_WEAPON_META_CONFIGS,
+  ASCENSION_CONFIGS,
+  getAscensionConfig,
   HERO_WEAPON_META_IDS,
   SYNERGY_CONFIGS,
   TECH_ITEM_IDS,
@@ -97,6 +99,8 @@ export class UIManager {
   private currentEventChoices: RoomEventChoice[] = [];
   private confirmResetPending = false;
   private activeLobbyModal: 'heroes' | 'altar' | 'archive' | null = null;
+  private selectedAscensionLevel = 0;
+  private confirmResetRelicsPending = false;
   private archiveTab: 'lore' | 'codex' | 'save' = 'lore';
   private archiveReturnToPause = false;
   private latestHudSnapshot?: HudSnapshot;
@@ -672,13 +676,17 @@ export class UIManager {
       this.alignmentEyeEl.style.transform = `scale(${(0.95 + s.alignment.tier * 0.08).toFixed(2)})`;
     }
 
-    // R4/R5a/R5b 顶部状态栏：誓约 + 今日星象禁用流派 + 潮汐相位 / 沉眠之茧活体墙倒计时徽章
-    if (s.activeVow || s.bannedArchetype || s.tideState || s.cocoonState) {
+    // R4/R5a/R5b/V1.3-P2 顶部状态栏：誓约 + 星蚀阶 + 今日星象禁用流派 + 潮汐相位 / 沉眠之茧活体墙倒计时徽章
+    if (s.activeVow || (s.ascensionLevel ?? 0) > 0 || s.bannedArchetype || s.tideState || s.cocoonState) {
       this.vowStarRowEl.style.display = 'flex';
       if (s.activeVow) {
+        const ascTag = (s.ascensionLevel ?? 0) > 0 ? ` · 🌑${s.ascensionLevel}` : '';
+        const tierR = s.activeVow.tier === 3 ? ' III' : s.activeVow.tier === 2 ? ' II' : '';
         this.vowBadgeEl.style.display = 'inline-flex';
-        this.vowBadgeEl.textContent = s.activeVow.name;
-        this.vowBadgeEl.title = `${s.activeVow.name}：${s.activeVow.shortDesc}`;
+        this.vowBadgeEl.textContent = `${s.activeVow.name}${tierR}${ascTag}`;
+        this.vowBadgeEl.title = `${s.activeVow.name}${tierR}：${s.activeVow.shortDesc}${
+          (s.ascensionLevel ?? 0) > 0 ? ` | 当前难度：${getAscensionConfig(s.ascensionLevel!).name}` : ''
+        }`;
         this.vowBadgeEl.style.setProperty('--badge-color', s.activeVow.color);
       } else {
         this.vowBadgeEl.style.display = 'none';
@@ -963,6 +971,10 @@ export class UIManager {
     const previewSeed = options?.customSeed || this.engine.generatePreviewSeed();
     const bannedArch = this.engine.previewBannedArchetype(previewSeed);
     const banMeta = bannedArch ? ARCHETYPE_META[bannedArch] : null;
+    const maxAsc = this.engine.getUnlockedMaxAscension();
+    if (this.selectedAscensionLevel > maxAsc) {
+      this.selectedAscensionLevel = maxAsc;
+    }
 
     this.engine.setLobbyModalOpen(true);
     this.modalContainer.innerHTML = '';
@@ -977,6 +989,39 @@ export class UIManager {
         ? '🌌 第 4 层裂隙跃迁 · 选择本局誓约'
         : '📜 踏入地宫 · 选择本局誓约';
 
+    const renderAscSelector = () => {
+      const wrap = panel.querySelector<HTMLElement>('#asc-picker-wrap');
+      if (!wrap) return;
+      const curCfg = getAscensionConfig(this.selectedAscensionLevel);
+      const btns = ASCENSION_CONFIGS.map((cfg) => {
+        const locked = cfg.level > maxAsc;
+        const active = cfg.level === this.selectedAscensionLevel;
+        return `<button type="button" class="asc-chip ${active ? 'is-active' : ''}" data-asc="${cfg.level}" ${
+          locked ? 'disabled' : ''
+        } style="--asc-color:${cfg.color};">${locked ? '🔒 ' : cfg.level > 0 ? '🌑 ' : ''}${cfg.level}</button>`;
+      }).join('');
+      const shardBonusPct = Math.round((curCfg.shardMult - 1) * 100);
+      wrap.innerHTML = `
+        <div class="asc-picker-head">
+          <span style="font-size:12px; font-weight:900; color:#e6c67c;">🌑 星蚀难度阶梯：</span>
+          <div class="asc-chip-row">${btns}</div>
+        </div>
+        <div class="asc-picker-desc" style="color:${curCfg.color};">
+          <b>${curCfg.name}</b>：${curCfg.shortDesc}${shardBonusPct > 0 ? ` · <span style="color:#ffe066;">魂晶 +${shardBonusPct}%</span>` : ''}
+          ${maxAsc === 0 ? '<span style="color:#98a6b0;">（首通第 9 层后解锁星蚀 I~V）</span>' : ''}
+        </div>
+      `;
+      wrap.querySelectorAll<HTMLButtonElement>('[data-asc]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const lv = Number(b.dataset.asc);
+          if (lv <= maxAsc) {
+            this.selectedAscensionLevel = lv;
+            renderAscSelector();
+          }
+        });
+      });
+    };
+
     panel.innerHTML = `
       <div class="panel-title" style="color:#f4c67a;">${titleText}</div>
       ${
@@ -988,12 +1033,14 @@ export class UIManager {
              </div>`
           : ''
       }
+      <div class="asc-picker-wrap" id="asc-picker-wrap"></div>
       <div class="vow-cards-grid" id="vow-cards-grid"></div>
       <div class="vow-picker-footer">
         <span style="font-size:11px; color:#98a6b0;">点击任意誓约立即出征（每日挑战仍固定同题派发）</span>
         <button class="icon-btn" id="btn-vow-cancel" style="padding:8px 16px;">取消返回</button>
       </div>
     `;
+    renderAscSelector();
 
     const close = () => {
       this.modalContainer.innerHTML = '';
@@ -1027,10 +1074,11 @@ export class UIManager {
             previewSeed,
             vowId as VowId,
             startStage,
-            options?.observatorySpared
+            options?.observatorySpared,
+            this.selectedAscensionLevel
           );
         } else {
-          this.engine.startNewGame(undefined, undefined, previewSeed, false, vowId as VowId);
+          this.engine.startNewGame(undefined, undefined, previewSeed, false, vowId as VowId, this.selectedAscensionLevel);
         }
       });
       grid.appendChild(card);
@@ -1268,12 +1316,27 @@ export class UIManager {
     `;
 
     const grid = panel.querySelector('#hero-grid')!;
+    const meta = this.engine.getMetaSave();
     for (const hero of HERO_CONFIGS) {
+      const hid = hero.id as 'knight' | 'ranger' | 'mage';
+      const bestAct = meta.heroBestAct?.[hid] ?? 0;
+      const wins = meta.heroVictories?.[hid] ?? 0;
+      const bestAsc = meta.heroMaxAscension?.[hid] ?? 0;
+      const badgeParts: string[] = [];
+      if (bestAct >= 1) badgeParts.push(`<span class="hero-ms-badge is-act">M${bestAct}</span>`);
+      if (wins > 0) badgeParts.push(`<span class="hero-ms-badge is-win">👑×${wins}</span>`);
+      if (bestAsc > 0) badgeParts.push(`<span class="hero-ms-badge is-asc">🌑${bestAsc}</span>`);
+      const badgeRow =
+        badgeParts.length > 0
+          ? `<div class="hero-ms-row">${badgeParts.join('')}</div>`
+          : `<div class="hero-ms-row"><span class="hero-ms-badge is-none">尚未破幕</span></div>`;
+
       const card = document.createElement('div');
       card.className = `hero-card ${hero.id === curHeroId ? 'selected' : ''}`;
       card.innerHTML = `
         <div class="hero-preview-box"></div>
         <div class="hero-name">${hero.name}</div>
+        ${badgeRow}
         <div class="hero-weapon-tag">弹幕流派：${hero.shotStyleName}</div>
         <div class="hero-skill-tag">⚡ 主动技「${hero.skillName}」· 冷却 ${hero.skillCooldown}s（Shift / 右键）</div>
         <div class="hero-desc">${hero.description}</div>
@@ -1626,13 +1689,29 @@ export class UIManager {
         `;
       };
 
+      const hasConqueror = (meta.unlocks ?? []).includes('ascension_conqueror') || (meta.maxAscensionCleared ?? 0) >= 5;
+      const heroMilestonesHtml = HERO_CONFIGS.map((h) => {
+        const hid = h.id as 'knight' | 'ranger' | 'mage';
+        const act = meta.heroBestAct?.[hid] ?? 0;
+        const wins = meta.heroVictories?.[hid] ?? 0;
+        const asc = meta.heroMaxAscension?.[hid] ?? 0;
+        return `<div class="hero-archive-pill"><b>${h.name.split('·')[0].trim()}</b><span>${
+          act > 0 ? `第${act}幕` : '未破幕'
+        } · 👑${wins} · 🌑${asc}</span></div>`;
+      }).join('');
       body.innerHTML = `
         <div class="summary-grid">
           <div class="summary-item"><span>最高到达层数</span><span class="summary-value">第 ${meta.bestStage} 层</span></div>
           <div class="summary-item"><span>最佳存活时间</span><span class="summary-value">${this.formatTime(meta.bestTimeSeconds)}</span></div>
           <div class="summary-item"><span>累计击杀魔物</span><span class="summary-value">${meta.totalKills}</span></div>
-          <div class="summary-item"><span>通关 / 魂晶</span><span class="summary-value">🏆${meta.victories} · 💎${meta.shards}</span></div>
+          <div class="summary-item"><span>通关 / 魂晶 / 星蚀</span><span class="summary-value">🏆${meta.victories} · 💎${meta.shards} · 🌑${meta.maxAscensionCleared ?? 0}/5</span></div>
         </div>
+        ${
+          hasConqueror
+            ? '<div style="margin-top:8px; padding:6px 10px; border:1.5px solid #ff4769; background:rgba(255,71,105,0.12); color:#ffb3be; font-size:12px; font-weight:900; text-align:center;">🌑 终极徽章已点亮 · 星蚀征服者（通关星蚀 V）</div>'
+            : ''
+        }
+        <div class="hero-archive-row">${heroMilestonesHtml}</div>
         <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
           ${renderSlotCard('normal', '普通冒险存档', '#06d6a0', '继续冒险', slots.normal)}
           ${renderSlotCard('daily', '今日挑战存档', '#c4a1ff', '继续每日', slots.daily)}
@@ -2791,6 +2870,9 @@ export class UIManager {
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button class="icon-btn btn-gold" id="btn-export-save">📤 导出存档</button>
               <button class="icon-btn btn-verdant" id="btn-import-save">📥 导入存档</button>
+              <button class="icon-btn" id="btn-reset-relic-unlocks" style="border-color:#9e6b3b; color:#ffd19c;">
+                ${this.confirmResetRelicsPending ? '⚠ 确认仅重置遗物解锁' : '↺ 重置遗物解锁（留魂晶）'}
+              </button>
             </div>
           </div>
         </div>
@@ -2811,7 +2893,7 @@ export class UIManager {
         ${tabBtn('audio', '🔊 音频与存档')}
       </div>
       <div class="settings-body">${bodyHtml}</div>
-      <div style="text-align:center; font-size:10px; color:#7c8799; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v1.3 (20261227)</div>
+      <div style="text-align:center; font-size:10px; color:#7c8799; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v1.3.1 (20261227)</div>
     `;
 
     panel.querySelector('#btn-settings-close')!.addEventListener('click', () => this.closeSettingsModal());
@@ -2904,6 +2986,18 @@ export class UIManager {
       if (res.ok) {
         this.engine.reloadSettingsAndMeta();
         this.applyVisualSettings(this.engine.getSettings());
+        this.renderSettingsModal();
+      }
+    });
+
+    panel.querySelector('#btn-reset-relic-unlocks')?.addEventListener('click', () => {
+      if (!this.confirmResetRelicsPending) {
+        this.confirmResetRelicsPending = true;
+        this.renderSettingsModal();
+      } else {
+        this.confirmResetRelicsPending = false;
+        this.engine.resetRelicUnlocksOnly();
+        this.showToast('↺ 已重置 Tier 1~3 遗物解锁（魂晶与星蚀进度完整保留）');
         this.renderSettingsModal();
       }
     });
