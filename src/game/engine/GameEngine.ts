@@ -396,6 +396,65 @@ export class GameEngine {
   private shopRecycleCount = 0;
   private catDenFishStage = 0;
   private lastWorkshopResult?: { text: string; tone: 'win' | 'warn' | 'fail' | 'info' };
+  // V1.3 灶火护符清房计数、断印金铃跨房冷却、Boss 1s 窗口 DPS 阻尼与上锁宝箱提示节流
+  private hearthRoomCounter = 0;
+  private catBellRoomCooldown = 0;
+  private bossWindowDmg = 0;
+  private bossWindowTimer = 0;
+  private lockedChestHintTimer = 0;
+  // V1.3 P1 誓约三阶与专属机制状态
+  private vowTier: 1 | 2 | 3 = 1;
+  private emberHeatStacks = 0;
+  private emberTempShield = 0;
+  private stormLeapTimer = 0;
+  private stormStandTimer = 0;
+  private stormLeashSanTimer = 0;
+  private stormCdRefundUsed = false;
+  private stormTrailTimer = 0;
+  private stormTrailTickTimer = 0;
+  private obsFreeRerolls = 0;
+  private obsOverclockStacks = 0;
+  private shopBlackMarketStage = 0;
+  private sanityDrainAccum = 0;
+
+  /** V1.3 烬火之誓：叠加余温，满 10 层触发烬火殉爆（II 阶附带清弹幕） */
+  private addEmberHeat(amount: number, cx: number, cy: number): void {
+    if (this.activeVowId !== 'ember' || amount <= 0) return;
+    this.emberHeatStacks += amount;
+    if (this.emberHeatStacks >= 10) {
+      this.emberHeatStacks = 0;
+      const blastR = this.vowTier >= 2 ? 120 : 95;
+      const blastDmg = Math.max(18, Math.round(28 * this.getDamageMultiplier()));
+      this.novas.push({
+        x: cx,
+        y: cy,
+        maxRadius: blastR,
+        timer: 0.34,
+        maxTimer: 0.34,
+        color: '#ff7a45'
+      });
+      this.spawnParticles(cx, cy, '#ff9f43', 14, 150);
+      this.spawnFloatingText(cx, cy - 30, '🔥 烬火殉爆!', '#ff8a5b', 1.15);
+      for (const e of [...this.enemies]) {
+        if (e.hp > 0 && Math.hypot(e.x - cx, e.y - cy) <= blastR + e.radius) {
+          this.damageEnemy(e, blastDmg, cx, cy, 120);
+        }
+      }
+      if (this.vowTier >= 2) {
+        this.enemyProjectiles = this.enemyProjectiles.filter((ep) => Math.hypot(ep.x - cx, ep.y - cy) > blastR);
+      }
+    }
+  }
+
+  /** V1.3 荒雷之誓 II 阶：雷跃命中或格挡时返还 35% 技能冷却（每次放技限触发 1 次） */
+  private tryStormCdRefund(): void {
+    if (this.activeVowId !== 'storm' || this.vowTier < 2 || this.stormCdRefundUsed || this.heroSkillCd <= 0.2) return;
+    this.stormCdRefundUsed = true;
+    const refund = this.heroSkillCd * 0.35;
+    this.heroSkillCd = Math.max(0.2, this.heroSkillCd - refund);
+    this.player.skillCooldown = this.heroSkillCd;
+    this.spawnFloatingText(this.player.x, this.player.y - 52, '⚡ 冷却返还 -35%', '#63d2ff', 1.0);
+  }
 
   /** [PLACEHOLDER · 待试玩] 猫扑技能冷却（秒），假设：每间房可用 1 次左右 */
   private static readonly CAT_SKILL_COOLDOWN = 6;
@@ -640,17 +699,23 @@ export class GameEngine {
     if (cfg.category === 'tech') {
       return TEST_UNLOCK_ALL_TECH || (this.metaSave.techLevels?.[id] ?? 0) > 0;
     }
+    if (id === 'echo_bell') {
+      return this.hasUnlock('first_victory') || this.hasUnlock('act2_clear');
+    }
     const need = cfg.unlockId;
     return !need || this.hasUnlock(need);
   }
 
   private getTechMetaMults() {
+    // V1.3 观测之誓 II 阶：精英/Boss 掉落的本幕超频部件每层提供 +12% 禁械强度
+    const overclock =
+      this.activeVowId === 'observatory' && this.vowTier >= 2 ? 1 + this.obsOverclockStacks * 0.12 : 1;
     return {
-      pylon: this.getTechMetaStrengthMult('tesla_pylon'),
-      rail: this.getTechMetaStrengthMult('rail_capacitor'),
-      gravity: this.getTechMetaStrengthMult('gravity_well'),
-      emp: this.getTechMetaStrengthMult('emp_pulse'),
-      drone: this.getTechMetaStrengthMult('drone_turret')
+      pylon: this.getTechMetaStrengthMult('tesla_pylon') * overclock,
+      rail: this.getTechMetaStrengthMult('rail_capacitor') * overclock,
+      gravity: this.getTechMetaStrengthMult('gravity_well') * overclock,
+      emp: this.getTechMetaStrengthMult('emp_pulse') * overclock,
+      drone: this.getTechMetaStrengthMult('drone_turret') * overclock
     };
   }
 
@@ -823,6 +888,16 @@ export class GameEngine {
     this.heroSkillCd = Math.max(0.8, hero.skillCooldown * cdMult);
     this.player.skillCooldown = this.heroSkillCd;
     this.vibrate(18);
+    // V1.3 荒雷之誓：释放主动技能后进入 2.5s「雷跃」；III 阶额外留下 3s 高压雷弧路径
+    if (this.activeVowId === 'storm') {
+      this.stormLeapTimer = 2.5;
+      this.stormCdRefundUsed = false;
+      this.spawnFloatingText(this.player.x, this.player.y - 54, '⚡ 雷跃!', '#63d2ff', 1.1);
+      if (this.vowTier >= 3) {
+        this.stormTrailTimer = 3.0;
+        this.stormTrailTickTimer = 0.15;
+      }
+    }
 
     // 超频冷却芯代价：放技能消耗少量过热生命（最低保留 1 HP，绝不致死）
     if (overclockLv > 0 && this.player.hp > 1) {
@@ -985,7 +1060,12 @@ export class GameEngine {
   }
 
   private getShopPrice(base: number): number {
-    return this.isShopDiscountActive() ? Math.round(base * 0.7) : base;
+    let p = this.isShopDiscountActive() ? Math.round(base * 0.7) : base;
+    // V1.3 无誓之誓 I 阶：余烬坊商品（不含回收）享 85 折
+    if (this.activeVowId === 'none') {
+      p = Math.max(1, Math.round(p * 0.85));
+    }
+    return p;
   }
 
   private resetWave2State(): void {
@@ -1134,24 +1214,43 @@ export class GameEngine {
     }
   }
 
-  /** R11 第一/二幕间「坚守领赏 / 温和代价重立誓约」 */
+  /** R11/V1.3 第一/二幕间「坚守升阶（I→II→III阶） / 温和代价重立誓约」 */
   public reforgeVowAtActClear(newVowId: VowId): void {
     if ((this.phase !== 'act1_clear' && this.phase !== 'act2_clear') || !(newVowId in VOW_CONFIGS)) return;
     if (this.actVowReforgedStage === this.stage.stageNumber) return;
     this.actVowReforgedStage = this.stage.stageNumber;
     const targetCfg = VOW_CONFIGS[newVowId];
     if (newVowId === this.activeVowId) {
-      this.player.gold = (this.player.gold ?? 0) + 10;
-      this.sound.playGem();
-      this.callbacks.onChestOpened(`坚守【${targetCfg.name}】，获得 🕯 +10 余烬`);
+      const nextTier = Math.min(3, this.vowTier + 1) as 1 | 2 | 3;
+      this.vowTier = nextTier;
+      const tierLabel = nextTier === 2 ? 'II 阶' : 'III 阶';
+      const tierDesc = nextTier === 2 ? targetCfg.tier2Desc : targetCfg.tier3Desc;
+      this.sound.playLevelUp();
+      this.callbacks.onChestOpened(
+        `✨ 坚守【${targetCfg.name}】晋升至 ${tierLabel}！${tierDesc ? `新法则：${tierDesc}` : ''}`
+      );
     } else {
       const hpCost = Math.max(1, Math.round(this.player.hp * 0.1));
       const actualLoss = Math.min(Math.max(0, this.player.hp - 1), hpCost);
       this.player.hp = Math.max(1, this.player.hp - actualLoss);
       this.shiftAlignmentAndNotify(8);
       this.activeVowId = newVowId;
+      this.vowTier = 1;
+      // 切换誓约时重置前一个誓约的临时战斗层数
+      this.emberHeatStacks = 0;
+      this.emberTempShield = 0;
+      this.stormLeapTimer = 0;
+      this.stormStandTimer = 0;
+      this.stormLeashSanTimer = 0;
+      this.stormCdRefundUsed = false;
+      this.stormTrailTimer = 0;
+      this.stormTrailTickTimer = 0;
+      this.obsOverclockStacks = 0;
+      if (newVowId === 'observatory' && (this.player.upgrades.drone_turret ?? 0) === 0) {
+        this.player.upgrades.drone_turret = 1;
+      }
       this.sound.playChest();
-      this.callbacks.onChestOpened(`改立【${targetCfg.name}】（生命 -${actualLoss} / 归位 +8%）`);
+      this.callbacks.onChestOpened(`改立【${targetCfg.name} I 阶】（生命 -${actualLoss} / 归位 +8%）`);
     }
     this.saveCurrentRun();
     this.emitHud();
@@ -1162,7 +1261,8 @@ export class GameEngine {
     const tags: Array<{ label: string; color: string; kind: 'vow' | 'arch' | 'synergy' | 'ban' | 'obs' }> = [];
     const vowCfg = VOW_CONFIGS[this.activeVowId];
     if (vowCfg) {
-      tags.push({ label: `${vowCfg.icon} ${vowCfg.name}`, color: vowCfg.color, kind: 'vow' });
+      const tierRoman = this.vowTier === 3 ? 'III' : this.vowTier === 2 ? 'II' : 'I';
+      tags.push({ label: `${vowCfg.icon} ${vowCfg.name} ${tierRoman}阶`, color: vowCfg.color, kind: 'vow' });
     }
     const archTotals = new Map<ItemArchetype, number>();
     for (const id of UPGRADE_ITEM_IDS) {
@@ -1340,7 +1440,7 @@ export class GameEngine {
 
   private getSanityTier(val = this.getSanityValue()): SanityTier {
     if (val >= 70) return 'lucid';
-    if (val >= 40) return 'uneasy';
+    if (val >= 35) return 'uneasy';
     if (val >= 1) return 'frayed';
     return 'shattered';
   }
@@ -1353,17 +1453,29 @@ export class GameEngine {
       }
       return 0;
     }
+    // V1.3 支持小数心智侵蚀（如 -0.6 / -1.2 / -1.3），通过小数累计池防四舍五入失真
+    let intDelta = 0;
+    if (delta < 0 && !Number.isInteger(delta)) {
+      this.sanityDrainAccum += -delta;
+      const whole = Math.floor(this.sanityDrainAccum);
+      if (whole <= 0) return 0;
+      this.sanityDrainAccum -= whole;
+      intDelta = -whole;
+    } else {
+      intDelta = Math.round(delta);
+      if (delta > 0) this.sanityDrainAccum = 0;
+    }
     const prev = this.getSanityValue();
     const prevTier = this.getSanityTier(prev);
-    const next = Math.max(0, Math.min(100, prev + Math.round(delta)));
+    const next = Math.max(0, Math.min(100, prev + intDelta));
     this.player.sanity = next;
     if (next > 0) this.shatteredPulseTimer = 0;
     const nextTier = this.getSanityTier(next);
     if (!opts?.quiet && nextTier !== prevTier) {
       if (nextTier === 'uneasy' && prevTier === 'lucid') {
-        this.triggerAlert('👁 心智恍惚：暴击 +8% / 异质伤 +10%，但敌弹加速！');
+        this.triggerAlert('👁 心智动摇：全伤害 +12%，但敌方弹速 +10%！');
       } else if (nextTier === 'frayed' && (prevTier === 'lucid' || prevTier === 'uneasy')) {
-        this.triggerAlert('⚠ 心智狂乱：承伤 +20% / 治疗 -25%！按 C 喂猫吃鱼干净化');
+        this.triggerAlert('⚠ 心智溃散：全伤害 +25% / 承伤 +25%！按 C 喂猫吃鱼干净化');
       } else if (nextTier === 'shattered') {
         this.triggerAlert('☠ 心智蚀心：低语持续侵蚀生命！快喂小猫吃炙星鱼干');
       }
@@ -1458,6 +1570,11 @@ export class GameEngine {
     if (bpRng.next() < 0.5) {
       this.grantTechBlueprint(1, '镇压禁封星碑');
     }
+    // V1.3 观测之誓：每次镇压星碑获得 1 次免费遗物重随
+    if (this.activeVowId === 'observatory') {
+      this.obsFreeRerolls += 1;
+      this.spawnFloatingText(this.player.x, this.player.y - 52, '⚙ 免费遗物重随 +1', '#7cf6ff', 1.1);
+    }
     this.emitHud();
   }
 
@@ -1520,7 +1637,7 @@ export class GameEngine {
       this.player.hp = Math.min(this.player.hp, this.player.maxHp);
       this.spawnFloatingText(this.player.x, this.player.y - 32, '上限-15 | 受伤爆发', '#ff9e2c', 1.1);
     } else if (itemId === 'glass_cannon') {
-      this.player.maxHp = Math.max(25, Math.round(this.player.maxHp * 0.72));
+      this.player.maxHp = Math.max(25, Math.round(this.player.maxHp * 0.8));
       this.player.hp = Math.min(this.player.hp, this.player.maxHp);
       this.spawnFloatingText(this.player.x, this.player.y - 32, '琉璃重炮！极脆极强', '#ff4769', 1.2);
     } else if (itemId === 'blood_pact') {
@@ -1858,6 +1975,29 @@ export class GameEngine {
     this.shopRecycleCount = Number.isFinite(rawRecycleCount) && rawRecycleCount > 0 ? Math.floor(rawRecycleCount) : 0;
     const rawCatDenFishStage = Number(flags.catDenFishStage);
     this.catDenFishStage = Number.isFinite(rawCatDenFishStage) && rawCatDenFishStage > 0 ? Math.floor(rawCatDenFishStage) : 0;
+    const rawHearthCounter = Number(flags.hearthRoomCounter);
+    this.hearthRoomCounter = Number.isFinite(rawHearthCounter) && rawHearthCounter > 0 ? Math.floor(rawHearthCounter) : 0;
+    const rawCatBellCd = Number(flags.catBellRoomCooldown);
+    this.catBellRoomCooldown = Number.isFinite(rawCatBellCd) && rawCatBellCd > 0 ? Math.floor(rawCatBellCd) : 0;
+    const rawVowTier = Number(flags.vowTier);
+    this.vowTier = rawVowTier === 2 || rawVowTier === 3 ? rawVowTier : 1;
+    const rawObsRerolls = Number(flags.obsFreeRerolls);
+    this.obsFreeRerolls = Number.isFinite(rawObsRerolls) && rawObsRerolls > 0 ? Math.floor(rawObsRerolls) : 0;
+    const rawBmStage = Number(flags.shopBlackMarketStage);
+    this.shopBlackMarketStage = Number.isFinite(rawBmStage) && rawBmStage > 0 ? Math.floor(rawBmStage) : 0;
+    this.emberHeatStacks = 0;
+    this.emberTempShield = 0;
+    this.stormLeapTimer = 0;
+    this.stormStandTimer = 0;
+    this.stormLeashSanTimer = 0;
+    this.stormCdRefundUsed = false;
+    this.stormTrailTimer = 0;
+    this.stormTrailTickTimer = 0;
+    this.obsOverclockStacks = 0;
+    this.sanityDrainAccum = 0;
+    this.bossWindowDmg = 0;
+    this.bossWindowTimer = 0;
+    this.lockedChestHintTimer = 0;
     this.shatteredPulseTimer = 0;
     this.sanityWhisperTimer = 10;
     this.resetWave2State();
@@ -1994,6 +2134,8 @@ export class GameEngine {
     this.moonSealUsed = Boolean(saved.moonSealUsed);
     this.echoBellTimer = Number.isFinite(saved.echoBellTimer) ? Math.max(0, saved.echoBellTimer!) : 0;
     this.bossPhaseMap.clear();
+    this.bossWindowDmg = 0;
+    this.bossWindowTimer = 0;
     this.victoryAfterLevelUps = false;
     this.act1ClearAfterLevelUps = false;
     this.act2ClearAfterLevelUps = false;
@@ -2141,7 +2283,12 @@ export class GameEngine {
         shopCatnipStage: this.shopCatnipStage,
         shopRecycleStage: this.shopRecycleStage,
         shopRecycleCount: this.shopRecycleCount,
-        catDenFishStage: this.catDenFishStage
+        catDenFishStage: this.catDenFishStage,
+        hearthRoomCounter: this.hearthRoomCounter,
+        catBellRoomCooldown: this.catBellRoomCooldown,
+        vowTier: this.vowTier,
+        obsFreeRerolls: this.obsFreeRerolls,
+        shopBlackMarketStage: this.shopBlackMarketStage
       },
       enemies: this.enemies.slice(0, 120).map((e) => ({
         configId: e.configId,
@@ -2336,12 +2483,26 @@ export class GameEngine {
     return (this.activeVowId === 'storm' ? 0.88 : 1) * itemCdMult;
   }
 
-  private applyVowHeal(baseAmount: number): number {
+  private applyVowHeal(baseAmount: number, source: 'default' | 'meat' | 'cat_den' = 'default'): number {
     if (baseAmount <= 0) return 0;
-    const vowMult = this.activeVowId === 'ember' ? 0.8 : 1;
-    const sanTier = this.getSanityTier();
-    const sanMult = sanTier === 'frayed' || sanTier === 'shattered' ? 0.75 : 1;
-    return Math.max(1, Math.round(baseAmount * vowMult * sanMult));
+    // V1.3 烬火之誓戒律：仅地图烤肉与猫窝回血减半（-50%），神龛/热汤/精英汲血全额保留
+    const vowMult = this.activeVowId === 'ember' && (source === 'meat' || source === 'cat_den') ? 0.5 : 1;
+    return Math.max(1, Math.round(baseAmount * vowMult));
+  }
+
+  /** V1.3 营地「圣物契约墙」：消耗魂晶提前买断未解锁的 Tier 1~3 遗物 */
+  public buyRelicUnlock(id: UpgradeItemId): boolean {
+    const cfg = UPGRADE_ITEM_CONFIGS[id];
+    if (!cfg || !cfg.unlockId || !cfg.unlockShardCost || cfg.unlockShardCost <= 0) return false;
+    if (this.hasUnlock(cfg.unlockId)) return false;
+    if (this.metaSave.shards < cfg.unlockShardCost) return false;
+    this.metaSave.shards -= cfg.unlockShardCost;
+    if (!this.metaSave.unlocks) this.metaSave.unlocks = [];
+    this.metaSave.unlocks.push(cfg.unlockId);
+    saveMetaData(this.metaSave);
+    this.sound.playLevelUp();
+    this.emitHud();
+    return true;
   }
 
   public upgradeTechMeta(id: UpgradeItemId): boolean {
@@ -2437,6 +2598,7 @@ export class GameEngine {
   }
 
   public getLevelUpRerollCost(): number {
+    if (this.obsFreeRerolls > 0) return 0;
     return 12 + this.levelRerollCount * 6;
   }
 
@@ -2448,7 +2610,11 @@ export class GameEngine {
     const cost = this.getLevelUpRerollCost();
     const gold = this.player.gold ?? 0;
     if (this.phase !== 'levelup' || gold < cost) return false;
-    this.player.gold = gold - cost;
+    if (this.obsFreeRerolls > 0) {
+      this.obsFreeRerolls -= 1;
+    } else {
+      this.player.gold = gold - cost;
+    }
     this.levelRerollCount += 1;
     this.sound.playUiClick();
     const fresh = this.generateUpgradeOptions();
@@ -2608,7 +2774,9 @@ export class GameEngine {
 
     const bonusHp = (this.metaSave.talents.meta_hp ?? 0) * 15;
     const bonusCatMagnet = (this.metaSave.talents.meta_cat ?? 0) * 15;
-    const vowStartGold = this.activeVowId === 'none' ? 15 : 0;
+    // V1.3 无誓之誓：开局 +25 余烬与 +1 把星铜钥匙
+    const vowStartGold = this.activeVowId === 'none' ? 25 : 0;
+    const vowStartKeys = this.activeVowId === 'none' ? 2 : 1;
 
     this.player = {
       heroId: hero.id,
@@ -2636,7 +2804,7 @@ export class GameEngine {
       kills: 0,
       totalDamageDealt: 0,
       gold: (isAct3Start ? 60 : isRiftStart ? 30 : 0) + vowStartGold,
-      keys: 1,
+      keys: vowStartKeys,
       driedFish: 1,
       sanity: 100,
       calmTimer: 0,
@@ -2645,6 +2813,10 @@ export class GameEngine {
       skillCooldown: 0,
       catSkillCooldown: 0
     };
+    // V1.3 观测之誓：开局自带 1 台 Lv.1「临时原型观测机」（解决 0 蓝图尴尬）
+    if (this.activeVowId === 'observatory' && (this.player.upgrades.drone_turret ?? 0) === 0) {
+      this.player.upgrades.drone_turret = 1;
+    }
     this.enemyProjectiles = [];
     this.hazards = [];
     this.orbitBlades = { angle: 0, cooldowns: [] };
@@ -2708,9 +2880,30 @@ export class GameEngine {
     this.shopRecycleStage = 0;
     this.shopRecycleCount = 0;
     this.catDenFishStage = 0;
+    this.hearthRoomCounter = 0;
+    this.catBellRoomCooldown = 0;
+    this.bossWindowDmg = 0;
+    this.bossWindowTimer = 0;
+    this.lockedChestHintTimer = 0;
+    // V1.3 P1 誓约三阶与专属状态重置
+    this.vowTier = startStage >= 7 ? 3 : startStage >= 4 ? 2 : 1;
+    this.emberHeatStacks = 0;
+    this.emberTempShield = 0;
+    this.stormLeapTimer = 0;
+    this.stormStandTimer = 0;
+    this.stormLeashSanTimer = 0;
+    this.stormCdRefundUsed = false;
+    this.stormTrailTimer = 0;
+    this.stormTrailTickTimer = 0;
+    this.obsFreeRerolls = 0;
+    this.obsOverclockStacks = 0;
+    this.shopBlackMarketStage = 0;
+    this.sanityDrainAccum = 0;
     this.stageMemoryTimer = 0;
     this.stageMemoryKind = null;
     this.bossPhaseMap.clear();
+    this.bossWindowDmg = 0;
+    this.bossWindowTimer = 0;
     this.stageModifier = null;
     this.victoryAfterLevelUps = false;
     this.act1ClearAfterLevelUps = false;
@@ -3074,20 +3267,27 @@ export class GameEngine {
   private getDamageMultiplier(): number {
     const u = this.player.upgrades;
     const metaBonus = (this.metaSave.talents.meta_might ?? 0) * 0.08;
-    const vowBonus = this.activeVowId === 'ember' ? 0.18 : 0;
+    // V1.3 烬火之誓：每损失 10% 生命全伤 +4%；无誓之誓 II 阶：每持有 30 余烬 +6%（上限 +30%）
+    const missingHpPct = Math.max(0, (this.player.maxHp - this.player.hp) / Math.max(1, this.player.maxHp));
+    const emberVowBonus = this.activeVowId === 'ember' ? Math.floor(missingHpPct * 10) * 0.04 : 0;
+    const noneVowBonus =
+      this.activeVowId === 'none' && this.vowTier >= 2
+        ? Math.min(0.3, Math.floor((this.player.gold ?? 0) / 30) * 0.06)
+        : 0;
+    const vowBonus = emberVowBonus + noneVowBonus;
     const wepLv = this.getHeroWeaponLevel(this.player.heroId);
     const wepDmgBonus =
       wepLv * (this.player.heroId === 'ranger' ? 0.035 : this.player.heroId === 'mage' ? 0.045 : 0.05);
     const forgeBonus = this.player.forgeDamageBonus ?? 0;
-    // V1.2 心智恍惚风险回报：持有诅咒或禁械遗物时异质伤害 +10%
-    const uneasyEldritchBonus =
-      this.getSanityTier() === 'uneasy' && (this.getCurseCount() > 0 || TechSystem.hasAnyTechRelic(u)) ? 0.1 : 0;
+    // V1.3 心智三段双轨增伤：动摇 (35~69%) 全伤 +12%，溃散 (<35%) 全伤 +25%
+    const sanTier = this.getSanityTier();
+    const sanDmgBonus = sanTier === 'frayed' || sanTier === 'shattered' ? 0.25 : sanTier === 'uneasy' ? 0.12 : 0;
     const bonus =
       metaBonus +
       vowBonus +
       wepDmgBonus +
       forgeBonus +
-      uneasyEldritchBonus +
+      sanDmgBonus +
       (u.might ?? 0) * 0.14 +
       (u.cinder_mantle ?? 0) * 0.1 +
       (u.pyre_flask ?? 0) * 0.14 +
@@ -3115,6 +3315,10 @@ export class GameEngine {
     mult *= Math.pow(0.75, u.blood_pact ?? 0);
     if ((this.player.hurtRageTimer ?? 0) > 0) {
       mult *= 0.68;
+    }
+    // V1.3 烬火之誓 III 阶「燃魂」：生命 <= 45% 时射速 +25%
+    if (this.activeVowId === 'ember' && this.vowTier >= 3 && this.player.hp / Math.max(1, this.player.maxHp) <= 0.45) {
+      mult *= 0.8;
     }
     mult *= Math.pow(1.1, u.multishot ?? 0);
     mult *= Math.pow(1.05, u.chain_bolt ?? 0);
@@ -3169,10 +3373,11 @@ export class GameEngine {
     const hero = this.getHeroConfig();
     const u = this.player.upgrades;
     const synergyBonus = (this.hasSynergy('phantom_eye') ? 0.1 : 0) + (this.hasSynergy('eye_of_storm') ? 0.12 : 0);
-    const vowCrit = this.activeVowId === 'observatory' ? 0.08 : 0;
+    const vowCrit = this.activeVowId === 'observatory' ? 0.05 : 0;
     const passiveCrit = this.player.heroId === 'ranger' && this.rangerGaleTimer > 0 ? 0.12 : 0;
     const wepCrit = this.player.heroId === 'ranger' && this.getHeroWeaponLevel('ranger') >= 2 ? 0.05 : 0;
-    const uneasyCrit = this.getSanityTier() === 'uneasy' ? 0.08 : 0;
+    // V1.3 心智清醒 (>=70%) 暴击率 +5%
+    const lucidCrit = this.getSanityTier() === 'lucid' ? 0.05 : 0;
     return Math.min(
       0.85,
       hero.critChance +
@@ -3184,14 +3389,16 @@ export class GameEngine {
         vowCrit +
         passiveCrit +
         wepCrit +
-        uneasyCrit
+        lucidCrit
     );
   }
 
   private getMoveSpeed(): number {
     const u = this.player.upgrades;
     const metaSpeed = 1 + (this.metaSave.talents.meta_speed ?? 0) * 0.05;
-    const vowSpeed = (this.activeVowId === 'storm' ? 1.1 : 1) * (this.hasSynergy('eye_of_storm') ? 1.1 : 1);
+    // V1.3 荒雷之誓「雷跃」期间移速 +20%
+    const vowSpeed =
+      (this.activeVowId === 'storm' && this.stormLeapTimer > 0 ? 1.2 : 1) * (this.hasSynergy('eye_of_storm') ? 1.1 : 1);
     const passiveSpeed = this.player.heroId === 'ranger' && this.rangerGaleTimer > 0 ? 1.08 : 1;
     const mult =
       1 +
@@ -3580,8 +3787,15 @@ export class GameEngine {
     this.updatePickups(dt);
     this.updateEffects(dt);
     const tu = this.player.upgrades;
+    // V1.3 观测之誓：心智 <50% 时禁械频率 -30%，II 阶频率 +25%，III 阶命中附带减速
+    let techDtMult = 1;
+    if (this.activeVowId === 'observatory') {
+      if (this.getSanityValue() < 50) techDtMult *= 0.7;
+      if (this.vowTier >= 2) techDtMult *= 1.25;
+    }
+    const obsSlowOnHit = this.activeVowId === 'observatory' && this.vowTier >= 3;
     this.techSystem.update(
-      dt,
+      dt * techDtMult,
       performance.now() / 1000,
       this.phase === 'playing',
       this.isPlayerFiringNow,
@@ -3599,12 +3813,22 @@ export class GameEngine {
       this.enemyProjectiles,
       (e, dmg, stun) => {
         this.damageEnemy(e, dmg, this.player.x, this.player.y, 40);
+        if (obsSlowOnHit && e.hp > 0 && !e.isBoss) {
+          e.vx *= 0.65;
+          e.vy *= 0.65;
+        }
         if (stun && e.hp > 0 && !e.isBoss) {
           e.aiState = 'recover';
           e.aiTimer = Math.max(e.aiTimer ?? 0, 0.35);
         }
       },
-      (e, dmg) => this.damageEnemy(e, dmg, this.player.x, this.player.y, 30),
+      (e, dmg) => {
+        this.damageEnemy(e, dmg, this.player.x, this.player.y, 30);
+        if (obsSlowOnHit && e.hp > 0 && !e.isBoss) {
+          e.vx *= 0.65;
+          e.vy *= 0.65;
+        }
+      },
       this.getTechMetaMults()
     );
     // V5.0 克苏鲁降临系统：禁封星碑驻留镇压 & 高降临度「古神凝视」裂隙扫射眼
@@ -3752,6 +3976,57 @@ export class GameEngine {
     }
     if (this.player.hitFlashTimer > 0) {
       this.player.hitFlashTimer = Math.max(0, this.player.hitFlashTimer - dt);
+    }
+    if (this.bossWindowTimer > 0) {
+      this.bossWindowTimer = Math.max(0, this.bossWindowTimer - dt);
+      if (this.bossWindowTimer <= 0) {
+        this.bossWindowDmg = 0;
+      }
+    }
+    if (this.lockedChestHintTimer > 0) {
+      this.lockedChestHintTimer = Math.max(0, this.lockedChestHintTimer - dt);
+    }
+    // V1.3 荒雷之誓：雷跃倒计时、站立 >1.2s 雷噬戒律、III 阶高压雷弧路径电击
+    if (this.stormLeapTimer > 0) {
+      this.stormLeapTimer = Math.max(0, this.stormLeapTimer - dt);
+    }
+    if (this.activeVowId === 'storm' && this.phase === 'playing') {
+      const curRoom = this.getCurrentRoom();
+      const inActiveCombat =
+        !curRoom.cleared && (curRoom.type === 'combat' || curRoom.type === 'boss' || curRoom.type === 'cursed');
+      const isStanding = Math.hypot(this.player.vx, this.player.vy) < 10;
+      if (inActiveCombat && isStanding) {
+        this.stormStandTimer += dt;
+        if (this.stormStandTimer > 1.2) {
+          this.stormLeashSanTimer += dt;
+          if (this.stormLeashSanTimer >= 1.0) {
+            this.stormLeashSanTimer -= 1.0;
+            this.shiftSanity(-1, { quiet: true });
+            this.spawnFloatingText(this.player.x, this.player.y - 44, '⚡ 雷噬 -1 心智', '#63d2ff', 0.85);
+          }
+        }
+      } else {
+        this.stormStandTimer = 0;
+        this.stormLeashSanTimer = 0;
+      }
+      if (this.stormTrailTimer > 0) {
+        this.stormTrailTimer = Math.max(0, this.stormTrailTimer - dt);
+        this.stormTrailTickTimer -= dt;
+        if (this.stormTrailTickTimer <= 0) {
+          this.stormTrailTickTimer = 0.4;
+          const arcDmg = Math.max(8, Math.round(this.getHeroConfig().baseDamage * this.getDamageMultiplier() * 0.45));
+          for (const e of [...this.enemies]) {
+            if (e.hp > 0 && Math.hypot(e.x - this.player.x, e.y - this.player.y) <= 120) {
+              this.damageEnemy(e, arcDmg, this.player.x, this.player.y, 40);
+            }
+          }
+          this.spawnParticles(this.player.x, this.player.y, '#63d2ff', 4, 80);
+        }
+      }
+    } else {
+      this.stormStandTimer = 0;
+      this.stormLeashSanTimer = 0;
+      this.stormTrailTimer = 0;
     }
 
     this.resolvePlayerRoomCollision();
@@ -4061,23 +4336,25 @@ export class GameEngine {
         this.grantDriedFish(1, '隐秘暗室暗格');
       }
     } else if (nextRoom.type === 'cursed' && firstVisit) {
-      // 渎神密室：付出生命与心智换取战利品
+      // 渎神密室：付出生命与心智换取战利品（V1.3 校准扣 8 点心智）
       const bloodCost = Math.max(1, Math.round(this.player.maxHp * 0.2));
       this.player.hp = Math.max(1, this.player.hp - bloodCost);
-      this.shiftSanity(-14, { ignoreCalm: true, quiet: true });
+      this.shiftSanity(-8, { ignoreCalm: true, quiet: true });
       this.player.hitFlashTimer = 0.16;
       this.addShake(0.22, 6);
       this.sound.playPlayerHurt();
-      this.spawnFloatingText(this.player.x, this.player.y - 28, `-${bloodCost} HP / -14 心智`, '#ef476f', 1.15);
-      this.triggerAlert('🩸 渎神密室：石门吸走了你两成生命与 14 点心智，但里面堆满战利品');
+      this.spawnFloatingText(this.player.x, this.player.y - 28, `-${bloodCost} HP / -8 心智`, '#ef476f', 1.15);
+      this.triggerAlert('🩸 渎神密室：石门吸走了你两成生命与 8 点心智，但里面堆满战利品');
       this.sayCat('喵呜...这里好冷!');
       this.grantUnlock('enter_cursed', '🔓 永久解锁新道具【贪财猫爪】：此后会出现在三选一与宝箱中');
     }
 
-    // V1.2 第 2 层起每次进入新的未清战斗房，微幅侵蚀心智（澄明定心期间免疫）
-    if (!nextRoom.cleared && nextRoom.type === 'combat' && this.stage.stageNumber >= 2) {
-      const drain = 2 + Math.floor(this.stage.stageNumber * 0.6);
-      this.shiftSanity(-drain);
+    // V1.3 校准版进战斗房心智侵蚀（第 1 层起温和生效：Act1 -0.6 / Act2 -1.3 / Act3 -2.0，归位>=50%额外×1.25）
+    if (!nextRoom.cleared && nextRoom.type === 'combat') {
+      const stg = this.stage.stageNumber;
+      const baseDrain = stg >= 7 ? 2.0 : stg >= 4 ? 1.3 : 0.6;
+      const alignSanMult = this.eldritchSystem.alignment >= 50 ? 1.25 : 1;
+      this.shiftSanity(-baseDrain * alignSanMult);
     }
 
     // 每进入一个房间重置目标、爪印特效与月印护符状态，并派生本房战斗子 RNG
@@ -4088,13 +4365,7 @@ export class GameEngine {
     this.roomObjectiveFailed = false;
     this.roomCandle = null;
     this.moonSealUsed = false;
-    // R6 灶火护符：切换新房间自动回温疗伤
-    const hearthLv = this.player.upgrades.hearth_charm ?? 0;
-    if (hearthLv > 0 && this.player.hp > 0 && this.player.hp < this.player.maxHp) {
-      const heal = this.applyVowHeal(hearthLv * 6);
-      this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
-      this.spawnFloatingText(this.player.x, this.player.y - 36, `灶火回温 +${heal}`, '#ffbe76', 1.05);
-    }
+    // V1.3 灶火护符改为每清理 2 间战斗房触发（见 onRoomCleared），进房不再白嫖回血
     if (!nextRoom.cleared && nextRoom.type === 'combat' && nextRoom.objective) {
       const obj = nextRoom.objective;
       if (obj.kind === 'flawless') {
@@ -4357,8 +4628,11 @@ export class GameEngine {
     // 无尽挑战规则：铁壁（生命 +25%）与无情（伤害 +20%），并对高层叠层设置安全上限防止 TTK/单发失控
     // [R8 Balance] 抬升小怪血量倍率上限至 6.5，避免第 8~9 层提前撞顶失真
     const hpMultWithModifier = Math.min(6.5, hpMult * (this.modifierActive('ironhide') ? 1.25 : 1));
-    const stageDmgMult = Math.min(2.2, 1 + (stageNum - 1) * 0.22);
-    const dmgMultWithModifier = Math.min(2.6, stageDmgMult * (this.modifierActive('no_mercy') ? 1.2 : 1));
+    const stageDmgMult = Math.min(
+      2.35,
+      1 + (stageNum - 1) * 0.2 + (stageNum >= 4 ? 0.1 : 0) + (stageNum >= 7 ? 0.1 : 0)
+    );
+    const dmgMultWithModifier = Math.min(2.75, stageDmgMult * (this.modifierActive('no_mercy') ? 1.2 : 1));
     const eliteHpFactor = isElite ? (stageNum >= 5 ? 2.0 : 2.4) : 1;
     const mult = hpMultWithModifier * eliteHpFactor;
     const maxHp = Math.round(cfg.baseHp * mult);
@@ -4512,38 +4786,38 @@ export class GameEngine {
       return;
     }
     if (room.type === 'shrine') {
-      const canTradeMaxHp = this.player.maxHp >= 45;
-      const eligibleReforgeIds = UPGRADE_ITEM_IDS.filter(
-        (id) => id !== 'cat_bond' && (this.player.upgrades[id] ?? 0) > 0
-      );
+      const canBloodOffer = this.player.hp > 30;
+      const bloodCost = Math.max(1, Math.round(this.player.hp * 0.28));
+      const canSuppressAlign = (this.player.gold ?? 0) >= 15 && this.eldritchSystem.alignment > 0;
       const choices: RoomEventChoice[] = [
         {
           id: 'shrine_heal',
           title: '饮下圣泉清露',
-          badge: '免费回复 35% HP',
+          badge: '免费回复 25% HP',
           badgeColor: '#44f5ad',
-          description: `立刻免费回复 ${Math.round(this.player.maxHp * 0.35)} 点生命值，稳妥续航。`
+          description: `立刻免费回复 ${Math.round(this.player.maxHp * 0.25)} 点生命值，稳妥续航。`
         },
         {
-          id: 'shrine_key',
-          title: '以血换钥（泉底暗匣）',
-          badge: '上限 -12 HP',
-          badgeColor: '#ffd166',
-          description: canTradeMaxHp
-            ? '献祭 12 点最大生命上限，立刻获得 🔑 1 把钥匙与 🕯 10 余烬！'
-            : '当前最大生命上限不足（需至少 45 点）。',
-          disabled: !canTradeMaxHp
+          id: 'shrine_blood',
+          title: '献血求匣（泉底暗匣）',
+          badge: `消耗 ${bloodCost} HP`,
+          badgeColor: '#ff6b81',
+          description: canBloodOffer
+            ? `献祭当前 28% 生命（${bloodCost} 点），立刻从泉底换取 1 个圣物宝箱！`
+            : '当前生命过低（需大于 30 点）无法献血。',
+          disabled: !canBloodOffer
         },
         {
-          id: 'shrine_reforge',
-          title: '圣泉重铸（献祭旧物）',
-          badge: '换取 2 次升级',
+          id: 'shrine_align',
+          title: '燃烬镇星（压制归位）',
+          badge: '15 余烬 · 归位-20%',
           badgeColor: '#7bf5ff',
-          description:
-            eligibleReforgeIds.length > 0
-              ? '随机献祭 1 层已拥有道具（不触碰猫猫特训），立刻换取 2 次升级三选一！'
-              : '当前尚未拥有可重铸的非猫猫特训道具。',
-          disabled: eligibleReforgeIds.length === 0
+          description: canSuppressAlign
+            ? '消耗 15 余烬注入星泉，立刻压低 20% 群星归位度，削弱母神凝视。'
+            : (this.player.gold ?? 0) < 15
+              ? '当前余烬不足 15。'
+              : '当前群星归位度已为 0%，无需镇压。',
+          disabled: !canSuppressAlign
         },
         {
           id: 'leave',
@@ -4696,9 +4970,15 @@ export class GameEngine {
       room.eventUsed = true;
       this.activeEventType = null;
       this.unlockLorePage('page_2');
-      // 幻梦猫窝呼噜声安抚：大幅压制母神凝视，群星归位度 -18% 且心智 +35
+      // V1.3 累计拜访猫窝计数，满 3 次永久解锁【断印金铃】
+      this.metaSave.catDenVisits = (this.metaSave.catDenVisits ?? 0) + 1;
+      saveMetaData(this.metaSave);
+      if (this.metaSave.catDenVisits >= 3) {
+        this.grantUnlock('visit_cat_den_3', '🔓 永久解锁新道具【断印金铃】：累计拜访幻梦猫窝 3 次达成');
+      }
+      // V1.3 幻梦猫窝呼噜声安抚：归位度 -18% 且心智 +18（原 +35）
       this.shiftAlignmentAndNotify(-18, true);
-      const sanRestored = this.shiftSanity(35, { ignoreCalm: true, quiet: true });
+      const sanRestored = this.shiftSanity(18, { ignoreCalm: true, quiet: true });
       this.spawnFloatingText(
         this.player.x,
         this.player.y - 52,
@@ -4713,19 +4993,20 @@ export class GameEngine {
       }
       this.sound.playChest();
       if (choiceId === 'cat_party') {
-        this.player.hp = Math.min(this.player.maxHp, this.player.hp + 50);
+        const partyHeal = this.applyVowHeal(20, 'cat_den');
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + partyHeal);
         if (this.player.upgrades.cat_bond < UPGRADE_ITEM_CONFIGS.cat_bond.maxLevel) {
           this.player.upgrades.cat_bond += 1;
         }
         this.sayCat('喵呜~薄荷太香啦!');
-        this.callbacks.onChestOpened('猫猫祝福：回复 50 生命、+35 心智，狸花猫特训等级 +1！');
+        this.callbacks.onChestOpened(`猫猫祝福：回复 ${partyHeal} 生命、+18 心智，狸花猫特训等级 +1！`);
       } else if (choiceId === 'cat_loot') {
-        this.spawnPickup('chest', 0, -34, 1);
-        this.spawnPickup('meat', -38, 12, 40);
+        // V1.3 压缩猫窝白送免费宝箱与烤肉，改为余烬 + 经验 + 钥匙
+        this.spawnPickup('gold', -34, 0, 10);
         this.spawnPickup('xp_large', 38, 12, 30);
-        this.spawnPickup('xp_medium', 0, 36, 18);
+        this.spawnPickup('key', 0, -34, 1);
         this.sayCat('喵~好多宝贝!');
-        this.callbacks.onChestOpened('猫猫藏宝罐碎裂，心智 +35 并掉出一堆宝物！');
+        this.callbacks.onChestOpened('猫猫藏宝罐碎裂，心智 +18 并掉出余烬、星铜钥匙与经验！');
       } else if (choiceId === 'cat_nap') {
         if (this.player.upgrades.swiftness < UPGRADE_ITEM_CONFIGS.swiftness.maxLevel) {
           this.player.upgrades.swiftness += 1;
@@ -4733,10 +5014,10 @@ export class GameEngine {
         this.metaSave.shards += 15;
         saveMetaData(this.metaSave);
         this.sayCat('呼噜呼噜~好暖和!');
-        this.callbacks.onChestOpened('猫窝小憩：心智 +35、获得 💎 15 星烬魂晶，移动速度提升！');
+        this.callbacks.onChestOpened('猫窝小憩：心智 +18、获得 💎 15 星烬魂晶，移动速度提升！');
       } else if (choiceId === 'cat_bless') {
         this.catBlessingStage = this.stage.stageNumber;
-        const healAmt = this.applyVowHeal(20);
+        const healAmt = this.applyVowHeal(12, 'cat_den');
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
         this.metaSave.catPetCount = (this.metaSave.catPetCount ?? 0) + 1;
         saveMetaData(this.metaSave);
@@ -4745,48 +5026,40 @@ export class GameEngine {
         }
         this.sayCat('呼噜呼噜~本层全力出击!');
         this.spawnFloatingText(this.player.x, this.player.y - 26, `+${healAmt} HP · 猫扑CD-20%`, '#ff94ad', 1.15);
-        this.callbacks.onChestOpened(`喵灵祝祷：回复 ${healAmt} 生命、+35 心智，本层猫扑冷却 -20%！`);
+        this.callbacks.onChestOpened(`喵灵祝祷：回复 ${healAmt} 生命、+18 心智，本层猫扑冷却 -20%！`);
       }
       this.setPhase('playing');
     } else if (this.activeEventType === 'shrine') {
       room.eventUsed = true;
       this.activeEventType = null;
       this.sound.playChest();
+      // V1.3 累计神龛交互计数，满 3 次永久解锁【灶火护符】
+      this.metaSave.shrineInteractions = (this.metaSave.shrineInteractions ?? 0) + 1;
+      saveMetaData(this.metaSave);
+      if (this.metaSave.shrineInteractions >= 3) {
+        this.grantUnlock('use_shrine_3', '🔓 永久解锁新道具【灶火护符】：累计与圣泉神龛交互 3 次达成');
+      }
       if (choiceId === 'shrine_heal') {
-        const healAmt = this.applyVowHeal(Math.round(this.player.maxHp * 0.35));
+        const healAmt = this.applyVowHeal(Math.round(this.player.maxHp * 0.25));
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
         this.spawnFloatingText(this.player.x, this.player.y - 26, `+${healAmt} HP`, '#44f5ad', 1.2);
         this.callbacks.onChestOpened(`圣泉饮露：免费回复 ${healAmt} 点生命！`);
-      } else if (choiceId === 'shrine_key' && this.player.maxHp >= 45) {
-        this.player.maxHp = Math.max(25, this.player.maxHp - 12);
-        this.player.hp = Math.min(this.player.maxHp, this.player.hp);
-        this.player.keys = (this.player.keys ?? 0) + 1;
-        this.player.gold = (this.player.gold ?? 0) + 10;
-        this.spawnFloatingText(this.player.x, this.player.y - 28, '上限-12 · 🔑+1 🕯+10', '#ffd166', 1.15);
-        this.callbacks.onChestOpened('以血换钥：献祭 12 点最大生命上限，获得 1 把钥匙与 10 余烬！');
-      } else if (choiceId === 'shrine_reforge') {
-        const eligibleIds = UPGRADE_ITEM_IDS.filter(
-          (id) => id !== 'cat_bond' && (this.player.upgrades[id] ?? 0) > 0
-        );
-        if (eligibleIds.length > 0) {
-          const shrineRng = this.forkRng(
-            `event:shrine:${this.stage.stageNumber}:${room.key}:${++this.rngCounters.event}`
-          );
-          const targetId = eligibleIds[Math.floor(shrineRng.next() * eligibleIds.length)];
-          this.player.upgrades[targetId] -= 1;
-          this.checkSynergies();
-          this.player.pendingLevelUps = (this.player.pendingLevelUps ?? 0) + 1;
-          this.callbacks.onChestOpened(
-            `圣泉重铸：献祭 1 层【${UPGRADE_ITEM_CONFIGS[targetId].name}】，获得 2 次升级三选一！`
-          );
-          this.sound.playLevelUp();
-          const choices = this.generateUpgradeOptions();
-          this.currentLevelChoices = choices;
-          this.setPhase('levelup');
-          this.callbacks.onLevelUpChoices(choices);
-          this.saveCurrentRun();
-          return;
+      } else if (choiceId === 'shrine_blood' && this.player.hp > 30) {
+        const hpCost = Math.max(1, Math.round(this.player.hp * 0.28));
+        this.player.hp = Math.max(1, this.player.hp - hpCost);
+        this.spawnPickup('chest', this.player.x, this.player.y - 42, 1);
+        this.metaSave.shrineBloodSacrifices = (this.metaSave.shrineBloodSacrifices ?? 0) + 1;
+        saveMetaData(this.metaSave);
+        if (this.metaSave.shrineBloodSacrifices >= 3) {
+          this.grantUnlock('shrine_blood_3', '🔓 永久解锁新道具【血契祭礼】：累计在神龛献血 3 次达成');
         }
+        this.spawnFloatingText(this.player.x, this.player.y - 28, `献血 -${hpCost} HP · 圣物宝箱`, '#ff6b81', 1.15);
+        this.callbacks.onChestOpened(`献血求匣：献祭 ${hpCost} 点生命，泉底浮出 1 个圣物宝箱！`);
+      } else if (choiceId === 'shrine_align' && (this.player.gold ?? 0) >= 15) {
+        this.player.gold = (this.player.gold ?? 0) - 15;
+        this.shiftAlignmentAndNotify(-20, true);
+        this.spawnFloatingText(this.player.x, this.player.y - 28, '🕯-15 · 归位-20%', '#7bf5ff', 1.15);
+        this.callbacks.onChestOpened('燃烬镇星：消耗 15 余烬，群星归位度降低 20%！');
       }
       this.emitHud();
       this.setPhase('playing');
@@ -4977,6 +5250,20 @@ export class GameEngine {
         disabled: catMaxed || cat.catnipSoldOut || embers < cat.pCatnip
       }
     ];
+    // V1.3 无誓之誓 III 阶：解锁「黑市第 4 栏」直购高阶稀有遗物
+    if (this.activeVowId === 'none' && this.vowTier >= 3) {
+      const bmSoldOut = this.shopBlackMarketStage === this.stage.stageNumber;
+      const pBm = 45;
+      choices.push({
+        id: 'shop_black_market',
+        group: '🔥 余烬交易',
+        title: bmSoldOut ? '🕯 黑市密匣 · 稀有高阶遗物（本层已购）' : '🕯 黑市密匣 · 稀有高阶遗物（无誓 III 阶专属）',
+        badge: bmSoldOut ? '已售罄' : `🕯 ${pBm} 余烬`,
+        badgeColor: '#e6c67c',
+        description: '直接随机购入 1 件已解锁的高阶（Tier 2~3）遗物并立即生效，每层限 1 次（不享 7 折）。',
+        disabled: bmSoldOut || embers < pBm
+      });
+    }
 
     const recycleGroupLabel = `♻ 回收余烬（本层剩 ${cat.recycleRem}/2 次）`;
     if (recyclableIds.length > 0) {
@@ -5145,6 +5432,38 @@ export class GameEngine {
       }
       return true;
     }
+    if (choiceId === 'shop_black_market' && this.activeVowId === 'none' && this.vowTier >= 3) {
+      const bmSoldOut = this.shopBlackMarketStage === stageNum;
+      const pBm = 45;
+      if (!bmSoldOut && embers >= pBm) {
+        const rarePool = UPGRADE_ITEM_IDS.filter(
+          (id) =>
+            this.player.upgrades[id] < UPGRADE_ITEM_CONFIGS[id].maxLevel &&
+            this.isItemUnlocked(id) &&
+            (UPGRADE_ITEM_CONFIGS[id].unlockTier ?? 0) >= 2
+        );
+        const fallbackPool =
+          rarePool.length > 0
+            ? rarePool
+            : UPGRADE_ITEM_IDS.filter(
+                (id) => this.player.upgrades[id] < UPGRADE_ITEM_CONFIGS[id].maxLevel && this.isItemUnlocked(id)
+              );
+        if (fallbackPool.length > 0) {
+          this.player.gold = embers - pBm;
+          this.shopBlackMarketStage = stageNum;
+          const bmRng = this.forkRng(`event:shop:blackmarket:${stageNum}:${room.key}:${++this.rngCounters.event}`);
+          const picked = fallbackPool[Math.floor(bmRng.next() * fallbackPool.length)];
+          this.player.upgrades[picked] += 1;
+          this.applyItemUpgradeEffects(picked);
+          this.checkSynergies();
+          this.sound.playChest();
+          const msg = `🕯 黑市成交：购得高阶遗物【${UPGRADE_ITEM_CONFIGS[picked].name} Lv.${this.player.upgrades[picked]}】！`;
+          this.lastWorkshopResult = { text: msg, tone: 'win' };
+          this.callbacks.onChestOpened(msg);
+        }
+      }
+      return true;
+    }
     if (choiceId.startsWith('shop_recycle:')) {
       const targetId = choiceId.slice('shop_recycle:'.length) as UpgradeItemId;
       if (cat.recycleRem > 0 && targetId !== 'cat_bond' && (this.player.upgrades[targetId] ?? 0) > 0) {
@@ -5308,7 +5627,18 @@ export class GameEngine {
     this.heroNovaFx = [];
     this.player.x = 0;
     this.player.y = 0;
-    this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.applyVowHeal(25));
+    const stageHeal = Math.min(20, Math.round((this.player.maxHp - this.player.hp) * 0.2));
+    const appliedStageHeal = this.applyVowHeal(stageHeal);
+    this.player.hp = Math.min(this.player.maxHp, this.player.hp + appliedStageHeal);
+    // V1.3 禁械侵蚀代价：跨层时每装备 1 件禁械遗物额外 -3 心智
+    const ownedTechTypes = TECH_ITEM_IDS.reduce((acc, tid) => acc + ((this.player.upgrades[tid] ?? 0) > 0 ? 1 : 0), 0);
+    if (ownedTechTypes > 0) {
+      this.shiftSanity(-ownedTechTypes * 3, { quiet: true });
+    }
+    // 跨幕重置观测之誓 II 阶本幕临时超频层数
+    if (nextNum === 4 || nextNum === 7) {
+      this.obsOverclockStacks = 0;
+    }
     this.cat.x = -36;
     this.cat.y = 16;
     this.camX = 0;
@@ -5324,8 +5654,11 @@ export class GameEngine {
     this.shiftAlignmentAndNotify(10);
     this.echoBellTimer = 0;
     this.bossPhaseMap.clear();
+    this.bossWindowDmg = 0;
+    this.bossWindowTimer = 0;
 
     this.sound.playLevelUp();
+    const healNote = appliedStageHeal > 0 ? `（回复 ${appliedStageHeal} 生命）` : '';
     if (this.endlessMode && nextNum >= 4) {
       // 无尽模式：首次通关后，每层随机生效一条挑战规则
       this.rollStageModifier();
@@ -5334,10 +5667,10 @@ export class GameEngine {
           `🏰 进入 ${this.stage.stageName} — 本层挑战规则【${this.stageModifier.name}】：${this.stageModifier.desc}`
         );
       } else {
-        this.triggerAlert(`🏰 进入 ${this.stage.stageName} — ${getStageEpitaph(this.stage.stageNumber)}（回复 25 生命）`);
+        this.triggerAlert(`🏰 进入 ${this.stage.stageName} — ${getStageEpitaph(this.stage.stageNumber)}${healNote}`);
       }
     } else {
-      this.triggerAlert(`🏰 进入 ${this.stage.stageName} — ${getStageEpitaph(this.stage.stageNumber)}（回复 25 生命）`);
+      this.triggerAlert(`🏰 进入 ${this.stage.stageName} — ${getStageEpitaph(this.stage.stageNumber)}${healNote}`);
     }
     this.triggerStageMemory(nextNum);
     this.sayCat(`喵~到达第${nextNum}层!`);
@@ -5895,14 +6228,14 @@ export class GameEngine {
             `loot:crate:${this.stage.stageNumber}:${room.key}:${++this.rngCounters.crate}`
           );
           const lootRoll = crateRng.next();
-          // V1.2.2 木箱战利品：烤肉 22% / 磁石 8% / 钥匙 10% / 余烬 16% / 经验 44%
-          if (lootRoll < 0.22) {
-            this.spawnPickup('meat', hitCrate.x, hitCrate.y, 28);
-          } else if (lootRoll < 0.3) {
+          // V1.3 木箱战利品：烤肉 7%(20HP) / 磁石 8% / 钥匙 10% / 余烬 16% / 经验 59%
+          if (lootRoll < 0.07) {
+            this.spawnPickup('meat', hitCrate.x, hitCrate.y, 20);
+          } else if (lootRoll < 0.15) {
             this.spawnPickup('magnet_orb', hitCrate.x, hitCrate.y, 1);
-          } else if (lootRoll < 0.4) {
+          } else if (lootRoll < 0.25) {
             this.spawnPickup('key', hitCrate.x, hitCrate.y, 1);
-          } else if (lootRoll < 0.56) {
+          } else if (lootRoll < 0.41) {
             this.spawnPickup('gold', hitCrate.x, hitCrate.y, 2 + Math.min(3, Math.ceil(this.stage.stageNumber / 3)));
           } else {
             this.spawnPickup(crateRng.next() < 0.35 ? 'xp_medium' : 'xp_small', hitCrate.x, hitCrate.y, 12);
@@ -5984,7 +6317,12 @@ export class GameEngine {
           p.hitEnemyIds.add(enemy.uid);
           // 流星回旋锤：回程伤害 ×1.6
           const meteorMult = p.returning && this.hasSynergy('meteor_hammer') ? 1.6 : 1;
-          const critScale = 1.65 + (this.player.upgrades.crimson_edge ?? 0) * 0.25;
+          // V1.3 观测之誓 III 阶：每件已激活禁械提供 +10% 暴击伤害
+          const obsCritDmgBonus =
+            this.activeVowId === 'observatory' && this.vowTier >= 3
+              ? TECH_ITEM_IDS.reduce((acc, tid) => acc + ((this.player.upgrades[tid] ?? 0) > 0 ? 1 : 0), 0) * 0.1
+              : 0;
+          const critScale = 1.65 + (this.player.upgrades.crimson_edge ?? 0) * 0.25 + obsCritDmgBonus;
           const finalDmg = (p.isCrit ? p.damage * critScale : p.damage) * meteorMult;
           const kbForce = (p.fromCat ? 70 : 125) * (1 + this.player.upgrades.heavy_caliber * 0.75);
           const bypassShield = p.pierceLeft > 0 || (this.player.upgrades.piercing ?? 0) > 0;
@@ -5997,6 +6335,10 @@ export class GameEngine {
               : 1;
           this.damageEnemy(enemy, finalDmg * knightBossMult, p.x, p.y, kbForce, p.isCrit, bypassShield);
           this.spawnParticles(p.x, p.y, p.trailColor, 4, 90);
+          // V1.3 烬火之誓：主武器暴击叠加余温
+          if (p.isCrit && !p.fromCat && this.activeVowId === 'ember') {
+            this.addEmberHeat(1, enemy.x, enemy.y);
+          }
 
           // R9/R11.5 三英雄专属被动触发（仅主武器弹幕，排除猫弹与索菲亚被动派生弹防递归）
           if (!p.fromCat && !p.isMagePassive) {
@@ -6067,7 +6409,12 @@ export class GameEngine {
           }
 
           const voltMult = 1 + (this.player.upgrades.volt_capacitor ?? 0) * 0.22;
-          if (p.chainLevel > 0) {
+          // V1.3 荒雷之誓「雷跃」期间主武器命中必触发 1 次链雷弹跳，II 阶同时返还 35% 技能冷却
+          const stormLeapActive = !p.fromCat && this.activeVowId === 'storm' && this.stormLeapTimer > 0;
+          if (stormLeapActive) {
+            this.triggerChainLightning(enemy.x, enemy.y, p.damage * 0.48 * voltMult, enemy.uid);
+            this.tryStormCdRefund();
+          } else if (p.chainLevel > 0) {
             let chance = p.chainLevel === 1 ? 0.28 : p.chainLevel === 2 ? 0.52 : 0.75;
             // 协同「折跃雷弧」：弹幕曾发生折射弹跳后，触发落雷概率翻倍（最高 95%）
             if (this.hasSynergy('thunder_bounce') && p.hitEnemyIds.size > 1) {
@@ -6243,8 +6590,11 @@ export class GameEngine {
   ): void {
     if (this.enemyProjectiles.length >= 160) return;
     const tideProjMult = this.isTideStage() && this.tidePhase === 'high' ? 1.18 : 1;
-    const sanProjMult = this.getSanityTier() === 'uneasy' ? 1.08 : 1;
-    const effSpeed = speed * tideProjMult * sanProjMult;
+    // V1.3 心智动摇 (35~69%) 敌弹 +10%，群星归位 Tier 3 (75%+) 敌弹 +20%
+    const sanTier = this.getSanityTier();
+    const sanProjMult = sanTier === 'uneasy' ? 1.1 : 1;
+    const alignProjMult = this.eldritchSystem.alignment >= 75 ? 1.2 : 1;
+    const effSpeed = speed * tideProjMult * sanProjMult * alignProjMult;
     this.enemyProjectiles.push({
       uid: this.uidCounter++,
       x,
@@ -7493,16 +7843,13 @@ export class GameEngine {
         dmg = Math.max(1, Math.round(dmg * 0.45));
       }
     }
-    // R7 第 9 层母神战降临度反转（Alignment Inversion）
+    // V1.3 修复第 9 层母神归位倒挂：归位 ≥ 50% 获得「星骸护膜」0.85x 减伤；压制至 < 50% 恢复 1.0x 正常伤害
     if (enemy.configId === 'boss_mother') {
       if (this.eldritchSystem.alignment >= 50) {
-        dmg = Math.max(1, Math.round(dmg * 1.55));
-      } else {
-        const lullabyBonus = knockbackForce >= 180 ? 1.35 : 0.72;
-        dmg = Math.max(1, Math.round(dmg * lullabyBonus));
+        dmg = Math.max(1, Math.round(dmg * 0.85));
       }
     }
-    // V1.2 难度重构 D：第 4~9 层 Boss 防瞬秒软帽（超出单次软帽部分按 25% 折算，保留高频构筑爽感）
+    // V1.2 难度重构 D：第 4~9 层 Boss 防瞬秒单次软帽（超出部分按 25% 折算）
     if (enemy.isBoss && this.stage.stageNumber >= 4) {
       const capRatio = this.stage.stageNumber >= 7 || enemy.configId === 'boss_mother' ? 0.055 : 0.065;
       const softCap = Math.max(20, Math.round(enemy.maxHp * capRatio));
@@ -7510,9 +7857,25 @@ export class GameEngine {
         dmg = Math.round(softCap + (dmg - softCap) * 0.25);
       }
     }
-    // V1.2 第 4~9 层 Boss 50% 血量强制锁血二阶段转场（1.05s 无敌 + 紫金脉冲 + 压迫弹幕）
+    // V1.3 Boss 1 秒窗口 DPS 阻尼：1 秒内累计伤害超过 6.5% maxHp 后，超出部分仅保留 25%
+    if (enemy.isBoss) {
+      if (this.bossWindowTimer <= 0) {
+        this.bossWindowDmg = 0;
+        this.bossWindowTimer = 1.0;
+      }
+      const windowCap = Math.max(40, Math.round(enemy.maxHp * 0.065));
+      if (this.bossWindowDmg >= windowCap) {
+        dmg = Math.max(1, Math.round(dmg * 0.25));
+      } else if (this.bossWindowDmg + dmg > windowCap) {
+        const rem = windowCap - this.bossWindowDmg;
+        dmg = Math.max(1, Math.round(rem + (dmg - rem) * 0.25));
+      }
+      this.bossWindowDmg += dmg;
+    }
+    // V1.2/V1.3 第 4~9 层 Boss 二阶段锁血转场（归位 Tier 3 提前至 65% 血量，否则 50%）
     if (enemy.isBoss && this.stage.stageNumber >= 4 && !enemy.phase2Triggered) {
-      const halfHp = Math.ceil(enemy.maxHp * 0.5);
+      const p2Ratio = this.eldritchSystem.alignment >= 75 ? 0.65 : 0.5;
+      const halfHp = Math.ceil(enemy.maxHp * p2Ratio);
       if (enemy.hp > halfHp && enemy.hp - dmg <= halfHp) {
         dmg = Math.max(1, enemy.hp - halfHp);
         enemy.phase2Triggered = true;
@@ -7785,6 +8148,14 @@ export class GameEngine {
       this.spawnPickup('stardust', enemy.x + 14, enemy.y - 10, 8);
     }
 
+    // V1.3 烬火之誓：击杀叠余温 & III 阶燃魂护盾
+    if (this.activeVowId === 'ember' && this.phase === 'playing') {
+      this.addEmberHeat(1, enemy.x, enemy.y);
+      if (this.vowTier >= 3 && this.player.hp / Math.max(1, this.player.maxHp) <= 0.45) {
+        this.emberTempShield = Math.min(20, this.emberTempShield + 2);
+      }
+    }
+
     if (enemy.isBoss) {
       this.spawnPickup('chest', enemy.x, Math.min(enemy.y, -48), 1);
       this.spawnPickup('gold', enemy.x + 34, enemy.y, 16);
@@ -7797,13 +8168,33 @@ export class GameEngine {
       if (bossFishRng.next() < 0.6) {
         this.grantDriedFish(1, '首领战利品');
       }
+      if (this.activeVowId === 'observatory' && this.vowTier >= 2) {
+        this.obsOverclockStacks = Math.min(3, this.obsOverclockStacks + 1);
+        this.spawnFloatingText(this.player.x, this.player.y - 52, `⚙ 禁械超频 ×${this.obsOverclockStacks}`, '#7cf6ff', 1.1);
+      }
     } else if (enemy.isElite) {
-      this.spawnPickup('chest', enemy.x, enemy.y, 1);
-      // 精英守卫必掉 1 把钥匙，并额外散落余烬；22% 掉落炙星鱼干
+      // V1.3 烬火之誓：击杀精英触发余温汲血 +6 HP
+      if (this.activeVowId === 'ember') {
+        const leech = this.applyVowHeal(6);
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + leech);
+        this.spawnFloatingText(this.player.x, this.player.y - 46, `🔥 余温汲血 +${leech} HP`, '#ff8a5b', 1.1);
+      }
+      if (this.activeVowId === 'observatory' && this.vowTier >= 2) {
+        this.obsOverclockStacks = Math.min(3, this.obsOverclockStacks + 1);
+        this.spawnFloatingText(this.player.x, this.player.y - 52, `⚙ 禁械超频 ×${this.obsOverclockStacks}`, '#7cf6ff', 1.1);
+      }
+      // V1.3 精英击杀：必掉 4 魂晶 + 1 钥匙 + 6 余烬；宝箱改为 12% 概率，炙星鱼干 20% 概率
+      this.metaSave.shards += 4;
+      saveMetaData(this.metaSave);
+      const eliteLootRng = this.forkRng(
+        `loot:elite:${this.stage.stageNumber}:${this.getCurrentRoom().key}:${++this.rngCounters.drop}`
+      );
+      if (eliteLootRng.next() < 0.12) {
+        this.spawnPickup('chest', enemy.x, enemy.y, 1);
+      }
       this.spawnPickup('key', enemy.x + 26, enemy.y + 10, 1);
       this.spawnPickup('gold', enemy.x - 26, enemy.y + 10, 6);
-      const eliteFishRng = this.forkRng(`loot:fish:elite:${this.stage.stageNumber}:${this.getCurrentRoom().key}:${++this.rngCounters.drop}`);
-      if (eliteFishRng.next() < 0.22) {
+      if (eliteLootRng.next() < 0.2) {
         this.grantDriedFish(1, '精英战利品');
       }
       if (enemy.affix) {
@@ -7836,14 +8227,15 @@ export class GameEngine {
         `loot:drop:${this.stage.stageNumber}:${this.getCurrentRoom().key}:${++this.rngCounters.drop}`
       );
       const roll = dropRng.next();
-      const meatChance = 0.03 * (1 + greedLv * 1.4);
+      // V1.3 压缩小怪烤肉掉率与单块回复量：3% / 32 HP -> 1.5% / 22 HP
+      const meatChance = 0.015 * (1 + greedLv * 1.4);
       const chestChance = greedLv > 0 ? 0.035 * greedLv : 0;
       // V1.2.2 方案 C1：收敛普通怪余烬掉率与高层单枚金额，保持余烬坊取舍张力
       const goldChance = 0.12;
       if (roll < chestChance) {
         this.spawnPickup('chest', enemy.x, enemy.y, 1);
       } else if (roll < chestChance + meatChance) {
-        this.spawnPickup('meat', enemy.x, enemy.y, 32);
+        this.spawnPickup('meat', enemy.x, enemy.y, 22);
       } else if (roll < chestChance + meatChance + goldChance) {
         this.spawnPickup('gold', enemy.x, enemy.y, 2 + Math.floor(dropRng.next() * 2) + Math.min(3, Math.floor(this.stage.stageNumber / 3)));
       } else {
@@ -7885,6 +8277,7 @@ export class GameEngine {
       this.grantTechBlueprint(1, '击败首领');
       if (this.stage.stageNumber === 1) {
         this.unlockLorePage('page_3');
+        this.grantUnlock('slay_stage1_boss', '🔓 永久解锁新道具【幽冥灵眸】：击败第 1 层首领达成');
         if (!this.bossEchoes.includes('bell_echo')) {
           this.bossEchoes.push('bell_echo');
           this.callbacks.onChestOpened('🔔 铭刻联动印记【裂钟回响】！第 2/3 层 Boss 将听见你的脚步');
@@ -7892,22 +8285,33 @@ export class GameEngine {
       } else if (this.stage.stageNumber === 2) {
         this.unlockLorePage('page_6');
         this.grantUnlock('slay_warden', '🔓 永久解锁新道具【月印护符】：此后会出现在三选一、宝箱与祭坛中');
+        this.grantUnlock('clear_stage2', '🔓 永久解锁新道具【新月回旋】：突破第 2 层达成');
         if (!this.bossEchoes.includes('warden_frost')) {
           this.bossEchoes.push('warden_frost');
           this.callbacks.onChestOpened('❄ 铭刻联动印记【碎冠寒印】！死神将在终战唤醒双亡魂');
         }
       } else if (this.stage.stageNumber === 3) {
         this.unlockLorePage('page_7');
+        this.grantUnlock('act1_clear', '🔓 永久解锁新道具【星烬火药】【雷霆附魔】：通关第一幕达成');
       } else if (this.stage.stageNumber === 4) {
         this.unlockLorePage('page_10');
+        this.grantUnlock('slay_stage4_boss', '🔓 永久解锁新道具【蓄雷电容】：击败第 4 层首领达成');
       } else if (this.stage.stageNumber === 5) {
         this.unlockLorePage('page_14');
+        this.grantUnlock('slay_stage5_boss', '🔓 永久解锁新道具【星穹护刃】：击败第 5 层首领达成');
       } else if (this.stage.stageNumber === 6) {
         this.unlockLorePage('page_17');
+        this.grantUnlock('act2_clear', '🔓 永久解锁新道具【星光棱镜】【回响钟铛】【铅核巨弹】：通关第二幕达成');
         if (!this.metaSave.act2Cleared) {
           this.metaSave.act2Cleared = true;
           saveMetaData(this.metaSave);
         }
+      }
+      if ((this.player.sanity ?? 100) < 50) {
+        this.grantUnlock('boss_low_sanity', '🔓 永久解锁新道具【橘猫暴走】：心智低于 50% 击败首领达成');
+      }
+      if (this.eldritchSystem.alignment >= 60) {
+        this.grantUnlock('boss_high_alignment', '🔓 永久解锁新道具【第九目 · 橄榄瞳】：归位度 ≥ 60% 击败首领达成');
       }
 
       if (this.stage.stageNumber === 3 && !this.endlessMode) {
@@ -7968,6 +8372,39 @@ export class GameEngine {
       }
       this.sayCat('喵呜~打赢啦!');
     } else {
+      // V1.3 清理战斗房/诅咒房时推进灶火护符计数、断印金铃冷却与行为解锁计数
+      if (room.type === 'combat' || room.type === 'cursed') {
+        if (this.catBellRoomCooldown > 0) {
+          this.catBellRoomCooldown = Math.max(0, this.catBellRoomCooldown - 1);
+        }
+        this.hearthRoomCounter += 1;
+        const hearthLv = this.player.upgrades.hearth_charm ?? 0;
+        if (
+          hearthLv > 0 &&
+          this.hearthRoomCounter % 2 === 0 &&
+          this.player.hp > 0 &&
+          this.player.hp < this.player.maxHp
+        ) {
+          const healTable = [0, 5, 9, 13];
+          const heal = this.applyVowHeal(healTable[Math.min(3, hearthLv)]);
+          this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
+          this.spawnFloatingText(this.player.x, this.player.y - 36, `灶火回温 +${heal}`, '#ffbe76', 1.05);
+        }
+        if (room.type === 'cursed') {
+          this.metaSave.cursedRoomsCleared = (this.metaSave.cursedRoomsCleared ?? 0) + 1;
+          saveMetaData(this.metaSave);
+          if (this.metaSave.cursedRoomsCleared >= 3) {
+            this.grantUnlock('clear_cursed_3', '🔓 永久解锁新道具【贪婪魔印】：累计清理 3 间诅咒房达成');
+          }
+        }
+        if (!this.roomDamaged) {
+          this.metaSave.flawlessRoomsCleared = (this.metaSave.flawlessRoomsCleared ?? 0) + 1;
+          saveMetaData(this.metaSave);
+          if (this.metaSave.flawlessRoomsCleared >= 10) {
+            this.grantUnlock('flawless_10', '🔓 永久解锁新道具【猩红断刃】：累计无伤清理 10 间战斗房达成');
+          }
+        }
+      }
       // 战斗房的额外目标：达成则发放额外奖励（失败不影响开门）
       if (room.type === 'combat' && room.objective) {
         if (this.roomObjectiveFailed) {
@@ -7977,9 +8414,9 @@ export class GameEngine {
         }
       } else {
         const clearRng = this.forkRng(`loot:clear:${this.stage.stageNumber}:${room.key}`);
-        if (clearRng.next() < 0.28) {
-          // 没有额外目标的战斗房有概率掉落清房奖励
-          this.spawnPickup(clearRng.next() < 0.5 ? 'meat' : 'xp_large', 0, 0, 35);
+        if (clearRng.next() < 0.16) {
+          // V1.3 移除清房免费烤肉，改为 16% 概率掉落大经验球
+          this.spawnPickup('xp_large', 0, 0, 35);
         }
       }
       this.spawnFloatingText(this.player.x, this.player.y - 34, '房间已清理！门已开启', '#06d6a0', 1.15);
@@ -7991,22 +8428,38 @@ export class GameEngine {
     this.emitHud();
   }
 
-  /** 战斗房额外目标达成后的奖励（数值为 [PLACEHOLDER · 待试玩]） */
+  /** 战斗房额外目标达成后的奖励（V1.3 压缩免费宝箱，改为魂晶+余烬+12%宝箱） */
   private grantObjectiveReward(kind: 'flawless' | 'timed' | 'guard'): void {
     const px = this.player.x;
     const py = this.player.y;
+    const objRng = this.forkRng(`loot:obj:${this.stage.stageNumber}:${this.getCurrentRoom().key}:${kind}`);
     if (kind === 'flawless') {
-      this.spawnPickup('chest', px + 30, py - 20, 1);
-      this.callbacks.onChestOpened('🎯 无伤清理达成！奖励：圣物宝箱');
+      this.metaSave.shards += 3;
+      saveMetaData(this.metaSave);
+      this.spawnPickup('gold', px - 28, py - 18, 8);
+      const gotChest = objRng.next() < 0.12;
+      if (gotChest) {
+        this.spawnPickup('chest', px + 30, py - 20, 1);
+      }
+      this.callbacks.onChestOpened(
+        gotChest ? '🎯 无伤清理达成！奖励：💎 3 魂晶、8 余烬与额外圣物宝箱' : '🎯 无伤清理达成！奖励：💎 3 魂晶与 8 余烬'
+      );
     } else if (kind === 'timed') {
       this.spawnPickup('gold', px + 34, py - 18, 5);
       this.spawnPickup('gold', px - 34, py - 18, 5);
       this.spawnPickup('xp_large', px, py - 36, 30);
       this.callbacks.onChestOpened('🎯 限时清理达成！奖励：10 余烬与大量经验');
     } else {
-      this.spawnPickup('chest', px + 30, py - 20, 1);
+      this.metaSave.shards += 3;
+      saveMetaData(this.metaSave);
       this.spawnPickup('gold', px - 32, py - 18, 8);
-      this.callbacks.onChestOpened('🎯 圣烛守住了！奖励：圣物宝箱与 8 余烬');
+      const gotChest = objRng.next() < 0.12;
+      if (gotChest) {
+        this.spawnPickup('chest', px + 30, py - 20, 1);
+      }
+      this.callbacks.onChestOpened(
+        gotChest ? '🎯 圣烛守住了！奖励：💎 3 魂晶、8 余烬与额外圣物宝箱' : '🎯 圣烛守住了！奖励：💎 3 魂晶与 8 余烬'
+      );
     }
     this.spawnParticles(px, py, '#ffe066', 16, 150);
     this.spawnFloatingText(px, py - 44, '🎯 目标达成！', '#ffe066', 1.25);
@@ -8028,8 +8481,8 @@ export class GameEngine {
       this.unlockLorePage('page_20', true);
     }
     this.grantUnlock(
-      'first_victory',
-      '🔓 第一幕突破！永久解锁新道具【回响钟铛】，并点亮营地「裂隙之门」与无尽挑战规则'
+      'act1_clear',
+      '🔓 第一幕突破！永久解锁新道具【星烬火药】【雷霆附魔】，并点亮营地「裂隙之门」'
     );
     this.setPhase('act1_clear');
     this.saveCurrentRun();
@@ -8047,6 +8500,10 @@ export class GameEngine {
     if (this.selectedCatVariant === 'orange_tabby' || (this.player.upgrades.cat_overdrive ?? 0) > 0) {
       this.unlockLorePage('page_20', true);
     }
+    this.grantUnlock(
+      'act2_clear',
+      '🔓 第二幕突破！永久解锁新道具【星光棱镜】【回响钟铛】【铅核巨弹】'
+    );
     this.setPhase('act2_clear');
     this.saveCurrentRun();
     this.emitHud();
@@ -8092,7 +8549,7 @@ export class GameEngine {
     this.commitRunRewards(true);
     this.grantUnlock(
       'first_victory',
-      '🔓 首次通关！永久解锁新道具【回响钟铛】，并开启无尽模式的随机挑战规则'
+      '🔓 首次通关！永久解锁新道具【琉璃重炮】【回响钟铛】，并开启无尽模式的随机挑战规则'
     );
     this.emitHud();
     this.setPhase('victory');
@@ -8169,21 +8626,28 @@ export class GameEngine {
         } else {
           this.spawnFloatingText(this.player.x, this.player.y - 34, '格挡!', '#ffe066', 1.15);
         }
+        // V1.3 荒雷之誓 II 阶：成功格挡返还 35% 技能冷却
+        this.tryStormCdRefund();
         return;
       }
     }
 
-    const vowDmgTaken = this.activeVowId === 'storm' ? 1.15 : 1;
+    // V1.3 荒雷之誓戒律「雷噬」：仅站立不动 >1.2s 时承伤 +15%
+    const vowDmgTaken = this.activeVowId === 'storm' && this.stormStandTimer > 1.2 ? 1.15 : 1;
     const bastionReduce = Math.max(0.76, 1 - (u.iron_bastion ?? 0) * 0.08);
     const calmReduce = (this.player.calmTimer ?? 0) > 0 ? 0.85 : 1;
     const sanTier = this.getSanityTier();
-    const sanDmgMult = sanTier === 'frayed' || sanTier === 'shattered' ? 1.2 : 1;
+    // V1.3 心智溃散 (<35%) 承伤 +25%
+    const sanDmgMult = sanTier === 'frayed' || sanTier === 'shattered' ? 1.25 : 1;
     const dmgTakenMult =
-      (1 + u.glass_cannon * 0.3) * (1 + u.greed_curse * 0.22) * vowDmgTaken * bastionReduce * calmReduce * sanDmgMult;
+      (1 + u.glass_cannon * 0.2) * (1 + u.greed_curse * 0.22) * vowDmgTaken * bastionReduce * calmReduce * sanDmgMult;
     let finalAmount = Math.max(1, Math.round(amount * dmgTakenMult));
-    // V1.2 受到深渊/噩梦/Boss 攻击时侵蚀心智（澄明定心期间免疫）
+    // V1.3 校准版受击心智侵蚀（降速 30%：第1幕 -1.2 / 第2幕 -2.5 / 第3幕 -3.8，Boss房 +0.8，归位>=50%额外×1.25）
     const curRoom = this.getCurrentRoom();
-    const hitSanDrain = curRoom.type === 'boss' ? 5 : this.stage.stageNumber >= 5 ? 4 : this.stage.stageNumber >= 2 ? 3 : 0;
+    const stg = this.stage.stageNumber;
+    const baseHitSan = stg >= 7 ? 3.8 : stg >= 4 ? 2.5 : 1.2;
+    const alignSanMult = this.eldritchSystem.alignment >= 50 ? 1.25 : 1;
+    const hitSanDrain = (baseHitSan + (curRoom.type === 'boss' ? 0.8 : 0)) * alignSanMult;
     if (hitSanDrain > 0) {
       this.shiftSanity(-hitSanDrain);
     }
@@ -8197,6 +8661,15 @@ export class GameEngine {
       finalAmount = Math.max(1, Math.round(finalAmount * 0.5));
       this.spawnFloatingText(this.player.x, this.player.y - 40, '月印庇护', '#dc8cff', 1.1);
     }
+    // V1.3 烬火之誓 III 阶「燃魂」临时护盾优先吸收伤害
+    if (this.emberTempShield > 0 && finalAmount > 0) {
+      const absorbed = Math.min(this.emberTempShield, finalAmount);
+      this.emberTempShield -= absorbed;
+      finalAmount -= absorbed;
+      if (absorbed > 0) {
+        this.spawnFloatingText(this.player.x, this.player.y - 48, `燃魂护盾 -${absorbed}`, '#ff9f43', 0.95);
+      }
+    }
 
     // 无伤目标：本房间首次受伤即判定失败
     if (!this.roomDamaged) {
@@ -8208,7 +8681,8 @@ export class GameEngine {
     }
 
     this.player.hp = Math.max(0, this.player.hp - finalAmount);
-    this.player.invulnTimer = 0.52;
+    // V1.3 收紧受击无敌帧：0.52s -> 0.36s
+    this.player.invulnTimer = 0.36;
     this.player.hitFlashTimer = 0.16;
     this.sound.playPlayerHurt();
     this.vibrate(40);
@@ -8216,10 +8690,11 @@ export class GameEngine {
     this.spawnFloatingText(this.player.x, this.player.y - 24, `-${finalAmount}`, '#ef476f', 1.2);
     this.sayCat('喵呜!!');
 
-    // 断印金铃机制：每房限 1 次，受伤时小猫扑出震退近敌并回血
-    if ((u.cat_collar ?? 0) > 0 && !this.catBellUsedThisRoom && this.player.hp > 0) {
+    // V1.3 断印金铃机制：触发后进入 2 间战斗房冷却，受伤时小猫扑出震退近敌并回血（8 / 14）
+    if ((u.cat_collar ?? 0) > 0 && !this.catBellUsedThisRoom && this.catBellRoomCooldown <= 0 && this.player.hp > 0) {
       this.catBellUsedThisRoom = true;
-      const heal = this.applyVowHeal(12 * u.cat_collar);
+      this.catBellRoomCooldown = 2;
+      const heal = this.applyVowHeal(u.cat_collar === 1 ? 8 : 14);
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
       this.cat.pounceTimer = 0.35;
       this.novas.push({
@@ -8327,6 +8802,26 @@ export class GameEngine {
       }
 
       if (dist < this.player.radius + 14) {
+        // V1.3 上锁宝箱（value === 2）：优先扣 1 把钥匙，其次允许 15 余烬强拆，都不足则保留不消耗
+        if (item.kind === 'chest' && item.value === 2) {
+          if ((this.player.keys ?? 0) > 0) {
+            this.player.keys = (this.player.keys ?? 0) - 1;
+            this.spawnFloatingText(this.player.x, this.player.y - 34, '🔑 -1 钥匙 · 开启上锁宝箱', '#ffe066', 1.1);
+            this.pickups.splice(i, 1);
+            this.collectPickup(item);
+            if (this.phase !== 'playing') return;
+          } else if ((this.player.gold ?? 0) >= 15) {
+            this.player.gold = (this.player.gold ?? 0) - 15;
+            this.spawnFloatingText(this.player.x, this.player.y - 34, '🕯 -15 余烬 · 强拆上锁宝箱', '#ffbe76', 1.1);
+            this.pickups.splice(i, 1);
+            this.collectPickup(item);
+            if (this.phase !== 'playing') return;
+          } else if (this.lockedChestHintTimer <= 0) {
+            this.lockedChestHintTimer = 1.6;
+            this.spawnFloatingText(this.player.x, this.player.y - 34, '🔒 需 1 把钥匙或 15 余烬开启', '#ff9f68', 1.05);
+          }
+          continue;
+        }
         this.pickups.splice(i, 1);
         this.collectPickup(item);
         if (this.phase !== 'playing') return;
@@ -8340,7 +8835,7 @@ export class GameEngine {
       this.gainXp(item.value);
     } else if (item.kind === 'meat') {
       this.sound.playHeal();
-      const healAmt = this.applyVowHeal(item.value);
+      const healAmt = this.applyVowHeal(item.value, 'meat');
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
       this.spawnFloatingText(this.player.x, this.player.y - 24, `+${healAmt} HP`, '#06d6a0', 1.15);
       this.sayCat('好香的肉!');
@@ -8385,7 +8880,9 @@ export class GameEngine {
     this.sound.playChest();
     const upgradable = UPGRADE_ITEM_IDS.filter(
       (id) =>
-        this.player.upgrades[id] < UPGRADE_ITEM_CONFIGS[id].maxLevel && this.isItemUnlocked(id)
+        this.player.upgrades[id] < UPGRADE_ITEM_CONFIGS[id].maxLevel &&
+        this.isItemUnlocked(id) &&
+        !(this.activeVowId === 'observatory' && UPGRADE_ITEM_CONFIGS[id].category === 'curse')
     );
 
     if (upgradable.length > 0) {
@@ -8484,16 +8981,16 @@ export class GameEngine {
     return missingHint ?? maxedHint ?? activeHint;
   }
 
-  /** R4 按当前誓约计算道具抽样权重 */
+  /** R4/V1.3 按当前誓约计算道具抽样权重（主归属 1.85 -> 2.8） */
   private getVowItemWeight(itemId: UpgradeItemId): number {
     const vow = VOW_CONFIGS[this.activeVowId];
     const cfg = UPGRADE_ITEM_CONFIGS[itemId];
     if (!vow || !cfg) return 1;
     let w = 1;
     if (cfg.archetype && vow.boostedArchetypes.includes(cfg.archetype)) {
-      w *= 1.85;
+      w *= 2.8;
     } else if (cfg.tags?.some((t) => vow.boostedArchetypes.includes(t))) {
-      w *= 1.35;
+      w *= 1.5;
     }
     if (cfg.archetype && vow.reducedArchetypes?.includes(cfg.archetype)) {
       w *= 0.45;
@@ -8515,6 +9012,8 @@ export class GameEngine {
       if (cfg.category === 'tech' && curLv > 0) ownedTechCount += curLv;
       if (curLv >= cfg.maxLevel) continue;
       if (!this.isItemUnlocked(id)) continue;
+      // V1.3 观测之誓硬戒律：完全禁止拾取诅咒类遗物
+      if (this.activeVowId === 'observatory' && cfg.category === 'curse') continue;
       eligibleIds.push(id);
     }
 
@@ -8573,10 +9072,23 @@ export class GameEngine {
       }
       return arr;
     };
+    // V1.3 防池稀释兜底：残血 (<70% HP) 或已解锁池 ≥ 30 件时，防御/续航类遗物获得 ×2.0 权重
+    const DEFENSIVE_RESCUE_IDS = new Set<UpgradeItemId>([
+      'vitality',
+      'iron_bastion',
+      'hearth_charm',
+      'cat_collar',
+      'moon_seal'
+    ]);
+    const hpRatio = this.player.hp / Math.max(1, this.player.maxHp);
+    const needDefensiveRescue = hpRatio < 0.7 || eligibleIds.length >= 30;
     // 确定性加权排序（Efraimidis-Spirakis 算法，完全走 levelRng，无裸 Math.random）
     const weightedOrder = (arr: UpgradeOption[]): UpgradeOption[] => {
       const keyed = arr.map((opt) => {
-        const w = opt.itemId ? this.getVowItemWeight(opt.itemId) : 1;
+        let w = opt.itemId ? this.getVowItemWeight(opt.itemId) : 1;
+        if (needDefensiveRescue && opt.itemId && DEFENSIVE_RESCUE_IDS.has(opt.itemId)) {
+          w *= 2.0;
+        }
         const u = Math.max(1e-6, levelRng.next());
         return { opt, key: Math.pow(u, 1 / Math.max(0.1, w)) };
       });
@@ -8589,11 +9101,38 @@ export class GameEngine {
     const orderedCurse = weightedOrder(curses);
     const orderedOthers = weightedOrder(others);
 
+    const picked: UpgradeOption[] = [];
+    const buckets = [orderedTech, orderedTear, orderedCurse, orderedOthers];
+    const pullFirstMatching = (predicate: (opt: UpgradeOption) => boolean): UpgradeOption | null => {
+      for (const b of buckets) {
+        const idx = b.findIndex(predicate);
+        if (idx >= 0) {
+          return b.splice(idx, 1)[0];
+        }
+      }
+      return null;
+    };
+
+    // V1.3 残血让位流派保底槽：
+    // hp > 60% 且非无誓之誓 -> 保底 1 槽抽取当前誓约主归属流派；
+    // hp <= 60% -> 该槽自动让位给防御/续航兜底池，避免残血被锁死输出卡
+    if (hpRatio <= 0.6) {
+      const rescue = pullFirstMatching((opt) => Boolean(opt.itemId && DEFENSIVE_RESCUE_IDS.has(opt.itemId)));
+      if (rescue) picked.push(rescue);
+    } else if (this.activeVowId !== 'none') {
+      const vowBoosts = VOW_CONFIGS[this.activeVowId].boostedArchetypes;
+      const vowPick = pullFirstMatching((opt) => {
+        if (!opt.itemId) return false;
+        const arch = UPGRADE_ITEM_CONFIGS[opt.itemId].archetype;
+        return Boolean(arch && vowBoosts.includes(arch));
+      });
+      if (vowPick) picked.push(vowPick);
+    }
+
     // 构筑分化权重：已选过禁械科技时保底刷出 1 张科技强化；未入流时 55% 概率推荐支线入口（观测之誓额外抬高）
     const techOfferChance = this.activeVowId === 'observatory' ? 0.78 : 0.55;
-    const curseOfferChance = this.activeVowId === 'observatory' ? 0.42 : 0.72;
-    const picked: UpgradeOption[] = [];
-    if (orderedTech.length > 0 && (ownedTechCount > 0 || levelRng.next() < techOfferChance)) {
+    const curseOfferChance = this.activeVowId === 'observatory' ? 0 : 0.72;
+    if (orderedTech.length > 0 && picked.length < 3 && (ownedTechCount > 0 || levelRng.next() < techOfferChance)) {
       picked.push(orderedTech.shift()!);
     }
     if (orderedTear.length > 0 && picked.length < 3) picked.push(orderedTear.shift()!);
@@ -9031,7 +9570,7 @@ export class GameEngine {
       isDailyRun: this.isDailyRun,
       activeVow: (() => {
         const v = VOW_CONFIGS[this.activeVowId];
-        return { id: v.id, name: v.name, color: v.color, shortDesc: v.shortDesc };
+        return { id: v.id, name: v.name, color: v.color, shortDesc: v.shortDesc, tier: this.vowTier };
       })(),
       bannedArchetype: this.bannedArchetype
         ? {

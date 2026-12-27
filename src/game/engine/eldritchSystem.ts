@@ -51,35 +51,35 @@ export const ALIGNMENT_TIERS: AlignmentTierInfo[] = [
   {
     tier: 1,
     name: '呢喃',
-    shortDesc: '魔物移速+8% · 掉落+15% · 出现词缀精英',
+    shortDesc: '魔物移速+10% · 掉落+10% · 出现词缀精英',
     bannerTitle: '「群星呢喃 · 降临度 25%」',
     bannerQuote: '远处的钟声没有响，却有人在石缝里数着你的呼吸。',
     color: '#b48cff',
-    enemySpeedMult: 1.08,
+    enemySpeedMult: 1.1,
     enemyDmgMult: 1.0,
-    rewardMult: 1.15
+    rewardMult: 1.1
   },
   {
     tier: 2,
     name: '裂目',
-    shortDesc: '移速+14% · 掉落+30% · 战斗房现「古神凝视」',
+    shortDesc: '移速+15% · 心智损耗+25% · 掉落+25% · 战斗房现「古神凝视」',
     bannerTitle: '「裂目初张 · 降临度 50%」',
     bannerQuote: '母神已察觉到叛逃的幼裔——石板上开始睁开暗绯之瞳！',
     color: '#ff6e8a',
-    enemySpeedMult: 1.14,
+    enemySpeedMult: 1.15,
     enemyDmgMult: 1.08,
-    rewardMult: 1.3
+    rewardMult: 1.25
   },
   {
     tier: 3,
     name: '归位',
-    shortDesc: '移速+20% 伤害+15% · 掉落+50% · Boss 星蚀狂潮',
+    shortDesc: '移速+20% 伤害+15% 敌弹+20% · Boss 65%进二阶 · 掉落+40%',
     bannerTitle: '「群星归位 · 降临度 75%」',
     bannerQuote: '穹顶尽碎，所有梦境皆将醒来——唯有炉火与禁械能撕开这一夜！',
     color: '#ff4769',
     enemySpeedMult: 1.2,
     enemyDmgMult: 1.15,
-    rewardMult: 1.5
+    rewardMult: 1.4
   }
 ];
 

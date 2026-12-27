@@ -100,11 +100,12 @@ export class UIManager {
   private archiveTab: 'lore' | 'codex' | 'save' = 'lore';
   private archiveReturnToPause = false;
   private latestHudSnapshot?: HudSnapshot;
-  private altarTab: 'talents' | 'tech' | 'weapons' = 'talents';
-  private altarScrollTopByTab: Record<'talents' | 'tech' | 'weapons', number> = {
+  private altarTab: 'talents' | 'tech' | 'weapons' | 'relics' = 'talents';
+  private altarScrollTopByTab: Record<'talents' | 'tech' | 'weapons' | 'relics', number> = {
     talents: 0,
     tech: 0,
-    weapons: 0
+    weapons: 0,
+    relics: 0
   };
   private workshopScrollTop = 0;
   private codexFilter: 'all' | ItemArchetype = 'all';
@@ -1012,7 +1013,9 @@ export class UIManager {
           <span class="vow-card-icon">${cfg.icon}</span>
           <span class="vow-card-name" style="color:${cfg.color};">${cfg.name}</span>
         </div>
-        <div class="vow-card-desc">${cfg.shortDesc}</div>
+        <div class="vow-card-desc">${cfg.tier1Desc ?? cfg.shortDesc}</div>
+        ${cfg.vowRuleDesc ? `<div style="font-size:11px; color:#ffb3be; margin-top:4px;">⚖ 戒律：${cfg.vowRuleDesc}</div>` : ''}
+        ${cfg.tier2Desc ? `<div style="font-size:11px; color:#8ef8ff; margin-top:3px;">✦ Ⅱ阶：${cfg.tier2Desc}</div>` : ''}
         <div class="vow-card-quote">${cfg.quote}</div>
       `;
       card.addEventListener('click', () => {
@@ -1696,17 +1699,22 @@ export class UIManager {
     const blueprints = this.engine.getTechBlueprintCount();
     const isTechTab = this.altarTab === 'tech';
     const isWeaponsTab = this.altarTab === 'weapons';
+    const isRelicsTab = this.altarTab === 'relics';
 
-    const titleColor = isTechTab ? '#7cf6ff' : isWeaponsTab ? '#f4c67a' : '#e0aaff';
+    const titleColor = isTechTab ? '#7cf6ff' : isWeaponsTab ? '#f4c67a' : isRelicsTab ? '#6ee7b7' : '#e0aaff';
     const titleText = isTechTab
       ? '⚙ 禁械工坊 · 蓝图解锁与科技强化'
       : isWeaponsTab
       ? '⚔ 英雄武备 · 专属武器淬炼'
+      : isRelicsTab
+      ? '📜 圣物契约墙 · 遗物解锁与魂晶买断'
       : '🔮 星烬祭坛 · 永久存档强化';
     const subtitleHtml = isTechTab
       ? `消耗【禁械蓝图】与【星烬魂晶】解锁并永久强化禁械科技（每级 +10% 科技强度）。当前拥有：<strong style="color:#7cf6ff; white-space:nowrap;">📜 ${blueprints}</strong> · <strong style="color:#e6bc6a; white-space:nowrap;">💎 ${meta.shards}</strong>`
       : isWeaponsTab
       ? `消耗【星烬魂晶】淬炼三位英雄的专属武器，达到 Lv.2 与 Lv.4 将解锁质变里程碑。当前拥有：<strong style="color:#e6bc6a; white-space:nowrap;">💎 ${meta.shards}</strong>`
+      : isRelicsTab
+      ? `达成对应里程碑可免费解锁高阶遗物，部分遗物亦支持消耗【星烬魂晶】提前买断入池。当前拥有：<strong style="color:#e6bc6a; white-space:nowrap;">💎 ${meta.shards}</strong>`
       : `每次冒险结束都会获得【星烬魂晶】，用于永久提升基础战力与狸花猫亲密度。当前拥有：<strong style="color:#e6bc6a; white-space:nowrap;">💎 ${meta.shards}</strong>`;
 
     panel.innerHTML = `
@@ -1715,6 +1723,7 @@ export class UIManager {
         <button class="archive-tab ${this.altarTab === 'talents' ? 'active' : ''}" data-altar-tab="talents">🔮 星烬强化</button>
         <button class="archive-tab ${isTechTab ? 'active' : ''}" data-altar-tab="tech">⚙ 禁械工坊</button>
         <button class="archive-tab ${isWeaponsTab ? 'active' : ''}" data-altar-tab="weapons">⚔ 英雄武备</button>
+        <button class="archive-tab ${isRelicsTab ? 'active' : ''}" data-altar-tab="relics">📜 圣物契约</button>
       </div>
       <div class="panel-subtitle">${subtitleHtml}</div>
       ${
@@ -1734,7 +1743,7 @@ export class UIManager {
         if (curList) {
           this.altarScrollTopByTab[this.altarTab] = curList.scrollTop;
         }
-        this.altarTab = (btn.dataset.altarTab as 'talents' | 'tech' | 'weapons') ?? 'talents';
+        this.altarTab = (btn.dataset.altarTab as 'talents' | 'tech' | 'weapons' | 'relics') ?? 'talents';
         this.renderAltarMenu();
       });
     });
@@ -1820,7 +1829,7 @@ export class UIManager {
         });
         list.appendChild(row);
       }
-    } else {
+    } else if (this.altarTab === 'tech') {
       for (const techId of TECH_ITEM_IDS) {
         const itemCfg = UPGRADE_ITEM_CONFIGS[techId];
         const metaCfg = TECH_META_CONFIGS[techId];
@@ -1873,6 +1882,95 @@ export class UIManager {
         row.appendChild(left);
         row.appendChild(buyBtn);
         list.appendChild(row);
+      }
+    } else if (this.altarTab === 'relics') {
+      const unlocks = new Set(meta.unlocks ?? []);
+      const tierGroups: Array<{ tier: 1 | 2 | 3; label: string; color: string }> = [
+        { tier: 1, label: 'Ⅰ 阶 · 初入深渊（第一幕里程碑 / 探索）', color: '#7bf5ff' },
+        { tier: 2, label: 'Ⅱ 阶 · 深层突破（第二幕里程碑 / 挑战）', color: '#e0aaff' },
+        { tier: 3, label: 'Ⅲ 阶 · 终局异质（诅咒 / 高阶构筑）', color: '#ff8a5b' }
+      ];
+      for (const grp of tierGroups) {
+        const items = UPGRADE_ITEM_IDS.filter(
+          (id) => UPGRADE_ITEM_CONFIGS[id].category !== 'tech' && UPGRADE_ITEM_CONFIGS[id].unlockTier === grp.tier
+        );
+        if (items.length === 0) continue;
+        const header = document.createElement('div');
+        header.style.cssText = `font-size:12px; font-weight:900; color:${grp.color}; padding:4px 2px 0; border-bottom:1px solid ${grp.color}44;`;
+        header.textContent = grp.label;
+        list.appendChild(header);
+
+        for (const id of items) {
+          const cfg = UPGRADE_ITEM_CONFIGS[id];
+          const isUnlocked =
+            !cfg.unlockId ||
+            unlocks.has(cfg.unlockId) ||
+            (id === 'echo_bell' && (unlocks.has('first_victory') || unlocks.has('act2_clear')));
+          const shardCost = cfg.unlockShardCost ?? 0;
+          const canBuyOut = !isUnlocked && shardCost > 0 && meta.shards >= shardCost;
+
+          const row = document.createElement('div');
+          if (highlightId === `relic:${id}`) row.className = 'altar-row-flash';
+          row.style.cssText = `display:flex; justify-content:space-between; align-items:center; gap:12px; background:${
+            isUnlocked ? '#131d1b' : '#141720'
+          }; border:2px solid ${isUnlocked ? '#2f7a5e' : '#4a4e5c'}; padding:9px 12px;`;
+
+          const left = document.createElement('div');
+          left.style.cssText = 'display:flex; align-items:center; gap:10px; min-width:0;';
+          const iconBox = document.createElement('div');
+          iconBox.style.cssText =
+            'width:48px; height:48px; flex-shrink:0; display:flex; align-items:center; justify-content:center; background:#0d1218; border:1px solid #3f4a56; border-radius:4px; overflow:hidden;';
+          const iconNode = this.createItemIconNode(cfg.id, cfg.icon, 2);
+          iconNode.style.maxWidth = '42px';
+          iconNode.style.maxHeight = '42px';
+          iconNode.style.objectFit = 'contain';
+          if (!isUnlocked) {
+            iconNode.style.filter = 'grayscale(1) brightness(0.45)';
+          }
+          iconBox.appendChild(iconNode);
+          const info = document.createElement('div');
+          info.style.minWidth = '0';
+          info.innerHTML = `
+            <div style="font-size:14px; font-weight:900; color:${isUnlocked ? '#ece5d8' : '#9aa4b5'};">
+              ${cfg.name}
+              <span style="font-size:11px; margin-left:6px; color:${isUnlocked ? '#44f5ad' : '#ffb3be'};">${
+                isUnlocked ? '✓ 已入池' : '🔒 未解锁'
+              }</span>
+            </div>
+            <div style="font-size:11.5px; color:${isUnlocked ? '#98a6b0' : '#b7c2d4'}; margin-top:2px; line-height:1.35;">
+              ${isUnlocked ? cfg.summary : `解锁条件：${cfg.unlockHint ?? '探索深渊解锁'}`}
+            </div>
+          `;
+          left.appendChild(iconBox);
+          left.appendChild(info);
+
+          const right = document.createElement('div');
+          right.style.cssText = 'flex-shrink:0;';
+          if (isUnlocked) {
+            right.innerHTML = `<span style="font-size:12px; font-weight:800; color:#44f5ad; padding:4px 8px;">已解锁</span>`;
+          } else if (shardCost > 0) {
+            const btn = document.createElement('button');
+            btn.className = 'icon-btn';
+            btn.disabled = !canBuyOut;
+            btn.style.cssText = `min-width:96px; white-space:nowrap; ${
+              canBuyOut ? 'border-color:#e6bc6a; color:#ffe066;' : 'opacity:0.45; cursor:not-allowed;'
+            }`;
+            btn.textContent = `💎 ${shardCost} 买断`;
+            btn.addEventListener('click', () => {
+              if (this.engine.buyRelicUnlock(id)) {
+                this.showToast(`🔓 已提前解锁圣物【${cfg.name}】，此后将进入局内遗物池！`);
+                this.renderAltarMenu(`relic:${id}`);
+              }
+            });
+            right.appendChild(btn);
+          } else {
+            right.innerHTML = `<span style="font-size:11px; color:#8892a4; padding:4px 6px;">成就解锁</span>`;
+          }
+
+          row.appendChild(left);
+          row.appendChild(right);
+          list.appendChild(row);
+        }
       }
     }
 
@@ -2713,7 +2811,7 @@ export class UIManager {
         ${tabBtn('audio', '🔊 音频与存档')}
       </div>
       <div class="settings-body">${bodyHtml}</div>
-      <div style="text-align:center; font-size:10px; color:#7c8799; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v1.2.2 (20261226)</div>
+      <div style="text-align:center; font-size:10px; color:#7c8799; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v1.3 (20261227)</div>
     `;
 
     panel.querySelector('#btn-settings-close')!.addEventListener('click', () => this.closeSettingsModal());
@@ -2826,37 +2924,46 @@ export class UIManager {
       .join('')}</div>`;
   }
 
-  /** R11 幕间「坚守领赏 / 温和代价重立誓约」区块 HTML */
+  /** R11/V1.3 幕间「坚守升阶（I→II→III阶） / 温和代价重立誓约」区块 HTML */
   private renderActVowBarHtml(hud?: HudSnapshot): string {
     const vow = hud?.activeVow;
     const curVowId: VowId = vow?.id ?? 'none';
+    const curTier = vow?.tier ?? 1;
+    const tierRoman = curTier === 3 ? 'III' : curTier === 2 ? 'II' : 'I';
+    const nextTier = Math.min(3, curTier + 1) as 1 | 2 | 3;
+    const nextRoman = nextTier === 3 ? 'III' : 'II';
     const curCfg = VOW_CONFIGS[curVowId];
     const canReforge = Boolean(hud?.canReforgeVow);
     return `
       <div class="act-vow-bar" id="act-vow-bar">
         <div class="act-vow-bar-top">
-          <span>当前誓约：<strong style="color:${curCfg.color};">${curCfg.icon} ${curCfg.name}</strong></span>
+          <span>当前誓约：<strong style="color:${curCfg.color};">${curCfg.icon} ${curCfg.name} ${tierRoman}阶</strong></span>
           ${
             canReforge
-              ? `<button class="icon-btn" id="btn-act-reforge-vow" style="padding:4px 10px; font-size:11.5px; border-color:#f4c67a; color:#ffe066; font-weight:800;">⚖ 重立誓约 / 坚守领赏</button>`
+              ? `<button class="icon-btn" id="btn-act-reforge-vow" style="padding:4px 10px; font-size:11.5px; border-color:#f4c67a; color:#ffe066; font-weight:800;">⚖ 坚守升阶 / 重立誓约</button>`
               : `<span style="font-size:11px; font-weight:800; color:#44f5ad;">✓ 本幕已定誓</span>`
           }
         </div>
-        <div class="act-vow-hint">下一幕可坚守原誓（赠 🕯10 余烬）或付出温和代价重立誓约</div>
+        <div class="act-vow-hint">坚守原誓将晋升至 ${nextRoman} 阶解锁新法则；改立其他誓约则从 I 阶起步（HP-10% / 归位+8%）</div>
         <div class="act-vow-reforge-grid" id="act-vow-reforge-grid" style="display:none;">
           ${VOW_IDS.map((vid) => {
             const cfg = VOW_CONFIGS[vid];
             const isCur = vid === curVowId;
             const badgeHtml = isCur
-              ? `<span class="act-vow-reforge-badge" style="color:#44f5ad; border:1px solid #44f5ad66; background:rgba(6,214,160,0.12);">坚守 · 🕯+10</span>`
-              : `<span class="act-vow-reforge-badge" style="color:#ffb3be; border:1px solid #ef476f66; background:rgba(239,71,111,0.12);">改立 · HP-10% / 归位+8%</span>`;
+              ? `<span class="act-vow-reforge-badge" style="color:#44f5ad; border:1px solid #44f5ad66; background:rgba(6,214,160,0.12);">坚守 · 升至 ${nextRoman} 阶</span>`
+              : `<span class="act-vow-reforge-badge" style="color:#ffb3be; border:1px solid #ef476f66; background:rgba(239,71,111,0.12);">改立 I 阶 · HP-10% / 归位+8%</span>`;
+            const detailDesc = isCur
+              ? nextTier === 2
+                ? `升阶新法则：${cfg.tier2Desc ?? cfg.shortDesc}`
+                : `升阶新法则：${cfg.tier3Desc ?? cfg.shortDesc}`
+              : cfg.tier1Desc ?? cfg.shortDesc;
             return `
               <button type="button" class="act-vow-reforge-card ${isCur ? 'is-current' : ''}" data-vow-id="${vid}" style="border-color:${cfg.color}77;">
                 <div class="act-vow-reforge-head">
                   <span style="color:${cfg.color};">${cfg.icon} ${cfg.name}</span>
                   ${badgeHtml}
                 </div>
-                <div class="act-vow-reforge-desc">${cfg.shortDesc}</div>
+                <div class="act-vow-reforge-desc">${detailDesc}</div>
               </button>
             `;
           }).join('')}

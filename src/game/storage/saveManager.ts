@@ -35,40 +35,40 @@ export const META_TALENT_CONFIGS: MetaTalentConfig[] = [
     id: 'meta_hp',
     name: '不屈体魄',
     maxLevel: 5,
-    baseCost: 15,
-    costStep: 15,
+    baseCost: 24,
+    costStep: 24,
     description: '每级永久提升初始最大生命值 +15'
   },
   {
     id: 'meta_might',
     name: '星烬淬火',
     maxLevel: 5,
-    baseCost: 20,
-    costStep: 20,
+    baseCost: 32,
+    costStep: 32,
     description: '每级永久提升全弹幕伤害 +8%'
   },
   {
     id: 'meta_speed',
     name: '轻灵步法',
     maxLevel: 5,
-    baseCost: 15,
-    costStep: 15,
+    baseCost: 24,
+    costStep: 24,
     description: '每级永久提升移动速度 +5%'
   },
   {
     id: 'meta_xp',
     name: '智慧启迪',
     maxLevel: 5,
-    baseCost: 18,
-    costStep: 18,
+    baseCost: 29,
+    costStep: 29,
     description: '每级永久提升经验获取 +12%'
   },
   {
     id: 'meta_cat',
     name: '猫猫亲密度',
     maxLevel: 5,
-    baseCost: 18,
-    costStep: 18,
+    baseCost: 29,
+    costStep: 29,
     description: '每级提升狸花猫初始爪弹伤害 +20% 与拾取范围 +15'
   }
 ];
@@ -100,7 +100,13 @@ export function getDefaultMetaSave(): MetaSaveData {
     observatorySpared: null,
     endingsUnlocked: [],
     catPetCount: 0,
-    weaponLevels: {}
+    weaponLevels: {},
+    metaVersion: 2,
+    catDenVisits: 0,
+    shrineInteractions: 0,
+    shrineBloodSacrifices: 0,
+    flawlessRoomsCleared: 0,
+    cursedRoomsCleared: 0
   };
 }
 
@@ -130,14 +136,38 @@ export function loadMetaSave(): MetaSaveData {
         }
       }
     }
+    const bestStage = Number.isFinite(parsed.bestStage) ? Math.max(1, Math.floor(parsed.bestStage!)) : 1;
+    const victories = Number.isFinite(parsed.victories) ? Math.max(0, Math.floor(parsed.victories!)) : 0;
+    const act1Cleared = typeof parsed.act1Cleared === 'boolean' ? parsed.act1Cleared : false;
+    const act2Cleared = typeof parsed.act2Cleared === 'boolean' ? parsed.act2Cleared : false;
+    const unlocks = Array.isArray(parsed.unlocks) ? parsed.unlocks.filter((u) => typeof u === 'string') : [];
+    const prevMetaVer = Number.isFinite(parsed.metaVersion) ? Math.floor(parsed.metaVersion!) : 1;
+    // V1.3 旧档自动回填：按历史推进进度补齐对应 Tier 1~3 解锁，不破坏老玩家已有体验
+    if (prevMetaVer < 2) {
+      const addU = (id: string) => {
+        if (!unlocks.includes(id)) unlocks.push(id);
+      };
+      if (bestStage >= 2) addU('slay_stage1_boss');
+      if (bestStage >= 3) {
+        addU('slay_warden');
+        addU('clear_stage2');
+      }
+      if (act1Cleared || bestStage >= 4) addU('act1_clear');
+      if (bestStage >= 5) addU('slay_stage4_boss');
+      if (bestStage >= 6) addU('slay_stage5_boss');
+      if (act2Cleared || bestStage >= 7) addU('act2_clear');
+      if (victories > 0) addU('first_victory');
+    }
+    const safeNonNegInt = (v: unknown): number =>
+      typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0;
     return {
       version: 1,
       shards: Number.isFinite(parsed.shards) ? Math.max(0, Math.floor(parsed.shards!)) : 0,
       totalKills: Number.isFinite(parsed.totalKills) ? Math.max(0, Math.floor(parsed.totalKills!)) : 0,
       bestTimeSeconds: Number.isFinite(parsed.bestTimeSeconds) ? Math.max(0, parsed.bestTimeSeconds!) : 0,
       bestLevel: Number.isFinite(parsed.bestLevel) ? Math.max(1, Math.floor(parsed.bestLevel!)) : 1,
-      bestStage: Number.isFinite(parsed.bestStage) ? Math.max(1, Math.floor(parsed.bestStage!)) : 1,
-      victories: Number.isFinite(parsed.victories) ? Math.max(0, Math.floor(parsed.victories!)) : 0,
+      bestStage,
+      victories,
       runsPlayed: Number.isFinite(parsed.runsPlayed) ? Math.max(0, Math.floor(parsed.runsPlayed!)) : 0,
       talents: {
         ...def.talents,
@@ -145,17 +175,23 @@ export function loadMetaSave(): MetaSaveData {
       },
       discoveredItems: Array.isArray(parsed.discoveredItems) ? parsed.discoveredItems : [],
       discoveredPages: Array.isArray(parsed.discoveredPages) ? parsed.discoveredPages : [],
-      unlocks: Array.isArray(parsed.unlocks) ? parsed.unlocks.filter((u) => typeof u === 'string') : [],
+      unlocks,
       techBlueprints: Number.isFinite(parsed.techBlueprints) ? Math.max(0, Math.floor(parsed.techBlueprints!)) : 0,
       techLevels: safeTechLevels,
-      act1Cleared: typeof parsed.act1Cleared === 'boolean' ? parsed.act1Cleared : false,
-      act2Cleared: typeof parsed.act2Cleared === 'boolean' ? parsed.act2Cleared : false,
+      act1Cleared,
+      act2Cleared,
       observatorySpared: typeof parsed.observatorySpared === 'boolean' ? parsed.observatorySpared : null,
       endingsUnlocked: Array.isArray(parsed.endingsUnlocked)
         ? parsed.endingsUnlocked.filter((e) => typeof e === 'string')
         : [],
       catPetCount: Number.isFinite(parsed.catPetCount) ? Math.max(0, Math.floor(parsed.catPetCount!)) : 0,
-      weaponLevels: safeWeaponLevels
+      weaponLevels: safeWeaponLevels,
+      metaVersion: 2,
+      catDenVisits: safeNonNegInt(parsed.catDenVisits),
+      shrineInteractions: safeNonNegInt(parsed.shrineInteractions),
+      shrineBloodSacrifices: safeNonNegInt(parsed.shrineBloodSacrifices),
+      flawlessRoomsCleared: safeNonNegInt(parsed.flawlessRoomsCleared),
+      cursedRoomsCleared: safeNonNegInt(parsed.cursedRoomsCleared)
     };
   } catch {
     return getDefaultMetaSave();

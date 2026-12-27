@@ -50,6 +50,11 @@ export interface VowConfig {
   icon: string;
   boostedArchetypes: ItemArchetype[];
   reducedArchetypes?: ItemArchetype[];
+  /** V1.3 誓约法则与升阶描述 */
+  tier1Desc?: string;
+  vowRuleDesc?: string;
+  tier2Desc?: string;
+  tier3Desc?: string;
 }
 
 /**
@@ -375,9 +380,13 @@ export interface UpgradeItemConfig {
   pros?: string;
   cons?: string;
   lore?: string;
+  /** V1.3 遗物分层（0=初始基础池，1~3=里程碑/行为解锁，4=禁械蓝图） */
+  unlockTier?: 0 | 1 | 2 | 3 | 4;
   /** 需要的永久解锁（缺省表示默认可用） */
   unlockId?: string;
   unlockHint?: string;
+  /** V1.3 营地祭坛魂晶提前买断价格（可选双通道） */
+  unlockShardCost?: number;
 }
 
 export interface EnemyConfig {
@@ -725,8 +734,8 @@ export interface HudSnapshot {
   runSeed?: string;
   /** 是否为今日挑战模式 */
   isDailyRun?: boolean;
-  /** R4 当前生效的开局誓约 */
-  activeVow?: { id: VowId; name: string; color: string; shortDesc: string };
+  /** R4/V1.3 当前生效的开局誓约与阶数（I~III 阶） */
+  activeVow?: { id: VowId; name: string; color: string; shortDesc: string; tier?: 1 | 2 | 3 };
   /** R4 今日星象禁用的流派（旧档缺省为 null） */
   bannedArchetype?: { id: ItemArchetype; name: string; color: string } | null;
   /** R5a 第 5 层潮汐回廊涨落潮相位（非潮汐层为 null） */
@@ -788,6 +797,14 @@ export interface MetaSaveData {
   catPetCount?: number;
   /** R11.5 英雄专属武器局外等级（0~5，旧档缺省 {}） */
   weaponLevels?: Partial<Record<'knight' | 'ranger' | 'mage', number>>;
+  /** V1.3 局外存档迁移版本（2=已执行遗物分层旧档回填） */
+  metaVersion?: number;
+  /** V1.3 行为类遗物解锁累计计数（旧档缺省 0） */
+  catDenVisits?: number;
+  shrineInteractions?: number;
+  shrineBloodSacrifices?: number;
+  flawlessRoomsCleared?: number;
+  cursedRoomsCleared?: number;
 }
 
 export interface RunSaveData {

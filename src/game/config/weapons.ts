@@ -36,7 +36,11 @@ export const VOW_CONFIGS: Record<VowId, VowConfig> = {
     id: 'ember',
     name: '烬火之誓',
     quote: '“宁可烧尽柴薪，也不向冷星低头。”',
-    shortDesc: '伤害 +18% · 治疗 -20% · 烬火/刃锋权重提升',
+    shortDesc: '余温殉爆 · 残血增伤 · 精英汲血+6 · 戒律：烤肉/猫窝回血减半',
+    tier1Desc: '击杀/暴击叠「余温」(满10层触发烬火殉爆)；每损 10% 生命全伤 +4%；击杀精英汲血 +6 HP',
+    vowRuleDesc: '地图烤肉与猫窝回血量减半（-50%），需靠精英汲血、神龛与热汤维持续航',
+    tier2Desc: '满层烬火殉爆附带灼烧，并清除爆炸半径内的敌方小弹幕',
+    tier3Desc: '生命 ≤ 45% 激活「燃魂」：射速 +25%，每次击杀获得 2 点临时护盾（上限 20）',
     color: '#ff8a5b',
     icon: '🔥',
     boostedArchetypes: ['ember', 'blade']
@@ -45,7 +49,11 @@ export const VOW_CONFIGS: Record<VowId, VowConfig> = {
     id: 'storm',
     name: '荒雷之誓',
     quote: '“在第七声钟响的裂隙里，借雷霆劈开迷雾。”',
-    shortDesc: '移速 +10% · 技能冷却 -12% · 受击 +15% · 雷霆权重提升',
+    shortDesc: '放技触发「雷跃」超载链雷 · 戒律：站立 >1.2s 触发雷噬易伤与掉 San',
+    tier1Desc: '释放主动技后 2.5s 进入「雷跃」：移速 +20%，主武器化作超载雷矢（必触发 1 次链雷）',
+    vowRuleDesc: '战斗中站立不动超过 1.2 秒触发「雷噬」：承伤 +15% 且每秒额外 -1 心智',
+    tier2Desc: '雷跃期间命中或成功格挡/闪避时，立即返还 35% 主动技冷却',
+    tier3Desc: '放技能在路径留下 3 秒高压雷弧，持续电击追击的敌人',
     color: '#63d2ff',
     icon: '⚡',
     boostedArchetypes: ['storm']
@@ -54,7 +62,11 @@ export const VOW_CONFIGS: Record<VowId, VowConfig> = {
     id: 'observatory',
     name: '观测之誓',
     quote: '“不祈祷，只校准。”',
-    shortDesc: '暴击 +8% · 禁械强度 +15% · 禁械权重提升 · 喵裔/诅咒权重降低',
+    shortDesc: '自带原型观测机 · 星碑赠重随 · 戒律：禁诅咒遗物 & 低 San 禁械减速',
+    tier1Desc: '开局自带 Lv.1「临时原型观测机」；每次镇压星碑获得 1 次免费遗物重随',
+    vowRuleDesc: '完全禁止拾取「诅咒」类遗物；心智 < 50% 时所有禁械频率衰减 30%',
+    tier2Desc: '所有禁械触发频率 +25%，击杀精英/Boss 获得本幕超频加成（禁械伤 +12%，上限 3 层）',
+    tier3Desc: '每拥有 1 件活跃禁械提供 +10% 暴击伤害，且禁械攻击附带减速',
     color: '#7cf6ff',
     icon: '⚙',
     boostedArchetypes: ['tech'],
@@ -64,7 +76,11 @@ export const VOW_CONFIGS: Record<VowId, VowConfig> = {
     id: 'none',
     name: '无誓之誓',
     quote: '“折断旧誓之人，只对今夜的篝火负责。”',
-    shortDesc: '无负面代价 · 开局额外 +15 余烬 · 全池自由',
+    shortDesc: '开局 +25 余烬 +1 钥匙 · 余烬坊 85 折 · 无流派保底',
+    tier1Desc: '开局额外 +25 余烬与 +1 把星铜钥匙；余烬坊商品（不含回收）享 85 折',
+    vowRuleDesc: '无三选一流派保底槽位；全池自由博弈',
+    tier2Desc: '每持有 30 余烬提供 +6% 全伤害（上限 +30%），形成存钱 vs 花钱博弈',
+    tier3Desc: '余烬坊解锁「黑市第 4 栏」，可直接用余烬购入高阶稀有遗物',
     color: '#e6c67c',
     icon: '🕯',
     boostedArchetypes: []
@@ -406,9 +422,9 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     archetype: 'curse',
     tags: ['curse', 'ember'],
     summary: '【双刃剑】以极端脆弱换取毁天灭地的单发输出！',
-    perLevelDesc: '伤害 +50%、暴击 +10% | 最大生命 -28%、受伤 +30%。',
+    perLevelDesc: '伤害 +50%、暴击 +10% | 最大生命 -20%、受伤 +20%。',
     pros: '伤害 +50%、暴击率 +10%',
-    cons: '最大生命 -28%、受到伤害 +30%',
+    cons: '最大生命 -20%、受到伤害 +20%',
     lore: '“越是薄如圣堂彩窗的器皿，越能盛放令人发狂的耀眼之光。”'
   },
   blood_pact: {
@@ -823,6 +839,71 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
 };
 
 export const UPGRADE_ITEM_IDS = Object.keys(UPGRADE_ITEM_CONFIGS) as UpgradeItemId[];
+
+/**
+ * V1.3 P0 40 件遗物分层解锁总表（Record<UpgradeItemId, ...> 编译期强制 40/40 全覆盖）
+ * Tier 0 (15件)：默认开放；Tier 1~3 (19件)：按 Boss 里程碑 / 局内行为解锁；Tier 4 (6件)：禁械蓝图解锁。
+ */
+export const V13_ITEM_UNLOCK_META: Record<
+  UpgradeItemId,
+  { unlockTier: 0 | 1 | 2 | 3 | 4; unlockId?: string; unlockHint?: string; unlockShardCost?: number }
+> = {
+  // === Tier 0 初始基础池（15 件） ===
+  might: { unlockTier: 0 },
+  tears_up: { unlockTier: 0 },
+  range_crit: { unlockTier: 0 },
+  swiftness: { unlockTier: 0 },
+  magnet: { unlockTier: 0 },
+  vitality: { unlockTier: 0 },
+  multishot: { unlockTier: 0 },
+  cinder_mantle: { unlockTier: 0 },
+  pyre_flask: { unlockTier: 0 },
+  gale_feather: { unlockTier: 0 },
+  iron_bastion: { unlockTier: 0 },
+  cat_bond: { unlockTier: 0 },
+  piercing: { unlockTier: 0 },
+  ricochet: { unlockTier: 0 },
+  nova_dash: { unlockTier: 0 },
+  // === Tier 1 第一幕里程碑与早期行为池（8 件） ===
+  homing: { unlockTier: 1, unlockId: 'slay_stage1_boss', unlockHint: '击败第 1 层 Boss「司钟修道士」解锁', unlockShardCost: 40 },
+  moon_seal: { unlockTier: 1, unlockId: 'slay_warden', unlockHint: '击败第 2 层 Boss「寒霜圣骸领主」解锁' },
+  boomerang: { unlockTier: 1, unlockId: 'clear_stage2', unlockHint: '通过第 2 层地牢解锁', unlockShardCost: 50 },
+  ember_burst: { unlockTier: 1, unlockId: 'act1_clear', unlockHint: '击败第 3 层 Boss / 首通第一幕解锁' },
+  chain_bolt: { unlockTier: 1, unlockId: 'act1_clear', unlockHint: '击败第 3 层 Boss / 首通第一幕解锁' },
+  greedy_paw: { unlockTier: 1, unlockId: 'enter_cursed', unlockHint: '首次踏入「渎神密室」诅咒房解锁' },
+  cat_collar: { unlockTier: 1, unlockId: 'visit_cat_den_3', unlockHint: '累计拜访幻梦猫窝 3 次解锁', unlockShardCost: 60 },
+  hearth_charm: { unlockTier: 1, unlockId: 'use_shrine_3', unlockHint: '累计在圣泉神龛交互 3 次解锁' },
+  // === Tier 2 第二幕与流派池（6 件） ===
+  volt_capacitor: { unlockTier: 2, unlockId: 'slay_stage4_boss', unlockHint: '击败第 4 层 Boss「尤格之瞳投影」解锁', unlockShardCost: 90 },
+  orbit_shield: { unlockTier: 2, unlockId: 'slay_stage5_boss', unlockHint: '击败第 5 层 Boss「溺海唱诗长」解锁', unlockShardCost: 100 },
+  crimson_edge: { unlockTier: 2, unlockId: 'flawless_10', unlockHint: '累计无伤清理战斗房 10 次解锁' },
+  starlight_lens: { unlockTier: 2, unlockId: 'act2_clear', unlockHint: '击败第 6 层 Boss / 首通第二幕解锁' },
+  echo_bell: { unlockTier: 2, unlockId: 'act2_clear', unlockHint: '首通第二幕或完成首次通关解锁' },
+  cat_overdrive: { unlockTier: 2, unlockId: 'boss_low_sanity', unlockHint: '在心智 < 50% 状态下击败任意 Boss 解锁' },
+  // === Tier 3 高危诅咒与终局池（5 件） ===
+  greed_curse: { unlockTier: 3, unlockId: 'clear_cursed_3', unlockHint: '累计清理诅咒房 3 次解锁' },
+  heavy_caliber: { unlockTier: 3, unlockId: 'act2_clear', unlockHint: '首通第二幕后解锁', unlockShardCost: 120 },
+  blood_pact: { unlockTier: 3, unlockId: 'shrine_blood_3', unlockHint: '在神龛累计献祭血量 3 次解锁' },
+  glass_cannon: { unlockTier: 3, unlockId: 'first_victory', unlockHint: '任意英雄首次通关全 9 层解锁' },
+  cat_eye: { unlockTier: 3, unlockId: 'boss_high_alignment', unlockHint: '在群星归位 ≥ 60% 状态下击败任意 Boss 解锁' },
+  // === Tier 4 禁械蓝图池（6 件） ===
+  tesla_pylon: { unlockTier: 4, unlockHint: '营地禁械蓝图研发解锁' },
+  rail_capacitor: { unlockTier: 4, unlockHint: '营地禁械蓝图研发解锁' },
+  gravity_well: { unlockTier: 4, unlockHint: '营地禁械蓝图研发解锁' },
+  emp_pulse: { unlockTier: 4, unlockHint: '营地禁械蓝图研发解锁' },
+  drone_turret: { unlockTier: 4, unlockHint: '营地禁械蓝图研发解锁' },
+  overclock_core: { unlockTier: 4, unlockHint: '营地禁械蓝图研发解锁' }
+};
+
+for (const id of UPGRADE_ITEM_IDS) {
+  const m = V13_ITEM_UNLOCK_META[id];
+  const cfg = UPGRADE_ITEM_CONFIGS[id];
+  cfg.unlockTier = m.unlockTier;
+  if (m.unlockId !== undefined) cfg.unlockId = m.unlockId;
+  else delete cfg.unlockId;
+  if (m.unlockHint !== undefined) cfg.unlockHint = m.unlockHint;
+  if (m.unlockShardCost !== undefined) cfg.unlockShardCost = m.unlockShardCost;
+}
 
 /**
  * V1.2 禁械科技全解锁开关（默认 false，回归蓝图与魂晶长线解锁；仅开发调试传 VITE_UNLOCK_ALL_TECH=true 开启）：

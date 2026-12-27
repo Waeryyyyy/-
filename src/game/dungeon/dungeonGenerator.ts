@@ -261,7 +261,7 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
   let specialIdx = 0;
   const takeSpecial = (): string => (poolSpecial.length > specialIdx ? poolSpecial[specialIdx++].key : '');
   const altarKey = stageRng.next() < 0.45 ? takeSpecial() : '';
-  const catDenKey = stageRng.next() < 0.8 ? takeSpecial() : '';
+  const catDenKey = stageRng.next() < 0.55 ? takeSpecial() : '';
   const shopKey = stageRng.next() < 0.55 ? takeSpecial() : '';
   const cursedKey = stageRng.next() < 0.35 ? takeSpecial() : '';
   const secretKey = stageRng.next() < 0.35 ? takeSpecial() : '';
@@ -350,18 +350,22 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
 
     const savedPickups: RoomData['savedPickups'] = [];
     if (type === 'treasure') {
-      savedPickups.push({ kind: 'chest', x: 0, y: 0, value: 1 });
+      // V1.3: Act 2~3（4~9 层）50% 概率生成上锁宝箱（value=2），需 1 把星铜钥匙或 15 余烬开启
+      const isLockedChest = stageNumber >= 4 && roomRng.next() < 0.5;
+      savedPickups.push({ kind: 'chest', x: 0, y: 0, value: isLockedChest ? 2 : 1 });
     } else if (type === 'shrine') {
-      savedPickups.push({ kind: 'meat', x: -42, y: 0, value: 45 });
+      // V1.3: 移除神龛旁免费 45 HP 肉排，回复全部收束到神龛三选一
       savedPickups.push({ kind: 'xp_large', x: 42, y: 0, value: 30 });
     } else if (type === 'secret') {
-      savedPickups.push({ kind: 'chest', x: -34, y: 0, value: 1 });
-      savedPickups.push({ kind: 'meat', x: 38, y: 0, value: 40 });
+      // V1.3: 密室移除免费宝箱与 40 HP 肉排，保留经验、钥匙与余烬
+      savedPickups.push({ kind: 'gold', x: -34, y: 0, value: 5 });
       savedPickups.push({ kind: 'xp_large', x: 0, y: 42, value: 45 });
       savedPickups.push({ kind: 'key', x: 0, y: -38, value: 1 });
     } else if (type === 'cursed') {
-      // 渎神密室：进门扣血换取更丰厚的战利品
-      savedPickups.push({ kind: 'chest', x: -34, y: 0, value: 1 });
+      // 渎神密室：进门扣血换取更丰厚的战利品（V1.3: 宝箱 65% 概率）
+      if (roomRng.next() < 0.65) {
+        savedPickups.push({ kind: 'chest', x: -34, y: 0, value: 1 });
+      }
       savedPickups.push({ kind: 'gold', x: 34, y: -22, value: 5 });
       savedPickups.push({ kind: 'gold', x: 34, y: 22, value: 5 });
       savedPickups.push({ kind: 'xp_large', x: 0, y: 44, value: 40 });
