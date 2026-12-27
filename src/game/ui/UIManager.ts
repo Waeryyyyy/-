@@ -968,6 +968,7 @@ export class UIManager {
     observatorySpared?: boolean | null;
   }): void {
     const startStage = options?.startStage ?? 1;
+    const isRiftJump = startStage >= 4;
     const previewSeed = options?.customSeed || this.engine.generatePreviewSeed();
     const bannedArch = this.engine.previewBannedArchetype(previewSeed);
     const banMeta = bannedArch ? ARCHETYPE_META[bannedArch] : null;
@@ -975,6 +976,7 @@ export class UIManager {
     if (this.selectedAscensionLevel > maxAsc) {
       this.selectedAscensionLevel = maxAsc;
     }
+    let pickedAsc = isRiftJump ? 0 : this.selectedAscensionLevel;
 
     this.engine.setLobbyModalOpen(true);
     this.modalContainer.innerHTML = '';
@@ -992,15 +994,20 @@ export class UIManager {
     const renderAscSelector = () => {
       const wrap = panel.querySelector<HTMLElement>('#asc-picker-wrap');
       if (!wrap) return;
-      const curCfg = getAscensionConfig(this.selectedAscensionLevel);
+      const curCfg = getAscensionConfig(pickedAsc);
       const btns = ASCENSION_CONFIGS.map((cfg) => {
-        const locked = cfg.level > maxAsc;
-        const active = cfg.level === this.selectedAscensionLevel;
+        const locked = isRiftJump ? cfg.level > 0 : cfg.level > maxAsc;
+        const active = cfg.level === pickedAsc;
         return `<button type="button" class="asc-chip ${active ? 'is-active' : ''}" data-asc="${cfg.level}" ${
           locked ? 'disabled' : ''
         } style="--asc-color:${cfg.color};">${locked ? '🔒 ' : cfg.level > 0 ? '🌑 ' : ''}${cfg.level}</button>`;
       }).join('');
       const shardBonusPct = Math.round((curCfg.shardMult - 1) * 100);
+      const lockHint = isRiftJump
+        ? '<span style="color:#98a6b0;">（裂隙跃迁仅支持标准难度；挑战星蚀阶梯请从第 1 层完整出征）</span>'
+        : maxAsc === 0
+          ? '<span style="color:#98a6b0;">（首通第 9 层后解锁星蚀 I~V）</span>'
+          : '';
       wrap.innerHTML = `
         <div class="asc-picker-head">
           <span style="font-size:12px; font-weight:900; color:#e6c67c;">🌑 星蚀难度阶梯：</span>
@@ -1008,13 +1015,15 @@ export class UIManager {
         </div>
         <div class="asc-picker-desc" style="color:${curCfg.color};">
           <b>${curCfg.name}</b>：${curCfg.shortDesc}${shardBonusPct > 0 ? ` · <span style="color:#ffe066;">魂晶 +${shardBonusPct}%</span>` : ''}
-          ${maxAsc === 0 ? '<span style="color:#98a6b0;">（首通第 9 层后解锁星蚀 I~V）</span>' : ''}
+          ${lockHint}
         </div>
       `;
       wrap.querySelectorAll<HTMLButtonElement>('[data-asc]').forEach((b) => {
         b.addEventListener('click', () => {
+          if (isRiftJump) return;
           const lv = Number(b.dataset.asc);
           if (lv <= maxAsc) {
+            pickedAsc = lv;
             this.selectedAscensionLevel = lv;
             renderAscSelector();
           }
@@ -1075,10 +1084,10 @@ export class UIManager {
             vowId as VowId,
             startStage,
             options?.observatorySpared,
-            this.selectedAscensionLevel
+            0
           );
         } else {
-          this.engine.startNewGame(undefined, undefined, previewSeed, false, vowId as VowId, this.selectedAscensionLevel);
+          this.engine.startNewGame(undefined, undefined, previewSeed, false, vowId as VowId, pickedAsc);
         }
       });
       grid.appendChild(card);
@@ -2712,6 +2721,7 @@ export class UIManager {
     const resumePlaying = this.settingsResumePlaying;
     this.settingsOpen = false;
     this.settingsResumePlaying = false;
+    this.confirmResetRelicsPending = false;
     this.engine.setSettingsPreview(false);
     this.modalContainer.classList.remove('is-preview');
 
@@ -2893,7 +2903,7 @@ export class UIManager {
         ${tabBtn('audio', '🔊 音频与存档')}
       </div>
       <div class="settings-body">${bodyHtml}</div>
-      <div style="text-align:center; font-size:10px; color:#7c8799; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v1.3.1 (20261227)</div>
+      <div style="text-align:center; font-size:10px; color:#7c8799; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v1.3.2 (20261227)</div>
     `;
 
     panel.querySelector('#btn-settings-close')!.addEventListener('click', () => this.closeSettingsModal());
@@ -2907,6 +2917,7 @@ export class UIManager {
     panel.querySelectorAll('[data-stab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.settingsTab = (btn as HTMLElement).dataset.stab as 'display' | 'controls' | 'audio';
+        this.confirmResetRelicsPending = false;
         this.renderSettingsModal();
       });
     });

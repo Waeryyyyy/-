@@ -500,6 +500,8 @@ export interface EnemyInstance {
   isElite: boolean;
   /** V5.0 克苏鲁降临精英词缀 */
   affix?: 'frenzy' | 'frost' | 'void';
+  /** V1.3.2 归位 Tier 2 (50%+) 精英双词缀 */
+  secondAffix?: 'frenzy' | 'frost' | 'void';
   aiState?: 'chase' | 'windup' | 'dash' | 'recover' | 'shoot_windup' | 'chant_windup' | 'laser_aim' | 'laser_fire' | 'blink_windup';
   aiTimer?: number;
   aiCooldown?: number;
@@ -521,6 +523,8 @@ export interface EnemyInstance {
   waveCooldown?: number;
   /** R8 逆星铜卫 EMP 瘫痪计时（秒） */
   paralyzeTimer?: number;
+  /** V1.3.2 观测之誓 III 阶禁械减速计时（秒） */
+  slowTimer?: number;
   /** R11 第 9 层增援残影显形计时（秒，期间半透明且不造成接触伤害） */
   spawnFadeTimer?: number;
   /** R9 索菲亚被动「三印追泪」运行期叠印计数（不落盘） */
@@ -880,6 +884,8 @@ export interface RunSaveData {
     isElite: boolean;
     /** V5.0 克苏鲁降临精英词缀 */
     affix?: 'frenzy' | 'frost' | 'void';
+    /** V1.3.2 归位 Tier 2 精英双词缀 */
+    secondAffix?: 'frenzy' | 'frost' | 'void';
   }>;
   pickups: Array<{
     kind: PickupKind;

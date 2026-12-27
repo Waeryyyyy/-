@@ -211,6 +211,19 @@ export class EldritchSystem {
     return pick === 0 ? 'frenzy' : pick === 1 ? 'frost' : 'void';
   }
 
+  /** V1.3.2 归位 Tier 2（50%+）精英 35% 概率附带与主词缀不同的第二词缀 */
+  public rollSecondAffix(
+    isElite: boolean,
+    firstAffix: EliteAffixId | undefined,
+    alignment: number,
+    roll: number
+  ): EliteAffixId | undefined {
+    if (!isElite || !firstAffix || alignment < 50 || roll >= 0.35) return undefined;
+    const others: EliteAffixId[] = (['frenzy', 'frost', 'void'] as EliteAffixId[]).filter((a) => a !== firstAffix);
+    const idx = Math.floor((roll / 0.35) * others.length) % others.length;
+    return others[idx];
+  }
+
   /** 推进禁封星碑镇压进度与「古神凝视」裂隙扫射眼 */
   public update(
     dt: number,
@@ -482,10 +495,11 @@ export class EldritchSystem {
     ctx.restore();
   }
 
-  /** 绘制精英怪词缀符文光环与微标 */
+  /** 绘制精英怪词缀符文光环与微标（支持 V1.3.2 归位 Tier 2 双词缀） */
   public renderEnemyAffix(ctx: CanvasRenderingContext2D, e: EnemyInstance, nowSec: number): void {
     if (!e.affix || e.hp <= 0) return;
     const meta = AFFIX_META[e.affix];
+    const meta2 = e.secondAffix ? AFFIX_META[e.secondAffix] : null;
     ctx.save();
     ctx.translate(e.x, e.y);
     ctx.strokeStyle = meta.color;
@@ -494,16 +508,24 @@ export class EldritchSystem {
     ctx.beginPath();
     ctx.ellipse(0, e.radius * 0.78, e.radius + 7, (e.radius + 7) * 0.42, 0, 0, Math.PI * 2);
     ctx.stroke();
+    if (meta2) {
+      ctx.strokeStyle = meta2.color;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.ellipse(0, e.radius * 0.78, e.radius + 11, (e.radius + 11) * 0.44, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     ctx.font = '800 9.5px "Noto Sans SC", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const ly = -e.radius - 18;
+    const labelText = meta2 ? `${meta.label}·${meta2.label}` : meta.label;
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(8, 6, 14, 0.9)';
-    ctx.strokeText(meta.label, 0, ly);
+    ctx.strokeText(labelText, 0, ly);
     ctx.fillStyle = meta.color;
-    ctx.fillText(meta.label, 0, ly);
+    ctx.fillText(labelText, 0, ly);
     ctx.restore();
   }
 }

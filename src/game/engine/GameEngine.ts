@@ -421,6 +421,14 @@ export class GameEngine {
   private ascensionLevel = 0;
   private bossFirstControlImmuneUsed = false;
 
+  /** V1.3.2 星蚀 V 阶：Boss 免疫首次硬控统一入口（EMP 瘫痪 / 撞柱眩晕） */
+  private tryConsumeBossFirstControlImmune(enemy: EnemyInstance): boolean {
+    if (!enemy.isBoss || this.ascensionLevel < 5 || this.bossFirstControlImmuneUsed) return false;
+    this.bossFirstControlImmuneUsed = true;
+    this.spawnFloatingText(enemy.x, enemy.y - enemy.radius - 14, '🌑 免疫首控', '#ff6b81', 1.08);
+    return true;
+  }
+
   /** V1.3 烬火之誓：叠加余温，满 10 层触发烬火殉爆（II 阶附带清弹幕） */
   private addEmberHeat(amount: number, cx: number, cy: number): void {
     if (this.activeVowId !== 'ember' || amount <= 0) return;
@@ -1063,13 +1071,18 @@ export class GameEngine {
     return this.shopDiscountStage === this.stage.stageNumber && this.shopDiscountTimer > 0;
   }
 
-  private getShopPrice(base: number): number {
-    let p = this.isShopDiscountActive() ? Math.round(base * 0.7) : base;
-    // V1.3 无誓之誓 I 阶：余烬坊商品（不含回收）享 85 折
-    if (this.activeVowId === 'none') {
+  private getShopPrice(
+    base: number,
+    opts?: { allowTimedDiscount?: boolean; allowVowDiscount?: boolean }
+  ): number {
+    const allowTimed = opts?.allowTimedDiscount ?? true;
+    const allowVow = opts?.allowVowDiscount ?? true;
+    let p = allowTimed && this.isShopDiscountActive() ? Math.round(base * 0.7) : base;
+    // V1.3 无誓之誓 I 阶：余烬坊常规商品（不含回收/锻打/黑市）享 85 折
+    if (allowVow && this.activeVowId === 'none') {
       p = Math.max(1, Math.round(p * 0.85));
     }
-    // V1.3 P2 星蚀 IV 阶+：余烬坊商品价格 +20%
+    // V1.3 P2/V1.3.2 星蚀 IV 阶+：余烬坊全部购买项统一涨价 +20%
     if (this.ascensionLevel >= 4) {
       p = Math.max(1, Math.round(p * 1.2));
     }
@@ -1854,7 +1867,9 @@ export class GameEngine {
     this.isDailyRun = false;
     this.hitStopUntilMs = 0;
     this.trauma = 0;
-    const safeAsc = Math.max(0, Math.min(this.getUnlockedMaxAscension(), Math.floor(ascensionLevel)));
+    // V1.3.2 裂隙直入（第 4/7 层）强制标准难度 0 阶，防止跳过前两幕刷星蚀晋阶与征服者徽章
+    void ascensionLevel;
+    const safeAsc = 0;
     const hero = HERO_CONFIGS.find((h) => h.id === heroId) ?? HERO_CONFIGS[0];
     this.initNewRun(hero, catVariant, startStage, chosenVow, chosenObservatorySpared, safeAsc);
     this.triggerStageMemory(startStage);
@@ -2027,7 +2042,7 @@ export class GameEngine {
     this.shopBlackMarketStage = Number.isFinite(rawBmStage) && rawBmStage > 0 ? Math.floor(rawBmStage) : 0;
     const rawAsc = Number(flags.ascensionLevel);
     this.ascensionLevel = Number.isFinite(rawAsc) && rawAsc > 0 ? Math.min(5, Math.floor(rawAsc)) : 0;
-    this.bossFirstControlImmuneUsed = false;
+    this.bossFirstControlImmuneUsed = Boolean(flags.bossFirstControlImmuneUsed);
     this.emberHeatStacks = 0;
     this.emberTempShield = 0;
     this.stormLeapTimer = 0;
@@ -2131,7 +2146,8 @@ export class GameEngine {
       animOffset: Math.random() * 10,
       isBoss: e.isBoss,
       isElite: e.isElite,
-      ...(e.affix ? { affix: e.affix } : {})
+      ...(e.affix ? { affix: e.affix } : {}),
+      ...(e.secondAffix ? { secondAffix: e.secondAffix } : {})
     }));
 
     this.pickups = saved.pickups.map((p) => ({
@@ -2332,7 +2348,8 @@ export class GameEngine {
         vowTier: this.vowTier,
         obsFreeRerolls: this.obsFreeRerolls,
         shopBlackMarketStage: this.shopBlackMarketStage,
-        ascensionLevel: this.ascensionLevel
+        ascensionLevel: this.ascensionLevel,
+        bossFirstControlImmuneUsed: this.bossFirstControlImmuneUsed
       },
       enemies: this.enemies.slice(0, 120).map((e) => ({
         configId: e.configId,
@@ -2348,7 +2365,8 @@ export class GameEngine {
         knockbackResist: e.knockbackResist,
         isBoss: e.isBoss,
         isElite: e.isElite,
-        ...(e.affix ? { affix: e.affix } : {})
+        ...(e.affix ? { affix: e.affix } : {}),
+        ...(e.secondAffix ? { secondAffix: e.secondAffix } : {})
       })),
       pickups: curRoom.savedPickups
     };
@@ -3880,8 +3898,7 @@ export class GameEngine {
       (e, dmg, stun) => {
         this.damageEnemy(e, dmg, this.player.x, this.player.y, 40);
         if (obsSlowOnHit && e.hp > 0 && !e.isBoss) {
-          e.vx *= 0.65;
-          e.vy *= 0.65;
+          e.slowTimer = Math.max(e.slowTimer ?? 0, 1.4);
         }
         if (stun && e.hp > 0 && !e.isBoss) {
           e.aiState = 'recover';
@@ -3891,8 +3908,7 @@ export class GameEngine {
       (e, dmg) => {
         this.damageEnemy(e, dmg, this.player.x, this.player.y, 30);
         if (obsSlowOnHit && e.hp > 0 && !e.isBoss) {
-          e.vx *= 0.65;
-          e.vy *= 0.65;
+          e.slowTimer = Math.max(e.slowTimer ?? 0, 1.4);
         }
       },
       this.getTechMetaMults()
@@ -4723,6 +4739,12 @@ export class GameEngine {
     const maxHp = Math.round(cfg.baseHp * mult);
     const alignTier = this.eldritchSystem.getTierInfo();
     const affix = this.eldritchSystem.rollAffix(isElite, rng.next());
+    const secondAffix = this.eldritchSystem.rollSecondAffix(
+      isElite,
+      affix,
+      this.eldritchSystem.alignment,
+      rng.next()
+    );
     const enemy: EnemyInstance = {
       uid: this.uidCounter++,
       configId: id,
@@ -4744,6 +4766,7 @@ export class GameEngine {
       isBoss: false,
       isElite,
       affix,
+      ...(secondAffix ? { secondAffix } : {}),
       aiState: 'chase',
       aiTimer: 0,
       aiCooldown: id === 'skeleton' ? 1.4 + rng.next() * 1.2 : 1.8 + rng.next() * 1.6,
@@ -4874,13 +4897,15 @@ export class GameEngine {
       const canBloodOffer = this.player.hp > 30;
       const bloodCost = Math.max(1, Math.round(this.player.hp * 0.28));
       const canSuppressAlign = (this.player.gold ?? 0) >= 15 && this.eldritchSystem.alignment > 0;
+      const shrineHealAmt = this.applyVowHeal(Math.round(this.player.maxHp * 0.25), 'shrine');
+      const shrineAscNote = this.ascensionLevel >= 2 ? '（受星蚀衰减）' : '';
       const choices: RoomEventChoice[] = [
         {
           id: 'shrine_heal',
           title: '饮下圣泉清露',
-          badge: '免费回复 25% HP',
+          badge: `免费回复 ${shrineHealAmt} HP`,
           badgeColor: '#44f5ad',
-          description: `立刻免费回复 ${Math.round(this.player.maxHp * 0.25)} 点生命值，稳妥续航。`
+          description: `立刻免费回复 ${shrineHealAmt} 点生命值${shrineAscNote}，稳妥续航。`
         },
         {
           id: 'shrine_blood',
@@ -4958,20 +4983,26 @@ export class GameEngine {
         choices
       });
     } else {
+      const catPartyHeal = this.applyVowHeal(20, 'cat_den');
+      const catBlessHeal = this.applyVowHeal(12, 'cat_den');
+      const catHealReasons: string[] = [];
+      if (this.activeVowId === 'ember') catHealReasons.push('烬火');
+      if (this.ascensionLevel >= 2) catHealReasons.push('星蚀');
+      const catHealNote = catHealReasons.length > 0 ? `（受${catHealReasons.join('/')}衰减）` : '';
       const choices: RoomEventChoice[] = [
         {
           id: 'cat_party',
           title: '共享猫薄荷派对',
-          badge: '免费祝福',
+          badge: `回 ${catPartyHeal} HP · 特训+1`,
           badgeColor: '#06d6a0',
-          description: '立刻回复 50 点生命，且你的狸花猫伙伴直接获得【狸花猫特训 +1】！'
+          description: `立刻回复 ${catPartyHeal} 点生命${catHealNote}，且你的狸花猫伙伴直接获得【狸花猫特训 +1】！`
         },
         {
           id: 'cat_loot',
           title: '敲开猫猫藏宝罐',
-          badge: '丰厚战利品',
+          badge: '余烬 · 钥匙 · 经验',
           badgeColor: '#ffd166',
-          description: '在猫窝中央爆出一堆大经验宝石、回血烤肉与额外惊喜！'
+          description: '在猫窝中央爆出余烬、大经验宝石与 1 把星铜钥匙！'
         },
         {
           id: 'cat_nap',
@@ -4983,9 +5014,9 @@ export class GameEngine {
         {
           id: 'cat_bless',
           title: '顺毛撸猫 3 秒 · 喵灵祝祷',
-          badge: '本层猫扑 CD -20%',
+          badge: `回 ${catBlessHeal} HP · 猫扑CD-20%`,
           badgeColor: '#ff94ad',
-          description: '回复 20 点生命，本层猫扑冷却缩减 20%，并计入撸猫亲密度！'
+          description: `回复 ${catBlessHeal} 点生命${catHealNote}，本层猫扑冷却缩减 20%，并计入撸猫亲密度！`
         }
       ];
       this.setPhase('event');
@@ -5217,13 +5248,17 @@ export class GameEngine {
       stageNum,
       pFish: this.getShopFishPrice(),
       pIncense: this.getShopPrice(28),
-      pRelic: 60 + 25 * this.shopRelicBoughtRun, // 跨层递增，不吃 7 折
+      pRelic: this.getShopPrice(60 + 25 * this.shopRelicBoughtRun, { allowTimedDiscount: false, allowVowDiscount: false }),
+      pRelicNext: this.getShopPrice(60 + 25 * (this.shopRelicBoughtRun + 1), { allowTimedDiscount: false, allowVowDiscount: false }),
       pHeal: this.getShopPrice(24),
       pKey: this.getShopPrice(20),
       pPurify: this.getShopPrice(48),
       pCatnip: this.getShopPrice(45),
-      pTemper: 24 + 8 * forgeUsed, // 本层递增（24 / 32），不吃 7 折
-      pBlind: 38, // 不吃 7 折
+      pTemper: this.getShopPrice(24 + 8 * forgeUsed, { allowTimedDiscount: false, allowVowDiscount: false }),
+      pTemper1: this.getShopPrice(24, { allowTimedDiscount: false, allowVowDiscount: false }),
+      pTemper2: this.getShopPrice(32, { allowTimedDiscount: false, allowVowDiscount: false }),
+      pBlind: this.getShopPrice(38, { allowTimedDiscount: false, allowVowDiscount: false }),
+      pBm: this.getShopPrice(45, { allowTimedDiscount: false, allowVowDiscount: false }),
       fishSoldOut: this.shopFishBoughtStage === stageNum,
       relicSoldOut: this.shopRelicBoughtStage === stageNum,
       incenseSoldOut: this.shopIncenseStage === stageNum,
@@ -5288,7 +5323,7 @@ export class GameEngine {
         badgeColor: '#ffd166',
         description: cat.relicSoldOut
           ? `本层圣物箱已开封；后续层再次购入需 🕯 ${cat.pRelic} 余烬（不享 7 折）。`
-          : `立刻开启一次升级三选一突破机会（整局跨层递增 +25，不享 7 折，下次需 🕯 ${cat.pRelic + 25}）。`,
+          : `立刻开启一次升级三选一突破机会（整局跨层递增，不享 7 折，下次需 🕯 ${cat.pRelicNext}）。`,
         disabled: cat.relicSoldOut || embers < cat.pRelic
       },
       {
@@ -5338,15 +5373,14 @@ export class GameEngine {
     // V1.3 无誓之誓 III 阶：解锁「黑市第 4 栏」直购高阶稀有遗物
     if (this.activeVowId === 'none' && this.vowTier >= 3) {
       const bmSoldOut = this.shopBlackMarketStage === this.stage.stageNumber;
-      const pBm = 45;
       choices.push({
         id: 'shop_black_market',
         group: '🔥 余烬交易',
         title: bmSoldOut ? '🕯 黑市密匣 · 稀有高阶遗物（本层已购）' : '🕯 黑市密匣 · 稀有高阶遗物（无誓 III 阶专属）',
-        badge: bmSoldOut ? '已售罄' : `🕯 ${pBm} 余烬`,
+        badge: bmSoldOut ? '已售罄' : `🕯 ${cat.pBm} 余烬`,
         badgeColor: '#e6c67c',
         description: '直接随机购入 1 件已解锁的高阶（Tier 2~3）遗物并立即生效，每层限 1 次（不享 7 折）。',
-        disabled: bmSoldOut || embers < pBm
+        disabled: bmSoldOut || embers < cat.pBm
       });
     }
 
@@ -5387,8 +5421,7 @@ export class GameEngine {
         title: `淬烬锻打（本层剩 ${cat.forgeRem}/2 次）`,
         badge: cat.forgeRem <= 0 ? '已达上限' : `🕯 ${cat.pTemper} 余烬`,
         badgeColor: '#ff9f43',
-        description:
-          '60% 大成（本局武器基础伤害 +10%） · 25% 火星溅伤（伤害 +4% 且心智 -6） · 15% 反噬（失败且心智 -10）。本层第 1/2 次分别为 24/32 余烬。',
+        description: `60% 大成（本局武器基础伤害 +10%） · 25% 火星溅伤（伤害 +4% 且心智 -6） · 15% 反噬（失败且心智 -10）。本层第 1/2 次分别为 ${cat.pTemper1}/${cat.pTemper2} 余烬。`,
         disabled: cat.forgeRem <= 0 || embers < cat.pTemper
       },
       {
@@ -5519,7 +5552,7 @@ export class GameEngine {
     }
     if (choiceId === 'shop_black_market' && this.activeVowId === 'none' && this.vowTier >= 3) {
       const bmSoldOut = this.shopBlackMarketStage === stageNum;
-      const pBm = 45;
+      const pBm = cat.pBm;
       if (!bmSoldOut && embers >= pBm) {
         const rarePool = UPGRADE_ITEM_IDS.filter(
           (id) =>
@@ -6958,9 +6991,12 @@ export class GameEngine {
         for (const other of [...this.enemies]) {
           if (other.hp <= 0) continue;
           if (Math.hypot(other.x - b.x, other.y - b.y) <= b.radius + other.radius) {
-            other.paralyzeTimer = Math.max(other.paralyzeTimer ?? 0, 1.1);
+            const immuneCc = this.tryConsumeBossFirstControlImmune(other);
+            if (!immuneCc) {
+              other.paralyzeTimer = Math.max(other.paralyzeTimer ?? 0, 1.1);
+            }
             this.damageEnemy(other, b.damage, b.x, b.y, 120, false, true, true);
-            if (other.hp > 0) {
+            if (other.hp > 0 && !immuneCc) {
               this.spawnFloatingText(other.x, other.y - other.radius - 14, '⚡ EMP瘫痪!', '#7bf5ff', 0.95);
             }
           }
@@ -7067,6 +7103,9 @@ export class GameEngine {
       if (e.spawnFadeTimer && e.spawnFadeTimer > 0) {
         e.spawnFadeTimer = Math.max(0, e.spawnFadeTimer - dt);
       }
+      if (e.slowTimer && e.slowTimer > 0) {
+        e.slowTimer = Math.max(0, e.slowTimer - dt);
+      }
       // V1.2 第 4~9 层 Boss 50% 血量二阶段锁血转场无敌（暂停移动与攻击）
       if (e.phase2InvulnTimer && e.phase2InvulnTimer > 0) {
         e.phase2InvulnTimer = Math.max(0, e.phase2InvulnTimer - dt);
@@ -7125,7 +7164,8 @@ export class GameEngine {
 
       let moveX = 0;
       let moveY = 0;
-      const effSpeed = e.speed * greedSpeedMult * modifierSpeedMult;
+      const obsSlowMult = e.slowTimer && e.slowTimer > 0 ? 0.65 : 1;
+      const effSpeed = e.speed * greedSpeedMult * modifierSpeedMult * obsSlowMult;
 
       if (e.isBoss) {
         // === 四位独立 Boss + 跨层回响联动机制 ===
@@ -7794,13 +7834,18 @@ export class GameEngine {
           return Math.hypot(e.x - closestX, e.y - closestY) < e.radius;
         });
         if (crashed) {
+          const immuneCc = this.tryConsumeBossFirstControlImmune(e);
           e.aiState = 'recover';
-          e.aiTimer = e.isBoss ? 2.2 : 1.6;
-          e.stunned = true;
+          e.aiTimer = immuneCc ? 0.8 : e.isBoss ? 2.2 : 1.6;
+          if (!immuneCc) {
+            e.stunned = true;
+          }
           this.addShake(0.2, 5);
           this.sound.playNova();
           this.spawnParticles(e.x, e.y, '#aab8d4', 12, 170);
-          this.spawnFloatingText(e.x, e.y - e.radius - 18, '💥 撞柱眩晕!', '#7bf5ff', 1.2);
+          if (!immuneCc) {
+            this.spawnFloatingText(e.x, e.y - e.radius - 18, '💥 撞柱眩晕!', '#7bf5ff', 1.2);
+          }
           if (!this.pillarCrashHintShown) {
             this.pillarCrashHintShown = true;
             this.callbacks.onChestOpened(
@@ -7958,13 +8003,7 @@ export class GameEngine {
       }
       this.bossWindowDmg += dmg;
     }
-    // V1.3 P2 星蚀 V 阶：Boss 免疫首次硬控/强击退
-    if (enemy.isBoss && this.ascensionLevel >= 5 && !this.bossFirstControlImmuneUsed && knockbackForce >= 120) {
-      this.bossFirstControlImmuneUsed = true;
-      knockbackForce = 0;
-      this.spawnFloatingText(enemy.x, enemy.y - enemy.radius - 14, '🌑 免疫首控', '#ff6b81', 1.05);
-    }
-    // V1.2/V1.3 第 4~9 层 Boss 二阶段锁血转场（归位 Tier 3 提前至 65%，星蚀 III 阶+ 提前至 60%，否则 50%）
+    // V1.2/V1.3/V1.3.2 第 4~9 层 Boss 二阶段锁血转场（归位 Tier 3 提前至 65%，星蚀 III 阶+ 提前至 60% 并追加强化弹幕）
     if (enemy.isBoss && this.stage.stageNumber >= 4 && !enemy.phase2Triggered) {
       const p2Ratio = Math.max(
         this.eldritchSystem.alignment >= 75 ? 0.65 : 0.5,
@@ -7990,10 +8029,18 @@ export class GameEngine {
         this.spawnParticles(enemy.x, enemy.y, '#c77dff', 22, 210);
         this.triggerAlert('☠ 首领二阶段苏醒！旧日威压爆发！');
         this.spawnFloatingText(enemy.x, enemy.y - enemy.radius - 16, '二阶段 · 威压解放!', '#ff7aa2', 1.3);
-        const ringCount = 10;
+        const isAsc3Plus = this.ascensionLevel >= 3;
+        const ringCount = isAsc3Plus ? 14 : 10;
         for (let k = 0; k < ringCount; k++) {
           const ang = (k / ringCount) * Math.PI * 2 + 0.18;
           this.spawnEnemyProjectile(enemy.x, enemy.y, ang, 175, Math.max(10, enemy.damage * 0.78), 'orb', 7.2, 2.8);
+        }
+        if (isAsc3Plus) {
+          const innerCount = 7;
+          for (let k = 0; k < innerCount; k++) {
+            const ang = ((k + 0.5) / innerCount) * Math.PI * 2 + 0.18;
+            this.spawnEnemyProjectile(enemy.x, enemy.y, ang, 175 * 0.68, Math.max(10, enemy.damage * 0.72), 'stardust', 6.8, 3.2);
+          }
         }
       }
     }
@@ -8297,7 +8344,7 @@ export class GameEngine {
         this.shiftAlignmentAndNotify(-8, true);
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + 8);
         this.spawnFloatingText(enemy.x, enemy.y - 26, '镇星微尘 · 归位-8%', '#8ef8ff', 1.0);
-        if (enemy.affix === 'frenzy') {
+        if (enemy.affix === 'frenzy' || enemy.secondAffix === 'frenzy') {
           // 狂热词缀临终十字骨弹
           for (let k = 0; k < 4; k++) {
             const a = (k * Math.PI) / 2;
@@ -10626,6 +10673,19 @@ export class GameEngine {
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(enemy.x, enemy.y + bobY, enemy.radius + 5 + Math.sin(nowSec * 9) * 1.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // V1.3.2 观测之誓 III 阶禁械减速淡青脚底微光
+      if (enemy.slowTimer && enemy.slowTimer > 0) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(123, 245, 255, 0.75)';
+        ctx.fillStyle = 'rgba(123, 245, 255, 0.16)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.ellipse(enemy.x, enemy.y + enemy.radius * 0.72, enemy.radius + 4, (enemy.radius + 4) * 0.38, 0, 0, Math.PI * 2);
+        ctx.fill();
         ctx.stroke();
         ctx.restore();
       }

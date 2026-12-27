@@ -1,6 +1,6 @@
 # 《暗夜星烬 · Ember Survivors》Agent 协作对接文档
 
-> 最后更新：2026-12-27（**最新里程碑：`v1.3.1` / 分支 `feat/v1.3-p2-ascension-milestones`**，已完成 V1.3 P2 星蚀 `0~5` 阶难度阶梯、三英雄专属里程碑徽章、星蚀征服者徽章与设置页「重置遗物解锁（留魂晶）」；待用户确认后合并推云）
+> 最后更新：2026-12-27（**最新里程碑：`v1.3.2` / tag `milestone-v1.3.2-ascension-fixes`**，已合入 V1.3 P2 星蚀 `0~5` 阶、三英雄里程碑徽章、独立重置遗物解锁与 Gemini 只读审计发现的全部 4 项 P0 + 5 项 P1 修复；已合并推云并同步阿里云备份盘；`TEST_UNLOCK_ALL_TECH` 默认 `false`）
 > **整合推进路线与双线分工大纲**：请先阅读 [ROADMAP_SYNC.md](./ROADMAP_SYNC.md)（R1~R7 批次排期、验收标准；**自 R1 起 Gemini 桌面端负责主力代码施工与美术出图，Antigravity 负责架构把关、审查验收、构建测试与同步推送**）。
 > 交流与注释规范：简体中文（代码标识符保持标准英文命名，注释与文档使用简体中文）
 > 线上地址（GitHub Pages）：`https://waeryyyyy.github.io/-/`
@@ -633,3 +633,16 @@ project/
 - **三英雄专属里程碑**：`MetaSaveData` 增量新增 `heroBestAct` / `heroVictories` / `heroMaxAscension`（旧档缺省 `{}`）；角色选择卡与「战绩与存档」页签展示各英雄 `M1~M3 / 👑×N / 🌑X` 徽章。
 - **独立「重置遗物解锁（留魂晶）」**：设置页「音频与存档」新增二次确认按钮，仅重置 Tier 1~3 遗物解锁与行为计数，保留魂晶、天赋、武器等级、禁械与星蚀进度。
 - **验收结果**：`npm run build`、`npm run build:single`（`4,321.62 KB`，0 警告）、`check_single_syntax.mjs`、`check-dungeon-fairness.mjs`（1,000/1,000）与 Playwright `verify_v13_p2.py`（星蚀 5 阶初始心智 `85%`、HUD 徽章 `🌑5`、重置遗物保留魂晶 `320` 与 `asc=5`、手机 `390×844` 零溢出、`PAGE_ERRORS: 0 / CONSOLE_ERRORS: 0`）全过。
+
+### v1.3.2 P2 审计修复（P0 全修 + P1 补强，tag `milestone-v1.3.2-ascension-fixes`，2026-12-27）
+- **双线分工**：Gemini Neon 完成只读审计报告（`V1.3_P2_REVIEW.md`）并完成全部 P0/P1 源码修复；Antigravity 逐行审查 diff、双构建、公平性与 Playwright 回归验收并发布推云。
+- **P0 修复**：
+  - **P0-1 星蚀 V Boss 免疫首控真修复**：新增 `tryConsumeBossFirstControlImmune`，移除 `damageEnemy` 对 `kbForce >= 120` 的误判，改拦 EMP 瘫痪与 Boss 撞柱眩晕真硬控入口。
+  - **P0-2 观测 III 阶禁械减速真生效**：`EnemyInstance` 新增 `slowTimer`，在 `effSpeed` 中真实减速 `35%`（`1.4s`）并加淡青脚底微光，不再误削击退冲量 `vx/vy`。
+  - **P0-3 裂隙直入禁刷星蚀晋阶**：`startRiftRun` 强制 `safeAsc = 0`，出征面板在裂隙跃迁时灰锁 `1~5` 阶并提示需从第 1 层完整出征。
+  - **P0-4 猫窝与神龛文案动态同源**：`shrine_heal` / `cat_party` / `cat_bless` 实时调用 `applyVowHeal` 并标注衰减原因，`cat_loot` 更新为「余烬、大经验宝石与 1 把星铜钥匙」。
+- **P1 补强**：
+  - `getShopPrice` 拆分 `allowTimedDiscount` / `allowVowDiscount`，星蚀 IV `+20%` 涨价统一覆盖 `pRelic` / `pTemper` / `pBlind` / `pBm`（`pBm` 同源）。
+  - 星蚀 III Boss 二阶段环弹升至 `14` 发，并补 `7` 发错位慢速星尘环。
+  - 归位 Tier 2 精英新增 `35%` 概率不同第二词缀（`secondAffix`，双环描边与临终十字骨弹兼顾）。
+  - 关闭设置弹窗或切换页签时复位 `confirmResetRelicsPending`；`runFlags` 持久化 `bossFirstControlImmuneUsed`。
