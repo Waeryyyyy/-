@@ -834,7 +834,7 @@ export class UIManager {
     }
   }
 
-  /** 创建道具图标节点：全 40 件圣物均优先使用 96×96 高清透明底 WebP（保留点阵 Canvas 兜底） */
+  /** 创建道具图标节点：优先使用 96×96 高清透明底 WebP（保留点阵 Canvas 兜底） */
   private createItemIconNode(itemId: string | undefined | null, fallbackSprite: SpriteId, scale: number): HTMLElement {
     const hdUri =
       getTechItemIconUri(itemId) ?? getArtPass2ItemIconUri(itemId) ?? getArtPass3ItemIconUri(itemId);
@@ -1425,7 +1425,7 @@ export class UIManager {
       const wrap = document.createElement('div');
       wrap.className = 'lore-scroll';
 
-      // R9 可收集的 21 张隐藏主线残页拼图区（按三幕分组）
+      // V1.4 可收集的 26 张隐藏主线残页拼图区（按三幕 + 裂穹外典分组）
       const discoveredPages = new Set(meta.discoveredPages ?? []);
       const allPagesComplete = discoveredPages.size >= LORE_PAGES.length;
       const pagesHeader = document.createElement('div');
@@ -1437,7 +1437,8 @@ export class UIManager {
       const pageActGroups = [
         { label: '第一幕 · 沉钟与裂隙（I ～ XII）', color: '#e6c67c', pages: LORE_PAGES.slice(0, 12) },
         { label: '第二幕 · 潮汐与虫茧（XIII ～ XVII）', color: '#6ce8ff', pages: LORE_PAGES.slice(12, 17) },
-        { label: '第三幕 · 九目之外（XVIII ～ XXI）', color: '#d8a6ff', pages: LORE_PAGES.slice(17) }
+        { label: '第三幕 · 九目之外（XVIII ～ XXI）', color: '#d8a6ff', pages: LORE_PAGES.slice(17, 21) },
+        { label: '裂穹外典 · 盲主雷霆（XXII ～ XXVI）', color: '#9ff5ff', pages: LORE_PAGES.slice(21) }
       ];
       for (const actGroup of pageActGroups) {
         const gotCount = actGroup.pages.filter((p) => discoveredPages.has(p.id)).length;
@@ -2903,7 +2904,7 @@ export class UIManager {
         ${tabBtn('audio', '🔊 音频与存档')}
       </div>
       <div class="settings-body">${bodyHtml}</div>
-      <div style="text-align:center; font-size:10px; color:#7c8799; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v1.3.2 (20261227)</div>
+      <div style="text-align:center; font-size:10px; color:#7c8799; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v1.4 (20261228)</div>
     `;
 
     panel.querySelector('#btn-settings-close')!.addEventListener('click', () => this.closeSettingsModal());

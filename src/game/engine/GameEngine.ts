@@ -420,6 +420,143 @@ export class GameEngine {
   // V1.3 P2 星蚀难度阶梯（0=标准，1~5=星蚀）与 Boss 免疫首控状态
   private ascensionLevel = 0;
   private bossFirstControlImmuneUsed = false;
+  // V1.4 第二古神「裂穹盲主·瓦尔戈斯」雷霆体系、4件重做遗物与五层定向抽卡状态
+  private stormWardTimer = 0;
+  private stormWardCd = 0;
+  private ironBastionShield = 0;
+  private ironBastionCd = 0;
+  private valgothBrandTimer = 0;
+  private valgothProcCount = 0;
+  private valgothStrikeCount = 0;
+  private valgothBacklashBuffTimer = 0;
+  private echoBellFirstCritReady = false;
+  private itemSkipCounts: Partial<Record<import('../types').UpgradeItemId, number>> = {};
+  private lastOfferedItemIds: Set<import('../types').UpgradeItemId> = new Set();
+  private stormAfterimages: Array<{
+    x: number;
+    y: number;
+    timer: number;
+    maxTimer: number;
+    radius: number;
+    damage: number;
+    arcFired: boolean;
+    arcDelay: number;
+  }> = [];
+  private bipolarArcs: Array<{
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+    timer: number;
+    maxTimer: number;
+    color: string;
+    isPersistent?: boolean;
+    uid1?: number;
+    uid2?: number;
+    tickTimer?: number;
+    dps?: number;
+  }> = [];
+
+  /** V1.4 叠加感电层数（0.25s ICD），满 4 层劈落苍白引雷柱（基础 65% 武器伤 / Boss 45%，每级 +18%）并附加 1.2s 麻痹与 +12% 感电易伤 */
+  private applyShockStack(enemy: EnemyInstance, stacks: number, _baseDamage: number): void {
+    if (enemy.hp <= 0 || stacks <= 0) return;
+    if ((enemy.shockIcd ?? 0) > 0) return;
+    enemy.shockIcd = 0.25;
+    enemy.shockTimer = 4.0;
+    enemy.shockStacks = (enemy.shockStacks ?? 0) + stacks;
+    if (enemy.shockStacks >= 4) {
+      enemy.shockStacks = 0;
+      enemy.shockVulnTimer = 1.2;
+      const rodLv = Math.max(1, this.player.upgrades.lightning_rod ?? 1);
+      const voltMult = 1 + (this.player.upgrades.volt_capacitor ?? 0) * 0.22;
+      const weaponDmg = this.getHeroConfig().baseDamage * this.getDamageMultiplier();
+      const baseRatio = enemy.isBoss ? 0.45 : 0.65;
+      const lvScale = 1 + 0.18 * (rodLv - 1);
+      const pillarDmg = Math.max(16, Math.round(weaponDmg * baseRatio * lvScale * voltMult));
+      const isCinderThunder = this.hasSynergy('cinder_thunder') && (enemy.burnTimer ?? 0) > 0;
+      if (isCinderThunder) {
+        enemy.burnTimer = 0;
+        this.triggerEmberExplosion(enemy.x, enemy.y, pillarDmg * 1.35, Math.max(2, this.player.upgrades.ember_burst ?? 1));
+        this.spawnFloatingText(enemy.x, enemy.y - enemy.radius - 18, '⚡🔥 烬雷超载!', '#ffd166', 1.15);
+      }
+      this.triggerValgothPillar(enemy.x, enemy.y, pillarDmg, 64, false, true);
+    }
+  }
+
+  /** V1.4 裂穹盲主苍白雷柱：打击目标、可选附加 1.2s 感电麻痹易伤，并可震碎第 9 层母神星骸护膜 */
+  private triggerValgothPillar(
+    tx: number,
+    ty: number,
+    damage: number,
+    radius: number,
+    isDivineBrand: boolean,
+    applyShockParalyze = false
+  ): void {
+    const segments: Array<{ x: number; y: number }> = [];
+    const topY = ty - 220;
+    for (let s = 0; s <= 6; s++) {
+      const t = s / 6;
+      segments.push({
+        x: tx + (s === 6 ? 0 : (this.combatRng.next() - 0.5) * 20),
+        y: topY + (ty - topY) * t
+      });
+    }
+    if (this.lightnings.length > 38) this.lightnings.shift();
+    this.lightnings.push({
+      x: tx,
+      y: ty,
+      radius,
+      timer: 0.28,
+      maxTimer: 0.28,
+      segments
+    });
+    this.novas.push({
+      x: tx,
+      y: ty,
+      maxRadius: radius,
+      timer: 0.28,
+      maxTimer: 0.28,
+      color: '#d8f6ff'
+    });
+    this.spawnParticles(tx, ty, '#c9f2ff', isDivineBrand ? 18 : 10, 180);
+    this.sound.playLightning();
+    for (const e of [...this.enemies]) {
+      if (e.hp <= 0) continue;
+      if (Math.hypot(e.x - tx, e.y - ty) <= radius + e.radius) {
+        this.damageEnemy(e, damage, tx, ty, 90, isDivineBrand, true, true);
+        if (applyShockParalyze && e.hp > 0) {
+          e.shockVulnTimer = Math.max(e.shockVulnTimer ?? 0, 1.2);
+          if (e.isBoss) {
+            if (!this.tryConsumeBossFirstControlImmune(e)) {
+              e.paralyzeTimer = Math.max(e.paralyzeTimer ?? 0, 0.35);
+            }
+          } else {
+            e.paralyzeTimer = Math.max(e.paralyzeTimer ?? 0, 1.2);
+          }
+        }
+        // V1.4 双古神对撞：苍白神雷震碎母神护膜 + 6% maxHp 额外神罚 + 2.2s 眩晕
+        if (e.configId === 'boss_mother' && isDivineBrand) {
+          this.valgothStrikeCount += 1;
+          this.unlockLorePage('page_26');
+          if (e.wardActive) {
+            e.wardActive = false;
+            const bonus = Math.max(40, Math.round(e.maxHp * 0.06));
+            e.hp = Math.max(1, e.hp - bonus);
+            if (!this.tryConsumeBossFirstControlImmune(e)) {
+              e.stunned = true;
+              e.aiState = 'recover';
+              e.aiTimer = Math.max(e.aiTimer ?? 0, 2.2);
+            }
+            this.addShake(0.32, 8);
+            this.spawnFloatingText(e.x, e.y - e.radius - 26, '⚡ 苍白雷戟破膜! 双神对撞!', '#e6fbff', 1.32);
+            this.sayCat('喵!! 天上那位把母神的壳劈开啦!');
+          } else {
+            this.spawnFloatingText(e.x, e.y - e.radius - 20, `⚡ 盲主神雷 (${this.valgothStrikeCount}/2)`, '#d8f6ff', 1.15);
+          }
+        }
+      }
+    }
+  }
 
   /** V1.3.2 星蚀 V 阶：Boss 免疫首次硬控统一入口（EMP 瘫痪 / 撞柱眩晕） */
   private tryConsumeBossFirstControlImmune(enemy: EnemyInstance): boolean {
@@ -900,15 +1037,39 @@ export class GameEngine {
     this.heroSkillCd = Math.max(0.8, hero.skillCooldown * cdMult);
     this.player.skillCooldown = this.heroSkillCd;
     this.vibrate(18);
-    // V1.3 荒雷之誓：释放主动技能后进入 2.5s「雷跃」；III 阶额外留下 3s 高压雷弧路径
+    // V1.3/V1.4 荒雷之誓：释放主动技能后进入 2.5s「雷跃」；II 阶附带 1.2s 避雷护膜（6s CD）；III 阶额外留下 3s 高压雷弧路径
     if (this.activeVowId === 'storm') {
       this.stormLeapTimer = 2.5;
       this.stormCdRefundUsed = false;
       this.spawnFloatingText(this.player.x, this.player.y - 54, '⚡ 雷跃!', '#63d2ff', 1.1);
+      if (this.vowTier >= 2 && this.stormWardCd <= 0) {
+        this.stormWardTimer = 1.2;
+        this.stormWardCd = 6.0;
+        this.spawnFloatingText(this.player.x, this.player.y - 72, '🛡 避雷护膜', '#aeeeff', 0.95);
+      }
       if (this.vowTier >= 3) {
         this.stormTrailTimer = 3.0;
         this.stormTrailTickTimer = 0.15;
       }
+    }
+    // V1.4 裂穹瞬影：释放技能在原地留 2.2s 苍白雷影嘲讽 260px 内小怪，0.6s 后向主角拉出贯通电弧（基础 80% 雷伤 +25%/级）
+    const afterLv = u.storm_afterimage ?? 0;
+    if (afterLv > 0) {
+      const voltMult = 1 + (u.volt_capacitor ?? 0) * 0.22;
+      const afterDmg = Math.max(
+        18,
+        Math.round(hero.baseDamage * this.getDamageMultiplier() * 0.8 * (1 + 0.25 * (afterLv - 1)) * voltMult)
+      );
+      this.stormAfterimages.push({
+        x: this.player.x,
+        y: this.player.y,
+        timer: 2.2,
+        maxTimer: 2.2,
+        radius: 92,
+        damage: afterDmg,
+        arcFired: false,
+        arcDelay: 0.6
+      });
     }
 
     // 超频冷却芯代价：放技能消耗少量过热生命（最低保留 1 HP，绝不致死）
@@ -1362,6 +1523,27 @@ export class GameEngine {
       this.spawnFloatingText(tx, ty - 54, `清弹 ×${clearedProjCount}!`, '#ffd84d', 1.32);
     }
     this.sayCat(clearedProjCount > 0 ? `喵呜!! 拍飞了${clearedProjCount}发弹幕!` : '喵呜!! 看我的猫爪!');
+    // V1.4 协同「雷影猫扑」：猫扑落地留下 2.2s 嘲讽雷影（0.6s 拉出贯通电弧）并触发链雷
+    if (this.hasSynergy('cat_thunder_pounce')) {
+      const afterLv = Math.max(1, this.player.upgrades.storm_afterimage ?? 1);
+      const voltMult = 1 + (this.player.upgrades.volt_capacitor ?? 0) * 0.22;
+      const arcDmg = Math.max(
+        22,
+        Math.round(this.getHeroConfig().baseDamage * this.getDamageMultiplier() * 0.8 * (1 + 0.25 * (afterLv - 1)) * voltMult)
+      );
+      this.stormAfterimages.push({
+        x: tx,
+        y: ty,
+        timer: 2.2,
+        maxTimer: 2.2,
+        radius: 96,
+        damage: arcDmg,
+        arcFired: false,
+        arcDelay: 0.6
+      });
+      this.triggerChainLightning(tx, ty, damage * 0.65, -1);
+      this.spawnFloatingText(tx, ty - 72, '⚡🐾 雷影猫扑!', '#d8f6ff', 1.1);
+    }
     if ((this.player.upgrades.emp_pulse ?? 0) > 0) {
       this.techSystem.triggerEmp(
         tx,
@@ -1644,9 +1826,24 @@ export class GameEngine {
       this.player.maxHp += 22;
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + 22);
     } else if (itemId === 'iron_bastion') {
-      // [R8 Balance] 与生机护符形成取舍：厚甲减伤但血量略低于生机护符且略沉重
-      this.player.maxHp += 18;
-      this.player.hp = Math.min(this.player.maxHp, this.player.hp + 18);
+      // V1.4 重做：移除移速惩罚，改为进房与脱战再生 12×Lv 铁壁护壳 + 破壳震退
+      const lv = this.player.upgrades.iron_bastion ?? 1;
+      this.ironBastionShield = lv * 12;
+      this.ironBastionCd = 0;
+      this.spawnFloatingText(this.player.x, this.player.y - 34, `🛡 铁壁护壳 ${this.ironBastionShield}`, '#a5b1c2', 1.1);
+    } else if (itemId === 'lightning_rod' || itemId === 'storm_afterimage' || itemId === 'bipolar_arc' || itemId === 'valgoth_brand') {
+      this.unlockLorePage('page_22');
+      const stormOwned = (['chain_bolt', 'volt_capacitor', 'lightning_rod', 'storm_afterimage', 'bipolar_arc', 'valgoth_brand'] as const).filter(
+        (k) => (this.player.upgrades[k] ?? 0) > 0
+      ).length;
+      if (stormOwned >= 2) this.unlockLorePage('page_23');
+      if (itemId === 'valgoth_brand') {
+        this.unlockLorePage('page_24');
+        this.spawnFloatingText(this.player.x, this.player.y - 38, '⚡ 裂穹盲主已注视此地', '#d8f6ff', 1.25);
+        this.sayCat('喵呜!! 天上好像睁开了另一只眼睛……毛都炸起来啦!');
+      } else {
+        this.spawnFloatingText(this.player.x, this.player.y - 32, `⚡ ${UPGRADE_ITEM_CONFIGS[itemId].name}`, '#8ffaff', 1.1);
+      }
     } else if (itemId === 'cat_eye') {
       this.player.maxHp = Math.max(25, this.player.maxHp - 15);
       this.player.hp = Math.min(this.player.hp, this.player.maxHp);
@@ -1690,7 +1887,14 @@ export class GameEngine {
       this.callbacks.onChestOpened('🐾 隐藏共鸣觉醒【叛逆喵裔之眷】！攻速 +25%、猫爪齐射 +1！');
     }
 
+    const prevSyns = this.activeSynergyIds.length;
     this.checkSynergies();
+    if (
+      this.activeSynergyIds.length > prevSyns &&
+      (this.hasSynergy('storm_prism_cage') || this.hasSynergy('cinder_thunder') || this.hasSynergy('cat_thunder_pounce'))
+    ) {
+      this.unlockLorePage('page_25');
+    }
   }
 
   private initLobbyAvatar(hero: HeroConfig, catVariant: CatVariant): void {
@@ -2043,6 +2247,11 @@ export class GameEngine {
     const rawAsc = Number(flags.ascensionLevel);
     this.ascensionLevel = Number.isFinite(rawAsc) && rawAsc > 0 ? Math.min(5, Math.floor(rawAsc)) : 0;
     this.bossFirstControlImmuneUsed = Boolean(flags.bossFirstControlImmuneUsed);
+    const rawValgothStrikes = Number(flags.valgothStrikeCount);
+    this.valgothStrikeCount = Number.isFinite(rawValgothStrikes) && rawValgothStrikes > 0 ? Math.floor(rawValgothStrikes) : 0;
+    this.stormAfterimages = [];
+    this.bipolarArcs = [];
+    this.valgothBrandTimer = 0;
     this.emberHeatStacks = 0;
     this.emberTempShield = 0;
     this.stormLeapTimer = 0;
@@ -2349,7 +2558,8 @@ export class GameEngine {
         obsFreeRerolls: this.obsFreeRerolls,
         shopBlackMarketStage: this.shopBlackMarketStage,
         ascensionLevel: this.ascensionLevel,
-        bossFirstControlImmuneUsed: this.bossFirstControlImmuneUsed
+        bossFirstControlImmuneUsed: this.bossFirstControlImmuneUsed,
+        valgothStrikeCount: this.valgothStrikeCount
       },
       enemies: this.enemies.slice(0, 120).map((e) => ({
         configId: e.configId,
@@ -2679,9 +2889,12 @@ export class GameEngine {
     } else {
       this.player.gold = gold - cost;
     }
+    this.lastOfferedItemIds = new Set(
+      this.currentLevelChoices.map((c) => c.itemId).filter((id): id is import('../types').UpgradeItemId => Boolean(id))
+    );
     this.levelRerollCount += 1;
     this.sound.playUiClick();
-    const fresh = this.generateUpgradeOptions();
+    const fresh = this.generateUpgradeOptions(true);
     this.currentLevelChoices = fresh;
     this.callbacks.onLevelUpChoices(fresh);
     this.saveCurrentRun();
@@ -2725,7 +2938,14 @@ export class GameEngine {
   }
 
   public applyUpgradeChoice(option: UpgradeOption): void {
+    // V1.4 五层定向抽卡：记录被跳过选项的衰减计数，重置被选中项
+    for (const offered of this.currentLevelChoices) {
+      if (offered.kind === 'item' && offered.itemId && offered.itemId !== option.itemId) {
+        this.itemSkipCounts[offered.itemId] = Math.min(4, (this.itemSkipCounts[offered.itemId] ?? 0) + 1);
+      }
+    }
     if (option.kind === 'item' && option.itemId) {
+      this.itemSkipCounts[option.itemId] = 0;
       const cur = this.player.upgrades[option.itemId];
       const max = UPGRADE_ITEM_CONFIGS[option.itemId].maxLevel;
       if (cur < max) {
@@ -2738,6 +2958,7 @@ export class GameEngine {
       this.spawnFloatingText(this.player.x, this.player.y - 26, `+${healAmt} 生命`, '#06d6a0', 1.2);
     }
 
+    this.lastOfferedItemIds.clear();
     this.currentLevelChoices = [];
     this.setPhase('playing');
 
@@ -2942,6 +3163,19 @@ export class GameEngine {
     this.techSystem.reset();
     this.eldritchSystem.resetRun();
     this.echoBellTimer = 0;
+    this.echoBellFirstCritReady = false;
+    this.stormWardTimer = 0;
+    this.stormWardCd = 0;
+    this.ironBastionShield = 0;
+    this.ironBastionCd = 0;
+    this.valgothBrandTimer = 0;
+    this.valgothProcCount = 0;
+    this.valgothStrikeCount = 0;
+    this.valgothBacklashBuffTimer = 0;
+    this.itemSkipCounts = {};
+    this.lastOfferedItemIds.clear();
+    this.stormAfterimages = [];
+    this.bipolarArcs = [];
     this.resetWave2State();
     this.shopDiscountStage = 0;
     this.shopDiscountTimer = 0;
@@ -3366,12 +3600,14 @@ export class GameEngine {
     // V1.3 心智三段双轨增伤：动摇 (35~69%) 全伤 +12%，溃散 (<35%) 全伤 +25%
     const sanTier = this.getSanityTier();
     const sanDmgBonus = sanTier === 'frayed' || sanTier === 'shattered' ? 0.25 : sanTier === 'uneasy' ? 0.12 : 0;
+    const valgothBuff = this.valgothBacklashBuffTimer > 0 ? 0.15 : 0;
     const bonus =
       metaBonus +
       vowBonus +
       wepDmgBonus +
       forgeBonus +
       sanDmgBonus +
+      valgothBuff +
       (u.might ?? 0) * 0.14 +
       (u.cinder_mantle ?? 0) * 0.1 +
       (u.pyre_flask ?? 0) * 0.14 +
@@ -3445,10 +3681,8 @@ export class GameEngine {
     const mult =
       1 +
       (u.range_crit ?? 0) * 0.16 +
-      (u.starlight_lens ?? 0) * 0.18 +
       (u.ricochet ?? 0) * 0.08 -
       (u.ember_burst ?? 0) * 0.12 -
-      (u.pyre_flask ?? 0) * 0.06 -
       (u.boomerang ?? 0) * 0.1;
     return hero.shotRange * Math.max(0.5, mult);
   }
@@ -3466,7 +3700,6 @@ export class GameEngine {
       0.85,
       hero.critChance +
         (u.range_crit ?? 0) * 0.06 +
-        (u.starlight_lens ?? 0) * 0.07 +
         (u.glass_cannon ?? 0) * 0.1 +
         (u.cat_eye ?? 0) * 0.14 +
         synergyBonus +
@@ -3488,10 +3721,10 @@ export class GameEngine {
       1 +
       (u.swiftness ?? 0) * 0.09 +
       (u.gale_feather ?? 0) * 0.1 +
-      (u.blood_pact ?? 0) * 0.1 -
+      (u.blood_pact ?? 0) * 0.1 +
+      (u.storm_afterimage ?? 0) * 0.05 -
       (u.heavy_caliber ?? 0) * 0.09 -
       (u.vitality ?? 0) * 0.03 -
-      (u.iron_bastion ?? 0) * 0.05 -
       (u.cat_collar ?? 0) * 0.04;
     const poisonSlow = this.playerInPoison ? 0.72 : 1;
     // 茧丝减速区与潮汐水波减速（冲刺翻滚期间免疫）
@@ -4111,6 +4344,153 @@ export class GameEngine {
       this.stormTrailTimer = 0;
     }
 
+    // V1.4 避雷护膜、铁壁护壳、盲主余雷增伤、雷影残步、双极电弧、盲主雷烙与敌人感电/星痕/灼烧倒计时
+    if (this.stormWardTimer > 0) this.stormWardTimer = Math.max(0, this.stormWardTimer - dt);
+    if (this.stormWardCd > 0) this.stormWardCd = Math.max(0, this.stormWardCd - dt);
+    if (this.valgothBacklashBuffTimer > 0) this.valgothBacklashBuffTimer = Math.max(0, this.valgothBacklashBuffTimer - dt);
+    const bastionLv = this.player.upgrades.iron_bastion ?? 0;
+    if (bastionLv > 0 && this.ironBastionShield <= 0 && this.ironBastionCd > 0) {
+      this.ironBastionCd = Math.max(0, this.ironBastionCd - dt);
+      if (this.ironBastionCd <= 0) {
+        this.ironBastionShield = bastionLv * 12;
+        this.spawnFloatingText(this.player.x, this.player.y - 44, `🛡 护壳再生 (${this.ironBastionShield})`, '#a5b1c2', 0.92);
+      }
+    }
+    // V1.4 裂穹瞬影：2.2s 嘲讽小怪，0.6s 时向主角拉出贯通苍白电弧（线-圆判定，叠 1 层感电）
+    for (let i = this.stormAfterimages.length - 1; i >= 0; i--) {
+      const img = this.stormAfterimages[i];
+      img.timer -= dt;
+      if (!img.arcFired && img.maxTimer - img.timer >= img.arcDelay) {
+        img.arcFired = true;
+        const px = this.player.x;
+        const py = this.player.y;
+        const ldx = px - img.x;
+        const ldy = py - img.y;
+        const lenSq = Math.max(1, ldx * ldx + ldy * ldy);
+        for (const e of [...this.enemies]) {
+          if (e.hp <= 0) continue;
+          const t = Math.max(0, Math.min(1, ((e.x - img.x) * ldx + (e.y - img.y) * ldy) / lenSq));
+          const cx = img.x + ldx * t;
+          const cy = img.y + ldy * t;
+          if (Math.hypot(e.x - cx, e.y - cy) <= 18 + e.radius) {
+            this.damageEnemy(e, img.damage, img.x, img.y, 90, false, true, false);
+            this.applyShockStack(e, 1, img.damage);
+          }
+        }
+        this.bipolarArcs.push({
+          x1: img.x,
+          y1: img.y,
+          x2: px,
+          y2: py,
+          timer: 0.34,
+          maxTimer: 0.34,
+          color: '#d8f6ff',
+          isPersistent: false
+        });
+        this.spawnParticles(img.x, img.y, '#c9f2ff', 8, 130);
+        this.sound.playLightning();
+      }
+      if (img.timer <= 0) {
+        this.spawnParticles(img.x, img.y, '#9ff5ff', 6, 95);
+        this.stormAfterimages.splice(i, 1);
+      }
+    }
+    // V1.4 双极雷核持续电弧（绑定 uid1/uid2，2.6s 持续，每 0.25s 对两端及穿线敌人造成无视盾/吞弹真实雷伤，任一端死亡销毁）
+    for (let i = this.bipolarArcs.length - 1; i >= 0; i--) {
+      const arc = this.bipolarArcs[i];
+      arc.timer -= dt;
+      if (arc.isPersistent) {
+        const e1 = this.enemies.find((e) => e.uid === arc.uid1 && e.hp > 0);
+        const e2 = this.enemies.find((e) => e.uid === arc.uid2 && e.hp > 0);
+        if (!e1 || !e2 || arc.timer <= 0) {
+          this.bipolarArcs.splice(i, 1);
+          continue;
+        }
+        arc.x1 = e1.x;
+        arc.y1 = e1.y;
+        arc.x2 = e2.x;
+        arc.y2 = e2.y;
+        arc.tickTimer = (arc.tickTimer ?? 0) - dt;
+        if (arc.tickTimer <= 0) {
+          arc.tickTimer = 0.25;
+          const tickDmg = Math.max(4, Math.round((arc.dps ?? 16) * 0.25));
+          const ldx = e2.x - e1.x;
+          const ldy = e2.y - e1.y;
+          const lenSq = Math.max(1, ldx * ldx + ldy * ldy);
+          for (const e of [...this.enemies]) {
+            if (e.hp <= 0) continue;
+            let hit = e.uid === e1.uid || e.uid === e2.uid;
+            if (!hit) {
+              const t = Math.max(0, Math.min(1, ((e.x - e1.x) * ldx + (e.y - e1.y) * ldy) / lenSq));
+              const cx = e1.x + ldx * t;
+              const cy = e1.y + ldy * t;
+              hit = Math.hypot(e.x - cx, e.y - cy) <= 14 + e.radius;
+            }
+            if (hit) {
+              this.damageEnemy(e, tickDmg, (e1.x + e2.x) * 0.5, (e1.y + e2.y) * 0.5, 0, false, true, false);
+            }
+          }
+        }
+      } else if (arc.timer <= 0) {
+        this.bipolarArcs.splice(i, 1);
+      }
+    }
+    // V1.4 盲主雷印：每 6.5s 向高威胁目标劈落苍白天罚雷柱（基础 160% 真实雷伤 +35%/级），每第 3 次或心智 <40 伴生 0.75s 预警反噬副雷
+    const brandLv = this.player.upgrades.valgoth_brand ?? 0;
+    if (brandLv > 0 && this.phase === 'playing' && this.enemies.length > 0) {
+      this.valgothBrandTimer += dt;
+      if (this.valgothBrandTimer >= 6.5) {
+        this.valgothBrandTimer = 0;
+        this.valgothProcCount += 1;
+        let target: EnemyInstance | null = null;
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (!target || e.isBoss || (!target.isBoss && e.hp > target.hp)) target = e;
+        }
+        if (target) {
+          const voltMult = 1 + (this.player.upgrades.volt_capacitor ?? 0) * 0.22;
+          const brandDmg = Math.max(
+            36,
+            Math.round(this.getHeroConfig().baseDamage * this.getDamageMultiplier() * 1.6 * (1 + 0.35 * (brandLv - 1)) * voltMult)
+          );
+          this.triggerValgothPillar(target.x, target.y, brandDmg, 76, true);
+          if (this.valgothProcCount % 3 === 0 || (this.player.sanity ?? 100) < 40) {
+            this.hazards.push({
+              uid: this.uidCounter++,
+              kind: 'valgoth_backlash',
+              x: this.player.x,
+              y: this.player.y,
+              radius: 52,
+              damage: Math.max(10, Math.round(this.player.maxHp * 0.1)),
+              timer: 0.75,
+              maxTimer: 0.75,
+              triggered: false
+            });
+            this.spawnFloatingText(this.player.x, this.player.y - 54, '⚡ 盲主余雷反噬!', '#d8f6ff', 1.0);
+          }
+        }
+      }
+    }
+    // 每帧更新敌人感电、星痕与灼烧状态
+    for (const e of [...this.enemies]) {
+      if (e.hp <= 0) continue;
+      if ((e.shockIcd ?? 0) > 0) e.shockIcd = Math.max(0, (e.shockIcd ?? 0) - dt);
+      if ((e.shockTimer ?? 0) > 0) {
+        e.shockTimer = Math.max(0, (e.shockTimer ?? 0) - dt);
+        if (e.shockTimer <= 0) e.shockStacks = 0;
+      }
+      if ((e.shockVulnTimer ?? 0) > 0) e.shockVulnTimer = Math.max(0, (e.shockVulnTimer ?? 0) - dt);
+      if ((e.starMarkTimer ?? 0) > 0) e.starMarkTimer = Math.max(0, (e.starMarkTimer ?? 0) - dt);
+      if ((e.burnTimer ?? 0) > 0) {
+        const prevSec = Math.floor((e.burnTimer ?? 0) * 2);
+        e.burnTimer = Math.max(0, (e.burnTimer ?? 0) - dt);
+        const nextSec = Math.floor((e.burnTimer ?? 0) * 2);
+        if (nextSec < prevSec && (e.burnDps ?? 0) > 0) {
+          this.damageEnemy(e, Math.max(2, Math.round((e.burnDps ?? 6) * 0.5)), e.x, e.y, 0, false, true, true);
+        }
+      }
+    }
+
     this.resolvePlayerRoomCollision();
   }
 
@@ -4447,6 +4827,21 @@ export class GameEngine {
     this.roomObjectiveFailed = false;
     this.roomCandle = null;
     this.moonSealUsed = false;
+    this.stormAfterimages = [];
+    this.bipolarArcs = [];
+    // V1.4 铁壁护符重做：进房立刻充能 12×Lv 铁壁护壳
+    const enterBastionLv = this.player.upgrades.iron_bastion ?? 0;
+    if (enterBastionLv > 0) {
+      this.ironBastionShield = enterBastionLv * 12;
+      this.ironBastionCd = 0;
+    }
+    // V1.4 回响钟铛重做：进入未清理战斗/首领/渎神房立刻触发攻速爆发 + 首击必暴
+    const enterBellLv = this.player.upgrades.echo_bell ?? 0;
+    if (enterBellLv > 0 && !nextRoom.cleared && (nextRoom.type === 'combat' || nextRoom.type === 'boss' || nextRoom.type === 'cursed')) {
+      this.echoBellTimer = 4 + enterBellLv * 2;
+      this.echoBellFirstCritReady = true;
+      this.spawnFloatingText(this.player.x, this.player.y - 44, '🔔 回响钟鸣! 首击必暴', '#ffd166', 1.05);
+    }
     // V1.3 灶火护符改为每清理 2 间战斗房触发（见 onRoomCleared），进房不再白嫖回血
     if (!nextRoom.cleared && nextRoom.type === 'combat' && nextRoom.objective) {
       const obj = nextRoom.objective;
@@ -4588,14 +4983,45 @@ export class GameEngine {
     const eliteChance = Math.min(0.85, baseEliteChance + (this.ascensionLevel >= 1 ? 0.15 : 0));
     const hasElite = (stageNum >= 2 && encRng.next() < eliteChance) || (room.type === 'cursed' && this.ascensionLevel >= 5);
 
-    // 先展开生成清单，再随机指定一只非辅助怪成为精英守卫
+    // 先展开生成清单，再按 V1.4 机制软上限注入钻地蠕虫/棱镜观测眼/双生束缚棱镜
     const spawnQueue: Array<{ id: EnemyId; placement: PlacementKind }> = [];
     for (const group of recipe.groups) {
       for (let i = 0; i < group.count; i++) spawnQueue.push({ id: group.id, placement: group.placement });
     }
+    // V1.4 特色机制怪混入（按层段注入并严格执行单房软上限：burrow_worm<=1, prism_eye<=2, 两者之和<=2）
+    if ((stageNum === 2 || stageNum === 3 || stageNum === 4 || stageNum === 6) && encRng.next() < 0.42) {
+      if (!spawnQueue.some((s) => s.id === 'burrow_worm')) {
+        spawnQueue.push({ id: 'burrow_worm', placement: 'scatter' });
+      }
+    }
+    if (stageNum === 4 && encRng.next() < 0.38 && !spawnQueue.some((s) => s.id === 'prism_eye')) {
+      spawnQueue.push({ id: 'prism_eye', placement: 'edge' });
+    }
+    if ((stageNum === 5 || stageNum === 7 || stageNum === 8) && encRng.next() < 0.36 && !spawnQueue.some((s) => s.id === 'tether_prism')) {
+      spawnQueue.push({ id: 'tether_prism', placement: 'flank' });
+      spawnQueue.push({ id: 'tether_prism', placement: 'flank' });
+    }
+    let burrowCnt = 0;
+    let prismCnt = 0;
+    const cappedQueue: Array<{ id: EnemyId; placement: PlacementKind }> = [];
+    for (const item of spawnQueue) {
+      if (item.id === 'burrow_worm') {
+        if (burrowCnt >= 1 || burrowCnt + prismCnt >= 2) continue;
+        burrowCnt++;
+      } else if (item.id === 'prism_eye') {
+        if (prismCnt >= 2 || burrowCnt + prismCnt >= 2) continue;
+        prismCnt++;
+      }
+      cappedQueue.push(item);
+    }
+    spawnQueue.length = 0;
+    spawnQueue.push(...cappedQueue);
+
     const eliteIdxSet = new Set<number>();
     if (hasElite) {
-      const eliteCandidates = spawnQueue.map((s, idx) => (s.id === 'acolyte' ? -1 : idx)).filter((idx) => idx >= 0);
+      const eliteCandidates = spawnQueue
+        .map((s, idx) => (s.id === 'acolyte' || s.id === 'tether_prism' ? -1 : idx))
+        .filter((idx) => idx >= 0);
       if (eliteCandidates.length > 0) {
         const pick1 = eliteCandidates.splice(Math.floor(encRng.next() * eliteCandidates.length), 1)[0];
         if (pick1 !== undefined) eliteIdxSet.add(pick1);
@@ -4608,12 +5034,18 @@ export class GameEngine {
     }
 
     this.resetWave2State();
+    const spawnedTethers: EnemyInstance[] = [];
     for (let i = 0; i < spawnQueue.length; i++) {
       const entry = spawnQueue[i];
       const isEl = eliteIdxSet.has(i);
       const radius = ENEMY_CONFIGS[entry.id].radius * (isEl ? 1.3 : 1);
       const pos = this.findSpawnPosition(entry.placement, room, radius, encRng);
-      this.spawnRoomEnemyAt(entry.id, pos.x, pos.y, encounter.hpMultiplier, isEl, room, encRng);
+      const created = this.spawnRoomEnemyAt(entry.id, pos.x, pos.y, encounter.hpMultiplier, isEl, room, encRng);
+      if (entry.id === 'tether_prism' && created) spawnedTethers.push(created);
+    }
+    for (let t = 0; t + 1 < spawnedTethers.length; t += 2) {
+      spawnedTethers[t].tetherPartnerUid = spawnedTethers[t + 1].uid;
+      spawnedTethers[t + 1].tetherPartnerUid = spawnedTethers[t].uid;
     }
 
     // R11 第 2~9 层普通战斗房：分层专属第 2 波增援队列（第 2~4 层 2~4 只 / 第 5~9 层收敛为 2~3 只，靠机制区分）
@@ -5743,6 +6175,9 @@ export class GameEngine {
     this.rangerGaleTimer = 0;
     this.dashGhosts = [];
     this.heroNovaFx = [];
+    this.stormAfterimages = [];
+    this.bipolarArcs = [];
+    this.valgothBrandTimer = 0;
     this.player.x = 0;
     this.player.y = 0;
     const stageHeal = Math.min(20, Math.round((this.player.maxHp - this.player.hp) * 0.2));
@@ -6435,13 +6870,21 @@ export class GameEngine {
           p.hitEnemyIds.add(enemy.uid);
           // 流星回旋锤：回程伤害 ×1.6
           const meteorMult = p.returning && this.hasSynergy('meteor_hammer') ? 1.6 : 1;
+          // V1.4 回响钟铛首击必暴 + 烬火瓶对灼烧目标额外 +10% 暴击判定
+          let hitIsCrit = p.isCrit;
+          if (!p.fromCat && this.echoBellFirstCritReady) {
+            this.echoBellFirstCritReady = false;
+            hitIsCrit = true;
+          } else if (!hitIsCrit && (this.player.upgrades.pyre_flask ?? 0) > 0 && (enemy.burnTimer ?? 0) > 0 && this.combatRng.next() < 0.1) {
+            hitIsCrit = true;
+          }
           // V1.3 观测之誓 III 阶：每件已激活禁械提供 +10% 暴击伤害
           const obsCritDmgBonus =
             this.activeVowId === 'observatory' && this.vowTier >= 3
               ? TECH_ITEM_IDS.reduce((acc, tid) => acc + ((this.player.upgrades[tid] ?? 0) > 0 ? 1 : 0), 0) * 0.1
               : 0;
           const critScale = 1.65 + (this.player.upgrades.crimson_edge ?? 0) * 0.25 + obsCritDmgBonus;
-          const finalDmg = (p.isCrit ? p.damage * critScale : p.damage) * meteorMult;
+          const finalDmg = (hitIsCrit ? p.damage * critScale : p.damage) * meteorMult;
           const kbForce = (p.fromCat ? 70 : 125) * (1 + this.player.upgrades.heavy_caliber * 0.75);
           const bypassShield = p.pierceLeft > 0 || (this.player.upgrades.piercing ?? 0) > 0;
           const knightBossMult =
@@ -6451,10 +6894,19 @@ export class GameEngine {
             (enemy.isBoss || enemy.isElite)
               ? 1.1
               : 1;
-          this.damageEnemy(enemy, finalDmg * knightBossMult, p.x, p.y, kbForce, p.isCrit, bypassShield);
+          this.damageEnemy(enemy, finalDmg * knightBossMult, p.x, p.y, kbForce, hitIsCrit, bypassShield);
           this.spawnParticles(p.x, p.y, p.trailColor, 4, 90);
+          // V1.4 重做遗物：星光棱镜暴击标记 3s 星痕；烬火瓶附加 3s 灼烧
+          if (hitIsCrit && (this.player.upgrades.starlight_lens ?? 0) > 0) {
+            enemy.starMarkTimer = 3.0;
+          }
+          const pyreLv = this.player.upgrades.pyre_flask ?? 0;
+          if (pyreLv > 0 && enemy.hp > 0) {
+            enemy.burnTimer = 3.0;
+            enemy.burnDps = Math.max(6, Math.round(p.damage * 0.28 * pyreLv));
+          }
           // V1.3 烬火之誓：主武器暴击叠加余温
-          if (p.isCrit && !p.fromCat && this.activeVowId === 'ember') {
+          if (hitIsCrit && !p.fromCat && this.activeVowId === 'ember') {
             this.addEmberHeat(1, enemy.x, enemy.y);
           }
 
@@ -6527,8 +6979,61 @@ export class GameEngine {
           }
 
           const voltMult = 1 + (this.player.upgrades.volt_capacitor ?? 0) * 0.22;
-          // V1.3 荒雷之誓「雷跃」期间主武器命中必触发 1 次链雷弹跳，II 阶同时返还 35% 技能冷却
+          // V1.4 引雷针 & 荒雷之誓 I 阶感电叠层（满 4 层触发苍白落雷柱）
+          const rodLv = this.player.upgrades.lightning_rod ?? 0;
           const stormLeapActive = !p.fromCat && this.activeVowId === 'storm' && this.stormLeapTimer > 0;
+          if (!p.fromCat && (rodLv > 0 || stormLeapActive)) {
+            const stacksToAdd = (rodLv > 0 ? 1 : 0) + (stormLeapActive ? 1 : 0);
+            this.applyShockStack(enemy, stacksToAdd, p.damage);
+          }
+          // V1.4 双极雷核：暴击或技能雷跃命中时在目标与 220px 内另一敌怪间拉起 2.6s 持续双极电弧（同屏最多 2 条，无视正面盾与吞弹）
+          const bipolarLv = this.player.upgrades.bipolar_arc ?? 0;
+          if (bipolarLv > 0 && !p.fromCat && (hitIsCrit || stormLeapActive) && enemy.hp > 0) {
+            const arcTarget = this.findBounceTarget(enemy.x, enemy.y, new Set([enemy.uid]));
+            if (arcTarget && Math.hypot(arcTarget.x - enemy.x, arcTarget.y - enemy.y) <= 220) {
+              const existing = this.bipolarArcs.find(
+                (a) =>
+                  a.isPersistent &&
+                  ((a.uid1 === enemy.uid && a.uid2 === arcTarget.uid) || (a.uid1 === arcTarget.uid && a.uid2 === enemy.uid))
+              );
+              const dps = Math.max(
+                12,
+                Math.round(this.getHeroConfig().baseDamage * this.getDamageMultiplier() * 0.45 * (1 + 0.2 * (bipolarLv - 1)) * voltMult)
+              );
+              if (existing) {
+                existing.timer = 2.6;
+                existing.maxTimer = 2.6;
+                existing.dps = dps;
+              } else {
+                const persistentIndices: number[] = [];
+                for (let ai = 0; ai < this.bipolarArcs.length; ai++) {
+                  if (this.bipolarArcs[ai].isPersistent) persistentIndices.push(ai);
+                }
+                if (persistentIndices.length >= 2) {
+                  this.bipolarArcs.splice(persistentIndices[0], 1);
+                }
+                this.bipolarArcs.push({
+                  x1: enemy.x,
+                  y1: enemy.y,
+                  x2: arcTarget.x,
+                  y2: arcTarget.y,
+                  timer: 2.6,
+                  maxTimer: 2.6,
+                  color: this.hasSynergy('storm_prism_cage') ? '#e0b8ff' : '#8ffaff',
+                  isPersistent: true,
+                  uid1: enemy.uid,
+                  uid2: arcTarget.uid,
+                  tickTimer: 0.01,
+                  dps
+                });
+              }
+              this.applyShockStack(arcTarget, 1, p.damage);
+              if (this.hasSynergy('storm_prism_cage') && !arcTarget.isBoss) {
+                arcTarget.paralyzeTimer = Math.max(arcTarget.paralyzeTimer ?? 0, 0.6);
+              }
+            }
+          }
+          // V1.3 荒雷之誓「雷跃」期间主武器命中必触发 1 次链雷弹跳，II 阶同时返还 35% 技能冷却
           if (stormLeapActive) {
             this.triggerChainLightning(enemy.x, enemy.y, p.damage * 0.48 * voltMult, enemy.uid);
             this.tryStormCdRefund();
@@ -6837,17 +7342,54 @@ export class GameEngine {
         continue;
       }
 
-      if (h.kind === 'poison_pool') {
+      if (h.kind === 'poison_pool' || h.kind === 'wax_pool') {
         const d = Math.hypot(this.player.x - h.x, this.player.y - h.y);
         if (d < h.radius + this.player.radius * 0.5) {
           this.playerInPoison = true;
           h.tickCooldown = (h.tickCooldown ?? 0) - dt;
           if (h.tickCooldown <= 0 && this.player.invulnTimer <= 0) {
-            h.tickCooldown = 0.65;
+            h.tickCooldown = 0.7;
             this.damagePlayer(h.damage);
           }
         }
         if (h.timer <= 0) {
+          this.hazards.splice(i, 1);
+        }
+      } else if (h.kind === 'boss_rail_line') {
+        if (h.timer <= 0 && !h.triggered) {
+          h.triggered = true;
+          const x2 = h.x2 ?? h.x + 300;
+          const y2 = h.y2 ?? h.y;
+          const ldx = x2 - h.x;
+          const ldy = y2 - h.y;
+          const lenSq = Math.max(1, ldx * ldx + ldy * ldy);
+          const t = Math.max(0, Math.min(1, ((this.player.x - h.x) * ldx + (this.player.y - h.y) * ldy) / lenSq));
+          const px = h.x + ldx * t;
+          const py = h.y + ldy * t;
+          if (Math.hypot(this.player.x - px, this.player.y - py) < h.radius + this.player.radius * 0.45 && this.player.invulnTimer <= 0) {
+            this.damagePlayer(h.damage, px, py);
+          }
+          this.addShake(0.16, 4.5);
+          this.sound.playLightning();
+          this.hazards.splice(i, 1);
+        }
+      } else if (h.kind === 'valgoth_backlash') {
+        if (h.timer <= 0 && !h.triggered) {
+          h.triggered = true;
+          const d = Math.hypot(this.player.x - h.x, this.player.y - h.y);
+          if (d < h.radius + this.player.radius * 0.45) {
+            // V1.4 荒雷 III 阶高压雷弧路径可将盲主反噬雷转化为 4s +15% 全伤增益
+            if (this.activeVowId === 'storm' && this.vowTier >= 3 && this.stormTrailTimer > 0) {
+              this.valgothBacklashBuffTimer = 4.0;
+              this.spawnFloatingText(this.player.x, this.player.y - 44, '⚡ 汲取余雷 +15%伤害!', '#d8f6ff', 1.15);
+            } else if (this.player.invulnTimer <= 0) {
+              this.damagePlayer(h.damage, h.x, h.y);
+              this.shiftSanity(-4);
+            }
+          }
+          this.novas.push({ x: h.x, y: h.y, maxRadius: h.radius, timer: 0.25, maxTimer: 0.25, color: '#d8f6ff' });
+          this.spawnParticles(h.x, h.y, '#c9f2ff', 12, 160);
+          this.sound.playLightning();
           this.hazards.splice(i, 1);
         }
       } else if (h.timer <= 0 && !h.triggered) {
@@ -7150,8 +7692,25 @@ export class GameEngine {
         e.configId !== 'dream_moth' &&
         candleDist < 190 &&
         candleDist < Math.hypot(this.player.x - e.x, this.player.y - e.y);
-      const targetX = targetsCandle && candle ? candle.x : this.player.x;
-      const targetY = targetsCandle && candle ? candle.y : this.player.y;
+      let tauntImg: { x: number; y: number } | null = null;
+      if (
+        this.stormAfterimages.length > 0 &&
+        !e.isBoss &&
+        !e.isEgg &&
+        e.aiState !== 'burrow' &&
+        e.aiState !== 'burrow_warn'
+      ) {
+        let bestTauntDist = 260;
+        for (const img of this.stormAfterimages) {
+          const td = Math.hypot(img.x - e.x, img.y - e.y);
+          if (td < bestTauntDist) {
+            bestTauntDist = td;
+            tauntImg = img;
+          }
+        }
+      }
+      const targetX = tauntImg ? tauntImg.x : targetsCandle && candle ? candle.x : this.player.x;
+      const targetY = tauntImg ? tauntImg.y : targetsCandle && candle ? candle.y : this.player.y;
       const dx = targetX - e.x;
       const dy = targetY - e.y;
       const dist = Math.hypot(dx, dy) || 1;
@@ -7168,10 +7727,11 @@ export class GameEngine {
       const effSpeed = e.speed * greedSpeedMult * modifierSpeedMult * obsSlowMult;
 
       if (e.isBoss) {
-        // === 四位独立 Boss + 跨层回响联动机制 ===
+        // === V1.4 九大 Boss 独立机制重塑 + 跨层回响 + 双古神对撞 ===
         const hasBellEcho = this.bossEchoes.includes('bell_echo');
         const hasFrostEcho = this.bossEchoes.includes('warden_frost');
         const hpRatio = e.hp / Math.max(1, e.maxHp);
+        const inP2 = hpRatio < 0.55;
 
         if (state === 'chase') {
           moveX = nx * effSpeed;
@@ -7186,105 +7746,394 @@ export class GameEngine {
             e.aimDirY = ny;
 
             if (e.configId === 'boss_bell') {
-              // 第 1 层：司钟修道士 · 莫尔斯（破钟声波环 + 8向蜡泪弹 + 召唤熔蜡史莱姆）
+              // S1 司钟修道士·莫尔斯：破钟声波环 + 8向蜡泪与熔蜡池 + 召唤史莱姆
               if (pattern === 0) {
-                this.spawnHazard('shock_ring', e.x, e.y, 118, e.damage * 0.85, 0.72);
+                this.spawnHazard('shock_ring', e.x, e.y, inP2 ? 132 : 118, e.damage * 0.85, 0.72);
+                if (inP2) this.spawnHazard('wax_pool', this.player.x, this.player.y, 58, e.damage * 0.48, 4.5);
                 e.aiState = 'recover';
-                e.aiTimer = 0.5;
-                e.aiCooldown = 3.0;
+                e.aiTimer = 0.65;
+                e.aiCooldown = 2.9;
                 this.sound.playBossBreak();
                 this.spawnFloatingText(e.x, e.y - 36, '当——! 裂钟震荡', '#ffe066', 1.15);
               } else if (pattern === 1) {
                 e.aiState = 'shoot_windup';
                 e.aiTimer = 0.55;
-                e.aiCooldown = 3.1;
+                e.aiCooldown = 3.0;
               } else {
+                this.spawnHazard('wax_pool', this.player.x + 24, this.player.y - 16, 56, e.damage * 0.45, 4.2);
                 if (this.enemies.length < 6) {
                   this.spawnRoomEnemyAt('slime', e.x - 42, e.y + 18, 1.0, false, room);
                   this.spawnRoomEnemyAt('slime', e.x + 42, e.y + 18, 1.0, false, room);
                 }
-                e.aiCooldown = 3.2;
+                e.aiCooldown = 3.1;
               }
             } else if (e.configId === 'boss_warden') {
-              // 第 2 层：寒霜圣骸领主 · 维克托（冰盾重冲 + 冰霜十字弹 + 延时霜爆；若携带裂钟回响则继承声波震环！）
+              // S2 寒霜圣骸领主·维克托：冰盾重冲（可诱撞柱）+ 冰霜十字弹 + 霜爆/十字冰轨
               if (pattern === 0) {
                 e.aiState = 'windup';
                 e.aiTimer = 0.68;
-                e.aiCooldown = 3.4;
+                e.aiCooldown = 3.3;
               } else if (pattern === 1) {
                 e.aiState = 'shoot_windup';
                 e.aiTimer = 0.52;
-                e.aiCooldown = 3.0;
+                e.aiCooldown = 2.9;
               } else {
-                this.spawnHazard('doom_blast', this.player.x, this.player.y, 62, e.damage * 0.88, 1.0);
+                this.spawnHazard('doom_blast', this.player.x, this.player.y, 62, e.damage * 0.88, 0.95);
+                if (inP2) {
+                  this.hazards.push({
+                    uid: this.uidCounter++,
+                    kind: 'boss_rail_line',
+                    x: -halfW + 16,
+                    y: this.player.y,
+                    x2: halfW - 16,
+                    y2: this.player.y,
+                    radius: 16,
+                    damage: e.damage * 0.85,
+                    timer: 0.85,
+                    maxTimer: 0.85,
+                    triggered: false
+                  });
+                }
                 if (hasBellEcho) {
                   this.spawnHazard('shock_ring', e.x, e.y, 108, e.damage * 0.72, 0.68);
                   this.spawnFloatingText(e.x, e.y - 36, '裂钟回响!', '#ffe066', 1.1);
                 }
-                if (hpRatio < 0.55 && this.enemies.length < 6) {
+                if (inP2 && this.enemies.length < 6) {
                   this.spawnRoomEnemyAt('skeleton', e.x - 48, e.y + 18, 1.0, false, room);
                 }
                 e.aiCooldown = 2.9;
               }
             } else if (e.configId === 'boss_reaper') {
-              // 第 3 层：深渊死神 · 卡尔萨斯（三阶段继承莫尔斯与维克托的招牌招式！）
+              // S3 深渊死神·卡尔萨斯：镰刀弹幕 + 厄运连爆 + 跨层双回响 + 死镰十字射线
               if (pattern === 0) {
                 e.aiState = 'shoot_windup';
                 e.aiTimer = 0.58;
-                e.aiCooldown = 3.1;
+                e.aiCooldown = 3.0;
               } else if (pattern === 1) {
                 for (let k = 0; k < 3; k++) {
                   const ox = (this.combatRng.next() - 0.5) * 95;
                   const oy = (this.combatRng.next() - 0.5) * 95;
-                  this.spawnHazard('doom_blast', this.player.x + ox, this.player.y + oy, 56, e.damage * 0.9, 1.0 + k * 0.25);
+                  this.spawnHazard('doom_blast', this.player.x + ox, this.player.y + oy, 56, e.damage * 0.9, 0.95 + k * 0.24);
                 }
-                // 66% 血量以下唤醒「司钟回响」叠加破钟声波震环
                 if (hpRatio < 0.66 && hasBellEcho) {
                   this.spawnHazard('shock_ring', e.x, e.y, 125, e.damage * 0.8, 0.75);
                   this.spawnFloatingText(e.x, e.y - 42, '唤醒 · 司钟回响!', '#ffe066', 1.15);
                 }
-                e.aiCooldown = 3.0;
+                e.aiCooldown = 2.9;
                 this.sayCat('喵!快躲紫圈!');
               } else {
                 if (this.enemies.length < 7) {
                   this.spawnRoomEnemyAt('skeleton', e.x + 55, e.y, 1.0, false, room);
                 }
-                // 33% 血量以下唤醒「圣骸回响」叠加冰霜十字弹幕
                 if (hpRatio < 0.35 && hasFrostEcho) {
                   for (let s = 0; s < 8; s++) {
                     this.spawnEnemyProjectile(e.x, e.y, (s * Math.PI) / 4, 210, e.damage * 0.75, 'frost', 7.5);
                   }
                   this.spawnFloatingText(e.x, e.y - 42, '唤醒 · 圣骸寒印!', '#7bf5ff', 1.15);
                 }
+                if (inP2) {
+                  const ang = Math.atan2(dy, dx);
+                  this.hazards.push({
+                    uid: this.uidCounter++,
+                    kind: 'boss_rail_line',
+                    x: e.x,
+                    y: e.y,
+                    x2: e.x + Math.cos(ang) * 520,
+                    y2: e.y + Math.sin(ang) * 520,
+                    radius: 18,
+                    damage: e.damage * 0.9,
+                    timer: 0.85,
+                    maxTimer: 0.85,
+                    triggered: false
+                  });
+                }
                 e.aiState = 'windup';
                 e.aiTimer = 0.62;
+                e.aiCooldown = 3.1;
+              }
+            } else if (e.configId === 'boss_eye') {
+              // S4 尤格之瞳·裂隙投影：扫射硫磺激光 + 反向星海 + 双束交汇凝视
+              if (pattern === 0) {
+                e.aiState = 'boss_sweep';
+                e.aiTimer = 1.65;
+                e.prismAimAngle = Math.atan2(dy, dx) - 0.85;
+                e.bossSweepDir = e.uid % 2 === 0 ? 1 : -1;
+                e.aiCooldown = 3.4;
+                this.spawnFloatingText(e.x, e.y - 42, '👁 硫磺凝视扫射!', '#ff6b81', 1.15);
+              } else if (pattern === 1) {
+                e.aiState = 'shoot_windup';
+                e.aiTimer = 0.52;
+                e.aiCooldown = 2.7;
+              } else {
+                const a0 = Math.atan2(dy, dx);
+                for (const off of [-0.32, 0.32]) {
+                  this.hazards.push({
+                    uid: this.uidCounter++,
+                    kind: 'boss_rail_line',
+                    x: e.x,
+                    y: e.y,
+                    x2: e.x + Math.cos(a0 + off) * 580,
+                    y2: e.y + Math.sin(a0 + off) * 580,
+                    radius: 18,
+                    damage: e.damage * 0.88,
+                    timer: 0.85,
+                    maxTimer: 0.85,
+                    triggered: false
+                  });
+                }
+                e.aiState = 'recover';
+                e.aiTimer = 0.85;
+                e.aiCooldown = 2.9;
+              }
+            } else if (e.configId === 'boss_sirena') {
+              // S5 溺潮歌姬·塞壬娜：带双安全缺口的横向推进潮墙 + 歌咏星环 + 溺潮漩涡
+              if (pattern === 0) {
+                e.aiState = 'boss_wave';
+                e.aiTimer = 2.4;
+                e.bossWaveDir = this.player.x >= 0 ? 1 : -1;
+                e.bossWaveX = e.bossWaveDir > 0 ? -halfW + 18 : halfW - 18;
+                e.bossWaveGap1 = -halfH * 0.45 + (this.combatRng.next() - 0.5) * 60;
+                e.bossWaveGap2 = halfH * 0.45 + (this.combatRng.next() - 0.5) * 60;
+                e.aiCooldown = 3.6;
+                this.spawnFloatingText(e.x, e.y - 42, '🌊 溺潮水墙! 穿缺口!', '#5ee0ff', 1.15);
+              } else if (pattern === 1) {
+                e.aiState = 'shoot_windup';
+                e.aiTimer = 0.52;
+                e.aiCooldown = 2.8;
+              } else {
+                this.spawnHazard('doom_blast', this.player.x, this.player.y, 64, e.damage * 0.85, 0.92);
+                this.spawnHazard('shock_ring', e.x, e.y, 132, e.damage * 0.72, 0.65);
+                e.aiState = 'recover';
+                e.aiTimer = 0.75;
+                e.aiCooldown = 2.7;
+              }
+            } else if (e.configId === 'boss_mara') {
+              // S6 噬梦织茧主·玛拉：产下 2 枚琥珀虫卵 + 茧丝十字封锁线 + 毒潭翼斩
+              if (pattern === 0) {
+                if (this.enemies.length < 10) {
+                  for (const sx of [-54, 54]) {
+                    const egg = this.spawnRoomEnemyAt('slime', e.x + sx, e.y + 24, 0.35, false, room);
+                    if (egg) {
+                      egg.isEgg = true;
+                      egg.eggTimer = 3.6;
+                      egg.speed = 0;
+                      egg.radius = 13;
+                    }
+                  }
+                  this.spawnFloatingText(e.x, e.y - 42, '🕸 织茧产卵! 先清虫卵!', '#ffbe55', 1.15);
+                }
+                e.aiState = 'shoot_windup';
+                e.aiTimer = 0.52;
+                e.aiCooldown = 3.1;
+              } else if (pattern === 1) {
+                this.hazards.push({
+                  uid: this.uidCounter++,
+                  kind: 'boss_rail_line',
+                  x: -halfW + 16,
+                  y: this.player.y,
+                  x2: halfW - 16,
+                  y2: this.player.y,
+                  radius: 16,
+                  damage: e.damage * 0.85,
+                  timer: 0.85,
+                  maxTimer: 0.85,
+                  triggered: false
+                });
+                this.hazards.push({
+                  uid: this.uidCounter++,
+                  kind: 'boss_rail_line',
+                  x: this.player.x,
+                  y: -halfH + 16,
+                  x2: this.player.x,
+                  y2: halfH - 16,
+                  radius: 16,
+                  damage: e.damage * 0.85,
+                  timer: 0.85,
+                  maxTimer: 0.85,
+                  triggered: false
+                });
+                e.aiState = 'recover';
+                e.aiTimer = 0.9;
+                e.aiCooldown = 3.0;
+              } else {
+                e.aiState = 'windup';
+                e.aiTimer = 0.58;
+                e.aiCooldown = 2.8;
+              }
+            } else if (e.configId === 'boss_august') {
+              // S7 逆星观测者·奥古斯特：精密星轨棋盘网格 + 扇形电弧齐射 + 磁轨冲刺
+              if (pattern === 0) {
+                const cols = inP2 ? [-160, 0, 160] : [-120, 120];
+                const rows = inP2 ? [-110, 110] : [0];
+                for (const cx of cols) {
+                  this.hazards.push({
+                    uid: this.uidCounter++,
+                    kind: 'boss_rail_line',
+                    x: cx,
+                    y: -halfH + 16,
+                    x2: cx,
+                    y2: halfH - 16,
+                    radius: 16,
+                    damage: e.damage * 0.86,
+                    timer: 0.9,
+                    maxTimer: 0.9,
+                    triggered: false
+                  });
+                }
+                for (const ry of rows) {
+                  this.hazards.push({
+                    uid: this.uidCounter++,
+                    kind: 'boss_rail_line',
+                    x: -halfW + 16,
+                    y: ry,
+                    x2: halfW - 16,
+                    y2: ry,
+                    radius: 16,
+                    damage: e.damage * 0.86,
+                    timer: 0.9,
+                    maxTimer: 0.9,
+                    triggered: false
+                  });
+                }
+                this.spawnFloatingText(e.x, e.y - 42, '🔭 星轨坐标网格!', '#7bf5ff', 1.15);
+                e.aiState = 'recover';
+                e.aiTimer = 0.95;
                 e.aiCooldown = 3.2;
+              } else if (pattern === 1) {
+                e.aiState = 'shoot_windup';
+                e.aiTimer = 0.5;
+                e.aiCooldown = 2.7;
+              } else {
+                e.aiState = 'windup';
+                e.aiTimer = 0.56;
+                e.aiCooldown = 2.8;
+              }
+            } else if (e.configId === 'boss_chorus') {
+              // S8 八目共鸣体·星海合唱：四臂旋转风车射线 + 双环错位星海 + 四向厄运圈
+              if (pattern === 0) {
+                e.aiState = 'boss_windmill';
+                e.aiTimer = 2.2;
+                e.prismAimAngle = 0;
+                e.bossSweepDir = e.uid % 2 === 0 ? 1 : -1;
+                e.aiCooldown = 3.6;
+                this.spawnFloatingText(e.x, e.y - 42, '✦ 八目风车射线!', '#dc8cff', 1.15);
+              } else if (pattern === 1) {
+                e.aiState = 'shoot_windup';
+                e.aiTimer = 0.52;
+                e.aiCooldown = 2.8;
+              } else {
+                for (let k = 0; k < 4; k++) {
+                  const a = (k * Math.PI) / 2 + nowSecSim;
+                  this.spawnHazard('doom_blast', this.player.x + Math.cos(a) * 52, this.player.y + Math.sin(a) * 52, 56, e.damage * 0.88, 0.95 + k * 0.16);
+                }
+                e.aiState = 'recover';
+                e.aiTimer = 0.95;
+                e.aiCooldown = 2.9;
               }
             } else {
-              // 第 4 层+：尤格之瞳 · 裂隙投影（双层反向螺旋星海 + 4 连厄运爆圈 + 凝视冲锋）
+              // S9 沉眠母神·尤格本体：周期升起星骸护膜（可被盲主苍白雷柱震碎！）+ 双轴星轨 + 硫磺扫射 + 星海狂潮
+              if (!e.wardActive && (e.bossPatternIdx ?? 0) % 3 === 1) {
+                e.wardActive = true;
+                this.spawnFloatingText(e.x, e.y - 48, '🌌 母神星骸护膜升起!', '#dc8cff', 1.2);
+              }
               if (pattern === 0) {
                 e.aiState = 'shoot_windup';
                 e.aiTimer = 0.5;
                 e.aiCooldown = 2.6;
               } else if (pattern === 1) {
-                for (let k = 0; k < 4; k++) {
-                  const a = (k * Math.PI) / 2 + nowSecSim;
-                  this.spawnHazard(
-                    'doom_blast',
-                    this.player.x + Math.cos(a) * 46,
-                    this.player.y + Math.sin(a) * 46,
-                    58,
-                    e.damage * 0.9,
-                    0.95 + k * 0.18
-                  );
+                for (let k = 0; k < 3; k++) {
+                  const a = (k * Math.PI * 2) / 3 + nowSecSim;
+                  this.spawnHazard('doom_blast', this.player.x + Math.cos(a) * 54, this.player.y + Math.sin(a) * 54, 58, e.damage * 0.9, 0.95 + k * 0.18);
                 }
-                e.aiCooldown = 2.8;
-              } else {
-                e.aiState = 'windup';
-                e.aiTimer = 0.58;
+                const ang = Math.atan2(dy, dx);
+                this.hazards.push({
+                  uid: this.uidCounter++,
+                  kind: 'boss_rail_line',
+                  x: e.x,
+                  y: e.y,
+                  x2: e.x + Math.cos(ang) * 620,
+                  y2: e.y + Math.sin(ang) * 620,
+                  radius: 20,
+                  damage: e.damage * 0.92,
+                  timer: 0.9,
+                  maxTimer: 0.9,
+                  triggered: false
+                });
+                e.aiState = 'recover';
+                e.aiTimer = 0.9;
                 e.aiCooldown = 2.9;
+              } else {
+                e.aiState = 'boss_sweep';
+                e.aiTimer = 1.75;
+                e.prismAimAngle = Math.atan2(dy, dx) - 0.9;
+                e.bossSweepDir = (e.bossPatternIdx ?? 0) % 2 === 0 ? 1 : -1;
+                e.aiCooldown = 3.3;
               }
             }
+          }
+        } else if (state === 'boss_sweep') {
+          // V1.4 Boss 硫磺激光扫射：前 0.65s 预警，后 1.0~1.1s 缓慢扫射 110°（被石柱遮挡截断）
+          if (e.aiTimer <= 1.05) {
+            e.prismAimAngle = (e.prismAimAngle ?? 0) + (e.bossSweepDir ?? 1) * dt * 1.45;
+            const endPt = this.castPrismRay(e.x, e.y, e.prismAimAngle, 780, room);
+            if (this.player.invulnTimer <= 0) {
+              const ldx = endPt.x - e.x;
+              const ldy = endPt.y - e.y;
+              const lenSq = Math.max(1, ldx * ldx + ldy * ldy);
+              const t = Math.max(0, Math.min(1, ((this.player.x - e.x) * ldx + (this.player.y - e.y) * ldy) / lenSq));
+              const px = e.x + ldx * t;
+              const py = e.y + ldy * t;
+              if (Math.hypot(this.player.x - px, this.player.y - py) < 16 + this.player.radius * 0.45) {
+                this.damagePlayer(Math.max(10, Math.round(e.damage * 0.88)), px, py);
+              }
+            }
+          }
+          if (e.aiTimer <= 0) {
+            e.aiState = 'recover';
+            e.aiTimer = 1.05;
+          }
+        } else if (state === 'boss_windmill') {
+          // V1.4 S8 八目共鸣体四臂风车旋转射线（前 0.65s 预警，后 1.55s 缓慢旋转，四象限留足走位空间）
+          if (e.aiTimer <= 1.55) {
+            e.prismAimAngle = (e.prismAimAngle ?? 0) + (e.bossSweepDir ?? 1) * dt * 0.82;
+            if (this.player.invulnTimer <= 0) {
+              for (let arm = 0; arm < 4; arm++) {
+                const ang = (e.prismAimAngle ?? 0) + (arm * Math.PI) / 2;
+                const endPt = this.castPrismRay(e.x, e.y, ang, 640, room);
+                const ldx = endPt.x - e.x;
+                const ldy = endPt.y - e.y;
+                const lenSq = Math.max(1, ldx * ldx + ldy * ldy);
+                const t = Math.max(0, Math.min(1, ((this.player.x - e.x) * ldx + (this.player.y - e.y) * ldy) / lenSq));
+                const px = e.x + ldx * t;
+                const py = e.y + ldy * t;
+                if (Math.hypot(this.player.x - px, this.player.y - py) < 14 + this.player.radius * 0.4) {
+                  this.damagePlayer(Math.max(10, Math.round(e.damage * 0.82)), px, py);
+                  break;
+                }
+              }
+            }
+          }
+          if (e.aiTimer <= 0) {
+            e.aiState = 'recover';
+            e.aiTimer = 1.0;
+          }
+        } else if (state === 'boss_wave') {
+          // V1.4 S5 溺潮歌姬双缺口推进潮墙（前 0.5s 预警，随后匀速推进）
+          if (e.aiTimer <= 1.9) {
+            const waveSpd = (room.width - 36) / 1.9;
+            e.bossWaveX = (e.bossWaveX ?? -halfW) + (e.bossWaveDir ?? 1) * waveSpd * dt;
+            if (Math.abs(this.player.x - (e.bossWaveX ?? 0)) < 18 + this.player.radius * 0.5 && this.player.invulnTimer <= 0) {
+              const inGap1 = Math.abs(this.player.y - (e.bossWaveGap1 ?? -100)) < 54;
+              const inGap2 = Math.abs(this.player.y - (e.bossWaveGap2 ?? 100)) < 54;
+              if (!inGap1 && !inGap2) {
+                this.damagePlayer(Math.max(10, Math.round(e.damage * 0.85)), e.bossWaveX, this.player.y);
+                this.playerTideSlowTimer = Math.max(this.playerTideSlowTimer, 1.4);
+              }
+            }
+          }
+          if (e.aiTimer <= 0) {
+            e.aiState = 'recover';
+            e.aiTimer = 0.95;
           }
         } else if (state === 'windup') {
           e.facing = (e.aimDirX ?? 1) >= 0 ? 1 : -1;
@@ -7469,14 +8318,16 @@ export class GameEngine {
             moveX = -ny * effSpeed * 0.45 * strafeSign;
             moveY = nx * effSpeed * 0.45 * strafeSign;
           }
-          // 每 5.5 秒祝祷一次，为光环内的非侍僧魔物回复 7% 最大生命，避免双侍僧互奶卡死
+          // 每 5.5 秒祝祷一次，为光环内的非侍僧魔物回复 7% 最大生命，并记录可见治疗连线目标
           if (e.aiCooldown <= 0) {
             e.aiCooldown = 5.5;
             let healed = 0;
+            e.healTargetUid = undefined;
             for (const ally of [...this.enemies]) {
               if (ally === e || ally.hp <= 0 || ally.isBoss || ally.configId === 'acolyte') continue;
               if (Math.hypot(ally.x - e.x, ally.y - e.y) <= GameEngine.ACOLYTE_AURA_RADIUS) {
                 ally.hp = Math.min(ally.maxHp, ally.hp + Math.max(1, Math.round(ally.maxHp * 0.07)));
+                if (!e.healTargetUid) e.healTargetUid = ally.uid;
                 healed++;
               }
             }
@@ -7496,18 +8347,35 @@ export class GameEngine {
           }
         }
       } else if (e.configId === 'knight') {
-        // === 黑铁盾骑：正面举盾格挡 + 蓄力盾冲震地 ===
+        // === V1.4 黑铁盾骑：110° 举盾反弹姿态 <-> 蓄力盾冲震地 ===
         if (state === 'chase') {
           moveX = nx * effSpeed;
           moveY = ny * effSpeed;
           e.facing = dx >= 0 ? 1 : -1;
           e.shieldAngle = Math.atan2(dy, dx);
-          if (dist < 250 && dist > 65 && e.aiCooldown <= 0) {
+          if (dist < 260 && dist > 65 && e.aiCooldown <= 0) {
+            e.bossPatternIdx = ((e.bossPatternIdx ?? 0) + 1) % 2;
+            if (e.bossPatternIdx === 1) {
+              e.aiState = 'shield_reflect';
+              e.aiTimer = 1.45;
+              e.aiCooldown = 2.6;
+            } else {
+              e.aiState = 'windup';
+              e.aiTimer = 0.68;
+              e.aimDirX = nx;
+              e.aimDirY = ny;
+              e.aiCooldown = 3.6 + this.combatRng.next() * 0.8;
+            }
+          }
+        } else if (state === 'shield_reflect') {
+          moveX = nx * effSpeed * 0.45;
+          moveY = ny * effSpeed * 0.45;
+          e.shieldAngle = Math.atan2(dy, dx);
+          if (e.aiTimer <= 0) {
             e.aiState = 'windup';
-            e.aiTimer = 0.68;
+            e.aiTimer = 0.55;
             e.aimDirX = nx;
             e.aimDirY = ny;
-            e.aiCooldown = 3.6 + this.combatRng.next() * 0.8;
           }
         } else if (state === 'windup') {
           e.shieldAngle = Math.atan2(e.aimDirY ?? dy, e.aimDirX ?? dx);
@@ -7611,6 +8479,17 @@ export class GameEngine {
             for (const off of offsets) {
               this.spawnEnemyProjectile(e.x, e.y - 2, baseAng + off, 225, e.damage * 0.88, 'silk', 6.2);
             }
+            // V1.4 茧丝弩骨每 2 轮产下 1 枚琥珀虫卵（3.5s 不击碎则孵化为高速小蛛）
+            e.bossPatternIdx = (e.bossPatternIdx ?? 0) + 1;
+            if (e.bossPatternIdx % 2 === 0 && this.enemies.length < 14) {
+              const egg = this.spawnRoomEnemyAt('slime', e.x + (this.combatRng.next() - 0.5) * 34, e.y + 16, 0.28, false, room);
+              if (egg) {
+                egg.isEgg = true;
+                egg.eggTimer = 3.5;
+                egg.speed = 0;
+                egg.radius = 12;
+              }
+            }
             this.sound.playShoot('enemy');
             e.aiState = 'recover';
             e.aiTimer = 0.42;
@@ -7707,48 +8586,161 @@ export class GameEngine {
           }
           if (e.aiCooldown <= 0) {
             e.aiState = 'laser_aim';
-            e.aiTimer = 0.95;
-            e.prismLockTimer = 0.95;
+            e.aiTimer = 1.0;
+            e.prismLockTimer = 1.0;
             e.prismAimAngle = Math.atan2(dy, dx);
-            e.aiCooldown = 3.6 + this.combatRng.next() * 0.6;
+            e.aiCooldown = 3.7 + this.combatRng.next() * 0.5;
           }
         } else if (state === 'laser_aim') {
-          if (e.aiTimer > 0.5) {
+          // V1.4 以撒式硫磺火升级：前 0.75s 慢速追踪，后 0.25s 锁定红金线
+          if (e.aiTimer > 0.25) {
             const targetAng = Math.atan2(dy, dx);
             let diff = targetAng - (e.prismAimAngle ?? targetAng);
             while (diff > Math.PI) diff -= Math.PI * 2;
             while (diff < -Math.PI) diff += Math.PI * 2;
-            const maxTurn = dt * 1.15;
+            const maxTurn = dt * 1.05;
             e.prismAimAngle = (e.prismAimAngle ?? targetAng) + Math.max(-maxTurn, Math.min(maxTurn, diff));
           }
           if (e.aiTimer <= 0) {
             const aimAng = e.prismAimAngle ?? Math.atan2(dy, dx);
-            const endPt = this.castPrismRay(e.x, e.y, aimAng, 780, room);
+            const endPt = this.castPrismRay(e.x, e.y, aimAng, 820, room);
             this.prismBeams.push({
               x1: e.x,
               y1: e.y,
               x2: endPt.x,
               y2: endPt.y,
-              timer: 0.28,
-              maxTimer: 0.28,
+              timer: 0.52,
+              maxTimer: 0.52,
               damage: e.damage,
               hitPlayer: false
             });
             this.sound.playShoot('enemy');
-            this.addShake(0.08, 2.5);
+            this.addShake(0.12, 3.2);
             e.aiState = 'laser_fire';
-            e.aiTimer = 0.28;
+            e.aiTimer = 0.52;
           }
         } else if (state === 'laser_fire') {
           if (e.aiTimer <= 0) {
             e.aiState = 'recover';
-            e.aiTimer = 0.48;
+            e.aiTimer = 0.6;
           }
         } else if (state === 'recover') {
           if (e.aiTimer <= 0) e.aiState = 'chase';
         }
+      } else if (e.configId === 'burrow_worm') {
+        // === V1.4 钻地蠕虫（以撒式钻地等时机怪）：露头 2.2s → 潜地无敌 1.1s → 地面裂纹预警 0.7s → 破土四向弹 + 1.3s 僵直 ===
+        if (state === 'chase') {
+          moveX = nx * effSpeed * 0.65;
+          moveY = ny * effSpeed * 0.65;
+          e.facing = dx >= 0 ? 1 : -1;
+          if (e.aiCooldown <= 0) {
+            let tx = e.x;
+            let ty = e.y;
+            for (let attempt = 0; attempt < 10; attempt++) {
+              const ang = this.combatRng.next() * Math.PI * 2;
+              const r = 110 + this.combatRng.next() * 65;
+              const cx = Math.max(-halfW + 42, Math.min(halfW - 42, this.player.x + Math.cos(ang) * r));
+              const cy = Math.max(-halfH + 42, Math.min(halfH - 42, this.player.y + Math.sin(ang) * r));
+              const blocked = room.obstacles.some((b) => Math.abs(cx - b.x) < b.w / 2 + 22 && Math.abs(cy - b.y) < b.h / 2 + 22);
+              if (!blocked) {
+                tx = cx;
+                ty = cy;
+                break;
+              }
+            }
+            e.burrowTargetX = tx;
+            e.burrowTargetY = ty;
+            e.aiState = 'burrow';
+            e.aiTimer = 1.1;
+            e.aiCooldown = 4.2;
+            this.spawnParticles(e.x, e.y, '#9c7a56', 10, 110);
+          }
+        } else if (state === 'burrow') {
+          if (e.aiTimer <= 0) {
+            e.x = e.burrowTargetX ?? e.x;
+            e.y = e.burrowTargetY ?? e.y;
+            e.aiState = 'burrow_warn';
+            e.aiTimer = 0.7;
+          }
+        } else if (state === 'burrow_warn') {
+          if (e.aiTimer <= 0) {
+            const baseAng = Math.atan2(this.player.y - e.y, this.player.x - e.x);
+            for (let s = 0; s < 4; s++) {
+              this.spawnEnemyProjectile(e.x, e.y, baseAng + (s * Math.PI) / 2, 185, e.damage * 0.78, 'bone', 6.2);
+            }
+            this.spawnParticles(e.x, e.y, '#d6b286', 14, 140);
+            this.sound.playNova();
+            e.aiState = 'recover';
+            e.aiTimer = 1.3;
+          }
+        } else if (state === 'recover') {
+          if (e.aiTimer <= 0) {
+            e.aiState = 'chase';
+            e.aiCooldown = 2.2;
+          }
+        }
+      } else if (e.configId === 'tether_prism') {
+        // === V1.4 双生束缚棱镜：成对拉起激光封锁线，击破任一端立即断链 ===
+        const partner = this.enemies.find((other) => other.uid === e.tetherPartnerUid && other.hp > 0);
+        e.tetherActive = false;
+        if (!partner) {
+          // 搭档阵亡后退化为缓慢游走单发射击
+          moveX = nx * effSpeed * 0.6;
+          moveY = ny * effSpeed * 0.6;
+          if (e.aiCooldown <= 0) {
+            e.aiCooldown = 2.4;
+            this.spawnEnemyProjectile(e.x, e.y, Math.atan2(dy, dx), 195, e.damage * 0.8, 'orb', 6.5);
+          }
+        } else {
+          const pDist = Math.hypot(partner.x - e.x, partner.y - e.y);
+          const strafeSign = e.uid < partner.uid ? 1 : -1;
+          const eitherCc =
+            Boolean(e.stunned || partner.stunned) ||
+            (e.paralyzeTimer ?? 0) > 0 ||
+            (partner.paralyzeTimer ?? 0) > 0;
+          moveX = (-ny * 0.55 * strafeSign + (pDist > 260 ? (partner.x - e.x) / pDist * 0.5 : pDist < 140 ? -(partner.x - e.x) / Math.max(1, pDist) * 0.5 : 0)) * effSpeed;
+          moveY = (nx * 0.55 * strafeSign + (pDist > 260 ? (partner.y - e.y) / pDist * 0.5 : pDist < 140 ? -(partner.y - e.y) / Math.max(1, pDist) * 0.5 : 0)) * effSpeed;
+          if (eitherCc) {
+            e.aiState = 'recover';
+            e.aiTimer = Math.max(e.aiTimer ?? 0, 0.35);
+            e.tetherActive = false;
+          } else if (e.uid > partner.uid) {
+            // 从端跟随主端同步预警/发射/冷却状态，避免双端脱节或单端硬控不断链
+            e.aiState = partner.aiState;
+            e.aiTimer = partner.aiTimer;
+            e.tetherActive = partner.tetherActive;
+          } else if (state === 'chase' && e.aiCooldown <= 0) {
+            e.aiState = 'windup';
+            e.aiTimer = 0.7;
+            e.aiCooldown = 3.8;
+          } else if (state === 'windup') {
+            if (e.aiTimer <= 0) {
+              e.aiState = 'laser_fire';
+              e.aiTimer = 1.55;
+            }
+          } else if (state === 'laser_fire') {
+            e.tetherActive = true;
+            if (this.player.invulnTimer <= 0) {
+              const ldx = partner.x - e.x;
+              const ldy = partner.y - e.y;
+              const lenSq = Math.max(1, ldx * ldx + ldy * ldy);
+              const t = Math.max(0, Math.min(1, ((this.player.x - e.x) * ldx + (this.player.y - e.y) * ldy) / lenSq));
+              const px = e.x + ldx * t;
+              const py = e.y + ldy * t;
+              if (Math.hypot(this.player.x - px, this.player.y - py) < 12 + this.player.radius * 0.45) {
+                this.damagePlayer(Math.max(8, Math.round(e.damage * 0.85)), px, py);
+              }
+            }
+            if (e.aiTimer <= 0) {
+              e.aiState = 'recover';
+              e.aiTimer = 0.75;
+            }
+          } else if (state === 'recover') {
+            if (e.aiTimer <= 0) e.aiState = 'chase';
+          }
+        }
       } else if (e.configId === 'dream_moth') {
-        // === 忘却梦蛾（第 8~9 层全新机制怪）：0.55s 瞬移落点预警 + 降临度双态（>=50% 狂化）===
+        // === V1.4 忘却梦蛾：吸弹反击护盾窗口（停火奖励）+ 0.55s 瞬移预警 + 降临度双态 ===
         const highAlign = this.eldritchSystem.alignment >= 50;
         const mothSpeed = effSpeed * (highAlign ? 1.18 : 1.0);
         e.facing = dx >= 0 ? 1 : -1;
@@ -7775,6 +8767,23 @@ export class GameEngine {
             this.sound.playShoot('enemy');
           }
           if (e.aiCooldown <= 0) {
+            e.absorbCount = 0;
+            e.aiState = 'absorb_bullets';
+            e.aiTimer = 0.9;
+            e.aiCooldown = (highAlign ? 3.8 : 4.6) + this.combatRng.next() * 0.5;
+          }
+        } else if (state === 'absorb_bullets') {
+          if (e.aiTimer <= 0) {
+            const absorbed = e.absorbCount ?? 0;
+            const postAng = Math.atan2(this.player.y - e.y, this.player.x - e.x);
+            if (absorbed > 0) {
+              const count = Math.min(6, 2 + absorbed);
+              for (let k = 0; k < count; k++) {
+                const off = (k - (count - 1) / 2) * 0.2;
+                this.spawnEnemyProjectile(e.x, e.y, postAng + off, 205, e.damage * 0.82, 'stardust', 6.6);
+              }
+              this.spawnFloatingText(e.x, e.y - 28, `吸弹反击 ×${absorbed}!`, '#dc8cff', 0.95);
+            }
             let bx = e.x;
             let by = e.y;
             for (let attempt = 0; attempt < 10; attempt++) {
@@ -7793,7 +8802,6 @@ export class GameEngine {
             e.blinkTargetY = by;
             e.aiState = 'blink_windup';
             e.aiTimer = 0.55;
-            e.aiCooldown = (highAlign ? 3.6 : 4.4) + this.combatRng.next() * 0.5;
           }
         } else if (state === 'blink_windup') {
           if (e.aiTimer <= 0) {
@@ -7813,8 +8821,19 @@ export class GameEngine {
         } else if (state === 'recover') {
           if (e.aiTimer <= 0) e.aiState = 'chase';
         }
+      } else if (e.isEgg) {
+        // === V1.4 琥珀虫卵：3.5s 倒计时后孵化为高速小蛛 ===
+        e.eggTimer = (e.eggTimer ?? 3.5) - dt;
+        if (e.eggTimer <= 0) {
+          e.isEgg = false;
+          e.isSpiderling = true;
+          e.speed = 148;
+          e.radius = 11;
+          this.spawnParticles(e.x, e.y, '#ffbe55', 8, 110);
+          this.spawnFloatingText(e.x, e.y - 18, '孵化!', '#ffbe55', 0.85);
+        }
       } else {
-        // === 毒液史莱姆：追击（死亡时分裂 + 留毒潭）===
+        // === 毒液史莱姆 / 孵化小蛛：追击 ===
         moveX = nx * effSpeed;
         moveY = ny * effSpeed;
         e.facing = dx >= 0 ? 1 : -1;
@@ -7863,15 +8882,18 @@ export class GameEngine {
       e.y = Math.max(-halfH + e.radius, Math.min(halfH - e.radius, e.y));
 
       if (targetsCandle && candle && candle.hp > 0) {
-        // 啃噬圣烛：按每秒伤害持续消耗圣烛生命
-        if (dist < e.radius + 14) {
+        // 啃噬圣烛：按真实到圣烛距离判定，避免雷影嘲讽时隔空啃烛
+        if (Math.hypot(candle.x - e.x, candle.y - e.y) < e.radius + 14) {
           candle.hp = Math.max(0, candle.hp - e.damage * dt * 0.9);
           candle.flash = 0.1;
         }
       } else if (
-        dist < e.radius + this.player.radius - 3 &&
+        Math.hypot(this.player.x - e.x, this.player.y - e.y) < e.radius + this.player.radius - 3 &&
         this.player.invulnTimer <= 0 &&
-        !(e.spawnFadeTimer && e.spawnFadeTimer > 0)
+        !(e.spawnFadeTimer && e.spawnFadeTimer > 0) &&
+        e.aiState !== 'burrow' &&
+        e.aiState !== 'burrow_warn' &&
+        !e.isEgg
       ) {
         this.damagePlayer(e.damage, e.x, e.y);
       }
@@ -7928,6 +8950,10 @@ export class GameEngine {
     ignoreWard = false
   ): void {
     if (enemy.hp <= 0) return;
+    // V1.4 潜地潜伏状态无敌（钻地蠕虫）
+    if (enemy.aiState === 'burrow') {
+      return;
+    }
     // V1.2 Boss 二阶段转场无敌期间免疫伤害
     if (enemy.isBoss && (enemy.phase2InvulnTimer ?? 0) > 0) {
       if (enemy.hitFlashTimer <= 0) {
@@ -7936,14 +8962,28 @@ export class GameEngine {
       }
       return;
     }
-    // 黑铁盾骑、逆星铜卫与寒霜圣骸领主正面举盾格挡机制（硬直/瘫痪、绕背或穿透/磁轨可无视铜盾）
-    let blocked = false;
+    // V1.4 梦蛾吸弹反击窗口：吸弹期间吸收弹幕计数（上限 4），减伤 60%
     let dmg = Math.max(1, Math.round(rawDamage));
+    if (!ignoreShield && enemy.configId === 'dream_moth' && enemy.aiState === 'absorb_bullets') {
+      enemy.absorbCount = Math.min(4, (enemy.absorbCount ?? 0) + 1);
+      dmg = Math.max(1, Math.round(dmg * 0.4));
+    }
+    // 黑铁盾骑、逆星铜卫与寒霜圣骸领主正面举盾格挡机制（硬直/瘫痪、绕背或穿透/双极电弧可无视正面盾）
+    let blocked = false;
     // 撞柱眩晕的敌人受到的伤害提高
     if (enemy.stunned) dmg = Math.max(1, Math.round(dmg * 1.5));
-    // 溺海颂灯僧退潮期易伤 1.20x
+    // V1.4 感电易伤 (+12%) & 星光棱镜星痕易伤 (+12%/Lv)
+    if ((enemy.shockVulnTimer ?? 0) > 0) dmg = Math.max(1, Math.round(dmg * 1.12));
+    if ((enemy.starMarkTimer ?? 0) > 0) {
+      const lensLv = Math.max(1, this.player.upgrades.starlight_lens ?? 1);
+      dmg = Math.max(1, Math.round(dmg * (1 + 0.12 * lensLv)));
+    }
+    // 溺海颂灯僧与 S5 海妖退潮期易伤
     if (enemy.configId === 'drowned_acolyte' && this.isTideStage() && this.tidePhase === 'ebb') {
       dmg = Math.max(1, Math.round(dmg * 1.2));
+    }
+    if (enemy.configId === 'boss_sirena' && this.isTideStage() && this.tidePhase === 'ebb') {
+      dmg = Math.max(1, Math.round(dmg * 1.25));
     }
     // 浮游观测机「弱点解析」标记：受击 +25% 伤害
     const markMult = this.techSystem.getMarkedDamageMult(enemy.uid);
@@ -7963,20 +9003,53 @@ export class GameEngine {
       enemy.aiState !== 'recover' &&
       !enemy.stunned &&
       !(enemy.paralyzeTimer && enemy.paralyzeTimer > 0) &&
-      !(ignoreShield && enemy.configId === 'brass_sentinel');
+      !ignoreShield;
     if (shieldActive) {
       const hitAngle = Math.atan2(srcY - enemy.y, srcX - enemy.x);
       const shieldAng = enemy.shieldAngle ?? 0;
       let diff = Math.abs(hitAngle - shieldAng);
       if (diff > Math.PI) diff = Math.PI * 2 - diff;
-      if (diff < 1.2) {
+      // V1.4 黑铁盾骑 110° 举盾反弹（aiState==='shield_reflect' 时反弹 1 发慢速银弹）
+      if (enemy.configId === 'knight' && enemy.aiState === 'shield_reflect' && diff < 0.96) {
+        blocked = true;
+        dmg = Math.max(1, Math.round(dmg * 0.25));
+        if (this.enemyProjectiles.length < 220) {
+          const retAng = Math.atan2(this.player.y - enemy.y, this.player.x - enemy.x);
+          this.spawnEnemyProjectile(
+            enemy.x + Math.cos(retAng) * (enemy.radius + 8),
+            enemy.y + Math.sin(retAng) * (enemy.radius + 8),
+            retAng,
+            205,
+            Math.max(8, Math.round(enemy.damage * 0.85)),
+            'orb',
+            6
+          );
+        }
+      } else if (diff < 1.2) {
         blocked = true;
         dmg = Math.max(1, Math.round(dmg * 0.45));
+        // V1.4 逆星铜卫正面吃满 3 发过载触发短震退
+        if (enemy.configId === 'brass_sentinel') {
+          enemy.overloadHits = (enemy.overloadHits ?? 0) + 1;
+          if (enemy.overloadHits >= 3) {
+            enemy.overloadHits = 0;
+            this.novas.push({ x: enemy.x, y: enemy.y, maxRadius: 78, timer: 0.24, maxTimer: 0.24, color: '#7bf5ff' });
+            if (Math.hypot(this.player.x - enemy.x, this.player.y - enemy.y) <= 84 && this.player.invulnTimer <= 0) {
+              this.damagePlayer(Math.max(8, Math.round(enemy.damage * 0.7)), enemy.x, enemy.y);
+            }
+          }
+        }
+      } else if (enemy.configId === 'brass_sentinel' && diff > 2.2) {
+        // V1.4 绕背命中逆星铜卫核心：1.35x 易伤并短暂麻痹
+        dmg = Math.max(1, Math.round(dmg * 1.35));
+        enemy.paralyzeTimer = Math.max(enemy.paralyzeTimer ?? 0, 0.8);
       }
     }
-    // V1.3 修复第 9 层母神归位倒挂：归位 ≥ 50% 获得「星骸护膜」0.85x 减伤；压制至 < 50% 恢复 1.0x 正常伤害
+    // V1.3/V1.4 第 9 层母神护膜：归位 ≥ 50% 或 wardActive 获得 0.75x 减伤（可被盲主苍白雷柱震碎）
     if (enemy.configId === 'boss_mother') {
-      if (this.eldritchSystem.alignment >= 50) {
+      if (enemy.wardActive) {
+        dmg = Math.max(1, Math.round(dmg * 0.75));
+      } else if (this.eldritchSystem.alignment >= 50) {
         dmg = Math.max(1, Math.round(dmg * 0.85));
       }
     }
@@ -8230,8 +9303,15 @@ export class GameEngine {
 
     const greedLv = this.player.upgrades.greed_curse;
 
-    // 毒液史莱姆机制：非迷你体死亡后分裂出 2 只高速小史莱姆 + 留下短暂毒液洼地
-    if (enemy.configId === 'slime' && !enemy.isMini && !enemy.isBoss && this.phase === 'playing') {
+    // 毒液史莱姆机制：非迷你体/非虫卵/非孵化小蛛死亡后分裂出 2 只高速小史莱姆 + 留下短暂毒液洼地
+    if (
+      enemy.configId === 'slime' &&
+      !enemy.isMini &&
+      !enemy.isEgg &&
+      !enemy.isSpiderling &&
+      !enemy.isBoss &&
+      this.phase === 'playing'
+    ) {
       this.spawnHazard('poison_pool', enemy.x, enemy.y, 40, Math.max(4, Math.round(enemy.damage * 0.65)), 3.6);
       const room = this.getCurrentRoom();
       const miniHp = Math.max(12, Math.round(enemy.maxHp * 0.45));
@@ -8410,10 +9490,8 @@ export class GameEngine {
       }
     }
 
-    // 回响钟铛：清理房间后的短时间内射击更密集
-    if ((this.player.upgrades.echo_bell ?? 0) > 0) {
-      this.echoBellTimer = 6;
-    }
+    // V1.4 回响钟铛已重做为进入战斗房立刻触发（见 enterRoom），清房时清空残余首击标记
+    this.echoBellFirstCritReady = false;
 
     if (room.type === 'boss') {
       this.grantTechBlueprint(1, '击败首领');
@@ -8681,6 +9759,7 @@ export class GameEngine {
       hasTechSynergy,
       activeVow: { id: this.activeVowId, name: '', color: '', shortDesc: '' },
       alignment: { pct: Math.round(this.eldritchSystem.alignment), tier: 0, name: '', desc: '', color: '' },
+      valgothStrikeCount: this.valgothStrikeCount,
       upgrades: UPGRADE_ITEM_IDS.filter((id) => this.player.upgrades[id] > 0).map((id) => ({
         id,
         name: UPGRADE_ITEM_CONFIGS[id].name,
@@ -8786,7 +9865,8 @@ export class GameEngine {
 
     // V1.3 荒雷之誓戒律「雷噬」：仅站立不动 >1.2s 时承伤 +15%
     const vowDmgTaken = this.activeVowId === 'storm' && this.stormStandTimer > 1.2 ? 1.15 : 1;
-    const bastionReduce = Math.max(0.76, 1 - (u.iron_bastion ?? 0) * 0.08);
+    // V1.4 重做铁壁护符：被动减伤 5%/Lv（搭配进房再生护壳）
+    const bastionReduce = Math.max(0.85, 1 - (u.iron_bastion ?? 0) * 0.05);
     const calmReduce = (this.player.calmTimer ?? 0) > 0 ? 0.85 : 1;
     const sanTier = this.getSanityTier();
     // V1.3 心智溃散 (<35%) 承伤 +25%
@@ -8794,6 +9874,38 @@ export class GameEngine {
     const dmgTakenMult =
       (1 + u.glass_cannon * 0.2) * (1 + u.greed_curse * 0.22) * vowDmgTaken * bastionReduce * calmReduce * sanDmgMult;
     let finalAmount = Math.max(1, Math.round(amount * dmgTakenMult));
+    // V1.4 荒雷之誓 II 阶「避雷护膜」：技能后 1.2s 内抵消单次 <=18 伤害（或吸收 18 点）
+    if (this.stormWardTimer > 0 && finalAmount > 0) {
+      const wardAbsorb = Math.min(18, finalAmount);
+      finalAmount -= wardAbsorb;
+      this.stormWardTimer = 0;
+      this.novas.push({ x: this.player.x, y: this.player.y, maxRadius: 56, timer: 0.2, maxTimer: 0.2, color: '#9ff5ff' });
+      this.spawnFloatingText(this.player.x, this.player.y - 52, `⚡ 避雷护膜 -${wardAbsorb}`, '#9ff5ff', 1.05);
+      if (finalAmount <= 0) {
+        this.player.invulnTimer = 0.28;
+        return;
+      }
+    }
+    // V1.4 铁壁护壳吸收伤害；破壳时震退周围敌人并进入 8s 再生冷却
+    if (this.ironBastionShield > 0 && finalAmount > 0) {
+      const shellAbsorb = Math.min(this.ironBastionShield, finalAmount);
+      this.ironBastionShield -= shellAbsorb;
+      finalAmount -= shellAbsorb;
+      this.spawnFloatingText(this.player.x, this.player.y - 46, `🛡 护壳 -${shellAbsorb}`, '#a5b1c2', 1.0);
+      if (this.ironBastionShield <= 0) {
+        this.ironBastionCd = 8.0;
+        this.novas.push({ x: this.player.x, y: this.player.y, maxRadius: 96, timer: 0.24, maxTimer: 0.24, color: '#c8d6e5' });
+        for (const e of [...this.enemies]) {
+          if (e.hp > 0 && Math.hypot(e.x - this.player.x, e.y - this.player.y) <= 110) {
+            this.damageEnemy(e, 14 * Math.max(1, u.iron_bastion ?? 1), this.player.x, this.player.y, 260);
+          }
+        }
+      }
+      if (finalAmount <= 0) {
+        this.player.invulnTimer = 0.28;
+        return;
+      }
+    }
     // V1.3 校准版受击心智侵蚀（降速 30%：第1幕 -1.2 / 第2幕 -2.5 / 第3幕 -3.8，Boss房 +0.8，归位>=50%额外×1.25）
     const curRoom = this.getCurrentRoom();
     const stg = this.stage.stageNumber;
@@ -9030,18 +10142,42 @@ export class GameEngine {
 
   private openChest(): void {
     this.sound.playChest();
-    const upgradable = UPGRADE_ITEM_IDS.filter(
+    const rawUpgradable = UPGRADE_ITEM_IDS.filter(
       (id) =>
         this.player.upgrades[id] < UPGRADE_ITEM_CONFIGS[id].maxLevel &&
         this.isItemUnlocked(id) &&
         !(this.activeVowId === 'observatory' && UPGRADE_ITEM_CONFIGS[id].category === 'curse')
     );
+    const nonBanned = this.bannedArchetype
+      ? rawUpgradable.filter((id) => UPGRADE_ITEM_CONFIGS[id].archetype !== this.bannedArchetype)
+      : rawUpgradable;
+    const upgradable = nonBanned.length > 0 ? nonBanned : rawUpgradable;
 
     if (upgradable.length > 0) {
       const chestRng = this.forkRng(
         `loot:chest:${this.stage.stageNumber}:${this.getCurrentRoom().key}:${++this.rngCounters.chest}`
       );
-      const picked = upgradable[Math.floor(chestRng.next() * upgradable.length)];
+      // V1.4 宝箱统一接入定向权重（誓约 + 已持有深化 + 协同临门），告别纯均匀盲抽
+      let totalW = 0;
+      const weights = upgradable.map((id) => {
+        const curLv = this.player.upgrades[id] ?? 0;
+        const hint = this.computeSynergyHint(id);
+        let w = this.getVowItemWeight(id);
+        if (curLv > 0) w *= 1.8;
+        if (hint?.state === 'ready') w *= 2.6;
+        else if (hint?.state === 'missing') w *= 1.4;
+        totalW += w;
+        return w;
+      });
+      let roll = chestRng.next() * totalW;
+      let picked = upgradable[0];
+      for (let i = 0; i < upgradable.length; i++) {
+        roll -= weights[i];
+        if (roll <= 0) {
+          picked = upgradable[i];
+          break;
+        }
+      }
       this.player.upgrades[picked] += 1;
       this.applyItemUpgradeEffects(picked);
       const cfg = UPGRADE_ITEM_CONFIGS[picked];
@@ -9080,7 +10216,7 @@ export class GameEngine {
     const xpMult =
       (1 + (this.metaSave.talents.meta_xp ?? 0) * 0.12) *
       (1 + this.player.upgrades.greed_curse * 0.55) *
-      (1 + (this.player.upgrades.starlight_lens ?? 0) * 0.12);
+      (1 + (this.player.upgrades.starlight_lens ?? 0) * 0.15);
     this.player.xp += Math.round(amount * xpMult);
     // 升级不再打断战斗：先记入待选，等房间清理后再统一三选一
     while (this.player.xp >= this.player.xpToNext) {
@@ -9150,18 +10286,13 @@ export class GameEngine {
     return w;
   }
 
-  private generateUpgradeOptions(): UpgradeOption[] {
-    const tearMods: UpgradeOption[] = [];
-    const techItems: UpgradeOption[] = [];
-    const curses: UpgradeOption[] = [];
-    const others: UpgradeOption[] = [];
-
-    let ownedTechCount = 0;
+  private generateUpgradeOptions(isReroll = false): UpgradeOption[] {
     const eligibleIds: UpgradeItemId[] = [];
+    let uniqueOwned = 0;
     for (const id of UPGRADE_ITEM_IDS) {
       const curLv = this.player.upgrades[id];
       const cfg = UPGRADE_ITEM_CONFIGS[id];
-      if (cfg.category === 'tech' && curLv > 0) ownedTechCount += curLv;
+      if (curLv > 0) uniqueOwned += 1;
       if (curLv >= cfg.maxLevel) continue;
       if (!this.isItemUnlocked(id)) continue;
       // V1.3 观测之誓硬戒律：完全禁止拾取诅咒类遗物
@@ -9169,13 +10300,17 @@ export class GameEngine {
       eligibleIds.push(id);
     }
 
-    // R4 今日星象禁流派过滤：排除主归属为禁用流派的道具；若剩余不足 3 件则兜底放行全池
+    // R4 今日星象禁流派过滤 + V1.4 重随去重过滤
     const nonBannedIds = this.bannedArchetype
       ? eligibleIds.filter((id) => UPGRADE_ITEM_CONFIGS[id].archetype !== this.bannedArchetype)
       : eligibleIds;
-    const poolIds = nonBannedIds.length >= 3 ? nonBannedIds : eligibleIds;
+    const basePool = nonBannedIds.length >= 3 ? nonBannedIds : eligibleIds;
+    const rerollFiltered = isReroll && this.lastOfferedItemIds.size > 0
+      ? basePool.filter((id) => !this.lastOfferedItemIds.has(id))
+      : basePool;
+    const poolIds = rerollFiltered.length >= 3 ? rerollFiltered : basePool;
 
-    for (const id of poolIds) {
+    const allOptions: UpgradeOption[] = poolIds.map((id) => {
       const curLv = this.player.upgrades[id];
       const cfg = UPGRADE_ITEM_CONFIGS[id];
       const categoryLabel =
@@ -9188,8 +10323,7 @@ export class GameEngine {
           : cfg.category === 'companion'
           ? '伙伴强化'
           : '数值强化';
-
-      const opt: UpgradeOption = {
+      return {
         id: `item_${id}`,
         kind: 'item',
         itemId: id,
@@ -9207,24 +10341,11 @@ export class GameEngine {
         lore: cfg.lore,
         synergyHint: this.computeSynergyHint(id)
       };
-
-      if (cfg.category === 'tech') techItems.push(opt);
-      else if (cfg.category === 'tear_mod') tearMods.push(opt);
-      else if (cfg.category === 'curse') curses.push(opt);
-      else others.push(opt);
-    }
+    });
 
     const levelRng = this.forkRng(
       `levelup:${this.player.level}:${this.levelRerollCount}:${++this.rngCounters.levelup}`
     );
-    const shuffle = <T,>(arr: T[]): T[] => {
-      for (let i = arr.length - 1; i > 0; i--) {
-        const j = Math.floor(levelRng.next() * (i + 1));
-        [arr[i], arr[j]] = [arr[j], arr[i]];
-      }
-      return arr;
-    };
-    // V1.3 防池稀释兜底：残血 (<70% HP) 或已解锁池 ≥ 30 件时，防御/续航类遗物获得 ×2.0 权重
     const DEFENSIVE_RESCUE_IDS = new Set<UpgradeItemId>([
       'vitality',
       'iron_bastion',
@@ -9234,70 +10355,111 @@ export class GameEngine {
     ]);
     const hpRatio = this.player.hp / Math.max(1, this.player.maxHp);
     const needDefensiveRescue = hpRatio < 0.7 || eligibleIds.length >= 30;
-    // 确定性加权排序（Efraimidis-Spirakis 算法，完全走 levelRng，无裸 Math.random）
-    const weightedOrder = (arr: UpgradeOption[]): UpgradeOption[] => {
-      const keyed = arr.map((opt) => {
-        let w = opt.itemId ? this.getVowItemWeight(opt.itemId) : 1;
-        if (needDefensiveRescue && opt.itemId && DEFENSIVE_RESCUE_IDS.has(opt.itemId)) {
-          w *= 2.0;
-        }
-        const u = Math.max(1e-6, levelRng.next());
-        return { opt, key: Math.pow(u, 1 / Math.max(0.1, w)) };
-      });
-      keyed.sort((a, b) => b.key - a.key);
-      return keyed.map((k) => k.opt);
+    const playerLv = this.player.level;
+    // V1.4 五层定向构筑抽卡引擎：三阶段节奏（前期 Lv1~5 / 中期 Lv6~11 / 后期 Lv12+）+ 软上限防散件 + 跳过衰减
+    const isEarly = playerLv <= 5;
+    const isLate = playerLv >= 12;
+    const vowBoosts = this.activeVowId !== 'none' ? VOW_CONFIGS[this.activeVowId].boostedArchetypes : [];
+
+    const calcWeight = (opt: UpgradeOption): number => {
+      const id = opt.itemId!;
+      const cfg = UPGRADE_ITEM_CONFIGS[id];
+      const curLv = opt.currentLevel;
+      let w = this.getVowItemWeight(id);
+      // 1. 协同加权（临门一脚 ×3.0，缺件组件 ×1.6）
+      if (opt.synergyHint?.state === 'ready') w *= 3.0;
+      else if (opt.synergyHint?.state === 'missing') w *= 1.6;
+      // 2. 已持有深化 & 临满级冲刺（中后期收敛核心，避免满身 Lv.1 散件）
+      if (curLv > 0) {
+        w *= isLate ? 3.0 : isEarly ? 1.45 : 2.3;
+        if (curLv === cfg.maxLevel - 1) w *= 1.4;
+      } else if (uniqueOwned >= 9 && opt.synergyHint?.state !== 'ready') {
+        w *= 0.18;
+      } else if (uniqueOwned >= 7 && opt.synergyHint?.state !== 'ready') {
+        w *= 0.35;
+      }
+      // 3. 防御/续航残血兜底
+      if (needDefensiveRescue && DEFENSIVE_RESCUE_IDS.has(id)) {
+        w *= 2.0;
+      }
+      // 4. 跳过衰减（玩家连续跳过某件遗物后权重按 0.65^skip 衰减）
+      const skips = this.itemSkipCounts[id] ?? 0;
+      if (skips > 0) w *= Math.pow(0.65, skips);
+      return Math.max(0.08, w);
     };
 
-    const orderedTech = weightedOrder(techItems);
-    const orderedTear = weightedOrder(tearMods);
-    const orderedCurse = weightedOrder(curses);
-    const orderedOthers = weightedOrder(others);
-
-    const picked: UpgradeOption[] = [];
-    const buckets = [orderedTech, orderedTear, orderedCurse, orderedOthers];
-    const pullFirstMatching = (predicate: (opt: UpgradeOption) => boolean): UpgradeOption | null => {
-      for (const b of buckets) {
-        const idx = b.findIndex(predicate);
-        if (idx >= 0) {
-          return b.splice(idx, 1)[0];
+    // Efraimidis-Spirakis 确定性加权抽样
+    const pickBestFrom = (candidates: UpgradeOption[], usedIds: Set<string>): UpgradeOption | null => {
+      let best: UpgradeOption | null = null;
+      let bestKey = -1;
+      for (const opt of candidates) {
+        if (usedIds.has(opt.id)) continue;
+        const w = calcWeight(opt);
+        const u = Math.max(1e-6, levelRng.next());
+        const key = Math.pow(u, 1 / w);
+        if (key > bestKey) {
+          bestKey = key;
+          best = opt;
         }
       }
-      return null;
+      return best;
     };
 
-    // V1.3 残血让位流派保底槽：
-    // hp > 60% 且非无誓之誓 -> 保底 1 槽抽取当前誓约主归属流派；
-    // hp <= 60% -> 该槽自动让位给防御/续航兜底池，避免残血被锁死输出卡
+    const picked: UpgradeOption[] = [];
+    const usedIds = new Set<string>();
+    const take = (opt: UpgradeOption | null): void => {
+      if (!opt || usedIds.has(opt.id)) return;
+      usedIds.add(opt.id);
+      picked.push(opt);
+    };
+
+    // 槽位 1（核心/保命槽）：残血 <=60% 优先保命；否则优先当前誓约流派或已有核心
     if (hpRatio <= 0.6) {
-      const rescue = pullFirstMatching((opt) => Boolean(opt.itemId && DEFENSIVE_RESCUE_IDS.has(opt.itemId)));
-      if (rescue) picked.push(rescue);
-    } else if (this.activeVowId !== 'none') {
-      const vowBoosts = VOW_CONFIGS[this.activeVowId].boostedArchetypes;
-      const vowPick = pullFirstMatching((opt) => {
-        if (!opt.itemId) return false;
-        const arch = UPGRADE_ITEM_CONFIGS[opt.itemId].archetype;
-        return Boolean(arch && vowBoosts.includes(arch));
-      });
-      if (vowPick) picked.push(vowPick);
+      take(pickBestFrom(allOptions.filter((o) => o.itemId && DEFENSIVE_RESCUE_IDS.has(o.itemId)), usedIds));
+    } else if (vowBoosts.length > 0) {
+      take(
+        pickBestFrom(
+          allOptions.filter((o) => {
+            const arch = o.itemId ? UPGRADE_ITEM_CONFIGS[o.itemId].archetype : undefined;
+            return Boolean(arch && vowBoosts.includes(arch));
+          }),
+          usedIds
+        )
+      );
+    }
+    if (picked.length < 1) { take(pickBestFrom(allOptions, usedIds)); }
+
+    // 槽位 2（深化/协同槽）：优先已持有待升级遗物或协同临门组件
+    const deepeningPool = allOptions.filter(
+      (o) => !usedIds.has(o.id) && (o.currentLevel > 0 || o.synergyHint?.state === 'ready' || o.synergyHint?.state === 'missing')
+    );
+    if (deepeningPool.length > 0) {
+      take(pickBestFrom(deepeningPool, usedIds));
+    } else {
+      take(pickBestFrom(allOptions, usedIds));
     }
 
-    // 构筑分化权重：已选过禁械科技时保底刷出 1 张科技强化；未入流时 55% 概率推荐支线入口（观测之誓额外抬高）
-    const techOfferChance = this.activeVowId === 'observatory' ? 0.78 : 0.55;
-    const curseOfferChance = this.activeVowId === 'observatory' ? 0 : 0.72;
-    if (orderedTech.length > 0 && picked.length < 3 && (ownedTechCount > 0 || levelRng.next() < techOfferChance)) {
-      picked.push(orderedTech.shift()!);
+    // 槽位 3（探索/变阵槽）：前期鼓励未持有机制改造/禁械；中后期全池高权重择优
+    if (isEarly) {
+      const discoveryPool = allOptions.filter(
+        (o) => !usedIds.has(o.id) && o.currentLevel === 0 && (o.category === 'tear_mod' || o.category === 'tech' || o.category === 'companion')
+      );
+      take(pickBestFrom(discoveryPool.length > 0 ? discoveryPool : allOptions, usedIds));
+    } else {
+      take(pickBestFrom(allOptions, usedIds));
     }
-    if (orderedTear.length > 0 && picked.length < 3) picked.push(orderedTear.shift()!);
-    if (orderedCurse.length > 0 && levelRng.next() < curseOfferChance && picked.length < 3) {
-      picked.push(orderedCurse.shift()!);
-    }
-    if (orderedOthers.length > 0 && picked.length < 3) picked.push(orderedOthers.shift()!);
 
-    const rest = weightedOrder([...orderedTech, ...orderedTear, ...orderedCurse, ...orderedOthers]);
-    while (picked.length < 3 && rest.length > 0) {
-      picked.push(rest.shift()!);
+    while (picked.length < 3) {
+      const next = pickBestFrom(allOptions, usedIds);
+      if (!next) break;
+      take(next);
     }
-    shuffle(picked);
+
+    // 轻量洗牌（保持位置新鲜感）
+    for (let i = picked.length - 1; i > 0; i--) {
+      const j = Math.floor(levelRng.next() * (i + 1));
+      [picked[i], picked[j]] = [picked[j], picked[i]];
+    }
 
     while (picked.length < 3) {
       picked.push({
@@ -9725,6 +10887,7 @@ export class GameEngine {
         return { id: v.id, name: v.name, color: v.color, shortDesc: v.shortDesc, tier: this.vowTier };
       })(),
       ascensionLevel: this.ascensionLevel,
+      valgothStrikeCount: this.valgothStrikeCount,
       bannedArchetype: this.bannedArchetype
         ? {
             id: this.bannedArchetype,
@@ -10046,6 +11209,47 @@ export class GameEngine {
 
     // 7.5 地面危险预警、燃烧火线与有机毒液洼地（已拆至 hazardRenderer.ts）
     renderGroundHazards(ctx, this.hazards, nowSec);
+    // V1.4 新增预警渲染：熔蜡池、盲主反噬雷圈、Boss 十字/网格星轨射线预警
+    for (const h of this.hazards) {
+      if (h.kind === 'wax_pool') {
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 196, 86, 0.28)';
+        ctx.strokeStyle = 'rgba(255, 224, 130, 0.72)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      } else if (h.kind === 'valgoth_backlash') {
+        const prog = 1 - Math.max(0, h.timer / Math.max(0.01, h.maxTimer));
+        ctx.save();
+        ctx.fillStyle = 'rgba(180, 240, 255, 0.16)';
+        ctx.strokeStyle = '#d8f6ff';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.radius * prog, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (h.kind === 'boss_rail_line') {
+        const prog = 1 - Math.max(0, h.timer / Math.max(0.01, h.maxTimer));
+        const x2 = h.x2 ?? h.x + 300;
+        const y2 = h.y2 ?? h.y;
+        ctx.save();
+        ctx.strokeStyle = prog > 0.72 ? 'rgba(255, 86, 112, 0.92)' : 'rgba(123, 245, 255, 0.65)';
+        ctx.lineWidth = 3 + prog * 10;
+        ctx.setLineDash(prog > 0.72 ? [] : [10, 6]);
+        ctx.beginPath();
+        ctx.moveTo(h.x, h.y);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     // 7.55 R8 新增地面效果：茧丝减速区 / 溺海潮汐水波 / 逆星铜卫死亡 EMP 倒计时环
     for (const z of this.silkZones) {
       const fade = Math.min(1, z.timer / 0.5);
@@ -10418,19 +11622,181 @@ export class GameEngine {
         ctx.restore();
       }
 
-      // R8 棱镜观测眼校准瞄准虚线（前 0.45s 钴蓝轻追踪，后 0.50s 锁定变红金高亮，且被掩体截断）
+      // V1.4 棱镜观测眼校准瞄准虚线（前 0.75s 钴蓝轻追踪，后 0.25s 锁定变红金高亮，且被掩体截断）
       if (enemy.configId === 'prism_eye' && enemy.aiState === 'laser_aim') {
-        const locked = (enemy.aiTimer ?? 0) <= 0.5;
+        const locked = (enemy.aiTimer ?? 0) <= 0.25;
         const aimAng = enemy.prismAimAngle ?? 0;
-        const endPt = this.castPrismRay(enemy.x, enemy.y, aimAng, 780, room);
+        const endPt = this.castPrismRay(enemy.x, enemy.y, aimAng, 820, room);
         ctx.save();
-        ctx.strokeStyle = locked ? 'rgba(255, 86, 112, 0.92)' : 'rgba(104, 212, 255, 0.72)';
-        ctx.lineWidth = locked ? 2.8 : 1.8;
+        ctx.strokeStyle = locked ? 'rgba(255, 86, 112, 0.95)' : 'rgba(104, 212, 255, 0.72)';
+        ctx.lineWidth = locked ? 3.2 : 1.8;
         ctx.setLineDash(locked ? [10, 4] : [6, 8]);
         ctx.beginPath();
         ctx.moveTo(enemy.x, enemy.y);
         ctx.lineTo(endPt.x, endPt.y);
         ctx.stroke();
+        ctx.restore();
+      }
+      // V1.4 钻地蠕虫：潜地隐身尘波 / 破土裂纹预警环
+      if (enemy.configId === 'burrow_worm' && enemy.aiState === 'burrow') {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(196, 160, 112, 0.6)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(enemy.x, enemy.y, 14 + Math.sin(nowSec * 12) * 3, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+      if (enemy.configId === 'burrow_worm' && enemy.aiState === 'burrow_warn') {
+        const prog = 1 - Math.max(0, (enemy.aiTimer ?? 0) / 0.7);
+        ctx.save();
+        ctx.fillStyle = 'rgba(214, 152, 86, 0.25)';
+        ctx.strokeStyle = '#ffbe55';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(enemy.x, enemy.y, 16 + prog * 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+      // V1.4 双生束缚棱镜：成对拉起激光封锁线
+      if (enemy.configId === 'tether_prism' && enemy.tetherPartnerUid) {
+        const partner = this.enemies.find((o) => o.uid === enemy.tetherPartnerUid && o.hp > 0);
+        if (partner && enemy.uid < partner.uid && (enemy.aiState === 'windup' || enemy.tetherActive)) {
+          ctx.save();
+          ctx.strokeStyle = enemy.tetherActive ? '#7bf5ff' : 'rgba(255, 224, 102, 0.72)';
+          ctx.lineWidth = enemy.tetherActive ? 7 : 2.2;
+          if (!enemy.tetherActive) ctx.setLineDash([8, 6]);
+          ctx.beginPath();
+          ctx.moveTo(enemy.x, enemy.y);
+          ctx.lineTo(partner.x, partner.y);
+          ctx.stroke();
+          if (enemy.tetherActive) {
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+      // V1.4 执灯侍僧可见治疗连线
+      if (enemy.configId === 'acolyte' && enemy.aiState === 'windup' && enemy.healTargetUid) {
+        const ally = this.enemies.find((o) => o.uid === enemy.healTargetUid && o.hp > 0);
+        if (ally) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(68, 245, 173, 0.78)';
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          ctx.moveTo(enemy.x, enemy.y);
+          ctx.lineTo(ally.x, ally.y);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+      // V1.4 黑铁盾骑 110° 反弹举盾弧线 / 梦蛾吸弹护盾 / 琥珀虫卵 / 母神护膜 / Boss 扫射・风车・潮墙
+      if (enemy.configId === 'knight' && enemy.aiState === 'shield_reflect') {
+        const sa = enemy.shieldAngle ?? 0;
+        ctx.save();
+        ctx.strokeStyle = '#dfe6e9';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.arc(enemy.x, enemy.y, enemy.radius + 9, sa - 0.96, sa + 0.96);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (enemy.configId === 'dream_moth' && enemy.aiState === 'absorb_bullets') {
+        ctx.save();
+        ctx.strokeStyle = '#dc8cff';
+        ctx.fillStyle = 'rgba(180, 100, 255, 0.22)';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(enemy.x, enemy.y, enemy.radius + 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (enemy.isEgg) {
+        const prog = 1 - Math.max(0, (enemy.eggTimer ?? 0) / 3.5);
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 190, 85, 0.85)';
+        ctx.strokeStyle = '#fff1a8';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(enemy.x, enemy.y, 11 + prog * 3, 14 + prog * 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+      if (enemy.configId === 'boss_mother' && enemy.wardActive) {
+        ctx.save();
+        ctx.strokeStyle = '#e0b8ff';
+        ctx.fillStyle = 'rgba(180, 110, 255, 0.14)';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.arc(enemy.x, enemy.y, enemy.radius + 14 + Math.sin(nowSec * 6) * 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (enemy.isBoss && enemy.aiState === 'boss_sweep') {
+        const firing = (enemy.aiTimer ?? 0) <= 1.05;
+        const endPt = this.castPrismRay(enemy.x, enemy.y, enemy.prismAimAngle ?? 0, 780, room);
+        ctx.save();
+        ctx.strokeStyle = firing ? 'rgba(255, 72, 108, 0.88)' : 'rgba(255, 190, 85, 0.72)';
+        ctx.lineWidth = firing ? 18 : 3;
+        if (!firing) ctx.setLineDash([10, 6]);
+        ctx.beginPath();
+        ctx.moveTo(enemy.x, enemy.y);
+        ctx.lineTo(endPt.x, endPt.y);
+        ctx.stroke();
+        if (firing) {
+          ctx.strokeStyle = '#fff3f6';
+          ctx.lineWidth = 6;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      if (enemy.isBoss && enemy.aiState === 'boss_windmill') {
+        const firing = (enemy.aiTimer ?? 0) <= 1.55;
+        ctx.save();
+        for (let arm = 0; arm < 4; arm++) {
+          const ang = (enemy.prismAimAngle ?? 0) + (arm * Math.PI) / 2;
+          const endPt = this.castPrismRay(enemy.x, enemy.y, ang, 640, room);
+          ctx.strokeStyle = firing ? 'rgba(220, 140, 255, 0.85)' : 'rgba(220, 140, 255, 0.55)';
+          ctx.lineWidth = firing ? 14 : 2.6;
+          if (!firing) ctx.setLineDash([8, 6]);
+          ctx.beginPath();
+          ctx.moveTo(enemy.x, enemy.y);
+          ctx.lineTo(endPt.x, endPt.y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      if (enemy.isBoss && enemy.aiState === 'boss_wave') {
+        const wx = enemy.bossWaveX ?? 0;
+        const g1 = enemy.bossWaveGap1 ?? -100;
+        const g2 = enemy.bossWaveGap2 ?? 100;
+        const halfH = room.height / 2 - 10;
+        const segs: Array<[number, number]> = [
+          [-halfH, Math.min(g1, g2) - 52],
+          [Math.min(g1, g2) + 52, Math.max(g1, g2) - 52],
+          [Math.max(g1, g2) + 52, halfH]
+        ];
+        ctx.save();
+        ctx.strokeStyle = (enemy.aiTimer ?? 0) <= 1.9 ? '#5ee0ff' : 'rgba(94, 224, 255, 0.45)';
+        ctx.lineWidth = (enemy.aiTimer ?? 0) <= 1.9 ? 18 : 4;
+        for (const [y1, y2] of segs) {
+          if (y2 <= y1) continue;
+          ctx.beginPath();
+          ctx.moveTo(wx, y1);
+          ctx.lineTo(wx, y2);
+          ctx.stroke();
+        }
         ctx.restore();
       }
 
@@ -11136,6 +12502,86 @@ export class GameEngine {
     }
 
     // 12. 闪电链
+    // V1.4 裂穹瞬影（人形苍白雷影 + 嘲讽波纹）& 双极雷核持续电弧渲染
+    for (const img of this.stormAfterimages) {
+      const fade = Math.min(1, Math.max(0, img.timer / 0.45));
+      const ripple = (nowSec * 1.45) % 1;
+      const pulse = 0.88 + 0.12 * Math.sin(nowSec * 14);
+      ctx.save();
+      ctx.globalAlpha = fade;
+      // 嘲讽扩散波纹
+      ctx.strokeStyle = 'rgba(159, 245, 255, 0.55)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(img.x, img.y, 18 + ripple * 46, 0, Math.PI * 2);
+      ctx.stroke();
+      // 竖直苍白雷光柱底座
+      const grad = ctx.createRadialGradient(img.x, img.y, 2, img.x, img.y, 26 * pulse);
+      grad.addColorStop(0, 'rgba(235, 252, 255, 0.72)');
+      grad.addColorStop(0.55, 'rgba(123, 245, 255, 0.28)');
+      grad.addColorStop(1, 'rgba(123, 245, 255, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(img.x, img.y, 26 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      // 苍白人形残影剪影（头部 + 披风躯干）
+      ctx.fillStyle = 'rgba(216, 246, 255, 0.85)';
+      ctx.strokeStyle = '#7bf5ff';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(img.x, img.y - 12, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(img.x - 9, img.y + 11);
+      ctx.lineTo(img.x - 5, img.y - 5);
+      ctx.lineTo(img.x + 5, img.y - 5);
+      ctx.lineTo(img.x + 9, img.y + 11);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    for (let ai = 0; ai < this.bipolarArcs.length; ai++) {
+      const arc = this.bipolarArcs[ai];
+      const alpha = arc.isPersistent
+        ? Math.min(1, Math.max(0.35, arc.timer / 0.4))
+        : Math.max(0.2, arc.timer / Math.max(0.01, arc.maxTimer));
+      const segs = 4;
+      const dx = arc.x2 - arc.x1;
+      const dy = arc.y2 - arc.y1;
+      const len = Math.hypot(dx, dy) || 1;
+      const px = -dy / len;
+      const py = dx / len;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const drawArcPath = () => {
+        ctx.beginPath();
+        ctx.moveTo(arc.x1, arc.y1);
+        for (let s = 1; s < segs; s++) {
+          const t = s / segs;
+          const jitter = Math.sin(nowSec * 52 + s * 3.7 + ai * 2.1) * (arc.isPersistent ? 11 : 14);
+          ctx.lineTo(arc.x1 + dx * t + px * jitter, arc.y1 + dy * t + py * jitter);
+        }
+        ctx.lineTo(arc.x2, arc.y2);
+      };
+      ctx.strokeStyle = arc.color;
+      ctx.lineWidth = arc.isPersistent ? 5.2 : 6;
+      drawArcPath();
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = arc.isPersistent ? 2.0 : 2.4;
+      drawArcPath();
+      ctx.stroke();
+      if (arc.isPersistent) {
+        ctx.fillStyle = 'rgba(216, 246, 255, 0.85)';
+        ctx.beginPath();
+        ctx.arc(arc.x1, arc.y1, 4.5, 0, Math.PI * 2);
+        ctx.arc(arc.x2, arc.y2, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
     for (const bolt of this.lightnings) {
       const alpha = bolt.timer / bolt.maxTimer;
       ctx.save();

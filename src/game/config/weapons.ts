@@ -48,12 +48,12 @@ export const VOW_CONFIGS: Record<VowId, VowConfig> = {
   storm: {
     id: 'storm',
     name: '荒雷之誓',
-    quote: '“在第七声钟响的裂隙里，借雷霆劈开迷雾。”',
-    shortDesc: '放技触发「雷跃」超载链雷 · 戒律：站立 >1.2s 触发雷噬易伤与掉 San',
-    tier1Desc: '释放主动技后 2.5s 进入「雷跃」：移速 +20%，主武器化作超载雷矢（必触发 1 次链雷）',
+    quote: '“在第七声钟响的裂隙里，向裂穹盲主借雷弑神。”',
+    shortDesc: '雷跃超载+感电 · II阶避雷护膜 · 戒律：站立 >1.2s 雷噬易伤掉 San',
+    tier1Desc: '释放主动技后 2.5s 进入「雷跃」：移速 +20%，主武器化作超载雷矢（必触发 1 次链雷并叠 1 层感电）',
     vowRuleDesc: '战斗中站立不动超过 1.2 秒触发「雷噬」：承伤 +15% 且每秒额外 -1 心智',
-    tier2Desc: '雷跃期间命中或成功格挡/闪避时，立即返还 35% 主动技冷却',
-    tier3Desc: '放技能在路径留下 3 秒高压雷弧，持续电击追击的敌人',
+    tier2Desc: '雷跃期间命中/闪避返还 35% 技能冷却；触发雷跃获 1.2s「避雷护膜」（抵消 1 次 ≤18 擦伤，6s CD）',
+    tier3Desc: '放技能在路径留下 3 秒苍白高压电迹（叠感电），可引爆反噬副雷转为 3s +15% 增伤',
     color: '#63d2ff',
     icon: '⚡',
     boostedArchetypes: ['storm']
@@ -301,6 +301,33 @@ export const SYNERGY_CONFIGS: SynergyConfig[] = [
       { id: 'gale_feather', level: 1 }
     ],
     desc: '暴击率额外 +12%、移速 +10%，暴击命中时有 35% 概率额外落下一道连锁细雷。'
+  },
+  {
+    id: 'storm_prism_cage',
+    name: '裂穹雷狱',
+    requires: [
+      { id: 'bipolar_arc', level: 1 },
+      { id: 'tesla_pylon', level: 1 }
+    ],
+    desc: '禁械电塔作为双极雷核免费锚点，自动与 260px 内敌怪拉出持续高压电弧。'
+  },
+  {
+    id: 'cinder_thunder',
+    name: '焦土雷爆',
+    requires: [
+      { id: 'lightning_rod', level: 1 },
+      { id: 'ember_burst', level: 1 }
+    ],
+    desc: '引雷铜针劈中燃烧目标时引爆 95px 焦土超载，附加 45% 混合火雷伤并刷新灼烧。'
+  },
+  {
+    id: 'cat_thunder_pounce',
+    name: '炸毛电扑',
+    requires: [
+      { id: 'storm_afterimage', level: 1 },
+      { id: 'cat_bond', level: 1 }
+    ],
+    desc: '第九目黑猫顺着裂穹雷影电弧扑咬路径末端高血量目标，造成 90% 雷伤并叠 2 层感电。'
   }
 ];
 
@@ -649,9 +676,9 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'tear_mod',
     archetype: 'arcane',
     tags: ['arcane'],
-    summary: '【机制】清房的钟声犹在回荡：清理房间后 6 秒内射击速度提升。',
-    perLevelDesc: '清房后 6 秒内射击间隔 -25%。',
-    pros: '清理房间后 6 秒内攻速提升',
+    summary: '【机制】踏入战斗房的回声：进房前 6 秒攻速提升 25%，且首次命中必定暴击！',
+    perLevelDesc: '进入战斗房后 6 秒内攻速 +25%，首击必暴击。',
+    pros: '进房先手 6 秒攻速 +25% + 首击必暴击',
     unlockId: 'first_victory',
     unlockHint: '首次击败第 3 层首领后解锁',
     lore: '“钟虽然没有响，但每一次门开的声音，都像它迟到的回答。”'
@@ -770,13 +797,12 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     name: '柴薪油瓶',
     icon: 'icon_might',
     maxLevel: 3,
-    category: 'stat',
+    category: 'tear_mod',
     archetype: 'ember',
     tags: ['ember'],
-    summary: '黑松村猎户秘制的松脂火油：显著抬高弹幕伤害并略微牺牲射程。',
-    perLevelDesc: '每级伤害 +14% | 射程 -6%。',
-    pros: '每级弹幕伤害 +14%，与爆裂火系相得益彰',
-    cons: '每级射程 -6%',
+    summary: '黑松村猎户秘制的松脂火油：攻击附加 3 秒松脂灼烧，对燃烧目标暴击率大幅提升。',
+    perLevelDesc: '每级灼烧 DPS 提升，对燃烧目标暴击率 +10%。',
+    pros: '命中附加 3 秒松脂灼烧，对燃烧目标每级暴击率 +10%',
     lore: '“一滴松油，半夜炉火；泼在古神投影上，烧得比祈祷更快。”'
   },
   volt_capacitor: {
@@ -787,9 +813,9 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'tear_mod',
     archetype: 'storm',
     tags: ['storm', 'tech'],
-    summary: '缠绕银丝的旧式蓄雷管：大幅强化落雷与电弧伤害并小幅提升射速。',
-    perLevelDesc: '每级落雷伤害 +22%、射击间隔 -8%。',
-    pros: '每级连锁落雷伤害 +22%，射速 +8%',
+    summary: '缠绕银丝的旧式蓄雷管：全面放大落雷、引雷铜针与双极电弧伤害，并缩短感电触发层数。',
+    perLevelDesc: '每级全部雷霆效果伤害 +22%、射速 +8%（满级感电触发 -1 层）。',
+    pros: '全雷霆伤害 +22%、射速 +8%，放大瓦尔戈斯全体系',
     lore: '“钟楼避雷针折断后，有人把半截残雷封进了玻璃瓶。”'
   },
   gale_feather: {
@@ -810,13 +836,12 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     name: '黑铁壁垒',
     icon: 'icon_shield',
     maxLevel: 3,
-    category: 'stat',
+    category: 'tear_mod',
     archetype: 'vanguard',
     tags: ['vanguard'],
-    summary: '旧教堂门闩改锻的护心铁甲：提高生命上限并按比例减免一切受伤。',
-    perLevelDesc: '每级最大生命 +18、受击减伤 +8% | 移速 -5%。',
-    pros: '每级最大生命 +18 且受伤固定减免 8%（最高 24%）',
-    cons: '每级移速 -5%',
+    summary: '旧教堂门闩改锻的护心铁甲：每 12 秒生成黑铁护盾，护盾破碎时震退周围近战（不再降移速）。',
+    perLevelDesc: '每级每 12 秒生成 15 点黑铁护盾 + 减伤 5%，破盾震退近敌。',
+    pros: '周期再生黑铁护盾 + 破盾震退近战，零移速惩罚',
     lore: '“守夜人信奉两条铁律：一是别回头，二是把胸甲打厚两指。”'
   },
   hearth_charm: {
@@ -853,18 +878,72 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'tear_mod',
     archetype: 'arcane',
     tags: ['arcane'],
-    summary: '旧观测台留下的晶石透镜：延展射程、提高暴击率并加速经验汲取。',
-    perLevelDesc: '每级射程 +18%、暴击率 +7%、经验获取 +12%。',
-    pros: '每级射程 +18%、暴击率 +7%、经验获取 +12%',
+    summary: '旧观测台留下的晶石透镜：暴击在目标身上刻下 3 秒星痕（全伤害易伤 +12%），并加速经验汲取。',
+    perLevelDesc: '暴击挂 3 秒星痕（每级易伤 +12%），经验获取 +15%。',
+    pros: '暴击附加 3 秒星痕易伤 + 每级经验获取 +15%',
     lore: '“透过棱镜看群星，它们不再是神，只是缓慢移动的光斑。”'
+  },
+  // === V1.4 「裂穹盲主 · 瓦尔戈斯」真·雷霆古神核心遗物（4 件） ===
+  lightning_rod: {
+    id: 'lightning_rod',
+    name: '引雷铜针',
+    icon: 'icon_lightning',
+    maxLevel: 3,
+    category: 'tear_mod',
+    archetype: 'storm',
+    tags: ['storm', 'tech'],
+    summary: '【荒雷·感电】攻击为目标叠「感电」（4s），叠满 4 层劈落苍白引雷柱并使其 1.2s 麻痹易伤 +12%！',
+    perLevelDesc: '每级引雷柱伤害 +18%（基础 65% 武器伤，对 Boss 45%）。',
+    pros: '叠满 4 层感电自动落雷柱 + 1.2s 易伤 +12%',
+    lore: '“钟楼尖顶那根避雷针是倒着插进云里的——它在把云里的残骸拽向人间。”'
+  },
+  storm_afterimage: {
+    id: 'storm_afterimage',
+    name: '裂穹瞬影',
+    icon: 'icon_swiftness',
+    maxLevel: 3,
+    category: 'tear_mod',
+    archetype: 'storm',
+    tags: ['storm'],
+    summary: '【荒雷·残影】放技能原地留 2.2s 苍白雷影嘲讽小怪，0.6s 后向主角拉出贯通电弧并叠感电！',
+    perLevelDesc: '每级贯通电弧伤害 +25%（基础 80% 雷伤），移速 +5%。',
+    pros: '技能留雷影嘲讽 + 拉出高伤贯通电弧 + 叠感电',
+    lore: '“跑得比盲主的耳鸣更快的人，才能在残影里借到一截焦黑的闪电。”'
+  },
+  bipolar_arc: {
+    id: 'bipolar_arc',
+    name: '双极雷核',
+    icon: 'icon_orbit_blade',
+    maxLevel: 3,
+    category: 'tear_mod',
+    archetype: 'storm',
+    tags: ['storm', 'arcane'],
+    summary: '【荒雷·电弧】暴击或技能命中时，在目标与 220px 内另一敌怪间拉起 2.6s 持续双极电弧（无视正面盾与吞弹）！',
+    perLevelDesc: '每级持续电弧每秒伤害 +20%（最多同屏 2 条双极电弧）。',
+    pros: '双目标持续拉弧切割怪群，克制盾骑正面盾与梦蛾吞弹',
+    lore: '“两枚浸过雷浆的铜球彼此憎恨，却又在击穿血肉时发出同一声尖啸。”'
+  },
+  valgoth_brand: {
+    id: 'valgoth_brand',
+    name: '盲主雷印',
+    icon: 'icon_greed',
+    maxLevel: 2,
+    category: 'curse',
+    archetype: 'storm',
+    tags: ['storm', 'curse'],
+    summary: '【古神双刃契约】每 6.5s 在高威胁敌怪头顶劈落瓦尔戈斯天罚雷柱（无视护盾、双倍破 Boss 护膜）；代价是每 3 次或低 San 伴生反噬副雷！',
+    perLevelDesc: '每级天罚雷柱伤害 +35%（基础 160% 真实雷伤）| 反噬副雷 0.75s 预警，命中扣 10% 血与 -4 San。',
+    pros: '周期自动劈落高额真实天罚雷柱，专克护盾与母神归位护膜',
+    cons: '每 3 次天罚或心智 < 40 时在自身附近降下可躲避的反噬副雷',
+    lore: '“以神弑神从不免费——当你把瞎眼古神的雷请进血管，长夜虽尽，你也再睡不着了。”'
   }
 };
 
 export const UPGRADE_ITEM_IDS = Object.keys(UPGRADE_ITEM_CONFIGS) as UpgradeItemId[];
 
 /**
- * V1.3 P0 40 件遗物分层解锁总表（Record<UpgradeItemId, ...> 编译期强制 40/40 全覆盖）
- * Tier 0 (15件)：默认开放；Tier 1~3 (19件)：按 Boss 里程碑 / 局内行为解锁；Tier 4 (6件)：禁械蓝图解锁。
+ * V1.4 44 件遗物分层解锁总表（Record<UpgradeItemId, ...> 编译期强制 44/44 全覆盖）
+ * Tier 0 (16件)：默认开放；Tier 1~3 (22件)：按 Boss 里程碑 / 局内行为解锁；Tier 4 (6件)：禁械蓝图解锁。
  */
 export const V13_ITEM_UNLOCK_META: Record<
   UpgradeItemId,
@@ -886,25 +965,29 @@ export const V13_ITEM_UNLOCK_META: Record<
   piercing: { unlockTier: 0 },
   ricochet: { unlockTier: 0 },
   nova_dash: { unlockTier: 0 },
-  // === Tier 1 第一幕里程碑与早期行为池（8 件） ===
+  lightning_rod: { unlockTier: 0 },
+  // === Tier 1 第一幕里程碑与早期行为池（9 件） ===
   homing: { unlockTier: 1, unlockId: 'slay_stage1_boss', unlockHint: '击败第 1 层 Boss「司钟修道士」解锁', unlockShardCost: 40 },
   moon_seal: { unlockTier: 1, unlockId: 'slay_warden', unlockHint: '击败第 2 层 Boss「寒霜圣骸领主」解锁' },
   boomerang: { unlockTier: 1, unlockId: 'clear_stage2', unlockHint: '通过第 2 层地牢解锁', unlockShardCost: 50 },
   ember_burst: { unlockTier: 1, unlockId: 'act1_clear', unlockHint: '击败第 3 层 Boss / 首通第一幕解锁' },
   chain_bolt: { unlockTier: 1, unlockId: 'act1_clear', unlockHint: '击败第 3 层 Boss / 首通第一幕解锁' },
+  storm_afterimage: { unlockTier: 1, unlockId: 'act1_clear', unlockHint: '击败第 3 层 Boss / 首通第一幕解锁', unlockShardCost: 60 },
   greedy_paw: { unlockTier: 1, unlockId: 'enter_cursed', unlockHint: '首次踏入「渎神密室」诅咒房解锁' },
   cat_collar: { unlockTier: 1, unlockId: 'visit_cat_den_3', unlockHint: '累计拜访幻梦猫窝 3 次解锁', unlockShardCost: 60 },
   hearth_charm: { unlockTier: 1, unlockId: 'use_shrine_3', unlockHint: '累计在圣泉神龛交互 3 次解锁' },
-  // === Tier 2 第二幕与流派池（6 件） ===
+  // === Tier 2 第二幕与流派池（7 件） ===
   volt_capacitor: { unlockTier: 2, unlockId: 'slay_stage4_boss', unlockHint: '击败第 4 层 Boss「尤格之瞳投影」解锁', unlockShardCost: 90 },
+  bipolar_arc: { unlockTier: 2, unlockId: 'slay_stage4_boss', unlockHint: '击败第 4 层 Boss「尤格之瞳投影」解锁', unlockShardCost: 95 },
   orbit_shield: { unlockTier: 2, unlockId: 'slay_stage5_boss', unlockHint: '击败第 5 层 Boss「溺海唱诗长」解锁', unlockShardCost: 100 },
   crimson_edge: { unlockTier: 2, unlockId: 'flawless_10', unlockHint: '累计无伤清理战斗房 10 次解锁' },
   starlight_lens: { unlockTier: 2, unlockId: 'act2_clear', unlockHint: '击败第 6 层 Boss / 首通第二幕解锁' },
   echo_bell: { unlockTier: 2, unlockId: 'act2_clear', unlockHint: '首通第二幕或完成首次通关解锁' },
   cat_overdrive: { unlockTier: 2, unlockId: 'boss_low_sanity', unlockHint: '在心智 < 50% 状态下击败任意 Boss 解锁' },
-  // === Tier 3 高危诅咒与终局池（5 件） ===
+  // === Tier 3 高危诅咒与终局池（6 件） ===
   greed_curse: { unlockTier: 3, unlockId: 'clear_cursed_3', unlockHint: '累计清理诅咒房 3 次解锁' },
   heavy_caliber: { unlockTier: 3, unlockId: 'act2_clear', unlockHint: '首通第二幕后解锁', unlockShardCost: 120 },
+  valgoth_brand: { unlockTier: 3, unlockId: 'act2_clear', unlockHint: '击败第 6 层 Boss / 首通第二幕解锁', unlockShardCost: 130 },
   blood_pact: { unlockTier: 3, unlockId: 'shrine_blood_3', unlockHint: '在神龛累计献祭血量 3 次解锁' },
   glass_cannon: { unlockTier: 3, unlockId: 'first_victory', unlockHint: '任意英雄首次通关全 9 层解锁' },
   cat_eye: { unlockTier: 3, unlockId: 'boss_high_alignment', unlockHint: '在群星归位 ≥ 60% 状态下击败任意 Boss 解锁' },

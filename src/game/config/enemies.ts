@@ -259,6 +259,32 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     xpValue: 40,
     knockbackResist: 0.22,
     isBoss: false
+  },
+  burrow_worm: {
+    id: 'burrow_worm',
+    name: '潜渊噬土虫',
+    spriteFrames: ['slime_0', 'slime_1'],
+    baseHp: 62,
+    speed: 78,
+    damage: 14,
+    radius: 16,
+    scale: 2.35,
+    xpValue: 24,
+    knockbackResist: 0.4,
+    isBoss: false
+  },
+  tether_prism: {
+    id: 'tether_prism',
+    name: '裂隙双生柱',
+    spriteFrames: ['prism_eye_0', 'prism_eye_1'],
+    baseHp: 72,
+    speed: 62,
+    damage: 15,
+    radius: 16,
+    scale: 2.3,
+    xpValue: 30,
+    knockbackResist: 0.5,
+    isBoss: false
   }
 };
 
@@ -311,8 +337,9 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       hpMultiplier: 1.58,
       pool: [
         { id: 'bat', weight: 4 },
-        { id: 'skeleton', weight: 5 },
+        { id: 'skeleton', weight: 4 },
         { id: 'knight', weight: 3 },
+        { id: 'burrow_worm', weight: 2 },
         { id: 'acolyte', weight: 1 }
       ],
       bossConfig: {
@@ -333,8 +360,9 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       hpMultiplier: scaleFactor * 1.15,
     pool: [
       { id: 'bat', weight: 3 },
-      { id: 'skeleton', weight: 5 },
+      { id: 'skeleton', weight: 4 },
       { id: 'knight', weight: 4 },
+      { id: 'burrow_worm', weight: 2 },
       { id: 'acolyte', weight: 1 }
     ],
     bossConfig: {
@@ -350,13 +378,15 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
 
   if (stageNumber === 4) {
     return {
-      enemyCountMin: 13,
-      enemyCountMax: 18,
+      enemyCountMin: 12,
+      enemyCountMax: 16,
       hpMultiplier: scaleFactor * 1.22,
       pool: [
-        { id: 'bat', weight: 3 },
-        { id: 'skeleton', weight: 5 },
-        { id: 'knight', weight: 4 },
+        { id: 'bat', weight: 2 },
+        { id: 'skeleton', weight: 4 },
+        { id: 'knight', weight: 3 },
+        { id: 'burrow_worm', weight: 2 },
+        { id: 'prism_eye', weight: 2 },
         { id: 'acolyte', weight: 1 }
       ],
       bossConfig: {
@@ -378,7 +408,8 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       pool: [
         { id: 'drowned_acolyte', weight: 3 },
         { id: 'tide_choirist', weight: 4 },
-        { id: 'skeleton', weight: 4 },
+        { id: 'tether_prism', weight: 2 },
+        { id: 'skeleton', weight: 3 },
         { id: 'knight', weight: 3 },
         { id: 'bat', weight: 2 }
       ],
@@ -395,15 +426,15 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
 
   if (stageNumber === 6) {
     return {
-      enemyCountMin: 15,
-      enemyCountMax: 20,
+      enemyCountMin: 13,
+      enemyCountMax: 17,
       hpMultiplier: scaleFactor * 1.26,
       pool: [
         { id: 'silk_skeleton', weight: 5 },
+        { id: 'burrow_worm', weight: 2 },
         { id: 'tide_choirist', weight: 3 },
         { id: 'drowned_acolyte', weight: 2 },
-        { id: 'knight', weight: 3 },
-        { id: 'bat', weight: 2 }
+        { id: 'knight', weight: 3 }
       ],
       bossConfig: {
         id: 'boss_mara',
@@ -418,15 +449,15 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
 
   if (stageNumber === 7) {
     return {
-      enemyCountMin: 15,
-      enemyCountMax: 21,
+      enemyCountMin: 13,
+      enemyCountMax: 17,
       hpMultiplier: scaleFactor * 1.28,
       pool: [
         { id: 'brass_sentinel', weight: 4 },
-        { id: 'prism_eye', weight: 4 },
+        { id: 'prism_eye', weight: 3 },
+        { id: 'tether_prism', weight: 2 },
         { id: 'silk_skeleton', weight: 3 },
-        { id: 'acolyte', weight: 2 },
-        { id: 'skeleton', weight: 2 }
+        { id: 'acolyte', weight: 2 }
       ],
       bossConfig: {
         id: 'boss_august',
@@ -441,15 +472,15 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
 
   if (stageNumber === 8) {
     return {
-      enemyCountMin: 16,
-      enemyCountMax: 22,
+      enemyCountMin: 13,
+      enemyCountMax: 18,
       hpMultiplier: scaleFactor * 1.30,
       pool: [
-        { id: 'prism_eye', weight: 4 },
+        { id: 'prism_eye', weight: 3 },
         { id: 'dream_moth', weight: 4 },
+        { id: 'tether_prism', weight: 2 },
         { id: 'brass_sentinel', weight: 3 },
-        { id: 'drowned_acolyte', weight: 2 },
-        { id: 'bat', weight: 2 }
+        { id: 'drowned_acolyte', weight: 2 }
       ],
       bossConfig: {
         id: 'boss_chorus',

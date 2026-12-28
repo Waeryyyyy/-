@@ -1,6 +1,6 @@
 # 《暗夜星烬 · Ember Survivors》Agent 协作对接文档
 
-> 最后更新：2026-12-27（**最新里程碑：`v1.3.2` / tag `milestone-v1.3.2-ascension-fixes`**，已合入 V1.3 P2 星蚀 `0~5` 阶、三英雄里程碑徽章、独立重置遗物解锁与 Gemini 只读审计发现的全部 4 项 P0 + 5 项 P1 修复；已合并推云并同步阿里云备份盘；`TEST_UNLOCK_ALL_TECH` 默认 `false`）
+> 最后更新：2026-12-28（**最新里程碑：`v1.4` / tag `milestone-v1.4-monsters-storm-god`**，已合入 V1.4 怪物生态重塑（潜渊噬土虫、双生束缚棱镜、硫磺火激光、盾反/吸弹/产卵/侍僧连线）、九大 Boss 独立机制重做、第二古神「裂穹盲主 · 瓦尔戈斯」雷霆体系（4 件全机制对齐新遗物 + 5 件旧遗物重做 + 3 组协同 + 第 4 组外典残页 `XXII~XXVI` + 隐藏真结局「裂穹弑神录」）、44 件遗物五层有向构筑刷新、Antigravity 审查修复 5 处 Bug 及 `valgothStrikeCount` 持久化；已通过双构建、`audit-v14-design.mjs` 与 Playwright 验收并合并推云同步阿里云备份盘）
 > **整合推进路线与双线分工大纲**：请先阅读 [ROADMAP_SYNC.md](./ROADMAP_SYNC.md)（R1~R7 批次排期、验收标准；**自 R1 起 Gemini 桌面端负责主力代码施工与美术出图，Antigravity 负责架构把关、审查验收、构建测试与同步推送**）。
 > 交流与注释规范：简体中文（代码标识符保持标准英文命名，注释与文档使用简体中文）
 > 线上地址（GitHub Pages）：`https://waeryyyyy.github.io/-/`

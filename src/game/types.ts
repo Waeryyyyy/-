@@ -100,7 +100,11 @@ export type UpgradeItemId =
   | 'iron_bastion'
   | 'hearth_charm'
   | 'crimson_edge'
-  | 'starlight_lens';
+  | 'starlight_lens'
+  | 'lightning_rod'
+  | 'storm_afterimage'
+  | 'bipolar_arc'
+  | 'valgoth_brand';
 
 export type CatVariant = 'classic_tabby' | 'orange_tabby';
 
@@ -116,6 +120,8 @@ export type EnemyId =
   | 'tide_choirist'
   | 'prism_eye'
   | 'dream_moth'
+  | 'burrow_worm'
+  | 'tether_prism'
   | 'boss_bell'
   | 'boss_warden'
   | 'boss_reaper'
@@ -502,7 +508,24 @@ export interface EnemyInstance {
   affix?: 'frenzy' | 'frost' | 'void';
   /** V1.3.2 归位 Tier 2 (50%+) 精英双词缀 */
   secondAffix?: 'frenzy' | 'frost' | 'void';
-  aiState?: 'chase' | 'windup' | 'dash' | 'recover' | 'shoot_windup' | 'chant_windup' | 'laser_aim' | 'laser_fire' | 'blink_windup';
+  aiState?:
+    | 'chase'
+    | 'windup'
+    | 'dash'
+    | 'recover'
+    | 'shoot_windup'
+    | 'chant_windup'
+    | 'laser_aim'
+    | 'laser_fire'
+    | 'blink_windup'
+    | 'burrow'
+    | 'burrow_warn'
+    | 'shield_reflect'
+    | 'absorb_bullets'
+    | 'boss_sweep'
+    | 'boss_grid'
+    | 'boss_windmill'
+    | 'boss_wave';
   aiTimer?: number;
   aiCooldown?: number;
   aimDirX?: number;
@@ -533,6 +556,34 @@ export interface EnemyInstance {
   phase2Triggered?: boolean;
   /** V1.2 Boss 二阶段锁血转场无敌计时（秒） */
   phase2InvulnTimer?: number;
+  /** V1.4 钻地落点 / 双生柱配对 / 侍僧显性治疗目标 / 吞弹与过载盾计数 / 衍生体标记 */
+  burrowTargetX?: number;
+  burrowTargetY?: number;
+  tetherPartnerUid?: number;
+  tetherActive?: boolean;
+  healTargetUid?: number;
+  absorbCount?: number;
+  overloadHits?: number;
+  isEgg?: boolean;
+  eggTimer?: number;
+  isSpiderling?: boolean;
+  isSubEye?: boolean;
+  isTentacle?: boolean;
+  /** V1.4 感电叠层、星痕易伤、松脂灼烧与 Boss 护膜/扫射状态 */
+  shockStacks?: number;
+  shockTimer?: number;
+  shockIcd?: number;
+  shockVulnTimer?: number;
+  starMarkTimer?: number;
+  burnTimer?: number;
+  burnDps?: number;
+  wardActive?: boolean;
+  bossSweepDir?: number;
+  bossLaserWidth?: number;
+  bossWaveX?: number;
+  bossWaveDir?: number;
+  bossWaveGap1?: number;
+  bossWaveGap2?: number;
 }
 
 export interface EnemyProjectile {
@@ -552,7 +603,7 @@ export interface EnemyProjectile {
 
 export interface TelegraphHazard {
   uid: number;
-  kind: 'poison_pool' | 'doom_blast' | 'shock_ring' | 'ember_trail';
+  kind: 'poison_pool' | 'doom_blast' | 'shock_ring' | 'ember_trail' | 'wax_pool' | 'valgoth_bolt' | 'valgoth_backlash' | 'boss_rail_line';
   x: number;
   y: number;
   radius: number;
@@ -561,8 +612,11 @@ export interface TelegraphHazard {
   maxTimer: number;
   triggered?: boolean;
   tickCooldown?: number;
-  /** 友方地面效果（燃烧火线），只伤怪不伤玩家 */
+  /** 友方地面效果（燃烧火线/瓦尔戈斯天雷柱），只伤怪不伤玩家 */
   friendly?: boolean;
+  /** V1.4 轨道炮/线型预警端点 */
+  x2?: number;
+  y2?: number;
 }
 
 export interface OrbitBladeState {
@@ -779,6 +833,8 @@ export interface HudSnapshot {
   sanityTier?: SanityTier;
   /** V1.2 喂猫「澄明定心」是否生效中 */
   calmActive?: boolean;
+  /** V1.4 第 5 隐藏结局判定：是否触发瓦尔戈斯天雷劈破母神护膜 */
+  valgothStrikeCount?: number;
 }
 
 export type MetaTalentId = 'meta_hp' | 'meta_might' | 'meta_speed' | 'meta_xp' | 'meta_cat';

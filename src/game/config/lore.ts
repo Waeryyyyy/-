@@ -2,7 +2,7 @@ import type { EnemyId, HudSnapshot } from '../types';
 
 /**
  * 《暗夜星烬 · 沉眠之烛》碎片化世界观与隐藏主线（致敬《以撒》× 克苏鲁神话）
- * 真正的完整故事线不直接摊牌，而是分散在 21 张可收集《残页》、圣物引言、猫窝低语与四结局题词中。
+ * 真正的完整故事线不直接摊牌，而是分散在 26 张可收集《残页》、圣物引言、猫窝低语与五结局题词中。
  */
 
 export interface ChronicleSection {
@@ -75,7 +75,7 @@ export const WORLD_CHRONICLES: ChronicleSection[] = [
 ];
 
 /**
- * 21 张可收集的隐藏主线残页（第一幕 I~XII / 第二幕 XIII~XVII / 第三幕 XVIII~XXI）
+ * 26 张可收集的隐藏主线残页（第一幕 I~XII / 第二幕 XIII~XVII / 第三幕 XVIII~XXI / 裂穹外典 XXII~XXVI）
  */
 export const LORE_PAGES: LorePage[] = [
   {
@@ -240,6 +240,46 @@ export const LORE_PAGES: LorePage[] = [
     hint: '累计解锁任意 2 个终幕结局',
     quote: '“旧卷至此终结。至于天亮以后要写些什么，留给还握着笔、也还牵着猫的人。”',
     body: '《星烬残卷》原本只有二十页，这最后一页的墨迹崭新得像今晨才刚干透。页面空白处落着两枚小小的炭黑猫爪印，旁边写着简短的一行祝词：无论你选择篝火、发条还是潮汐，愿你归来时炉火仍暖。'
+  },
+  {
+    id: 'page_22',
+    numeral: 'XXII',
+    title: '第七声钟响的焦痕',
+    hint: '立下「荒雷之誓」或首次拾取真雷霆核心遗物',
+    quote: '“那根避雷铜针不是在把雷引入地下——它是倒着插进云里的。”',
+    body: '教廷史官坚称圣钟只有六响，第七响只是暴风雨劈裂铜钟的杂音。可我爬上钟楼尖顶时，看见针尖凝固着一滴永不冷却的苍白电浆，摸上去没有温度，只有剧烈的耳鸣。有什么没有眼睛的东西，正把手指卡在钟楼的缝隙里，等我们把门撬得再开一点。'
+  },
+  {
+    id: 'page_23',
+    numeral: 'XXIII',
+    title: '盲主与八目的旧账',
+    hint: '携带荒雷构筑进入第二幕潮汐回廊',
+    quote: '“退潮时水底露出半截琉璃色的巨骨——云层里的那具残骸还在抽搐。”',
+    body: '潮汐修女们最怕的不是篝火，而是雷雨夜的退潮。老舵手醉酒后告诉我，母神之所以要造出八只眼睛把世界盯死，是因为很久以前，有一位瞎眼的古神「裂穹盲主·瓦尔戈斯」曾把整片梦海电得沸腾。母神赢了，把它撕碎钉在云层里；可只要海还在涨落，雷鸣就不会停。'
+  },
+  {
+    id: 'page_24',
+    numeral: 'XXIV',
+    title: '铜丝、疯人院与异端誓约',
+    hint: '持有 2 件以上荒雷核心遗物或拾取「盲主雷印」',
+    quote: '“用一头疯兽去咬死另一头睡着的巨兽，是最省钱的办法。”',
+    body: '奥古斯特院长销毁了第三实验室的全部记录，但我从炉灰里扒出了半张铜版图。上面画着守夜人如何用引雷针刺穿自己的锁骨，好让云层里的裂穹盲主借道劈开母神的归位护膜。批注写得很冷：“前提是，别让这头疯兽发现你停下了脚步。”'
+  },
+  {
+    id: 'page_25',
+    numeral: 'XXV',
+    title: '第九目的低语',
+    hint: '同时持有黑猫相关遗物与任意新荒雷遗物',
+    quote: '“离那个瞎子远点，守夜人——它只想把整座剧场连同观众一起电成白灰。”',
+    body: '黑猫第一次对着天上的乌云炸毛，尾巴竖得像一根焦黑的避雷针。它在我脑海里抱怨：“我从母神身上剥离出来，是想替你留一盏醒着的小灯；瓦尔戈斯那家伙可不管你死活。如果你非要借它的雷去劈母神……记得跑快点，别把我漂亮的毛也电卷了。”'
+  },
+  {
+    id: 'page_26',
+    numeral: 'XXVI',
+    title: '焦土上的清醒',
+    hint: '在母神战触发双古神雷隙交互并通关',
+    quote: '“以神弑神确实可行——只是当你把另一位古神的闪电请进血管后，你再也睡不着了。”',
+    body: '苍白的雷柱贯穿八目共鸣核心的那一秒，我听见了两种完全不同的哀嚎：一种像整片深海在瞬间蒸发，另一种像亿万根生锈的琴弦同时崩断。母神的梦境裂开了，可我的指尖还在不受控制地迸出蓝白火星。长夜虽尽，雷鸣犹在。'
   }
 ];
 
@@ -401,8 +441,18 @@ export const BESTIARY_LORE: BestiaryEntry[] = [
   },
   {
     name: '忘却梦蛾',
-    title: '梦核深处的双态引梦者',
-    lore: '每隔数秒化作紫金残影闪现突袭。降临度低于 50% 时仅吐出缓慢星尘；降临度达到 50% 以上会进入狂暴梦核态，击杀有概率掉落【镇星微尘】以回血并压低降临度。'
+    title: '梦核深处的吞弹引梦者',
+    lore: '每隔数秒展开紫金吸能梦膜吞噬普通弹幕并瞬移反击。看准 0.75 秒旋涡预警暂缓射击或改用落雷/激光，即可在其舒展易伤期轻松击落。'
+  },
+  {
+    name: '潜渊噬土虫',
+    title: '墓穴地底的盲行潜伏者',
+    lore: '潜行地下时免疫一切伤害，仅在地表留下起伏尘迹。紧盯 0.75 秒裂纹预警圈避开破土酸泥，把握其 2.25 秒露头喘息窗口迅速集火。'
+  },
+  {
+    name: '裂隙双生柱',
+    title: '星隙连线的双极守望',
+    lore: '成对悬浮的星隙棱柱，彼此拉起可被石柱截断的高压雷栅。优先击碎任意一端即可熄灭光栅，并令另一端陷入 1.8 秒过载易伤。'
   }
 ];
 
@@ -411,7 +461,7 @@ export function getStageEpitaph(stageNumber: number): string {
 }
 
 export interface EndingInfo {
-  id: 'cat_rebel' | 'observatory' | 'tide' | 'bonfire';
+  id: 'storm_deicide' | 'cat_rebel' | 'observatory' | 'tide' | 'bonfire';
   title: string;
   quote: string;
   color: string;
@@ -419,6 +469,14 @@ export interface EndingInfo {
 }
 
 export const ENDING_LEDGER: EndingInfo[] = [
+  {
+    id: 'storm_deicide',
+    title: '隐藏真结局 · 裂穹弑神录（苍白黎明）',
+    quote:
+      '“苍白的雷瀑劈碎了母神的八目与归位星膜，潮汐彻底退去。你成为第一位同时扛住梦境侵蚀与裂穹盲主过载的苍白引雷者——长夜虽尽，你却在永不闭眼的雷鸣黎明中再也睡不着了。”',
+    color: '#9cf6ff',
+    conditionHint: '立下「荒雷之誓」并持有 ≥ 2 件荒雷核心遗物，或携带「盲主雷印」并引导天雷击破母神护膜通关'
+  },
   {
     id: 'cat_rebel',
     title: '隐藏彩蛋结局 · 第九目：炉火边的叛神者',
@@ -454,16 +512,25 @@ export const ENDING_LEDGER: EndingInfo[] = [
 ];
 
 /**
- * R7 严格按优先级判定 4 大终幕结局：
- * 1. cat_rebel（隐藏彩蛋结局） > 2. observatory（黄铜上弦） > 3. tide（第九目的代价） > 4. bonfire（温柔合门）
+ * R7/V1.4 严格按优先级判定 5 大终幕结局：
+ * 1. storm_deicide > 2. cat_rebel > 3. observatory > 4. tide > 5. bonfire
  */
 export function getEndingEpitaph(hud?: HudSnapshot): EndingInfo {
+  const stormCoreIds = new Set(['lightning_rod', 'storm_afterimage', 'bipolar_arc', 'valgoth_brand', 'chain_bolt']);
+  const stormCoreCount = (hud?.upgrades ?? []).filter((u) => stormCoreIds.has(u.id) && u.level > 0).length;
+  const hasValgothBrand = (hud?.upgrades.find((u) => u.id === 'valgoth_brand')?.level ?? 0) > 0;
+  if (
+    (hud?.activeVow?.id === 'storm' && stormCoreCount >= 2) ||
+    (hasValgothBrand && (hud?.valgothStrikeCount ?? 0) >= 1)
+  ) {
+    return ENDING_LEDGER[0];
+  }
   const catBondLv = hud?.upgrades.find((u) => u.id === 'cat_bond')?.level ?? 0;
   const hasCatOverdrive = (hud?.upgrades.find((u) => u.id === 'cat_overdrive')?.level ?? 0) > 0;
   const isOrangeGravity = hud?.catVariant === 'orange_tabby' || hasCatOverdrive;
 
   if (hud?.catResonanceActive || (catBondLv >= 2 && (hud?.catNestInteracted ?? false))) {
-    const base = ENDING_LEDGER[0];
+    const base = ENDING_LEDGER[1];
     return isOrangeGravity
       ? { ...base, quote: `${base.quote.slice(0, -1)}——以及宇宙第一沉重的橘猫引力。”` }
       : base;
@@ -472,10 +539,10 @@ export function getEndingEpitaph(hud?: HudSnapshot): EndingInfo {
     hud?.observatorySpared === true &&
     (hud?.activeVow?.id === 'observatory' || (hud?.techItemCount ?? 0) >= 2 || Boolean(hud?.hasTechSynergy))
   ) {
-    return ENDING_LEDGER[1];
-  }
-  if ((hud?.curseCount ?? 0) >= 2 || (hud?.alignment?.pct ?? 0) >= 75) {
     return ENDING_LEDGER[2];
   }
-  return ENDING_LEDGER[3];
+  if ((hud?.curseCount ?? 0) >= 2 || (hud?.alignment?.pct ?? 0) >= 75) {
+    return ENDING_LEDGER[3];
+  }
+  return ENDING_LEDGER[4];
 }
