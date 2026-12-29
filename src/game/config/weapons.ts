@@ -1017,7 +1017,7 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     tags: ['arcane', 'vanguard'],
     summary: '【机制】每第 4 次攻击额外震出苍白音浪钟环，将周围敌弹反甩回去伤敌！',
     perLevelDesc: '唯一规则：每第 4 次射击震出苍白钟环反甩敌弹（可镀金 ×1.35）。',
-    pros: '不替换主攻，每第 3 次射击自动震碎并反甩敌方弹幕',
+    pros: '不替换主攻，每第 4 次射击自动震碎并反甩敌方弹幕',
     lore: '“钟舌并非为了报时，而是为了把扑面而来的恶意原路敲回去。”'
   },
   living_candle: {

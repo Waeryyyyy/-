@@ -399,25 +399,54 @@ export class RoomVariantRuntime {
     if (this.activeVariant === 'pendulum') {
       for (let i = 0; i < this.pendulums.length; i++) {
         const p = this.pendulums[i];
-        // 横向铜轨槽
-        ctx.strokeStyle = 'rgba(196, 152, 86, 0.36)';
-        ctx.lineWidth = 6;
+        const x0 = -p.halfSpan - 16;
+        const x1 = p.halfSpan + 16;
+
+        // 铁轨地面凹槽暗影
+        ctx.fillStyle = 'rgba(14, 11, 18, 0.58)';
+        ctx.fillRect(x0, p.y - 6, x1 - x0, 12);
+
+        // 磨损钢板底轨
+        ctx.strokeStyle = '#3a3842';
+        ctx.lineWidth = 7;
         ctx.beginPath();
-        ctx.moveTo(-p.halfSpan - 12, p.y);
-        ctx.lineTo(p.halfSpan + 12, p.y);
+        ctx.moveTo(x0, p.y);
+        ctx.lineTo(x1, p.y);
         ctx.stroke();
 
-        ctx.strokeStyle = 'rgba(20, 14, 12, 0.72)';
-        ctx.lineWidth = 2;
+        // 铜缝内轨与微弱磨损划痕
+        ctx.strokeStyle = 'rgba(184, 146, 78, 0.48)';
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.moveTo(-p.halfSpan - 12, p.y);
-        ctx.lineTo(p.halfSpan + 12, p.y);
+        ctx.moveTo(x0 + 4, p.y);
+        ctx.lineTo(x1 - 4, p.y);
         ctx.stroke();
 
-        // 巨锤地面暗红投影
-        ctx.fillStyle = 'rgba(180, 42, 62, 0.24)';
+        ctx.strokeStyle = 'rgba(221, 208, 184, 0.14)';
+        ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.ellipse(p.bobX, p.y + 8, p.bobRadius * 0.95, p.bobRadius * 0.52, 0, 0, Math.PI * 2);
+        ctx.moveTo(x0 + 18, p.y - 3.5);
+        ctx.lineTo(x1 - 18, p.y - 3.5);
+        ctx.stroke();
+
+        // 轨道铜铆钉节点
+        ctx.fillStyle = '#b8924e';
+        const rivetStep = 48;
+        for (let rx = x0 + 12; rx <= x1 - 12; rx += rivetStep) {
+          ctx.beginPath();
+          ctx.arc(rx, p.y - 4.5, 1.4, 0, Math.PI * 2);
+          ctx.arc(rx, p.y + 4.5, 1.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 巨锤地面双层接触投影（微带暗红警戒感）
+        ctx.fillStyle = 'rgba(12, 9, 16, 0.36)';
+        ctx.beginPath();
+        ctx.ellipse(p.bobX, p.y + 10, p.bobRadius * 1.12, p.bobRadius * 0.56, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(158, 43, 51, 0.30)';
+        ctx.beginPath();
+        ctx.ellipse(p.bobX, p.y + 9, p.bobRadius * 0.78, p.bobRadius * 0.36, 0, 0, Math.PI * 2);
         ctx.fill();
       }
     } else if (this.activeVariant === 'causeway') {
@@ -426,52 +455,154 @@ export class RoomVariantRuntime {
         const x = t.x - t.w / 2;
         const y = t.y - t.h / 2;
         if (t.state === 'warning') {
-          const pulse = 0.45 + 0.45 * Math.sin(this.animTime * 22);
-          ctx.fillStyle = `rgba(255, 138, 76, ${(0.18 + pulse * 0.22).toFixed(3)})`;
+          const pulse = 0.45 + 0.45 * Math.sin(this.animTime * 20);
+          ctx.fillStyle = `rgba(223, 126, 56, ${(0.16 + pulse * 0.2).toFixed(3)})`;
           ctx.fillRect(x, y, t.w, t.h);
-          ctx.strokeStyle = 'rgba(255, 200, 112, 0.85)';
-          ctx.lineWidth = 2;
+
+          // 石板接缝与警示裂纹
+          ctx.strokeStyle = 'rgba(26, 21, 27, 0.72)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(x + t.w * 0.22, y + 6);
+          ctx.lineTo(x + t.w * 0.46, y + t.h * 0.48);
+          ctx.lineTo(x + t.w * 0.78, y + t.h * 0.86);
+          ctx.moveTo(x + t.w * 0.72, y + 8);
+          ctx.lineTo(x + t.w * 0.46, y + t.h * 0.48);
+          ctx.lineTo(x + t.w * 0.18, y + t.h * 0.78);
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(230, 194, 117, 0.82)';
+          ctx.lineWidth = 1.8;
           ctx.strokeRect(x + 1, y + 1, t.w - 2, t.h - 2);
         } else {
-          ctx.fillStyle = 'rgba(6, 7, 13, 0.92)';
+          // 深渊裂隙暗蓝渐晕
+          const abyss = ctx.createRadialGradient(t.x, t.y, 6, t.x, t.y, Math.max(t.w, t.h) * 0.68);
+          abyss.addColorStop(0, '#121015');
+          abyss.addColorStop(1, 'rgba(30, 38, 56, 0.94)');
+          ctx.fillStyle = abyss;
           ctx.fillRect(x, y, t.w, t.h);
-          ctx.strokeStyle = 'rgba(122, 162, 247, 0.42)';
-          ctx.lineWidth = 2;
+
+          // 不规则碎石飞边
+          ctx.fillStyle = '#3a3842';
+          ctx.fillRect(x - 2, y + 8, 6, 10);
+          ctx.fillRect(x + t.w - 4, y + 14, 6, 12);
+          ctx.fillRect(x + 14, y - 2, 12, 5);
+          ctx.fillRect(x + t.w - 26, y + t.h - 3, 14, 5);
+          ctx.fillStyle = '#5a545e';
+          ctx.fillRect(x + 3, y + t.h - 14, 4, 8);
+          ctx.fillRect(x + t.w - 8, y + 4, 4, 7);
+
+          ctx.strokeStyle = 'rgba(143, 212, 222, 0.36)';
+          ctx.lineWidth = 1.6;
           ctx.strokeRect(x + 1, y + 1, t.w - 2, t.h - 2);
         }
       }
     } else if (this.activeVariant === 'ember_circle') {
       const ratio = clamp(this.emberCharge / EMBER_CHARGE_DURATION, 0, 1);
-      const grad = ctx.createRadialGradient(0, 0, 12, 0, 0, EMBER_CIRCLE_RADIUS);
-      grad.addColorStop(0, this.emberRewarded ? 'rgba(255, 209, 102, 0.2)' : 'rgba(255, 146, 72, 0.16)');
-      grad.addColorStop(1, 'rgba(255, 110, 42, 0)');
+      const rOuter = EMBER_CIRCLE_RADIUS;
+      const rInner = rOuter * 0.78;
+      const grad = ctx.createRadialGradient(0, 0, 12, 0, 0, rOuter);
+      grad.addColorStop(0, this.emberRewarded ? 'rgba(230, 194, 117, 0.22)' : 'rgba(223, 126, 56, 0.18)');
+      grad.addColorStop(0.7, 'rgba(158, 43, 51, 0.08)');
+      grad.addColorStop(1, 'rgba(21, 19, 25, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(0, 0, EMBER_CIRCLE_RADIUS, 0, Math.PI * 2);
+      ctx.arc(0, 0, rOuter, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.save();
-      ctx.strokeStyle = this.emberRewarded ? 'rgba(255, 224, 130, 0.72)' : 'rgba(255, 146, 72, 0.56)';
-      ctx.lineWidth = 2.2;
-      ctx.setLineDash([10, 8]);
-      ctx.lineDashOffset = -this.animTime * 18;
+      // 暗刻双环哥特符文阵
+      ctx.strokeStyle = this.emberRewarded ? 'rgba(230, 194, 117, 0.62)' : 'rgba(184, 146, 78, 0.42)';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(0, 0, EMBER_CIRCLE_RADIUS, 0, Math.PI * 2);
+      ctx.arc(0, 0, rInner, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 8 枚放射几何刻痕
+      ctx.save();
+      ctx.rotate(this.animTime * 0.12);
+      ctx.strokeStyle = this.emberRewarded ? 'rgba(230, 194, 117, 0.56)' : 'rgba(223, 126, 56, 0.38)';
+      ctx.lineWidth = 1.4;
+      for (let i = 0; i < 8; i++) {
+        const ang = (i * Math.PI) / 4;
+        const c = Math.cos(ang);
+        const s = Math.sin(ang);
+        ctx.beginPath();
+        ctx.moveTo(c * (rInner - 6), s * (rInner - 6));
+        ctx.lineTo(c * (rOuter - 4), s * (rOuter - 4));
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.save();
+      ctx.strokeStyle = this.emberRewarded ? 'rgba(230, 194, 117, 0.72)' : 'rgba(223, 126, 56, 0.54)';
+      ctx.lineWidth = 2.0;
+      ctx.setLineDash([12, 8]);
+      ctx.lineDashOffset = -this.animTime * 16;
+      ctx.beginPath();
+      ctx.arc(0, 0, rOuter, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
 
       if (ratio > 0) {
-        ctx.strokeStyle = '#ffd166';
-        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#e6c275';
+        ctx.lineWidth = 3.8;
         ctx.beginPath();
-        ctx.arc(0, 0, EMBER_CIRCLE_RADIUS, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+        ctx.arc(0, 0, rOuter, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
         ctx.stroke();
       }
     } else if (this.activeVariant === 'prism_gallery') {
       for (let i = 0; i < this.mirrors.length; i++) {
         const m = this.mirrors[i];
-        ctx.fillStyle = 'rgba(28, 36, 48, 0.85)';
-        ctx.fillRect(m.x - 8, m.y - m.halfH - 4, 16, m.halfH * 2 + 8);
+        // 底座接地接触阴影
+        ctx.fillStyle = 'rgba(14, 11, 18, 0.52)';
+        ctx.beginPath();
+        ctx.ellipse(m.x + 2, m.y + 4, 14, m.halfH + 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 地面青白光斑折射投射
+        const beamDir = m.normalX;
+        const beamGrad = ctx.createLinearGradient(m.x, m.y, m.x + beamDir * 78, m.y);
+        const alpha = m.flash > 0 ? 0.34 : 0.14;
+        beamGrad.addColorStop(0, `rgba(143, 212, 222, ${alpha})`);
+        beamGrad.addColorStop(1, 'rgba(143, 212, 222, 0)');
+        ctx.fillStyle = beamGrad;
+        ctx.beginPath();
+        ctx.moveTo(m.x, m.y - m.halfH);
+        ctx.lineTo(m.x + beamDir * 78, m.y - m.halfH - 12);
+        ctx.lineTo(m.x + beamDir * 78, m.y + m.halfH + 12);
+        ctx.lineTo(m.x, m.y + m.halfH);
+        ctx.closePath();
+        ctx.fill();
+
+        // 锻铁石座
+        ctx.fillStyle = '#262124';
+        ctx.fillRect(m.x - 9, m.y - m.halfH - 5, 18, m.halfH * 2 + 10);
+        ctx.strokeStyle = '#b8924e';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(m.x - 9, m.y - m.halfH - 5, 18, m.halfH * 2 + 10);
+      }
+    } else if (this.activeVariant === 'timed_cage') {
+      // 铁笼/宝箱厚重地板压痕与冷青符环
+      const cx = this.cageX;
+      const cy = this.cageY;
+      ctx.fillStyle = 'rgba(14, 11, 18, 0.56)';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 12, 28, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (!this.cageRewarded && !this.cageExpired) {
+        const ratio = clamp(this.cageTimer / this.cageMaxTimer, 0, 1);
+        ctx.strokeStyle = 'rgba(143, 212, 222, 0.24)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(cx, cy + 2, 30, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = ratio < 0.3 ? '#9e2b33' : '#8fd4de';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.arc(cx, cy + 2, 30, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+        ctx.stroke();
       }
     }
 
@@ -487,29 +618,46 @@ export class RoomVariantRuntime {
         const p = this.pendulums[i];
         ctx.save();
         ctx.translate(p.bobX, p.y);
-        // 摆锤铸铁锤体
-        ctx.fillStyle = '#3a2f2e';
+        // 摆锤铸铁锤体：11点钟左上暖亮、右下冷暗金属球体渐变
+        const body = ctx.createRadialGradient(
+          -p.bobRadius * 0.35,
+          -p.bobRadius * 0.35,
+          2,
+          0,
+          0,
+          p.bobRadius
+        );
+        body.addColorStop(0, '#7a685b');
+        body.addColorStop(0.55, '#3a3236');
+        body.addColorStop(1, '#1a151b');
+        ctx.fillStyle = body;
         ctx.beginPath();
         ctx.arc(0, 0, p.bobRadius, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = '#e0a958';
-        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#b8924e';
+        ctx.lineWidth = 2.6;
         ctx.stroke();
 
-        // 灼热纹心
-        ctx.fillStyle = '#ff6b4a';
+        // 灼热纹心与古铜高光
+        ctx.fillStyle = '#df7e38';
         ctx.beginPath();
-        ctx.arc(0, 0, 7, 0, Math.PI * 2);
+        ctx.arc(0, 0, 6.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f2e6ce';
+        ctx.beginPath();
+        ctx.arc(-2.5, -2.5, 2.2, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
     } else if (this.activeVariant === 'prism_gallery') {
       for (let i = 0; i < this.mirrors.length; i++) {
         const m = this.mirrors[i];
-        const glow = m.flash > 0 ? 1 : 0.65;
-        ctx.fillStyle = m.flash > 0 ? '#fff6cc' : `rgba(123, 245, 255, ${glow})`;
+        const glow = m.flash > 0 ? 1 : 0.72;
+        ctx.fillStyle = m.flash > 0 ? '#f5ebdc' : `rgba(143, 212, 222, ${glow})`;
         ctx.fillRect(m.x - 3.5, m.y - m.halfH, 7, m.halfH * 2);
-        ctx.strokeStyle = m.flash > 0 ? '#ffd166' : '#c9a45c';
+        ctx.fillStyle = 'rgba(242, 230, 206, 0.55)';
+        ctx.fillRect(m.x - 2, m.y - m.halfH + 4, 2, m.halfH * 2 - 8);
+        ctx.strokeStyle = m.flash > 0 ? '#e6c275' : '#b8924e';
         ctx.lineWidth = 2;
         ctx.strokeRect(m.x - 5.5, m.y - m.halfH - 2, 11, m.halfH * 2 + 4);
       }
@@ -519,27 +667,52 @@ export class RoomVariantRuntime {
       ctx.save();
       ctx.translate(cx, cy);
       if (this.cageExpired) {
-        ctx.globalAlpha = 0.42;
+        ctx.globalAlpha = 0.44;
       }
-      // 鎏金宝箱本体
-      ctx.fillStyle = this.cageExpired ? '#3c3e48' : this.cageRewarded ? '#e8c56b' : '#b88632';
+
+      // 鎏金宝箱本体（左上受暖光）
+      const chestGrad = ctx.createLinearGradient(-18, -14, 18, 12);
+      if (this.cageExpired) {
+        chestGrad.addColorStop(0, '#4a4650');
+        chestGrad.addColorStop(1, '#262124');
+      } else {
+        chestGrad.addColorStop(0, this.cageRewarded ? '#e6c275' : '#c99b4a');
+        chestGrad.addColorStop(1, '#5e421e');
+      }
+      ctx.fillStyle = chestGrad;
       ctx.beginPath();
       ctx.roundRect(-18, -14, 36, 26, 4);
       ctx.fill();
-      ctx.strokeStyle = this.cageExpired ? '#5c6070' : '#fff0b3';
+      ctx.strokeStyle = this.cageExpired ? '#5a545e' : '#e6c275';
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      ctx.fillStyle = this.cageExpired ? '#272930' : '#2a1c0e';
+      // 锁扣与斜向封印锁链
+      ctx.fillStyle = '#1a151b';
       ctx.fillRect(-4, -3, 8, 8);
+      if (!this.cageRewarded && !this.cageExpired) {
+        ctx.strokeStyle = 'rgba(158, 147, 130, 0.72)';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(-19, -12);
+        ctx.lineTo(19, 10);
+        ctx.moveTo(19, -12);
+        ctx.lineTo(-19, 10);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
 
       // 头顶倒计时沙漏条
       if (!this.cageRewarded && !this.cageExpired) {
         const ratio = clamp(this.cageTimer / this.cageMaxTimer, 0, 1);
-        ctx.fillStyle = 'rgba(10, 10, 16, 0.8)';
+        ctx.fillStyle = 'rgba(21, 19, 25, 0.86)';
         ctx.fillRect(-24, -28, 48, 7);
-        ctx.fillStyle = ratio < 0.3 ? '#ff595e' : '#ffd166';
+        ctx.fillStyle = ratio < 0.3 ? '#9e2b33' : '#8fd4de';
         ctx.fillRect(-23, -27, 46 * ratio, 5);
+        ctx.strokeStyle = '#b8924e';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(-24, -28, 48, 7);
       }
       ctx.restore();
     }

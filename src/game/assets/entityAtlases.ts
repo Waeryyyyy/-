@@ -4,6 +4,8 @@
  * - 第 2~9 层 8 位 Boss 与 6 只高阶魔物拆分至 entityAtlasesLateData.ts 动态异步加载。
  */
 
+import { getEnemyBatch, getGradedSpriteCanvas } from '../render/spriteGrade';
+
 export type EntityAtlasId =
   | 'knight'
   | 'ranger'
@@ -177,7 +179,11 @@ export function drawEntityAtlasFrame(
     }
   }
 
-  ctx.drawImage(img, sx, 0, meta.frameSize, meta.frameSize, -half, -drawSize * anchorY, drawSize, drawSize);
+  const isEnemy = id.startsWith('enemy_') || id.startsWith('boss_');
+  const gradedImg = isEnemy
+    ? getGradedSpriteCanvas(img, id, getEnemyBatch(id.replace(/^enemy_/, '')))
+    : img;
+  ctx.drawImage(gradedImg, sx, 0, meta.frameSize, meta.frameSize, -half, -drawSize * anchorY, drawSize, drawSize);
   ctx.restore();
   return true;
 }
