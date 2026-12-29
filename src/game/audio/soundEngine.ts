@@ -109,6 +109,46 @@ const BGM_PATTERNS: Record<Exclude<AudioScene, 'paused'>, SeqPattern> = {
   }
 };
 
+// V1.5 3 幕差异化地牢配乐与 S9 双神终局 Boss 战脉动变体（全正弦/三角波低通，避免刺耳高频）
+const ACT_DUNGEON_PATTERNS: Record<1 | 2 | 3, SeqPattern> = {
+  // 第一幕（S1~S3）沉钟修道院 / 圣骸回廊：沉稳石窟低音行走（Dm）
+  1: BGM_PATTERNS.dungeon,
+  // 第二幕（S4~S6）潮汐海窟 / 虫茧裂隙：略潮湿摇曳的 102 BPM 海潮和声（Em）
+  2: {
+    bpm: 102,
+    melody: [52, 0, 55, 59, 0, 57, 55, 0, 50, 0, 54, 57, 0, 55, 52, 0],
+    bass: [40, 0, 0, 40, 43, 0, 43, 0, 38, 0, 0, 38, 42, 0, 40, 0],
+    kick: [1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0],
+    leadGain: 0.035,
+    leadDecay: 0.44,
+    bassGain: 0.056,
+    filterCutoff: 610
+  },
+  // 第三幕（S7~S9）虚空星域 / 穹顶圣殿：冷冽空灵的 108 BPM 星轨脉冲（Cm）
+  3: {
+    bpm: 108,
+    melody: [48, 0, 55, 0, 51, 0, 54, 55, 56, 0, 55, 0, 51, 50, 48, 0],
+    bass: [36, 0, 36, 0, 43, 0, 41, 0, 39, 0, 39, 0, 38, 0, 36, 0],
+    kick: [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 1, 0],
+    leadGain: 0.038,
+    leadDecay: 0.34,
+    bassGain: 0.062,
+    filterCutoff: 760
+  }
+};
+
+// S9 双神终局 Boss 战：134 BPM 深渊双神脉动（叠加苍白雷心跳）
+const FINAL_BOSS_PATTERN: SeqPattern = {
+  bpm: 134,
+  melody: [45, 52, 48, 53, 52, 47, 50, 48, 45, 55, 53, 52, 56, 55, 52, 47],
+  bass: [33, 33, 33, 0, 36, 36, 35, 0, 33, 33, 38, 0, 40, 38, 36, 35],
+  kick: [1, 0, 1, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0],
+  leadGain: 0.045,
+  leadDecay: 0.22,
+  bassGain: 0.076,
+  filterCutoff: 960
+};
+
 interface CachedSound {
   buffers: AudioBuffer[];
   lastVariant: number;
@@ -135,6 +175,8 @@ export class SoundEngine {
   private seqStep = 0;
   private currentScene: AudioScene = 'lobby';
   private activeMusicScene: Exclude<AudioScene, 'paused'> = 'lobby';
+  private currentStageNumber = 1;
+  private currentAct: 1 | 2 | 3 = 1;
 
   private gemCombo = 0;
   private lastGemAt = 0;
@@ -386,10 +428,20 @@ export class SoundEngine {
     }
   }
 
+  private getActivePattern(): SeqPattern {
+    if (this.activeMusicScene === 'dungeon') {
+      return ACT_DUNGEON_PATTERNS[this.currentAct];
+    }
+    if (this.activeMusicScene === 'boss' && this.currentStageNumber >= 9) {
+      return FINAL_BOSS_PATTERN;
+    }
+    return BGM_PATTERNS[this.activeMusicScene];
+  }
+
   private startSequencer(): void {
     if (this.seqTimer !== null) return;
     const scheduleNext = () => {
-      const pattern = BGM_PATTERNS[this.activeMusicScene];
+      const pattern = this.getActivePattern();
       const stepMs = (60 / pattern.bpm / 2) * 1000;
       if (this.ctx && this.ctx.state === 'running' && !this.muted && !this.musicMuted && this.volume > 0.01) {
         this.playBgmStep(this.ctx, pattern, this.seqStep);
@@ -451,6 +503,18 @@ export class SoundEngine {
     }
   }
 
+  public setStageContext(stageNumber: number): void {
+    const clamped = Math.max(1, Math.floor(stageNumber || 1));
+    this.currentStageNumber = clamped;
+    const nextAct: 1 | 2 | 3 = clamped >= 7 ? 3 : clamped >= 4 ? 2 : 1;
+    if (nextAct !== this.currentAct) {
+      this.currentAct = nextAct;
+      if (this.activeMusicScene === 'dungeon' && this.ctx && this.bgmFilter && this.currentScene !== 'paused') {
+        this.bgmFilter.frequency.setTargetAtTime(this.getActivePattern().filterCutoff, this.ctx.currentTime, 0.25);
+      }
+    }
+  }
+
   public setScene(scene: AudioScene): void {
     if (this.currentScene === scene) return;
     this.currentScene = scene;
@@ -460,7 +524,7 @@ export class SoundEngine {
       this.syncAmbientLoop();
     }
     if (this.ctx && this.bgmFilter) {
-      const targetCutoff = scene === 'paused' ? 320 : BGM_PATTERNS[this.activeMusicScene].filterCutoff;
+      const targetCutoff = scene === 'paused' ? 320 : this.getActivePattern().filterCutoff;
       this.bgmFilter.frequency.setTargetAtTime(targetCutoff, this.ctx.currentTime, 0.22);
     }
   }
@@ -667,6 +731,101 @@ export class SoundEngine {
 
   public playPause(paused: boolean): void {
     this.playPlink(paused ? pause : unpause, { volume: 0.28, bus: 'ui', cooldownMs: 80 });
+  }
+
+  // === V1.5 新怪物 / Boss / 瓦尔戈斯苍白雷霆专属物理合成音效 ===
+
+  /** 硫磺火激光 / 扫射 / 风车射线蓄力或发射音 */
+  public playLaserBeam(charging = false): void {
+    if (charging) {
+      this.playToneSweep(220, 480, 0.36, 'triangle', 0.14, 240, 'laser_charge');
+    } else {
+      this.duckAmbience(0.28);
+      this.playToneSweep(520, 145, 0.34, 'triangle', 0.2, 180, 'laser_fire');
+      this.playPlink(whoosh, { volume: 0.28, rate: 0.72, cooldownMs: 180 });
+    }
+  }
+
+  /** 潜渊噬土虫下潜 / 破土声 */
+  public playBurrow(emerge = false): void {
+    if (emerge) {
+      this.playPlink(crateBreak, { volume: 0.36, rate: 0.74, cooldownMs: 160 });
+      this.playToneSweep(95, 210, 0.22, 'sine', 0.18, 160, 'burrow_out');
+    } else {
+      this.playToneSweep(185, 68, 0.26, 'triangle', 0.15, 160, 'burrow_in');
+    }
+  }
+
+  /** 黑铁盾骑 / 逆星铜卫金属盾反叮声 */
+  public playShieldReflect(): void {
+    this.playToneSweep(660, 990, 0.12, 'triangle', 0.15, 95, 'shield_reflect');
+    this.playPlink(block, { volume: 0.42, rate: 1.24, cooldownMs: 90 });
+  }
+
+  /** 忘却梦蛾吞弹蓄能低沉嗡鸣 */
+  public playAbsorb(): void {
+    this.playToneSweep(180, 320, 0.24, 'sine', 0.16, 180, 'absorb');
+  }
+
+  /** 溺潮歌姬双缺口推进潮墙拍岸声 */
+  public playTideWave(): void {
+    this.duckAmbience(0.42);
+    this.playToneSweep(130, 56, 0.48, 'sine', 0.22, 320, 'tide_wave');
+    this.playPlink(whoosh, { volume: 0.34, rate: 0.56, cooldownMs: 320 });
+  }
+
+  /** 双生束缚棱镜断链脆裂声 */
+  public playLinkBreak(): void {
+    this.playToneSweep(740, 260, 0.18, 'triangle', 0.16, 140, 'link_break');
+    this.playPlink(sparkle, { volume: 0.28, rate: 0.78, cooldownMs: 140 });
+  }
+
+  /** 母神星骸护膜碎裂声（玻璃/结晶爆裂） */
+  public playWardBreak(): void {
+    this.duckAmbience(0.65);
+    this.playPlink(crateBreak, { volume: 0.46, rate: 1.18, cooldownMs: 220 });
+    this.playPlink(sparkle, { volume: 0.42, rate: 1.12, bus: 'ui', cooldownMs: 220 });
+    this.playToneSweep(880, 210, 0.42, 'triangle', 0.18, 220, 'ward_break');
+  }
+
+  /** 裂穹盲主 · 瓦尔戈斯苍白神雷低频轰雷 */
+  public playValgothThunder(): void {
+    this.duckAmbience(0.55);
+    this.playPlink(thunderFar, { volume: 0.62, rate: 0.68, cooldownMs: 180 });
+    this.playPlink(lightning, { volume: 0.46, rate: 0.76, cooldownMs: 180 });
+    this.playToneSweep(140, 42, 0.44, 'sine', 0.24, 180, 'valgoth_boom');
+  }
+
+  /** 轻量化温润正弦/三角扫频工具（经 sfxGain -> 温暖化 EQ 总线，杜绝刺耳锯齿） */
+  private playToneSweep(
+    startHz: number,
+    endHz: number,
+    durationSec: number,
+    wave: 'sine' | 'triangle',
+    peakGain: number,
+    cooldownMs: number,
+    cooldownKey: string
+  ): void {
+    if (this.muted || this.volume <= 0.01) return;
+    if (!this.canPlay(cooldownKey, cooldownMs)) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxGain) return;
+    try {
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(Math.max(30, startHz), now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(30, endHz), now + durationSec);
+      gain.gain.setValueAtTime(0.0005, now);
+      gain.gain.linearRampToValueAtTime(peakGain, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + durationSec);
+      osc.connect(gain).connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + durationSec + 0.02);
+    } catch {
+      // 忽略高频并发音频异常
+    }
   }
 
   public getAudioStatus(): {
