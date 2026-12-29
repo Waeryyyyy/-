@@ -4,6 +4,8 @@ import { ABYSS_V5_URIS } from '../assets/abyssV5Assets';
 import { getHeroWeaponIconUri } from '../assets/artPass1Assets';
 import { getArtPass2ItemIconUri } from '../assets/artPass2Assets';
 import { getArtPass3ItemIconUri } from '../assets/artPass3Assets';
+import { getV15ItemIconUri } from '../assets/v15Assets';
+import { generateAndDownloadRunPoster, renderDamageBreakdownHtml } from './dpsPoster';
 import {
   ARCHETYPE_META,
   getHeroWeaponUpgradeCost,
@@ -220,6 +222,7 @@ export class UIManager {
           <button class="primary-btn lobby-cta-btn lobby-cta-resume" id="lobby-btn-resume" style="display:none;">${UI_SVG.resume}<span>继续上次冒险</span></button>
           <button class="primary-btn lobby-cta-btn lobby-cta-resume-daily" id="lobby-btn-resume-daily" style="display:none; background:linear-gradient(180deg, #b48cff 0%, #7b4ce2 100%);">${UI_SVG.resume}<span>继续每日挑战</span></button>
           <button class="primary-btn lobby-cta-btn" id="lobby-btn-enter">${UI_SVG.portal}<span>进入地牢（第1层）</span></button>
+          <button class="icon-btn" id="lobby-btn-bossrush" title="星烬死斗场（连战重塑 9 大 Boss，不覆盖主线存档）" style="padding:10px 14px; font-weight:800;">⚔ 星烬死斗</button>
           <button class="icon-btn" id="lobby-btn-daily" title="今日挑战（全球同日同种子地牢）" style="padding:10px 14px; font-weight:800;">✦ 今日种子</button>
         </div>
         <div class="lobby-hint">
@@ -432,6 +435,9 @@ export class UIManager {
     });
     this.lobbyHudContainer.querySelector('#lobby-btn-enter')!.addEventListener('click', () => {
       this.requestStartWithOverwriteCheck('normal');
+    });
+    this.lobbyHudContainer.querySelector('#lobby-btn-bossrush')!.addEventListener('click', () => {
+      this.openVowPickerModal({ bossRush: true });
     });
     this.lobbyHudContainer.querySelector('#lobby-btn-daily')!.addEventListener('click', () => {
       this.requestStartWithOverwriteCheck('daily');
@@ -682,8 +688,9 @@ export class UIManager {
       if (s.activeVow) {
         const ascTag = (s.ascensionLevel ?? 0) > 0 ? ` · 🌑${s.ascensionLevel}` : '';
         const tierR = s.activeVow.tier === 3 ? ' III' : s.activeVow.tier === 2 ? ' II' : '';
+        const brPrefix = s.isBossRush ? `⚔ 死斗 ${s.bossRushWave ?? 1}/${s.bossRushTotal ?? 9} · ` : '';
         this.vowBadgeEl.style.display = 'inline-flex';
-        this.vowBadgeEl.textContent = `${s.activeVow.name}${tierR}${ascTag}`;
+        this.vowBadgeEl.textContent = `${brPrefix}${s.activeVow.name}${tierR}${s.isBossRush ? '' : ascTag}`;
         this.vowBadgeEl.title = `${s.activeVow.name}${tierR}：${s.activeVow.shortDesc}${
           (s.ascensionLevel ?? 0) > 0 ? ` | 当前难度：${getAscensionConfig(s.ascensionLevel!).name}` : ''
         }`;
@@ -837,7 +844,10 @@ export class UIManager {
   /** 创建道具图标节点：优先使用 96×96 高清透明底 WebP（保留点阵 Canvas 兜底） */
   private createItemIconNode(itemId: string | undefined | null, fallbackSprite: SpriteId, scale: number): HTMLElement {
     const hdUri =
-      getTechItemIconUri(itemId) ?? getArtPass2ItemIconUri(itemId) ?? getArtPass3ItemIconUri(itemId);
+      getV15ItemIconUri(itemId) ??
+      getTechItemIconUri(itemId) ??
+      getArtPass2ItemIconUri(itemId) ??
+      getArtPass3ItemIconUri(itemId);
     if (hdUri) {
       const img = document.createElement('img');
       img.className = 'tech-hd-icon';
@@ -966,17 +976,19 @@ export class UIManager {
     customSeed?: string;
     startStage?: 1 | 4 | 7;
     observatorySpared?: boolean | null;
+    bossRush?: boolean;
   }): void {
+    const isBossRush = Boolean(options?.bossRush);
     const startStage = options?.startStage ?? 1;
-    const isRiftJump = startStage >= 4;
+    const isRiftJump = !isBossRush && startStage >= 4;
     const previewSeed = options?.customSeed || this.engine.generatePreviewSeed();
-    const bannedArch = this.engine.previewBannedArchetype(previewSeed);
+    const bannedArch = isBossRush ? null : this.engine.previewBannedArchetype(previewSeed);
     const banMeta = bannedArch ? ARCHETYPE_META[bannedArch] : null;
     const maxAsc = this.engine.getUnlockedMaxAscension();
     if (this.selectedAscensionLevel > maxAsc) {
       this.selectedAscensionLevel = maxAsc;
     }
-    let pickedAsc = isRiftJump ? 0 : this.selectedAscensionLevel;
+    let pickedAsc = isRiftJump || isBossRush ? 0 : this.selectedAscensionLevel;
 
     this.engine.setLobbyModalOpen(true);
     this.modalContainer.innerHTML = '';
@@ -984,16 +996,30 @@ export class UIManager {
 
     const panel = document.createElement('div');
     panel.className = 'pixel-panel vow-picker-panel';
-    const titleText =
-      startStage === 7
-        ? '⚙ 第 7 层裂隙跃迁 · 选择本局誓约'
-        : startStage === 4
-        ? '🌌 第 4 层裂隙跃迁 · 选择本局誓约'
-        : '📜 踏入地宫 · 选择本局誓约';
+    const metaForBr = this.engine.getMetaSave();
+    const brBestText =
+      (metaForBr.bestBossRushSec ?? 0) > 0
+        ? `（最快 ${this.formatTime(metaForBr.bestBossRushSec!)} · 通关 ${metaForBr.bossRushClears ?? 0} 次）`
+        : '';
+    const titleText = isBossRush
+      ? '⚔ 星烬死斗场 · 选择死斗誓约'
+      : startStage === 7
+      ? '⚙ 第 7 层裂隙跃迁 · 选择本局誓约'
+      : startStage === 4
+      ? '🌌 第 4 层裂隙跃迁 · 选择本局誓约'
+      : '📜 踏入地宫 · 选择本局誓约';
 
     const renderAscSelector = () => {
       const wrap = panel.querySelector<HTMLElement>('#asc-picker-wrap');
       if (!wrap) return;
+      if (isBossRush) {
+        wrap.innerHTML = `
+          <div class="asc-picker-desc" style="color:#ffd1dc;">
+            <b>连战重塑 S1～S9 九位首领</b>：誓约直达 <b>II 阶</b>（第 4 战晋升 <b>III 阶</b>），开局赠 2 次定向三选一与免费重随；每胜 1 战回 35% 血、+15 心智、<b>+10 魂晶</b>（全通再 +45），<b>不覆盖主线存档</b>${brBestText}。
+          </div>
+        `;
+        return;
+      }
       const curCfg = getAscensionConfig(pickedAsc);
       const btns = ASCENSION_CONFIGS.map((cfg) => {
         const locked = isRiftJump ? cfg.level > 0 : cfg.level > maxAsc;
@@ -1076,7 +1102,9 @@ export class UIManager {
       `;
       card.addEventListener('click', () => {
         close();
-        if (startStage === 4 || startStage === 7) {
+        if (isBossRush) {
+          this.engine.startBossRush(undefined, undefined, vowId as VowId);
+        } else if (startStage === 4 || startStage === 7) {
           this.engine.startRiftRun(
             undefined,
             undefined,
@@ -2904,7 +2932,7 @@ export class UIManager {
         ${tabBtn('audio', '🔊 音频与存档')}
       </div>
       <div class="settings-body">${bodyHtml}</div>
-      <div style="text-align:center; font-size:10px; color:#7c8799; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v1.4 (20261228)</div>
+      <div style="text-align:center; font-size:10px; color:#7c8799; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v1.5 (20261229)</div>
     `;
 
     panel.querySelector('#btn-settings-close')!.addEventListener('click', () => this.closeSettingsModal());
@@ -3187,15 +3215,20 @@ export class UIManager {
     panel.style.maxWidth = '560px';
 
     const activeHud = hud ?? this.latestHudSnapshot;
+    const isBossRush = Boolean(activeHud?.isBossRush ?? this.engine.getIsBossRush());
+    const brWave = activeHud?.bossRushWave ?? 1;
+    const brTotal = activeHud?.bossRushTotal ?? 9;
+    const brBest = activeHud?.bossRushBestSec ?? this.engine.getMetaSave().bestBossRushSec ?? 0;
     const meta = this.engine.getMetaSave();
-    const ending = isVictory ? getEndingEpitaph(activeHud) : null;
+    const ending = isVictory && !isBossRush ? getEndingEpitaph(activeHud) : null;
     const unlockedSet = new Set(meta.endingsUnlocked ?? activeHud?.endingsUnlocked ?? []);
     const runSeed = activeHud?.runSeed || this.engine.getRunSeed();
     const dailyTag = (activeHud?.isDailyRun ?? this.engine.getIsDailyRun()) ? ' · 今日挑战' : '';
     const nextEndlessStage = (activeHud?.stageNumber ?? 9) + 1;
 
-    const endingsLedgerHtml = isVictory
-      ? `<div style="background:#11161d; border:1px solid #3c4654; padding:8px 10px; display:flex; flex-direction:column; gap:4px; font-size:11px;">
+    const endingsLedgerHtml =
+      isVictory && !isBossRush
+        ? `<div style="background:#11161d; border:1px solid #3c4654; padding:8px 10px; display:flex; flex-direction:column; gap:4px; font-size:11px;">
            <div style="font-weight:800; color:#e6c67c;">🌟 终幕结局收集进度 (${unlockedSet.size}/${ENDING_LEDGER.length})</div>
            ${ENDING_LEDGER.map((ed) => {
              const got = unlockedSet.has(ed.id);
@@ -3206,14 +3239,26 @@ export class UIManager {
              </div>`;
            }).join('')}
          </div>`
-      : '';
+        : '';
+
+    const endTitle = isBossRush
+      ? isVictory
+        ? `⚔ 星烬死斗场 · ${brTotal} 连斩全通`
+        : `💀 星烬死斗场 · 止步第 ${brWave}/${brTotal} 战`
+      : isVictory
+      ? '🌟 母神梦核 · 终幕通关'
+      : '💀 力竭倒下 · 探索结束';
 
     panel.innerHTML = `
       <div class="panel-title" style="color:${isVictory ? '#ffd166' : '#ef476f'}">
-        ${isVictory ? '🌟 母神梦核 · 终幕通关' : '💀 力竭倒下 · 探索结束'}
+        ${endTitle}
       </div>
       ${
-        ending
+        isBossRush
+          ? `<div class="panel-subtitle" style="color:#ffd1dc;">用时 <b>${this.formatTime(activeHud?.elapsedSeconds ?? 0)}</b>${
+              brBest > 0 ? ` · 历史最快 <b>${this.formatTime(brBest)}</b>` : ''
+            } · 已发放魂晶（不污染主线进度）</div>`
+          : ending
           ? `<div style="background:#141a21; border:2px solid ${ending.color}; padding:10px 14px; display:flex; flex-direction:column; gap:4px;">
                <div style="font-size:14px; font-weight:900; color:${ending.color}; text-align:center;">${ending.title}</div>
                <div class="lore-quote" style="text-align:center; font-size:12px;">${ending.quote}</div>
@@ -3221,33 +3266,40 @@ export class UIManager {
           : `<div class="panel-subtitle">战绩已写入永久档案，可返回营地的【星烬祭坛】强化基础属性！</div>`
       }
       ${this.renderBuildTagsHtml(activeHud)}
+      ${renderDamageBreakdownHtml(activeHud)}
       ${endingsLedgerHtml}
       <div class="summary-grid">
-        <div class="summary-item"><span>到达层数</span><span class="summary-value">第 ${activeHud?.stageNumber ?? 1} 层</span></div>
+        <div class="summary-item"><span>${isBossRush ? '死斗进度' : '到达层数'}</span><span class="summary-value">${isBossRush ? `第 ${brWave}/${brTotal} 战` : `第 ${activeHud?.stageNumber ?? 1} 层`}</span></div>
         <div class="summary-item"><span>最终等级</span><span class="summary-value">LV.${activeHud?.level ?? 1}</span></div>
         <div class="summary-item"><span>击杀魔物</span><span class="summary-value">${activeHud?.kills ?? 0}</span></div>
         <div class="summary-item"><span>当前魂晶</span><span class="summary-value">💎 ${meta.shards}</span></div>
       </div>
-      <div style="display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; background:#141a21; border:1px solid #4a535e; padding:7px 12px; font-size:12px; color:#b8c0cc;">
-        <span>本局种子${dailyTag}：<strong style="color:#e6c67c; letter-spacing:1px;">${runSeed}</strong></span>
-        <button class="icon-btn" id="btn-copy-seed" style="padding:3px 9px; font-size:11px;">复制</button>
-        <button class="icon-btn" id="btn-replay-seed" style="padding:3px 9px; font-size:11px;">同种子重开</button>
-      </div>
+      ${
+        isBossRush
+          ? ''
+          : `<div style="display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; background:#141a21; border:1px solid #4a535e; padding:7px 12px; font-size:12px; color:#b8c0cc;">
+               <span>本局种子${dailyTag}：<strong style="color:#e6c67c; letter-spacing:1px;">${runSeed}</strong></span>
+               <button class="icon-btn" id="btn-copy-seed" style="padding:3px 9px; font-size:11px;">复制</button>
+               <button class="icon-btn" id="btn-replay-seed" style="padding:3px 9px; font-size:11px;">同种子重开</button>
+             </div>`
+      }
       <div style="display:flex; gap:14px; justify-content:center; flex-wrap:wrap;">
-        ${isVictory ? `<button class="primary-btn" id="btn-endless" style="background:linear-gradient(180deg, #06d6a0 0%, #059669 100%);">🔥 开启无尽模式（前往第 ${nextEndlessStage} 层+）</button>` : ''}
-        <button class="primary-btn" id="btn-retry">↻ 再来一局</button>
+        ${isVictory && !isBossRush ? `<button class="primary-btn" id="btn-endless" style="background:linear-gradient(180deg, #06d6a0 0%, #059669 100%);">🔥 开启无尽模式（前往第 ${nextEndlessStage} 层+）</button>` : ''}
+        <button class="icon-btn" id="btn-save-poster" style="padding:12px 16px; font-size:14px; border-color:#7bf5ff; color:#c8f8ff; font-weight:800;">📸 保存战绩海报</button>
+        <button class="primary-btn" id="btn-retry">${isBossRush ? '⚔ 再战死斗场' : '↻ 再来一局'}</button>
         <button class="icon-btn" id="btn-menu" style="padding:12px 20px; font-size:15px;">🏕 返回星烬营地</button>
       </div>
     `;
 
     panel.querySelector('#btn-retry')!.addEventListener('click', () => {
-      if (activeHud?.isDailyRun) this.engine.startDailyChallenge();
+      if (isBossRush) this.openVowPickerModal({ bossRush: true });
+      else if (activeHud?.isDailyRun) this.engine.startDailyChallenge();
       else this.openVowPickerModal();
     });
-    panel.querySelector('#btn-replay-seed')!.addEventListener('click', () => {
+    panel.querySelector('#btn-replay-seed')?.addEventListener('click', () => {
       this.engine.startNewGame(undefined, undefined, runSeed, Boolean(activeHud?.isDailyRun));
     });
-    panel.querySelector('#btn-copy-seed')!.addEventListener('click', () => {
+    panel.querySelector('#btn-copy-seed')?.addEventListener('click', () => {
       try {
         void navigator.clipboard?.writeText(runSeed);
         this.showToast(`已复制种子码：${runSeed}`);
@@ -3258,6 +3310,31 @@ export class UIManager {
     panel.querySelector('#btn-menu')!.addEventListener('click', () => {
       this.engine.returnToMenu();
     });
+    const posterBtn = panel.querySelector<HTMLButtonElement>('#btn-save-poster');
+    if (posterBtn) {
+      posterBtn.addEventListener('click', () => {
+        const heroId = this.engine.getSelectedHeroId();
+        const heroCfg = HERO_CONFIGS.find((h) => h.id === heroId) ?? HERO_CONFIGS[0];
+        void generateAndDownloadRunPoster({
+          isVictory,
+          endingTitle: isBossRush
+            ? isVictory
+              ? `星烬死斗场 · ${brTotal} 连斩全通`
+              : `星烬死斗场 · 止步第 ${brWave}/${brTotal} 战`
+            : ending
+            ? ending.title
+            : isVictory
+            ? '终幕通关'
+            : '力竭倒下 · 探索结束',
+          endingColor: isBossRush ? (isVictory ? '#ffd166' : '#ff8e9e') : ending ? ending.color : isVictory ? '#ffd166' : '#ef476f',
+          heroName: heroCfg?.name ?? '守夜人',
+          timeText: this.formatTime(activeHud?.elapsedSeconds ?? 0),
+          hud: activeHud
+        }).then(() => {
+          this.showToast('📸 已生成并导出 720×960 高清战绩海报！');
+        });
+      });
+    }
     const endlessBtn = panel.querySelector('#btn-endless');
     if (endlessBtn) {
       endlessBtn.addEventListener('click', () => this.engine.continueEndless());

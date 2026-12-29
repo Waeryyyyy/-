@@ -835,6 +835,24 @@ export interface HudSnapshot {
   calmActive?: boolean;
   /** V1.4 第 5 隐藏结局判定：是否触发瓦尔戈斯天雷劈破母神护膜 */
   valgothStrikeCount?: number;
+  /** V1.5 P1-2 本局伤害来源构成拆解 */
+  damageBreakdown?: DamageBreakdown;
+  /** V1.5 Round3 Boss Rush「星烬死斗场」状态 */
+  isBossRush?: boolean;
+  bossRushWave?: number;
+  bossRushTotal?: number;
+  bossRushBestSec?: number;
+}
+
+export type DamageSourceKey = 'weapon' | 'storm' | 'fire' | 'tech' | 'cat' | 'other';
+
+export interface DamageBreakdown {
+  weapon: number;
+  storm: number;
+  fire: number;
+  tech: number;
+  cat: number;
+  other: number;
 }
 
 export type MetaTalentId = 'meta_hp' | 'meta_might' | 'meta_speed' | 'meta_xp' | 'meta_cat';
@@ -882,6 +900,9 @@ export interface MetaSaveData {
   heroBestAct?: Partial<Record<'knight' | 'ranger' | 'mage', number>>;
   heroVictories?: Partial<Record<'knight' | 'ranger' | 'mage', number>>;
   heroMaxAscension?: Partial<Record<'knight' | 'ranger' | 'mage', number>>;
+  /** V1.5 Round3 Boss Rush「星烬死斗场」累计全通次数与最佳通关用时（秒） */
+  bossRushClears?: number;
+  bestBossRushSec?: number;
 }
 
 export interface RunSaveData {
@@ -924,6 +945,8 @@ export interface RunSaveData {
   phaseBeforeSave?: GamePhase;
   pendingChoices?: UpgradeOption[];
   runFlags?: Record<string, boolean | number | string>;
+  /** V1.5 P1-2 伤害来源构成持久化 */
+  damageBreakdown?: DamageBreakdown;
   enemies: Array<{
     configId: EnemyId;
     x: number;

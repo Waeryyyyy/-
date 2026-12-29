@@ -53,7 +53,7 @@ export const VOW_CONFIGS: Record<VowId, VowConfig> = {
     tier1Desc: '释放主动技后 2.5s 进入「雷跃」：移速 +20%，主武器化作超载雷矢（必触发 1 次链雷并叠 1 层感电）',
     vowRuleDesc: '战斗中站立不动超过 1.2 秒触发「雷噬」：承伤 +15% 且每秒额外 -1 心智',
     tier2Desc: '雷跃期间命中/闪避返还 35% 技能冷却；触发雷跃获 1.2s「避雷护膜」（抵消 1 次 ≤18 擦伤，6s CD）',
-    tier3Desc: '放技能在路径留下 3 秒苍白高压电迹（叠感电），可引爆反噬副雷转为 3s +15% 增伤',
+    tier3Desc: '放技能在路径留下 3 秒苍白高压电迹（叠感电），可引爆反噬副雷转为 4s +15% 增伤',
     color: '#63d2ff',
     icon: '⚡',
     boostedArchetypes: ['storm']
@@ -309,7 +309,7 @@ export const SYNERGY_CONFIGS: SynergyConfig[] = [
       { id: 'bipolar_arc', level: 1 },
       { id: 'tesla_pylon', level: 1 }
     ],
-    desc: '禁械电塔作为双极雷核免费锚点，自动与 260px 内敌怪拉出持续高压电弧。'
+    desc: '禁械电塔作为双极雷核免费锚点，自动与 260px 内敌怪拉出持续高压电弧（无视正面盾与吞弹，命中非首领附带 0.6s 麻痹）。'
   },
   {
     id: 'cinder_thunder',
@@ -328,6 +328,15 @@ export const SYNERGY_CONFIGS: SynergyConfig[] = [
       { id: 'cat_bond', level: 1 }
     ],
     desc: '第九目黑猫顺着裂穹雷影电弧扑咬路径末端高血量目标，造成 90% 雷伤并叠 2 层感电。'
+  },
+  {
+    id: 'eclipse_thunder',
+    name: '月蚀雷罚',
+    requires: [
+      { id: 'valgoth_brand', level: 1 },
+      { id: 'moon_seal', level: 1 }
+    ],
+    desc: '圣月庇护反噬雷：盲主反噬副雷不再扣除心智，且触发盲主天罚雷柱时回复 4% 最大生命并额外附加 1 层感电。'
   }
 ];
 
