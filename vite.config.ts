@@ -16,6 +16,14 @@ export default defineConfig({
           if (normalized.includes('/node_modules/pixi.js/') || normalized.includes('/node_modules/@pixi/')) {
             return 'vendor-pixi';
           }
+          // 第 2~9 层动态分块交由 Rollup 自动拆出为异步 chunk，不揉回首屏 game-assets
+          if (
+            normalized.includes('/src/game/assets/themeV4Data') ||
+            normalized.includes('/src/game/assets/themeWallsV4Data') ||
+            normalized.includes('/src/game/assets/entityAtlasesLateData')
+          ) {
+            return undefined;
+          }
           if (normalized.includes('/src/game/assets/')) {
             return 'game-assets';
           }

@@ -95,7 +95,7 @@ export const CAMP_DUMMY_DEFS: CampDummyDef[] = [
 
 /** 营地全部实体碰撞盒（篝火台 / 圣卷桌 / 星烬祭坛 / 死斗碑 / 3 木桩 / 待重建底座） */
 export const CAMP_OBSTACLES: ObstacleBox[] = [
-  { x: CAMP_CAMPFIRE.x, y: CAMP_CAMPFIRE.y, w: 48, h: 44, kind: 'brazier' },
+  { x: CAMP_CAMPFIRE.x, y: CAMP_CAMPFIRE.y, w: 84, h: 52, kind: 'brazier' },
   { x: -575, y: -110, w: 54, h: 36, kind: 'crate' },
   { x: 565, y: -10, w: 58, h: 48, kind: 'pillar' },
   { x: -205, y: 375, w: 36, h: 32, kind: 'pillar' },

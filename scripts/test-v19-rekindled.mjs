@@ -61,7 +61,7 @@ check('GameEngine.ts 暴露铁匠铺/猫神龛方法与弹窗接线', () => {
 check('UIManager.ts 实现淬烬铁匠铺与猫神祈愿龛弹窗并升版 v1.9', () => {
   const ui = read('src/game/ui/UIManager.ts');
   assert.ok(ui.includes('renderForgeModal') && ui.includes('renderCatShrineModal'), 'UIManager.ts 缺少 V1.9 弹窗');
-  assert.ok(ui.includes('v1.9 (20261229)'), 'UIManager.ts 版本号未升至 v1.9 (20261229)');
+  assert.ok(/v1\.9(\.\d+)? \(20261229\)/.test(ui), 'UIManager.ts 版本号未升至 v1.9+ (20261229)');
 });
 
 check('campRenderer.ts 复燃视觉与安全红线', () => {

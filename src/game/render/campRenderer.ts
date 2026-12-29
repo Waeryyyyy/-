@@ -3,10 +3,12 @@ import { drawPixelSprite } from '../assets/pixelSprites';
 import {
   CAMP_CAMPFIRE,
   CAMP_HERO_SEATS,
+  CAMP_SPAWN,
   CAMP_SPOTS,
   CAMP_WALKABLE_RECTS,
   CAMP_WORLD_BOUNDS
 } from '../config/campLayout';
+import { renderCampFirstRunPath } from './ftueOverlay';
 import { HERO_CONFIGS } from '../config/weapons';
 import type {
   CatCompanionState,
@@ -1286,6 +1288,20 @@ export function renderCampLobby(camp: CampRenderState): void {
     else if (d.tag === 'aoe') drawWorldLabel(ctx, '群伤', d.x, d.y - 38, '#9ac5cc', 9, true);
   }
   drawWorldLabel(ctx, '演武场 · 自由试招', 186, 266, '#e8dac0', 10.5);
+
+  // L4.5: 首次入庭无字脚印引导（仅 runsPlayed === 0 时右侧轻弧绕过八角大营火指向北翼主门，出征一次永久消失）
+  if ((camp.metaSave.runsPlayed ?? 0) === 0 && !camp.lobbyModalOpen) {
+    renderCampFirstRunPath(
+      ctx,
+      CAMP_SPAWN.x + 10,
+      CAMP_SPAWN.y - 26,
+      CAMP_SPOTS.portal_new.x,
+      CAMP_SPOTS.portal_new.y + 76,
+      nowSec,
+      false,
+      148
+    );
+  }
 
   // L5: 贴地交互微光石印（自动读取单一事实源 CAMP_SPOTS）
   if (camp.currentLobbyPrompt) {
