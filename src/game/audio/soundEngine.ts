@@ -60,6 +60,18 @@ const EXTERNAL_BGM_CANDIDATES: Record<ExternalBgmKey, string[]> = {
 };
 
 const EXTERNAL_CROSSFADE_SEC = 0.8;
+const EXTERNAL_PRELOAD_DELAY_MS = 1200;
+const EXTERNAL_BOSS_BOOST_GAIN = 1.14;
+const EXTERNAL_BOSS_SHELF_DB = 3.5;
+const EXTERNAL_PAUSED_CUTOFF_HZ = 1100;
+
+const NEXT_EXTERNAL_BGM_KEY: Partial<Record<ExternalBgmKey, ExternalBgmKey>> = {
+  lobby: 'dungeon_1',
+  dungeon_1: 'dungeon_2',
+  dungeon_2: 'dungeon_3',
+  dungeon_3: 'boss_s9',
+  boss_s9: 'boss_s10'
+};
 
 interface SeqPattern {
   bpm: number;
@@ -188,6 +200,9 @@ export class SoundEngine {
   private uiGain: GainNode | null = null;
   private bgmGain: GainNode | null = null;
   private bgmFilter: BiquadFilterNode | null = null;
+  private externalBgmShelf: BiquadFilterNode | null = null;
+  private externalBgmFilter: BiquadFilterNode | null = null;
+  private externalBgmGain: GainNode | null = null;
   private ambGain: GainNode | null = null;
   private reverbInput: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
@@ -219,10 +234,12 @@ export class SoundEngine {
   private externalManifestLoaded = false;
   private externalManifestPromise: Promise<ExternalBgmManifest | null> | null = null;
   private externalBufferCache = new Map<ExternalBgmKey, AudioBuffer | null>();
-  private externalLoadingKeys = new Set<ExternalBgmKey>();
+  private externalLoadingPromises = new Map<ExternalBgmKey, Promise<AudioBuffer | null>>();
   private activeExternalKey: ExternalBgmKey | null = null;
   private activeExternalSource: AudioBufferSourceNode | null = null;
   private activeExternalGain: GainNode | null = null;
+  private preloadTimer: number | null = null;
+  private lastScheduledPreloadKey: ExternalBgmKey | null = null;
 
   private computeMasterGainValue(): number {
     if (this.muted) return 0;
@@ -355,6 +372,21 @@ export class SoundEngine {
     bgm.connect(lowShelf);
     bgm.connect(bgmSend).connect(reverbInput);
 
+    // 外置成品 BGM 独立直通总线：旁路合成器专用的 3.6kHz 低通、3.1kHz 削峰与额外石窟混响，保留完整管弦空气感
+    const externalBgmShelf = ctx.createBiquadFilter();
+    externalBgmShelf.type = 'lowshelf';
+    externalBgmShelf.frequency.setValueAtTime(150, ctx.currentTime);
+    externalBgmShelf.gain.setValueAtTime(0, ctx.currentTime);
+
+    const externalBgmFilter = ctx.createBiquadFilter();
+    externalBgmFilter.type = 'lowpass';
+    externalBgmFilter.frequency.setValueAtTime(20000, ctx.currentTime);
+    externalBgmFilter.Q.setValueAtTime(0.7, ctx.currentTime);
+
+    const externalBgmGain = ctx.createGain();
+    externalBgmGain.gain.setValueAtTime(this.computeBgmGainValue(), ctx.currentTime);
+    externalBgmShelf.connect(externalBgmFilter).connect(externalBgmGain).connect(master);
+
     const amb = ctx.createGain();
     amb.gain.setValueAtTime(this.computeAmbGainValue(), ctx.currentTime);
     amb.connect(lowShelf);
@@ -367,6 +399,9 @@ export class SoundEngine {
     this.uiGain = ui;
     this.bgmGain = bgm;
     this.bgmFilter = bgmFilter;
+    this.externalBgmShelf = externalBgmShelf;
+    this.externalBgmFilter = externalBgmFilter;
+    this.externalBgmGain = externalBgmGain;
     this.ambGain = amb;
     this.reverbInput = reverbInput;
 
@@ -504,8 +539,41 @@ export class SoundEngine {
     if (this.activeMusicScene === 'boss') {
       if (this.currentStageNumber >= 10) return 'boss_s10';
       if (this.currentStageNumber >= 9) return 'boss_s9';
+      // S1~S8 Boss 战无缝沿用当前幕成品音轨，配合 Boss 增压层避免退回合成器的质感落差
+      return this.currentAct === 3 ? 'dungeon_3' : this.currentAct === 2 ? 'dungeon_2' : 'dungeon_1';
     }
     return null;
+  }
+
+  private isMidBossBoostActive(): boolean {
+    return this.activeMusicScene === 'boss' && this.currentStageNumber < 9;
+  }
+
+  private computeExternalTrackTargetLevel(): number {
+    if (this.currentScene === 'paused') return 0.32;
+    return this.isMidBossBoostActive() ? EXTERNAL_BOSS_BOOST_GAIN : 1;
+  }
+
+  private syncExternalBgmTone(immediate = false): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const isPaused = this.currentScene === 'paused';
+    const targetShelfDb = !isPaused && this.isMidBossBoostActive() ? EXTERNAL_BOSS_SHELF_DB : 0;
+    const targetCutoff = isPaused ? EXTERNAL_PAUSED_CUTOFF_HZ : 20000;
+    const targetLevel = this.computeExternalTrackTargetLevel();
+
+    if (this.externalBgmShelf) {
+      if (immediate) this.externalBgmShelf.gain.setValueAtTime(targetShelfDb, now);
+      else this.externalBgmShelf.gain.setTargetAtTime(targetShelfDb, now, 0.2);
+    }
+    if (this.externalBgmFilter) {
+      if (immediate) this.externalBgmFilter.frequency.setValueAtTime(targetCutoff, now);
+      else this.externalBgmFilter.frequency.setTargetAtTime(targetCutoff, now, 0.22);
+    }
+    if (this.activeExternalGain) {
+      if (immediate) this.activeExternalGain.gain.setValueAtTime(targetLevel, now);
+      else this.activeExternalGain.gain.setTargetAtTime(targetLevel, now, 0.16);
+    }
   }
 
   private getInlineExternalManifest(): ExternalBgmManifest | null {
@@ -578,9 +646,12 @@ export class SoundEngine {
   }
 
   private playExternalBuffer(key: ExternalBgmKey, buffer: AudioBuffer): void {
-    if (!this.ctx || !this.bgmGain) return;
+    if (!this.ctx || !this.externalBgmShelf) return;
     if (this.resolveExternalBgmKey() !== key) return;
-    if (this.activeExternalKey === key && this.activeExternalSource) return;
+    if (this.activeExternalKey === key && this.activeExternalSource) {
+      this.syncExternalBgmTone();
+      return;
+    }
 
     this.fadeOutActiveExternalTrack();
     try {
@@ -589,14 +660,15 @@ export class SoundEngine {
       src.buffer = buffer;
       src.loop = true;
       const trackGain = this.ctx.createGain();
-      const targetLevel = this.currentScene === 'paused' ? 0.32 : 1;
+      const targetLevel = this.computeExternalTrackTargetLevel();
       trackGain.gain.setValueAtTime(0.0001, now);
       trackGain.gain.linearRampToValueAtTime(targetLevel, now + EXTERNAL_CROSSFADE_SEC);
-      src.connect(trackGain).connect(this.bgmGain);
+      src.connect(trackGain).connect(this.externalBgmShelf);
       src.start(now);
       this.activeExternalSource = src;
       this.activeExternalGain = trackGain;
       this.activeExternalKey = key;
+      this.syncExternalBgmTone();
     } catch {
       // 回退合成音序器
     }
@@ -606,7 +678,11 @@ export class SoundEngine {
     if (this.externalBufferCache.has(key)) {
       return this.externalBufferCache.get(key) ?? null;
     }
-    if (this.externalLoadingKeys.has(key) || !this.ctx) return null;
+    const inflight = this.externalLoadingPromises.get(key);
+    if (inflight) {
+      return inflight;
+    }
+    if (!this.ctx) return null;
     const entry = manifest[key];
     if (!entry) {
       this.externalBufferCache.set(key, null);
@@ -624,53 +700,94 @@ export class SoundEngine {
       this.externalBufferCache.set(key, null);
       return null;
     }
-    this.externalLoadingKeys.add(key);
-    try {
-      for (const url of candidates) {
-        try {
-          const head = await fetch(url, { method: 'HEAD' });
-          const ct = head.headers.get('content-type') ?? '';
-          if (!head.ok || !ct.toLowerCase().includes('audio')) continue;
-          const res = await fetch(url);
-          if (!res.ok) continue;
-          const arr = await res.arrayBuffer();
-          if (!this.ctx) return null;
-          const decoded = await this.ctx.decodeAudioData(arr);
-          this.externalBufferCache.set(key, decoded);
-          return decoded;
-        } catch {
-          // 尝试下一个候选格式
+    const task = (async (): Promise<AudioBuffer | null> => {
+      let sawNetworkError = false;
+      const probeWithHead = candidates.length > 1;
+      try {
+        for (const url of candidates) {
+          try {
+            if (probeWithHead) {
+              const head = await fetch(url, { method: 'HEAD' });
+              const headCt = (head.headers.get('content-type') ?? '').toLowerCase();
+              if (!head.ok || (headCt && !headCt.includes('audio') && !headCt.includes('octet-stream'))) continue;
+            }
+            const res = await fetch(url);
+            const ct = (res.headers.get('content-type') ?? '').toLowerCase();
+            if (!res.ok || (ct && !ct.includes('audio') && !ct.includes('octet-stream'))) continue;
+            const arr = await res.arrayBuffer();
+            if (!this.ctx) return null;
+            const decoded = await this.ctx.decodeAudioData(arr);
+            this.externalBufferCache.set(key, decoded);
+            return decoded;
+          } catch {
+            sawNetworkError = true;
+            // 尝试下一个候选格式
+          }
         }
+        if (!sawNetworkError && this.ctx) {
+          this.externalBufferCache.set(key, null);
+        }
+        return null;
+      } finally {
+        this.externalLoadingPromises.delete(key);
       }
-      this.externalBufferCache.set(key, null);
-      return null;
-    } finally {
-      this.externalLoadingKeys.delete(key);
+    })();
+    this.externalLoadingPromises.set(key, task);
+    return task;
+  }
+
+  /** 公开预加载接口：在营地/跨幕空闲时提前下载并解码下一首成品 BGM（离线单文件无 manifest 时零请求早退） */
+  public async preload(key: ExternalBgmKey): Promise<void> {
+    if (!this.ctx) return;
+    const hasInline = Boolean(this.getInlineExternalManifest());
+    if (!hasInline && !this.externalBgmEnabled) return;
+    if (this.externalBufferCache.has(key)) return;
+    const manifest = await this.ensureExternalManifest();
+    if (!manifest) return;
+    await this.loadExternalBuffer(key, manifest);
+  }
+
+  private scheduleNextBgmPreload(currentKey: ExternalBgmKey): void {
+    const nextKey = NEXT_EXTERNAL_BGM_KEY[currentKey];
+    if (!nextKey || this.externalBufferCache.has(nextKey) || this.externalLoadingPromises.has(nextKey)) return;
+    if (this.lastScheduledPreloadKey === nextKey && this.preloadTimer !== null) return;
+    if (this.preloadTimer !== null) {
+      window.clearTimeout(this.preloadTimer);
+      this.preloadTimer = null;
     }
+    this.lastScheduledPreloadKey = nextKey;
+    this.preloadTimer = window.setTimeout(() => {
+      this.preloadTimer = null;
+      if (this.resolveExternalBgmKey() !== currentKey) return;
+      void this.preload(nextKey);
+    }, EXTERNAL_PRELOAD_DELAY_MS);
   }
 
   private syncExternalBgm(): void {
-    if (!this.ctx || !this.bgmGain) return;
+    if (!this.ctx || !this.externalBgmShelf) return;
     const key = this.resolveExternalBgmKey();
     if (!key) {
       this.fadeOutActiveExternalTrack();
       return;
     }
     if (this.activeExternalKey === key && this.activeExternalGain) {
-      const targetLevel = this.currentScene === 'paused' ? 0.32 : 1;
-      this.activeExternalGain.gain.setTargetAtTime(targetLevel, this.ctx.currentTime, 0.16);
+      this.syncExternalBgmTone();
+      this.scheduleNextBgmPreload(key);
       return;
     }
     const hasInline = Boolean(this.getInlineExternalManifest());
     if (!hasInline && !this.externalBgmEnabled) return;
     void this.ensureExternalManifest().then(async (manifest) => {
+      if (this.resolveExternalBgmKey() !== key) return;
       if (!manifest) {
         this.fadeOutActiveExternalTrack();
         return;
       }
       const buf = await this.loadExternalBuffer(key, manifest);
+      if (this.resolveExternalBgmKey() !== key) return;
       if (buf) {
         this.playExternalBuffer(key, buf);
+        this.scheduleNextBgmPreload(key);
       } else if (this.activeExternalKey !== key) {
         this.fadeOutActiveExternalTrack();
       }
@@ -811,6 +928,9 @@ export class SoundEngine {
     if (this.ctx && this.bgmGain) {
       this.bgmGain.gain.setTargetAtTime(this.computeBgmGainValue(), this.ctx.currentTime, 0.06);
     }
+    if (this.ctx && this.externalBgmGain) {
+      this.externalBgmGain.gain.setTargetAtTime(this.computeBgmGainValue(), this.ctx.currentTime, 0.06);
+    }
     if (this.ctx && this.ambGain) {
       this.ambGain.gain.setTargetAtTime(this.computeAmbGainValue(), this.ctx.currentTime, 0.08);
     }
@@ -835,6 +955,9 @@ export class SoundEngine {
     this.bgmVolume = Math.max(0, Math.min(1, Number.isFinite(vol) ? vol : 0.78));
     if (this.ctx && this.bgmGain) {
       this.bgmGain.gain.setTargetAtTime(this.computeBgmGainValue(), this.ctx.currentTime, 0.04);
+    }
+    if (this.ctx && this.externalBgmGain) {
+      this.externalBgmGain.gain.setTargetAtTime(this.computeBgmGainValue(), this.ctx.currentTime, 0.04);
     }
     if (this.ctx && this.ambGain) {
       this.ambGain.gain.setTargetAtTime(this.computeAmbGainValue(), this.ctx.currentTime, 0.06);
@@ -867,6 +990,12 @@ export class SoundEngine {
     this.bgmGain.gain.setValueAtTime(this.bgmGain.gain.value, now);
     this.bgmGain.gain.linearRampToValueAtTime(targetBgm * 0.33, now + 0.03);
     this.bgmGain.gain.linearRampToValueAtTime(targetBgm, now + durationSec);
+    if (this.externalBgmGain) {
+      this.externalBgmGain.gain.cancelScheduledValues(now);
+      this.externalBgmGain.gain.setValueAtTime(this.externalBgmGain.gain.value, now);
+      this.externalBgmGain.gain.linearRampToValueAtTime(targetBgm * 0.33, now + 0.03);
+      this.externalBgmGain.gain.linearRampToValueAtTime(targetBgm, now + durationSec);
+    }
   }
 
   private canPlay(keyName: string, minIntervalMs: number): boolean {
