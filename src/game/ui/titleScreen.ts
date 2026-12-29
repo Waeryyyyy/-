@@ -64,7 +64,7 @@ export function mountTitleScreen(options: TitleScreenOptions): () => void {
         ${resumeHtml}
         <button type="button" class="primary-btn title-btn title-btn-secondary" id="title-btn-bossrush">⚔ 星烬死斗</button>
       </div>
-      <div class="title-meta-hint">点击任意铭牌以唤醒声景 · 按 Enter 快速启程</div>
+      <div class="title-meta-hint">${typeof window !== 'undefined' && 'ontouchstart' in window ? '轻触任意铭牌以唤醒声景' : '点击任意铭牌以唤醒声景 · 按 Enter 快速启程'}</div>
     </div>
     <div class="title-corner-ver">${versionText}</div>
     <div class="title-corner-credit">暗黑哥特像素肉鸽</div>

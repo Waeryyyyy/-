@@ -236,31 +236,29 @@ export const CAMP_SPOTS: Record<LobbySpotId, CampSpotDef> = {
     spotId: 'reserved_cat_shrine',
     x: -712,
     y: 108,
-    radius: 56,
+    radius: 62,
     ringX: -712,
     ringY: 128,
-    ringRx: 34,
-    ringRy: 13,
-    reserved: true,
-    label: '覆苔小龛（待重建 · 猫神祈愿龛）',
-    actionText: '查看规划',
-    accentColor: '#c48f96',
-    toastText: '🐾 猫神祈愿龛静待香火重燃，未来可祈愿/换装'
+    ringRx: 38,
+    ringRy: 14,
+    reserved: false,
+    label: '猫神祈愿龛（每日免费赐福）',
+    actionText: '祈愿三/四选一猫神赐福',
+    accentColor: '#f2a4ae'
   },
   reserved_forge: {
     spotId: 'reserved_forge',
     x: 705,
     y: -112,
-    radius: 56,
+    radius: 66,
     ringX: 705,
-    ringY: -90,
-    ringRx: 36,
-    ringRy: 14,
-    reserved: true,
-    label: '熄灭锻炉（待重建 · 淬烬铁匠铺）',
-    actionText: '查看规划',
-    accentColor: '#c88c4a',
-    toastText: '⚒ 炉灰尚冷，淬烬铁匠铺将在后续版本重新点火'
+    ringY: -88,
+    ringRx: 42,
+    ringRy: 15,
+    reserved: false,
+    label: '淬烬铁匠铺（武器淬炼与铭刻）',
+    actionText: '打开锻炉淬炼铭刻',
+    accentColor: '#f09446'
   },
   reserved_blueprint: {
     spotId: 'reserved_blueprint',
@@ -299,7 +297,11 @@ export const CAMP_LIGHTS: CampLightDef[] = [
   { x: -340, y: -120, radius: 145, r: 1.0, g: 0.64, b: 0.26, intensity: 0.82, squashY: 0.88, seed: 8.4 },
   { x: 340, y: -120, radius: 145, r: 1.0, g: 0.64, b: 0.26, intensity: 0.82, squashY: 0.88, seed: 9.2 },
   // 演武场标靶角暖灯
-  { x: 205, y: 300, radius: 160, r: 1.0, g: 0.66, b: 0.30, intensity: 0.80, squashY: 0.88, seed: 9.8 }
+  { x: 205, y: 300, radius: 160, r: 1.0, g: 0.66, b: 0.30, intensity: 0.80, squashY: 0.88, seed: 9.8 },
+  // V1.9 点亮：东翼淬烬铁匠铺暖红锻炉光
+  { x: 705, y: -112, radius: 225, r: 1.0, g: 0.48, b: 0.16, intensity: 1.24, squashY: 0.84, emitterColor: 0xff7b28, emitterRadius: 88, emitterIntensity: 0.92, seed: 10.6 },
+  // V1.9 点亮：西翼猫神祈愿龛暖桃烛光
+  { x: -712, y: 108, radius: 175, r: 1.0, g: 0.72, b: 0.64, intensity: 0.96, squashY: 0.88, emitterColor: 0xffc0b4, emitterRadius: 62, emitterIntensity: 0.68, seed: 11.4 }
 ];
 
 /** 判断一点（按内缩半径）是否位于五翼石台任意一块可行走矩形内 */

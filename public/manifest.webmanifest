@@ -1,0 +1,19 @@
+{
+  "name": "暗夜星烬 · Ember Survivors",
+  "short_name": "暗夜星烬",
+  "description": "暗黑哥特像素弹幕肉鸽地牢小游戏：持火入渊，迎战十层古神与裂穹盲主瓦尔戈斯。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0e0c0d",
+  "theme_color": "#0e0c0d",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%230e0c0d'/%3E%3Crect x='14' y='14' width='164' height='164' rx='26' fill='none' stroke='%238f6e3f' stroke-width='6'/%3E%3Cpath d='M96 28L130 76L118 122L142 134L96 168L50 134L74 122L62 76Z' fill='%23e2be76'/%3E%3Cpath d='M96 62L114 102L96 142L78 102Z' fill='%238c232d'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

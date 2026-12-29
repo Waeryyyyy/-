@@ -81,7 +81,7 @@ check('UIManager 三路音量滑杆、坏档恢复提示、v1.8 与冷灰清零'
   const uiSrc = read('src/game/ui/UIManager.ts');
   assert.ok(uiSrc.includes('musicVolume') && uiSrc.includes('sfxVolume'), 'UIManager.ts 缺少 BGM/SFX 滑杆');
   assert.ok(uiSrc.includes('consumeMetaBackupRecovered'), 'UIManager.ts 未提示坏档备份恢复');
-  assert.ok(uiSrc.includes('v1.8 (20261229)'), 'UIManager.ts 版本号未升至 v1.8 (20261229)');
+  assert.ok(/v1\.(8|9) \(20261229\)/.test(uiSrc), 'UIManager.ts 版本号未升至 v1.8+ (20261229)');
   const coldHits = uiSrc.match(/#(7c8799|98a6b0|b8c0cc|c8d2de|9aa7b8)\b/gi);
   assert.ok(!coldHits || coldHits.length === 0, `UIManager.ts 仍残留冷灰: ${coldHits?.join(',')}`);
 });

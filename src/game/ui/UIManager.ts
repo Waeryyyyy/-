@@ -1,3 +1,4 @@
+import { CAT_BLESSINGS, HERO_WEAPON_LABELS, WEAPON_ENGRAVINGS } from '../config/sanctuary';
 import { createSpriteIconCanvas } from '../assets/pixelSprites';
 import { TECH_ACTIVE_BTN_URI, getTechItemIconUri } from '../assets/techV4Assets';
 import { ABYSS_V5_URIS } from '../assets/abyssV5Assets';
@@ -100,7 +101,7 @@ export class UIManager {
   private currentChoices: UpgradeOption[] = [];
   private currentEventChoices: RoomEventChoice[] = [];
   private confirmResetPending = false;
-  private activeLobbyModal: 'heroes' | 'altar' | 'archive' | null = null;
+  private activeLobbyModal: 'heroes' | 'altar' | 'archive' | 'forge' | 'cat_shrine' | null = null;
   private selectedAscensionLevel = 0;
   private confirmResetRelicsPending = false;
   private archiveTab: 'lore' | 'codex' | 'save' = 'lore';
@@ -1338,7 +1339,7 @@ export class UIManager {
     }
   }
 
-  public openLobbyModal(kind: 'heroes' | 'altar' | 'archive'): void {
+  public openLobbyModal(kind: 'heroes' | 'altar' | 'archive' | 'forge' | 'cat_shrine'): void {
     this.activeLobbyModal = kind;
     this.archiveReturnToPause = false;
     this.confirmResetPending = false;
@@ -1347,7 +1348,125 @@ export class UIManager {
 
     if (kind === 'heroes') this.renderHeroPickerModal();
     else if (kind === 'altar') this.renderAltarMenu();
+    else if (kind === 'forge') this.renderForgeModal();
+    else if (kind === 'cat_shrine') this.renderCatShrineModal();
     else this.renderArchiveModal();
+  }
+
+  /** V1.9 东翼「淬烬铁匠铺」：武器等级淬炼 + Lv.1+ 免费铭刻词条三选一 */
+  private renderForgeModal(): void {
+    this.modalContainer.innerHTML = '';
+    const panel = document.createElement('div');
+    panel.className = 'pixel-panel is-shop';
+    panel.style.maxWidth = '760px';
+    const meta = this.engine.getMetaSave();
+
+    const rowsHtml = (['knight', 'ranger', 'mage'] as const)
+      .map((hid) => {
+        const cfg = HERO_WEAPON_META_CONFIGS[hid];
+        const lv = this.engine.getHeroWeaponLevel(hid);
+        const isMax = lv >= cfg.maxLevel;
+        const cost = isMax ? 0 : getHeroWeaponUpgradeCost(lv);
+        const canBuy = !isMax && meta.shards >= cost;
+        const curEngrave = this.engine.getHeroWeaponEngrave(hid);
+        const engraveBtns = WEAPON_ENGRAVINGS.map((eng) => {
+          const active = curEngrave === eng.id;
+          const locked = lv < 1;
+          return `<button type="button" class="icon-btn ${active ? 'btn-gold' : ''}" data-engrave-hero="${hid}" data-engrave-id="${eng.id}" ${locked ? 'disabled' : ''} style="font-size:11px; padding:4px 9px; ${active ? 'border-color:#e6c67c; color:#ffe9b0;' : ''}" title="${eng.desc}">${eng.badge} ${eng.name}${active ? ' ✓' : ''}</button>`;
+        }).join('');
+        return `
+          <div class="altar-row is-forge" style="flex-direction:column; align-items:stretch; gap:8px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+              <div>
+                <div style="font-size:14px; font-weight:900; color:#f4d492;">${HERO_WEAPON_LABELS[hid]} <span class="gothic-tag-bronze" style="margin-left:6px;">Lv.${lv} / ${cfg.maxLevel}</span></div>
+                <div style="font-size:11.5px; color:#c8baa2; margin-top:3px;">${cfg.perLevelDesc} · Lv.2 ${cfg.milestoneLv2} · Lv.4 ${cfg.milestoneLv4}</div>
+              </div>
+              <button type="button" class="primary-btn ${canBuy ? 'btn-wax-confirm' : ''}" data-forge-upgrade="${hid}" ${canBuy ? '' : 'disabled'} style="font-size:12px; padding:7px 14px; white-space:nowrap;">${isMax ? '已达满阶' : `淬炼 (💎 ${cost})`}</button>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+              <span style="font-size:11px; color:#a69986;">${lv < 1 ? '🔒 淬炼至 Lv.1 解锁铭刻：' : '出征铭刻（免费切换）：'}</span>
+              ${engraveBtns}
+            </div>
+          </div>`;
+      })
+      .join('');
+
+    panel.innerHTML = `
+      <span class="gothic-wax-seal is-sm" aria-hidden="true"></span>
+      <div class="panel-title" style="color:#f4b872;">⚒ 淬烬铁匠铺</div>
+      <div class="panel-subtitle">当前魂晶 💎 <b style="color:#e6c67c;">${meta.shards}</b> · 淬炼等级永久保留，Lv.1+ 可免费切换铭刻词条</div>
+      <div style="display:flex; flex-direction:column; gap:10px; max-height:60vh; overflow:auto; padding-right:2px;">${rowsHtml}</div>
+      <div style="display:flex; justify-content:center; margin-top:4px;">
+        <button type="button" class="icon-btn" id="btn-forge-close" style="padding:7px 18px;">返回营地</button>
+      </div>`;
+
+    panel.querySelectorAll<HTMLButtonElement>('[data-forge-upgrade]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const hid = btn.dataset.forgeUpgrade as 'knight' | 'ranger' | 'mage';
+        if (this.engine.upgradeHeroWeapon(hid)) {
+          this.showToast(`⚒ ${HERO_WEAPON_LABELS[hid]} 淬炼成功！`);
+          this.renderForgeModal();
+        }
+      });
+    });
+    panel.querySelectorAll<HTMLButtonElement>('[data-engrave-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const hid = btn.dataset.engraveHero as 'knight' | 'ranger' | 'mage';
+        const eid = btn.dataset.engraveId as 'keen' | 'ember' | 'storm';
+        if (this.engine.setHeroWeaponEngrave(hid, eid)) {
+          const eng = WEAPON_ENGRAVINGS.find((e) => e.id === eid);
+          this.showToast(`✦ 已为 ${HERO_WEAPON_LABELS[hid]} 铭刻【${eng?.name ?? eid}】`);
+          this.renderForgeModal();
+        }
+      });
+    });
+    panel.querySelector('#btn-forge-close')?.addEventListener('click', () => this.closeLobbyModal());
+    this.modalContainer.appendChild(panel);
+  }
+
+  /** V1.9 西翼「猫神祈愿龛」：免费四选一猫神出征赐福 */
+  private renderCatShrineModal(): void {
+    this.modalContainer.innerHTML = '';
+    const panel = document.createElement('div');
+    panel.className = 'pixel-panel is-shrine';
+    panel.style.maxWidth = '680px';
+    const active = this.engine.getActiveCatBlessing();
+
+    const cardsHtml = CAT_BLESSINGS.map((b) => {
+      const isSelected = active === b.id;
+      return `
+        <button type="button" class="altar-row ${isSelected ? 'is-unlocked' : ''}" data-blessing-id="${b.id}" style="cursor:pointer; text-align:left; width:100%; ${isSelected ? 'border-color:#e6c67c;' : ''}">
+          <div style="display:flex; align-items:center; gap:12px;">
+            <div class="altar-icon-well" style="font-size:20px;">${b.icon}</div>
+            <div>
+              <div style="font-size:14px; font-weight:900; color:${isSelected ? '#ffe9b0' : '#eadec6'};">${b.name}${isSelected ? ' · 已受佑 ✓' : ''}</div>
+              <div style="font-size:12px; color:#c8baa2; margin-top:2px;">${b.desc}</div>
+            </div>
+          </div>
+          <span class="gothic-tag-bronze">${isSelected ? '当前生效' : '祈愿切换'}</span>
+        </button>`;
+    }).join('');
+
+    panel.innerHTML = `
+      <span class="gothic-wax-seal is-sm" aria-hidden="true"></span>
+      <div class="panel-title" style="color:#f5c2c6;">🐾 猫神祈愿龛</div>
+      <div class="panel-subtitle">每日香火免费 · 选定一项轻盈赐福随行下一次地牢出征</div>
+      <div style="display:flex; flex-direction:column; gap:9px;">${cardsHtml}</div>
+      <div style="display:flex; justify-content:center; margin-top:6px;">
+        <button type="button" class="icon-btn" id="btn-cat-shrine-close" style="padding:7px 18px;">返回营地</button>
+      </div>`;
+
+    panel.querySelectorAll<HTMLButtonElement>('[data-blessing-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const bid = btn.dataset.blessingId as 'soft_paw' | 'fish_sense' | 'cat_eye' | 'nine_lives';
+        this.engine.setActiveCatBlessing(bid);
+        const cfg = CAT_BLESSINGS.find((x) => x.id === bid);
+        this.showToast(`🐾 猫神赐福已切换为【${cfg?.name ?? bid}】`);
+        this.renderCatShrineModal();
+      });
+    });
+    panel.querySelector('#btn-cat-shrine-close')?.addEventListener('click', () => this.closeLobbyModal());
+    this.modalContainer.appendChild(panel);
   }
 
   private closeLobbyModal(): void {
@@ -2130,6 +2249,7 @@ export class UIManager {
 
     const list = document.createElement('div');
     list.className = 'upgrade-list';
+    list.dataset.count = String(choices.length);
 
     choices.forEach((opt, idx) => {
       const card = document.createElement('div');
@@ -3004,7 +3124,7 @@ export class UIManager {
         ${tabBtn('audio', '🔊 音频与存档')}
       </div>
       <div class="settings-body">${bodyHtml}</div>
-      <div style="text-align:center; font-size:10px; color:#a69986; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v1.8 (20261229)</div>
+      <div style="text-align:center; font-size:10px; color:#a69986; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v1.9 (20261229)</div>
     `;
 
     panel.querySelector('#btn-settings-close')!.addEventListener('click', () => this.closeSettingsModal());

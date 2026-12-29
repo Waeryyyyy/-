@@ -1,4 +1,4 @@
-import type { GameSettings, MetaSaveData, MetaTalentId, RunSaveData, SaveSlotId, UpgradeItemId } from '../types';
+import type { CatBlessingId, GameSettings, HeroWeaponId, MetaSaveData, MetaTalentId, RunSaveData, SaveSlotId, UpgradeItemId, WeaponEngraveId } from '../types';
 
 const META_STORAGE_KEY = 'ember_survivors_meta_v1';
 const META_BACKUP_KEY = 'ember_survivors_meta_backup_v1';
@@ -123,7 +123,9 @@ export function getDefaultMetaSave(): MetaSaveData {
     heroMaxAscension: {},
     bossRushClears: 0,
     bestBossRushSec: 0,
-    bestBossRush10Sec: 0
+    bestBossRush10Sec: 0,
+    weaponEngravings: {},
+    activeCatBlessing: null
   };
 }
 
@@ -185,6 +187,21 @@ function parseMetaSaveRaw(raw: string): MetaSaveData | null {
       }
       return out;
     };
+    const safeWeaponEngravings: Partial<Record<HeroWeaponId, WeaponEngraveId>> = {};
+    if (parsed.weaponEngravings && typeof parsed.weaponEngravings === 'object') {
+      for (const hid of ['knight', 'ranger', 'mage'] as const) {
+        const val = parsed.weaponEngravings[hid];
+        if (val === 'keen' || val === 'ember' || val === 'storm') {
+          safeWeaponEngravings[hid] = val;
+        }
+      }
+    }
+    const rawBlessing = parsed.activeCatBlessing;
+    const safeCatBlessing: CatBlessingId | null =
+      rawBlessing === 'soft_paw' || rawBlessing === 'fish_sense' || rawBlessing === 'cat_eye' || rawBlessing === 'nine_lives'
+        ? rawBlessing
+        : null;
+
     return {
       version: 1,
       shards: Number.isFinite(parsed.shards) ? Math.max(0, Math.floor(parsed.shards!)) : 0,
@@ -223,7 +240,9 @@ function parseMetaSaveRaw(raw: string): MetaSaveData | null {
       heroMaxAscension: safeHeroMap(parsed.heroMaxAscension, 5),
       bossRushClears: safeNonNegInt(parsed.bossRushClears),
       bestBossRushSec: Number.isFinite(parsed.bestBossRushSec) && parsed.bestBossRushSec! > 0 ? parsed.bestBossRushSec! : 0,
-      bestBossRush10Sec: Number.isFinite(parsed.bestBossRush10Sec) && parsed.bestBossRush10Sec! > 0 ? parsed.bestBossRush10Sec! : 0
+      bestBossRush10Sec: Number.isFinite(parsed.bestBossRush10Sec) && parsed.bestBossRush10Sec! > 0 ? parsed.bestBossRush10Sec! : 0,
+      weaponEngravings: safeWeaponEngravings,
+      activeCatBlessing: safeCatBlessing
     };
   } catch {
     return null;

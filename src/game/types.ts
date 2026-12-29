@@ -867,6 +867,10 @@ export interface DamageBreakdown {
 
 export type MetaTalentId = 'meta_hp' | 'meta_might' | 'meta_speed' | 'meta_xp' | 'meta_cat';
 
+export type HeroWeaponId = 'knight' | 'ranger' | 'mage';
+export type WeaponEngraveId = 'keen' | 'ember' | 'storm';
+export type CatBlessingId = 'soft_paw' | 'fish_sense' | 'cat_eye' | 'nine_lives';
+
 export interface MetaSaveData {
   version: number;
   shards: number;
@@ -915,6 +919,10 @@ export interface MetaSaveData {
   bestBossRushSec?: number;
   /** V1.6 死斗 10 连斩（双神终局）历史最佳通关用时（秒） */
   bestBossRush10Sec?: number;
+  /** V1.9 东翼「淬烬铁匠铺」三英雄武器铭刻词条（Lv.1+ 免费切换） */
+  weaponEngravings?: Partial<Record<'knight' | 'ranger' | 'mage', WeaponEngraveId>>;
+  /** V1.9 西翼「猫神祈愿龛」当前选定的出征赐福 */
+  activeCatBlessing?: CatBlessingId | null;
 }
 
 export interface RunSaveData {
