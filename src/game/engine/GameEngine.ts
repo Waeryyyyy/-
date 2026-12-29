@@ -10665,7 +10665,7 @@ export class GameEngine {
 
     // 2. 起点房操作指引符文（仅第 1 层显示，避免遮挡第 6 层零号差分机及后续楼层视野；移动端触屏隐藏）
     if (room.type === 'start' && this.stage.stageNumber === 1 && !this.isTouchOrCompactViewport()) {
-      const hintText = 'WASD 移动 · 方向键/鼠标 射击 · 空格 猫扑 · Shift/右键 技能 · Q 禁械技';
+      const hintText = 'WASD 移动 · 方向键/鼠标 射击 · 空格 猫扑 · Shift/右键 技能（获禁械后 Q 触发）';
       ctx.save();
       ctx.font = '700 11.5px "Noto Sans SC", sans-serif';
       ctx.textAlign = 'center';
