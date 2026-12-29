@@ -4633,25 +4633,39 @@ body {
   filter: brightness(1.1);
 }
 
-/* ==================== 按钮全面重铸：锻铁包铜铭牌 + 沉重语义变体 ==================== */
+/* ==================== 按钮全面重铸：锻铁包铜铭牌 + 沉重语义变体 + 全站排版对齐 ==================== */
 .primary-btn {
   border-radius: 0 !important;
-  padding: 11px 30px !important;
+  padding: 10px 26px;
+  min-height: 42px;
+  box-sizing: border-box;
+  line-height: 1.2;
+  white-space: nowrap;
   font-family: var(--font-serif-title);
-  letter-spacing: 1.8px;
+  letter-spacing: 1.6px;
   background: #281f17 var(--g-iron-strip) center / cover !important;
   border: 0 !important;
   color: #f6e6c4 !important;
   clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%);
   box-shadow: inset 0 0 0 2px #9f7a44, inset 0 1px 0 rgba(255, 232, 178, 0.35), 0 4px 12px rgba(0, 0, 0, 0.72) !important;
   filter: drop-shadow(0 3px 0 #070506);
+  transition: transform 0.08s ease, filter 0.14s ease, opacity 0.14s ease;
 }
 .primary-btn::before,
 .primary-btn::after {
   display: none !important;
 }
-.primary-btn:hover {
+.primary-btn:hover:not(:disabled) {
   filter: drop-shadow(0 3px 0 #070506) brightness(1.14);
+}
+.primary-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  filter: drop-shadow(0 1px 0 #070506) brightness(0.98);
+}
+.primary-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  filter: grayscale(0.35) drop-shadow(0 2px 0 #070506);
 }
 .primary-btn.btn-wax-confirm {
   background: linear-gradient(180deg, #7d232b 0%, #4d141a 100%) !important;
@@ -4686,16 +4700,67 @@ body {
   box-shadow: inset 0 0 0 2px #fff2c4, 0 4px 14px rgba(0, 0, 0, 0.78) !important;
 }
 
+/* 去除旧版 ::before/::after 双层切角叠影，统一锻铁包铜铭牌高度与对齐 */
 .icon-btn,
 .archive-tab {
   border-radius: 0 !important;
+  min-height: 34px;
+  padding: 6px 13px;
+  box-sizing: border-box;
+  line-height: 1.2;
+  white-space: nowrap;
+  gap: 6px;
   background-color: #1c1817 !important;
   background-image: var(--g-iron-strip) !important;
   background-repeat: repeat-x !important;
   background-size: auto 100% !important;
-  border: 1px solid #7d623c !important;
-  color: #e6dac4 !important;
-  box-shadow: inset 0 1px 0 rgba(226, 190, 118, 0.2), 0 3px 8px rgba(0, 0, 0, 0.58) !important;
+  border: 1px solid #82653d !important;
+  color: #ebdfc8 !important;
+  box-shadow: inset 0 1px 0 rgba(236, 198, 126, 0.24), inset 0 -1px 0 rgba(0, 0, 0, 0.65), 0 3px 8px rgba(0, 0, 0, 0.58) !important;
+  filter: none !important;
+  transition: transform 0.08s ease, border-color 0.14s ease, filter 0.14s ease, background-color 0.14s ease;
+}
+.archive-tab::before,
+.archive-tab::after,
+.icon-btn::before,
+.icon-btn::after {
+  display: none !important;
+}
+.icon-btn:hover:not(:disabled),
+.archive-tab:hover:not(:disabled) {
+  border-color: #d7ae61 !important;
+  color: #fff2d4 !important;
+  filter: brightness(1.13) !important;
+}
+.icon-btn:active:not(:disabled),
+.archive-tab:active:not(:disabled) {
+  transform: translateY(1.5px);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.72) !important;
+}
+.icon-btn:disabled,
+.archive-tab:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.icon-btn.btn-arcane {
+  background-color: #18232d !important;
+  border-color: #6787a1 !important;
+  color: #dce9f2 !important;
+}
+.icon-btn.btn-parchment {
+  background-color: #292119 !important;
+  border-color: #a8864e !important;
+  color: #f4e6ca !important;
+}
+.icon-btn.btn-verdant {
+  background-color: #1a2d2b !important;
+  border-color: #649286 !important;
+  color: #dcf0ea !important;
+}
+.icon-btn.btn-gold {
+  background-color: #2c2214 !important;
+  border-color: #c89d4e !important;
+  color: #f7da96 !important;
 }
 .archive-tab.active {
   background-color: #2b221a !important;
@@ -4703,10 +4768,81 @@ body {
   border-color: #e2be76 !important;
   color: #ffeaad !important;
 }
-.archive-tab::before,
-.icon-btn::before,
-.icon-btn::after {
-  filter: saturate(0.7) brightness(0.92);
+
+/* 营地顶栏与底部行动条：对齐基准线、方形工具图标钮与主次 CTA 层次 */
+.lobby-top {
+  align-items: center;
+  gap: 10px 14px;
+}
+.lobby-actions {
+  gap: 7px;
+  justify-content: flex-end;
+}
+.lobby-actions .icon-btn {
+  min-height: 36px;
+  padding: 6px 13px;
+}
+.lobby-actions .icon-btn.is-icon-only,
+#lobby-btn-settings,
+#lobby-btn-fullscreen,
+#lobby-btn-mute {
+  width: 36px;
+  min-width: 36px;
+  padding: 0;
+}
+.lobby-cta-row {
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.lobby-cta-btn {
+  min-height: 44px;
+  padding: 10px 26px;
+  font-size: 14.5px;
+}
+.lobby-secondary-cta {
+  min-height: 42px;
+  padding: 8px 16px;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+}
+
+/* 局内 HUD 右侧工具按钮与数值徽章对齐 */
+.hud-right {
+  align-items: center;
+  gap: 6px;
+}
+.hud-right .stat-pill {
+  min-height: 30px;
+  box-sizing: border-box;
+  line-height: 1.15;
+}
+.hud-right .icon-btn {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+#btn-settings,
+#btn-fullscreen,
+#btn-mute {
+  width: 30px;
+  min-width: 30px;
+  padding: 0;
+}
+
+/* 弹窗底部 / 顶部操作栏统一对齐 */
+.upgrade-util-bar,
+.workshop-footer,
+.settings-head,
+.crash-rescue-actions {
+  align-items: center;
+  gap: 10px;
+}
+.upgrade-util-bar .icon-btn,
+.workshop-footer .icon-btn,
+.workshop-footer .primary-btn {
+  min-height: 36px;
 }
 
 /* ==================== 营地 & 局内 HUD 血条 / 经验条 / Boss 血条 / 技能栏 全面重器对齐 ==================== */
@@ -4735,11 +4871,71 @@ body {
 .xp-bar-fill {
   background: linear-gradient(90deg, #3c5f63 0%, #6f9da0 100%) !important;
 }
-.skill-btn {
-  background: radial-gradient(circle at 50% 42%, #29221d 0%, #110d0d 84%) !important;
-  border-color: #9c7945 !important;
-  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.85), 0 4px 10px rgba(0, 0, 0, 0.72) !important;
+
+/* 八边形古铜石印技能按钮（清除外层黑底方框，仅保留八角剪裁石印与柔和投影） */
+.skill-bar {
+  align-items: center;
+  gap: 12px;
 }
+.skill-btn {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  filter: drop-shadow(0 4px 7px rgba(0, 0, 0, 0.75)) drop-shadow(0 2px 0 #070506);
+}
+.skill-btn::before {
+  background: linear-gradient(180deg, #b58d4d 0%, #6e5128 54%, #3c2b16 100%);
+}
+.skill-btn::after {
+  background: radial-gradient(circle at 50% 34%, #2d241e 0%, #161111 76%, #0c090a 100%);
+}
+.skill-btn.is-ready::before {
+  background: linear-gradient(180deg, #f2d286 0%, #b5863e 56%, #664920 100%);
+}
+.skill-btn.is-ready {
+  filter: drop-shadow(0 0 10px rgba(226, 184, 102, 0.42)) drop-shadow(0 3px 5px rgba(0, 0, 0, 0.78));
+}
+.skill-btn:hover {
+  filter: drop-shadow(0 0 12px rgba(238, 198, 118, 0.52)) drop-shadow(0 3px 5px rgba(0, 0, 0, 0.8)) brightness(1.08);
+}
+.skill-btn:active {
+  transform: translateY(2px) scale(0.97);
+}
+.skill-btn .skill-label {
+  color: #f0e3ca;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92);
+}
+.skill-btn .skill-key {
+  color: #c8b698;
+  letter-spacing: 0.4px;
+}
+.skill-btn.is-tech-skill::before {
+  background: linear-gradient(180deg, #6cc6e6 0%, #2a5b7d 100%);
+}
+.skill-btn.is-tech-skill::after {
+  background: radial-gradient(circle at 50% 34%, #183448 0%, #0d1720 100%);
+}
+.skill-btn.is-tech-skill.is-ready::before {
+  background: linear-gradient(180deg, #9cf4ff 0%, #449bc2 54%, #b58d4d 100%);
+}
+.skill-btn.is-fish-skill::before {
+  background: linear-gradient(180deg, #dfa74c 0%, #7d501d 100%);
+}
+.skill-btn.is-fish-skill::after {
+  background: radial-gradient(circle at 50% 34%, #352716 0%, #16100b 100%);
+}
+.skill-btn.is-fish-skill.is-ready::before {
+  background: linear-gradient(180deg, #ffe294 0%, #c8862e 100%);
+}
+.fish-count-badge {
+  border-radius: 0 !important;
+  clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px);
+  background: #171211;
+  border: 1.5px solid #d9ab54;
+  color: #ffeaad;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+}
+
 .minimap-box {
   background: #120f0e !important;
   border-style: solid !important;
@@ -4806,6 +5002,54 @@ body {
   .panel-title {
     font-size: 18px;
     letter-spacing: 0.8px;
+  }
+  .lobby-actions {
+    gap: 5px;
+    justify-content: flex-start;
+  }
+  .lobby-actions .icon-btn {
+    min-height: 32px;
+    padding: 5px 9px;
+    font-size: 11.5px;
+  }
+  .lobby-actions .icon-btn.is-icon-only,
+  #lobby-btn-settings,
+  #lobby-btn-fullscreen,
+  #lobby-btn-mute {
+    width: 32px;
+    min-width: 32px;
+    padding: 0;
+  }
+  .lobby-cta-row {
+    gap: 7px;
+  }
+  .lobby-cta-btn {
+    min-height: 38px;
+    padding: 8px 18px;
+    font-size: 13px;
+  }
+  .lobby-secondary-cta {
+    min-height: 36px;
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+  .hud-right {
+    gap: 4px;
+  }
+  .hud-right .icon-btn {
+    min-height: 28px;
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+  #btn-settings,
+  #btn-fullscreen,
+  #btn-mute {
+    width: 28px;
+    min-width: 28px;
+    padding: 0;
+  }
+  .skill-bar {
+    gap: 9px;
   }
 }
 

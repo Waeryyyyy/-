@@ -225,8 +225,8 @@ export class UIManager {
           <button class="primary-btn lobby-cta-btn lobby-cta-resume" id="lobby-btn-resume" style="display:none;">${UI_SVG.resume}<span>继续上次冒险</span></button>
           <button class="primary-btn lobby-cta-btn lobby-cta-resume-daily btn-iron-daily" id="lobby-btn-resume-daily" style="display:none;">${UI_SVG.resume}<span>继续每日挑战</span></button>
           <button class="primary-btn lobby-cta-btn" id="lobby-btn-enter">${UI_SVG.portal}<span>进入地牢（第1层）</span></button>
-          <button class="icon-btn" id="lobby-btn-bossrush" title="星烬死斗场（连战重塑 9 大 Boss，不覆盖主线存档）" style="padding:10px 14px; font-weight:800;">⚔ 星烬死斗</button>
-          <button class="icon-btn" id="lobby-btn-daily" title="今日挑战（全球同日同种子地牢）" style="padding:10px 14px; font-weight:800;">✦ 今日种子</button>
+          <button class="icon-btn lobby-secondary-cta btn-gold" id="lobby-btn-bossrush" title="星烬死斗场（连战重塑 9 大 Boss，不覆盖主线存档）">⚔ 星烬死斗</button>
+          <button class="icon-btn lobby-secondary-cta btn-arcane" id="lobby-btn-daily" title="今日挑战（全球同日同种子地牢）">✦ 今日种子</button>
         </div>
         <div class="lobby-hint">
           营地内可用 WASD 自由走动、方向键/鼠标打木桩试射，走近设施按 [E] 或直接点击上方按钮交互。地牢内 Shift=英雄技、空格=猫扑
