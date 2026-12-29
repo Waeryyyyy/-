@@ -410,6 +410,23 @@ body {
   box-shadow: 0 3px 0 #080b0f, 0 0 8px rgba(78, 198, 255, 0.25);
 }
 
+.slot-box.is-gilded {
+  border-color: #ffd166;
+  background: linear-gradient(180deg, rgba(64, 46, 16, 0.92) 0%, rgba(30, 22, 10, 0.96) 100%);
+  box-shadow: 0 3px 0 #1f1606, 0 0 8px rgba(255, 209, 102, 0.48), inset 0 0 6px rgba(255, 224, 130, 0.28);
+}
+
+.slot-gild-star {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  font-size: 9px;
+  line-height: 1;
+  color: #ffe066;
+  text-shadow: 0 0 4px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+
 .slot-box canvas {
   max-width: 28px;
   max-height: 28px;
@@ -1276,6 +1293,16 @@ body {
 .badge-heal {
   background: #8c2d3d;
   color: #f7e8e4;
+}
+
+.badge-supply {
+  background: #4b391a;
+  color: #ffe08a;
+  border: 1px solid #d4a652;
+}
+
+.upgrade-card.is-supply {
+  border-color: rgba(212, 166, 82, 0.55);
 }
 
 .badge-curse {

@@ -63,6 +63,7 @@ interface BellWave {
   maxRadius: number;
   life: number;
   maxLife: number;
+  gildMult: number;
   damage: number;
   hitUids: Set<number>;
 }
@@ -166,7 +167,16 @@ export class V2RelicRuntime {
   private mimeTimer = 7.0;
   private mimeCycleIdx = 0;
   private lastPickedMechRelic: UpgradeItemId | null = null;
+  private gildedIds: ReadonlySet<UpgradeItemId> = new Set();
   private animTime = 0;
+
+  public setGildedIds(ids: ReadonlySet<UpgradeItemId>): void {
+    this.gildedIds = ids;
+  }
+
+  private getGildMult(id: UpgradeItemId): number {
+    return this.gildedIds.has(id) ? 1.35 : 1;
+  }
 
   private bellWaves: BellWave[] = [];
   private candles: CandleEntity[] = [];
@@ -238,6 +248,24 @@ export class V2RelicRuntime {
     return magnetLv > 0 && this.magnetPulseTimer > 0;
   }
 
+  /** V2.1 协同支持：在四烛齐爆或金钟弹雨中触发额外派生效果 */
+  public spawnCrimsonFedMoths(px: number, py: number, count: number, dmgMult: number, rng: () => number): void {
+    for (let k = 0; k < count; k++) {
+      if (this.moths.length >= MAX_MOTHS) this.moths.shift();
+      const ang = (k * Math.PI * 2) / Math.max(1, count) + rng() * 0.5;
+      this.moths.push({
+        x: px + Math.cos(ang) * 16,
+        y: py + Math.sin(ang) * 16,
+        vx: Math.cos(ang) * 260,
+        vy: Math.sin(ang) * 260,
+        life: 4.5,
+        fed: 3,
+        phase: rng() * Math.PI * 2,
+        dmgMult
+      });
+    }
+  }
+
   /** 返回敌弹速度乘数（Lv1=0.60 / Lv2=0.55 / Lv3=0.50） */
   public getSlowFactor(magnetLv: number): number {
     if (magnetLv <= 0 || this.magnetPulseTimer <= 0) return 1;
@@ -285,7 +313,7 @@ export class V2RelicRuntime {
     for (let t = 0; t < triggers; t++) {
       if (ownedPool.length === 0) {
         // 先拿到哑剧面具时绝不做白板：保底射出 5 发追踪星屑
-        const dmg = Math.max(12, Math.round(baseDmg * 0.85));
+        const dmg = Math.max(12, Math.round(baseDmg * 0.85 * this.getGildMult('mime_mask')));
         for (let k = 0; k < 5; k++) {
           const a = (k * Math.PI * 2) / 5 + rng() * 0.4;
           cb.spawnPlayerShot(px, py, Math.cos(a) * 390, Math.sin(a) * 390, dmg, 6.5, '#e6c8ff', 6.0);
@@ -326,17 +354,17 @@ export class V2RelicRuntime {
   ): void {
     this.fireCount += 1;
     const bellLv = upgrades.inverse_bell ?? 0;
-    if (bellLv > 0 && this.fireCount % 3 === 0) {
+    if (bellLv > 0 && this.fireCount % 4 === 0) {
       this.spawnBellWave(px, py, bellLv, baseDmg, cb);
     }
     const mothLv = upgrades.fire_moth ?? 0;
-    if (mothLv > 0 && this.fireCount % 2 === 0) {
+    if (mothLv > 0 && this.fireCount % 3 === 0) {
       this.spawnMoth(px, py, aimAngle, mothLv, rng);
       cb.playSfx('moth');
     }
     const coinLv = upgrades.echo_coin ?? 0;
     if (coinLv > 0) {
-      const coinEvery = Math.max(4, 7 - coinLv); // Lv1=6, Lv2=5, Lv3=4
+      const coinEvery = 8; // 全唯一制平衡收束（原 6 射偏超模）
       if (this.fireCount % coinEvery === 0) {
         // 主动向准星前方 105px 抛出悬浮铜币（轻微侧偏便于跟弹或主动点射）
         const side = this.fireCount % 2 === 0 ? 1 : -1;
@@ -383,7 +411,7 @@ export class V2RelicRuntime {
   ): void {
     this.candles.push({ x, y, lit: true, relightCd: 0, shootCd: 0.75, phase: rng() * Math.PI * 2 });
     if (this.candles.length >= MAX_CANDLES) {
-      const dmg = Math.max(20, Math.round(baseDmg * (1.45 + (candleLv - 1) * 0.35)));
+      const dmg = Math.max(20, Math.round(baseDmg * (1.45 + (candleLv - 1) * 0.35) * this.getGildMult('living_candle')));
       // 4 根蜡烛同时立起引爆预告（无自伤，纯高燃清场！）
       for (const c of this.candles) {
         this.candleBooms.push({ x: c.x, y: c.y, timer: 0.45, damage: dmg, radius: 88 });
@@ -428,7 +456,7 @@ export class V2RelicRuntime {
         }
       }
       if (target) {
-        const dmg = Math.max(22, Math.round(baseDmg * (1.5 + (scytheLv - 1) * 0.35)));
+        const dmg = Math.max(22, Math.round(baseDmg * (1.5 + (scytheLv - 1) * 0.35) * this.getGildMult('ember_scythe')));
         this.scytheArcs.push({ x: ex, y: ey, tx: target.x, ty: target.y, life: 0.24, maxLife: 0.24 });
         cb.damageEnemy(target.uid, dmg, '#ffd166', 0, '收割!');
         cb.playSfx('scythe');
@@ -436,13 +464,15 @@ export class V2RelicRuntime {
     }
   }
 
-  /** 检查玩家子弹是否打中「回声铜币」，命中则分裂 3 发高伤追踪金弹 */
+  /** 检查玩家子弹是否打中「回声铜币」，命中则分裂 3 发（金钟弹雨协同 5 发）高伤追踪金弹 */
   public tryHitEchoCoin(
     px: number,
     py: number,
     projDmg: number,
     enemies: V2RelicEnemyRef[],
-    cb: V2RelicCallbacks
+    cb: V2RelicCallbacks,
+    isGoldenBellRain = false,
+    gildMult = 1
   ): boolean {
     if (this.coins.length === 0) return false;
     for (let i = this.coins.length - 1; i >= 0; i--) {
@@ -450,7 +480,13 @@ export class V2RelicRuntime {
       if (Math.hypot(px - c.x, py - c.y) <= 28) {
         this.coins.splice(i, 1);
         cb.playSfx('coin');
-        cb.floatText(c.x, c.y - 16, '叮! 三分金弹', '#ffe066', 1.08);
+        cb.floatText(
+          c.x,
+          c.y - 16,
+          isGoldenBellRain ? '叮! 金钟五连!' : '叮! 三分金弹',
+          '#ffe066',
+          isGoldenBellRain ? 1.18 : 1.08
+        );
         cb.addTrauma(0.11);
         let baseAng = 0;
         let bestScore = Infinity;
@@ -463,8 +499,9 @@ export class V2RelicRuntime {
             baseAng = Math.atan2(e.y - c.y, e.x - c.x);
           }
         }
-        const splitDmg = Math.max(16, Math.round(projDmg * 1.15 * c.dmgMult));
-        for (const off of [-0.28, 0, 0.28]) {
+        const splitDmg = Math.max(16, Math.round(projDmg * 0.95 * c.dmgMult * gildMult));
+        const offsets = isGoldenBellRain ? [-0.42, -0.21, 0, 0.21, 0.42] : [-0.28, 0, 0.28];
+        for (const off of offsets) {
           const a = baseAng + off;
           cb.spawnPlayerShot(c.x, c.y, Math.cos(a) * 520, Math.sin(a) * 520, splitDmg, 7.5, '#ffe066', 7.5);
         }
@@ -475,6 +512,7 @@ export class V2RelicRuntime {
   }
 
   private spawnBellWave(px: number, py: number, lv: number, baseDmg: number, cb: V2RelicCallbacks): void {
+    const g = this.getGildMult('inverse_bell');
     this.bellWaves.push({
       x: px,
       y: py,
@@ -482,7 +520,8 @@ export class V2RelicRuntime {
       maxRadius: 118 * (1 + (lv - 1) * 0.16),
       life: 0.3,
       maxLife: 0.3,
-      damage: Math.max(14, Math.round(baseDmg * (0.95 + (lv - 1) * 0.25))),
+      gildMult: g,
+      damage: Math.max(12, Math.round(baseDmg * (0.72 + (lv - 1) * 0.25) * g)),
       hitUids: new Set()
     });
     cb.playSfx('bell');
@@ -496,9 +535,10 @@ export class V2RelicRuntime {
     enemies: V2RelicEnemyRef[],
     cb: V2RelicCallbacks
   ): void {
+    const g = this.getGildMult('bone_anklet');
     const maxR = 115 + (lv - 1) * 16;
     this.ankletWaves.push({ x: px, y: py, r: 16, maxR, life: 0.28, maxLife: 0.28 });
-    const dmg = Math.max(14, Math.round(baseDmg * (0.85 + (lv - 1) * 0.25)));
+    const dmg = Math.max(14, Math.round(baseDmg * (1.15 + (lv - 1) * 0.25) * g));
     for (const e of enemies) {
       if (e.hp <= 0) continue;
       if (Math.hypot(e.x - px, e.y - py) <= maxR + e.radius) {
@@ -520,7 +560,7 @@ export class V2RelicRuntime {
       life: 5.5,
       fed: 0,
       phase: rng() * Math.PI * 2,
-      dmgMult: 1 + (lv - 1) * 0.28
+      dmgMult: (1 + (lv - 1) * 0.28) * this.getGildMult('fire_moth')
     });
   }
 
@@ -539,7 +579,8 @@ export class V2RelicRuntime {
 
   private spawnDecoy(px: number, py: number, lv: number, baseDmg: number, cb: V2RelicCallbacks): void {
     if (this.decoys.length >= MAX_DECOYS) this.decoys.shift();
-    const maxHp = 3 + lv * 2;
+    const g = this.getGildMult('split_cloak');
+    const maxHp = Math.round((3 + lv * 2) * g);
     this.decoys.push({
       x: px,
       y: py,
@@ -547,7 +588,7 @@ export class V2RelicRuntime {
       maxLife: 2.5,
       hp: maxHp,
       maxHp,
-      dmg: Math.max(22, Math.round(baseDmg * (1.5 + (lv - 1) * 0.4)))
+      dmg: Math.max(22, Math.round(baseDmg * (1.5 + (lv - 1) * 0.4) * g))
     });
     cb.playSfx('cloak');
   }
@@ -589,8 +630,10 @@ export class V2RelicRuntime {
     enemyProjectiles: V2RelicProjRef[],
     cb: V2RelicCallbacks,
     isCombatActive = true,
-    rng: () => number = () => 0.5
+    rng: () => number = () => 0.5,
+    opts?: { hasInfernoMothSea?: boolean; hasBorrowedSoul?: boolean; gildedIds?: ReadonlySet<UpgradeItemId> }
   ): number[] {
+    if (opts?.gildedIds) this.gildedIds = opts.gildedIds;
     this.animTime += dt;
     const toRemove = new Set<number>();
 
@@ -598,7 +641,7 @@ export class V2RelicRuntime {
     const ankletLv = upgrades.bone_anklet ?? 0;
     if (ankletLv > 0 && movedDist > 0.2) {
       this.moveDistAcc += movedDist;
-      const threshold = Math.max(180, 260 - (ankletLv - 1) * 32);
+      const threshold = Math.max(180, 230 - (ankletLv - 1) * 32);
       if (this.moveDistAcc >= threshold) {
         this.moveDistAcc -= threshold;
         this.spawnAnkletWave(px, py, ankletLv, baseDmg, enemies, cb);
@@ -625,7 +668,7 @@ export class V2RelicRuntime {
           this.idleSec >= 0.25 &&
           enemyProjectiles.some((ep) => Math.hypot(ep.x - px, ep.y - py) <= 140);
         if (this.magnetCooldown <= 0 || nearThreat) {
-          this.magnetPulseTimer = MAGNET_PULSE_DURATION;
+          this.magnetPulseTimer = MAGNET_PULSE_DURATION * this.getGildMult('magnet_watch');
           this.magnetCooldown = Math.max(4.0, 7.0 - magnetLv);
           cb.floatText(px, py - 34, '⌚ 时滞磁环!', '#9ff5ff', 0.96);
           cb.playSfx('anklet');
@@ -638,7 +681,7 @@ export class V2RelicRuntime {
     if (mimeLv > 0 && isCombatActive && enemies.length > 0) {
       this.mimeTimer -= dt;
       if (this.mimeTimer <= 0) {
-        this.mimeTimer = mimeLv >= 2 ? 5.5 : 7.0;
+        this.mimeTimer = (mimeLv >= 2 ? 5.5 : 7.0) / this.getGildMult('mime_mask');
         this.triggerMimeCast(upgrades, px, py, baseDmg, rng, cb);
       }
     }
@@ -656,11 +699,14 @@ export class V2RelicRuntime {
           cb.damageEnemy(e.uid, bw.damage, '#fff3b0', 0, '震鸣!');
         }
       }
+      let reflectedThisTick = 0;
       for (let pi = 0; pi < enemyProjectiles.length; pi++) {
         if (toRemove.has(pi)) continue;
+        if (reflectedThisTick >= 3) break;
         const ep = enemyProjectiles[pi];
         if (Math.hypot(ep.x - bw.x, ep.y - bw.y) <= bw.radius + ep.radius) {
           toRemove.add(pi);
+          reflectedThisTick++;
           let ang = Math.atan2(-ep.vy, -ep.vx);
           let bestD = Infinity;
           for (const e of enemies) {
@@ -676,7 +722,7 @@ export class V2RelicRuntime {
             ep.y,
             Math.cos(ang) * 460,
             Math.sin(ang) * 460,
-            Math.max(22, Math.round(ep.damage * 2.2)),
+            Math.max(12, Math.round(ep.damage * 1.15 * bw.gildMult)),
             Math.max(7, ep.radius + 2),
             '#fff3b0',
             0
@@ -750,11 +796,24 @@ export class V2RelicRuntime {
         this.candleBooms.splice(i, 1);
         cb.playSfx('boom');
         cb.addTrauma(0.32);
-        // 原地 AoE 爆破 + 3 枚追踪火球（纯伤敌，零自伤！）
+        const candleGild = opts?.gildedIds?.has('living_candle') ? 1.35 : 1;
+        // 协同「焚渊蛾海」：四烛齐爆额外孵化 2 只饱食肥蛾追爆敌人！
+        if (opts?.hasInfernoMothSea && this.candleBooms.length === 0) {
+          this.spawnCrimsonFedMoths(b.x, b.y, 2, candleGild, rng);
+          cb.floatText(b.x, b.y - 34, '🔥🦋 焚渊蛾海!', '#ff7b54', 1.2);
+        }
+        // 原地 AoE 爆破 + 2 枚追踪火球（纯伤敌，零自伤！）
         for (const e of enemies) {
           if (e.hp <= 0) continue;
           if (Math.hypot(e.x - b.x, e.y - b.y) <= b.radius + e.radius) {
-            cb.damageEnemy(e.uid, b.damage, '#ff8a3d', 0, '焚渊!', 220);
+            cb.damageEnemy(
+              e.uid,
+              Math.round(b.damage * candleGild),
+              '#ff8a3d',
+              0,
+              opts?.hasBorrowedSoul ? '借尸焚渊!' : '焚渊!',
+              220
+            );
           }
         }
         for (let k = 0; k < 2; k++) {
@@ -840,13 +899,13 @@ export class V2RelicRuntime {
         const ep = enemyProjectiles[chaseProjIdx];
         if (Math.hypot(ep.x - m.x, ep.y - m.y) <= ep.radius + 14 + m.fed * 1.5) {
           toRemove.add(chaseProjIdx);
-          m.fed = Math.min(6, m.fed + 1);
+          m.fed = Math.min(4, m.fed + 1);
           m.life = Math.max(m.life, 3.0);
         }
       }
       let exploded = m.life <= 0;
       if (!exploded && targetEnemy && Math.hypot(targetEnemy.x - m.x, targetEnemy.y - m.y) <= targetEnemy.radius + 12 + m.fed * 2) {
-        const dmg = Math.round(26 * (1 + m.fed * 0.55) * m.dmgMult);
+        const dmg = Math.round(18 * (1 + m.fed * 0.28) * m.dmgMult);
         cb.damageEnemy(targetEnemy.uid, dmg, m.fed >= 2 ? '#ff6b4a' : '#ffbe55', 0, m.fed >= 2 ? '肥蛾爆!' : undefined);
         if (m.fed >= 2) cb.addTrauma(0.14);
         exploded = true;

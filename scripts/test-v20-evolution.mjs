@@ -105,8 +105,8 @@ check('draftSystem 已松绑死板四线喂饭并保留槽位 3 野生盲盒', (
   const ds = read('src/game/engine/draftSystem.ts');
   assert(ds.includes('1.6'), 'vow boosted weight should be loosened to ~1.6');
   assert(ds.includes('0.85'), 'vow reduced weight should be loosened to ~0.85');
-  assert(ds.includes('1.8'), 'slot 3 wildcard should favor new relics (x1.8)');
-  return 'weights loosened';
+  assert(ds.includes('wildPool') && ds.includes('curLv >= 1'), 'slot 3 wildcard and unique-only filter must be intact');
+  return 'weights loosened & unique wildcard intact';
 });
 
 check('Boss Rush updateProjectiles 与 updateEnemies 重入守卫完好', () => {

@@ -129,6 +129,7 @@ export class UIManager {
   private itemDetailReturnToPause = false;
   private activeDetailItemId: UpgradeItemId | null = null;
   private activeDetailItemLevel = 1;
+  private activeDetailItemGilded = false;
   private slotsExpanded = false;
 
   private lobbyHudContainer!: HTMLElement;
@@ -856,7 +857,7 @@ export class UIManager {
       this.drawMinimap(s.minimapRooms);
     }
 
-    const sig = s.upgrades.map((u) => `${u.id}:${u.level}`).join(',');
+    const sig = s.upgrades.map((u) => `${u.id}:${u.gilded ? 'G' : 'U'}`).join(',');
     if (sig !== this.lastSlotsSignature) {
       this.lastSlotsSignature = sig;
       this.slotsEl.innerHTML = '';
@@ -865,15 +866,18 @@ export class UIManager {
         box.type = 'button';
         box.className = 'slot-box is-clickable';
         if (getTechItemIconUri(item.id)) box.classList.add('is-tech-slot');
-        box.title = `${item.name} Lv.${item.level}（点击查看详情）`;
+        if (item.gilded) box.classList.add('is-gilded');
+        box.title = `${item.name}${item.gilded ? ' [✦镀金 ×1.35]' : ''}（唯一遗物，点击查看详情）`;
         box.appendChild(this.createItemIconNode(item.id, item.icon, 2));
-        const lv = document.createElement('span');
-        lv.className = 'slot-level';
-        lv.textContent = `${item.level}`;
-        box.appendChild(lv);
+        if (item.gilded) {
+          const star = document.createElement('span');
+          star.className = 'slot-gild-star';
+          star.textContent = '✦';
+          box.appendChild(star);
+        }
         box.addEventListener('click', (e) => {
           e.stopPropagation();
-          this.openItemDetailModal(item.id, item.level, false);
+          this.openItemDetailModal(item.id, item.level, false, Boolean(item.gilded));
         });
         this.slotsEl.appendChild(box);
       }
@@ -2292,11 +2296,14 @@ export class UIManager {
       const card = document.createElement('div');
       const isTech = opt.category === 'tech';
       const isHeal = opt.kind === 'heal';
-      card.className = `upgrade-card is-tarot ${isTech ? 'is-tech' : isHeal ? 'is-heal' : opt.isCurse ? 'is-curse' : opt.isNew ? 'is-new' : ''}`;
+      const isSupply = opt.kind === 'supply';
+      card.className = `upgrade-card is-tarot ${isTech ? 'is-tech' : isHeal ? 'is-heal' : isSupply ? 'is-supply' : opt.isCurse ? 'is-curse' : opt.isNew ? 'is-new' : ''}`;
       card.style.setProperty('--card-idx', String(idx));
 
       const badgeClass = isHeal
         ? 'badge-heal'
+        : isSupply
+        ? 'badge-supply'
         : isTech
         ? 'badge-tech'
         : opt.isCurse
@@ -2308,9 +2315,9 @@ export class UIManager {
         : 'badge-lv';
       const badgeText = isHeal
         ? '生命恢复'
-        : opt.isNew
-        ? `${opt.categoryLabel} · NEW`
-        : `${opt.categoryLabel} · Lv.${opt.currentLevel} → Lv.${opt.nextLevel}`;
+        : isSupply
+        ? '局内补给 · 不占格'
+        : `${opt.categoryLabel} · 唯一`;
 
       const prosHtml = opt.pros ? `<div class="upgrade-pro">＋ ${opt.pros}</div>` : '';
       const consHtml = opt.cons ? `<div class="upgrade-con">－ 代价：${opt.cons}</div>` : '';
@@ -2763,11 +2770,12 @@ export class UIManager {
   }
 
   // === 已拥有道具/圣物点击详注浮卡 ===
-  private openItemDetailModal(itemId: UpgradeItemId, level: number, returnToPause: boolean): void {
+  private openItemDetailModal(itemId: UpgradeItemId, level: number, returnToPause: boolean, gilded = false): void {
     const cfg = UPGRADE_ITEM_CONFIGS[itemId];
     if (!cfg) return;
     this.activeDetailItemId = itemId;
     this.activeDetailItemLevel = level;
+    this.activeDetailItemGilded = gilded;
     this.itemDetailReturnToPause = returnToPause;
     const alreadyOpen = this.itemDetailOpen;
     this.itemDetailOpen = true;
@@ -2809,6 +2817,7 @@ export class UIManager {
     if (!itemId) return;
     const cfg = UPGRADE_ITEM_CONFIGS[itemId];
     const level = this.activeDetailItemLevel;
+    const gilded = this.activeDetailItemGilded;
     const arch = ARCHETYPE_META[cfg.archetype];
     const isTech = Boolean(getTechItemIconUri(itemId));
     const ownedMap = new Map((this.latestHudSnapshot?.upgrades ?? []).map((u) => [u.id, u.level]));
@@ -2845,7 +2854,7 @@ export class UIManager {
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <span style="font-size:17px; font-weight:900; color:#f4ecdb;">${cfg.name}</span>
             <span class="upgrade-badge" style="background:${arch.color}; color:#110c1e;">${arch.icon} ${arch.name}</span>
-            <span class="gothic-tag-bronze">Lv.${level} / ${cfg.maxLevel}</span>
+            <span class="gothic-tag-bronze" style="${gilded ? 'border-color:#ffd166;color:#ffe066;' : ''}">${gilded ? '✦ 镀金唯一 · ×1.35' : level > 0 ? '唯一遗物' : '图鉴未获'}</span>
           </div>
           <div style="font-size:12px; color:#d8cbb4; margin-top:4px; line-height:1.45;">${cfg.summary}</div>
         </div>
@@ -2853,8 +2862,8 @@ export class UIManager {
       </div>
       <div class="item-detail-body">
         <div class="item-detail-block">
-          <div class="item-detail-label">每级效果</div>
-          <div style="font-size:12px; color:#ece5d8; line-height:1.5;">${cfg.perLevelDesc}</div>
+          <div class="item-detail-label">${gilded ? '镀金淬炼效果' : '唯一规则'}</div>
+          <div style="font-size:12px; color:#ece5d8; line-height:1.5;">${gilded ? '已接受余烬坊镀金淬炼：核心伤害、频率、范围或护盾强度 ×1.35。' : cfg.perLevelDesc}</div>
         </div>
         ${cfg.pros ? `<div class="item-detail-line is-pro">＋ ${cfg.pros}</div>` : ''}
         ${cfg.cons ? `<div class="item-detail-line is-con">－ ${cfg.cons}</div>` : ''}
@@ -2914,7 +2923,7 @@ export class UIManager {
         lv.textContent = `${item.level}`;
         box.appendChild(lv);
         box.addEventListener('click', () => {
-          this.openItemDetailModal(item.id, item.level, true);
+          this.openItemDetailModal(item.id, item.level, true, Boolean(item.gilded));
         });
         pauseStrip.appendChild(box);
       }

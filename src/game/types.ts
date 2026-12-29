@@ -120,7 +120,18 @@ export type UpgradeItemId =
   | 'bone_anklet'
   | 'mirror_shard'
   | 'ember_scythe'
-  | 'mime_mask';
+  | 'mime_mask'
+  // V2.1 全唯一制第一批 MVP 新增机制遗物（10 件）
+  | 'inverted_idol'
+  | 'gate_bolt'
+  | 'blood_thorn'
+  | 'thin_ice_veil'
+  | 'cat_scratch_charm'
+  | 'cat_warm_pad'
+  | 'arrhythmia_hourglass'
+  | 'brass_skeleton_key'
+  | 'blasphemous_collar'
+  | 'borrowed_blade';
 
 export type CatVariant = 'classic_tabby' | 'orange_tabby';
 
@@ -414,6 +425,8 @@ export interface UpgradeItemConfig {
   unlockHint?: string;
   /** V1.3 营地祭坛魂晶提前买断价格（可选双通道） */
   unlockShardCost?: number;
+  /** V2.1 全唯一制：标记已剥离出遗物池的纯白板数值卡（仅留作旧档兼容） */
+  retiredFromRelicPool?: boolean;
 }
 
 /** V1.3 P2 终局「星蚀（Ascension）」0~5 阶配置 */
@@ -689,6 +702,7 @@ export interface ProjectileInstance {
   /** V2.0 镜像弹幕廊反射标记 & 碎镜棱角剩余折射次数 */
   reflected?: boolean;
   shardBounceLeft?: number;
+  isGreedyAutoCrit?: boolean;
 }
 
 export interface LightningBoltEffect {
@@ -764,10 +778,21 @@ export interface FloatingText {
   maxLife: number;
 }
 
+export type RunSupplyId = 'whetstone' | 'clockwork_oil' | 'feather_insole' | 'crimson_chalice';
+
+export interface RunSupplyBuffs {
+  dmgFlat: number;
+  fireMult: number;
+  speedFlat: number;
+  maxHpFlat: number;
+  catDmgMult: number;
+}
+
 export interface UpgradeOption {
   id: string;
-  kind: 'item' | 'heal';
+  kind: 'item' | 'heal' | 'supply';
   itemId?: UpgradeItemId;
+  supplyId?: RunSupplyId;
   title: string;
   icon: SpriteId;
   categoryLabel: string;
@@ -801,7 +826,7 @@ export interface HudSnapshot {
   level: number;
   kills: number;
   totalDamage: number;
-  upgrades: Array<{ id: UpgradeItemId; name: string; icon: SpriteId; level: number }>;
+  upgrades: Array<{ id: UpgradeItemId; name: string; icon: SpriteId; level: number; gilded?: boolean }>;
   bossAlert: string | null;
   activeBoss: { name: string; hp: number; maxHp: number } | null;
   lobbyHeroId?: string;
