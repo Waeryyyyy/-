@@ -531,8 +531,8 @@ export class UIManager {
       return;
     }
 
-    // auto 模式：短高度横屏收起为小背包按钮，点击浮层查看全部道具，避免 20 件道具遮挡画面与标题
-    if (isShortLandscape) {
+    // auto 模式：短高度横屏或持有超过 6 件道具时自动收起为紧凑背包按钮，点击浮层查看全部道具，避免左上角铺满遮挡地图
+    if (isShortLandscape || count > 6) {
       this.slotsToggleBtn.style.display = 'inline-flex';
       this.slotsToggleBtn.classList.toggle('is-active', this.slotsExpanded);
       this.slotsEl.classList.toggle('is-hidden', !this.slotsExpanded);
@@ -2348,13 +2348,39 @@ export class UIManager {
   }
 
   public showToast(message: string): void {
-    const el = document.createElement('div');
+    const cleanMsg = message.trim();
+    if (!cleanMsg) return;
+
+    // 同文案去重：刷新现有条目的存在时间而非堆叠刷屏
+    const existing = Array.from(this.toastContainer.children).find(
+      (node) => node.textContent === cleanMsg
+    ) as (HTMLElement & { __toastTimer?: number }) | undefined;
+    if (existing) {
+      if (existing.__toastTimer) window.clearTimeout(existing.__toastTimer);
+      existing.classList.remove('is-fading');
+      existing.__toastTimer = window.setTimeout(() => {
+        existing.classList.add('is-fading');
+        window.setTimeout(() => existing.remove(), 220);
+      }, 2400);
+      return;
+    }
+
+    // 同屏最多保留 2 条 Toast，超出立即淘汰最旧一条，避免遮挡战斗画面
+    while (this.toastContainer.children.length >= 2) {
+      const oldest = this.toastContainer.firstElementChild as (HTMLElement & { __toastTimer?: number }) | null;
+      if (!oldest) break;
+      if (oldest.__toastTimer) window.clearTimeout(oldest.__toastTimer);
+      oldest.remove();
+    }
+
+    const el = document.createElement('div') as HTMLDivElement & { __toastTimer?: number };
     el.className = 'toast-item';
-    el.textContent = message;
+    el.textContent = cleanMsg;
     this.toastContainer.appendChild(el);
-    setTimeout(() => {
-      el.remove();
-    }, 3000);
+    el.__toastTimer = window.setTimeout(() => {
+      el.classList.add('is-fading');
+      window.setTimeout(() => el.remove(), 220);
+    }, 2400);
   }
 
   private formatTime(totalSec: number): string {

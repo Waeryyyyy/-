@@ -966,12 +966,13 @@ export class GameEngine {
     return this.activeSynergyIds.includes(id);
   }
 
-  /** 每次道具等级变化后调用：首次激活某条协同时播报，失去时同步移除 */
-  private checkSynergies(): void {
+  /** 每次道具等级变化后调用：首次激活某条协同时播报（读档静默恢复时不刷屏），失去时同步移除 */
+  private checkSynergies(silent = false): void {
     const active = this.getActiveSynergies();
     for (const id of active) {
       if (this.activeSynergyIds.includes(id)) continue;
       this.activeSynergyIds.push(id);
+      if (silent) continue;
       const cfg = SYNERGY_CONFIGS.find((s) => s.id === id);
       if (!cfg) continue;
       this.sound.playLevelUp();
@@ -2874,9 +2875,10 @@ export class GameEngine {
 
     this.camX = this.player.x;
     this.camY = this.player.y;
-    // 恢复本局机制状态
+    // 恢复本局机制状态（静默同步已有协同与猫裔共鸣，避免读档瞬间满屏刷屏）
     this.activeSynergyIds = [];
-    this.checkSynergies();
+    this.checkSynergies(true);
+    this.catResonanceNotified = this.isCatResonanceActive();
     this.heroGuardTimer = Number.isFinite(saved.heroGuardTimer) ? Math.max(0, saved.heroGuardTimer!) : 0;
     this.knightRiposteCd = 0;
     this.rangerHitStreak = 0;
