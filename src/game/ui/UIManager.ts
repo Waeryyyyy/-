@@ -193,6 +193,9 @@ export class UIManager {
     this.buildBaseLayout();
     this.applyVisualSettings(this.engine.getSettings());
     this.bindHotkeys();
+    if (this.engine.consumeMetaBackupRecovered()) {
+      this.showToast('⚠ 检测到主存档异常，已自动从备份槽恢复进度！');
+    }
   }
 
   private buildBaseLayout(): void {
@@ -1033,9 +1036,9 @@ export class UIManager {
       }).join('');
       const shardBonusPct = Math.round((curCfg.shardMult - 1) * 100);
       const lockHint = isRiftJump
-        ? '<span style="color:#98a6b0;">（裂隙跃迁仅支持标准难度；挑战星蚀阶梯请从第 1 层完整出征）</span>'
+        ? '<span style="color:#a69986;">（裂隙跃迁仅支持标准难度；挑战星蚀阶梯请从第 1 层完整出征）</span>'
         : maxAsc === 0
-          ? '<span style="color:#98a6b0;">（首通第 9 层后解锁星蚀 I~V）</span>'
+          ? '<span style="color:#a69986;">（首通第 9 层后解锁星蚀 I~V）</span>'
           : '';
       wrap.innerHTML = `
         <div class="asc-picker-head">
@@ -1074,7 +1077,7 @@ export class UIManager {
       <div class="asc-picker-wrap" id="asc-picker-wrap"></div>
       <div class="vow-cards-grid" id="vow-cards-grid"></div>
       <div class="vow-picker-footer">
-        <span style="font-size:11px; color:#98a6b0;">点击任意誓约立即出征（每日挑战仍固定同题派发）</span>
+        <span style="font-size:11px; color:#a69986;">点击任意誓约立即出征（每日挑战仍固定同题派发）</span>
         <button class="icon-btn" id="btn-vow-cancel" style="padding:8px 16px;">取消返回</button>
       </div>
     `;
@@ -1549,7 +1552,7 @@ export class UIManager {
         const bc = document.createElement('div');
         bc.className = 'bestiary-card';
         bc.innerHTML = `
-          <div style="font-weight:900; color:#e6bc6a; font-size:13px;">${b.name} <span style="color:#98a6b0; font-weight:400; font-size:11px;">· ${b.title}</span></div>
+          <div style="font-weight:900; color:#e6bc6a; font-size:13px;">${b.name} <span style="color:#a69986; font-weight:400; font-size:11px;">· ${b.title}</span></div>
           <div style="font-size:12px; color:#d6cfc2; line-height:1.5; margin-top:4px;">${b.lore}</div>
         `;
         bGrid.appendChild(bc);
@@ -1577,7 +1580,7 @@ export class UIManager {
             <span>${ed.title}</span>
             <span style="font-size:10px; color:${got ? '#44f5ad' : '#85789e'};">${got ? '✓ 已达成' : '未达成'}</span>
           </div>
-          <div style="font-size:11px; color:#b8c0cc; margin-top:4px;">达成条件：${ed.conditionHint}</div>
+          <div style="font-size:11px; color:#d8cbb4; margin-top:4px;">达成条件：${ed.conditionHint}</div>
           ${got ? `<div class="lore-quote" style="font-size:11.5px; margin-top:4px;">${ed.quote}</div>` : ''}
         `;
         endGrid.appendChild(ec);
@@ -1903,7 +1906,7 @@ export class UIManager {
         row.innerHTML = `
           <div>
             <div style="font-size:15px; font-weight:900; color:#ece5d8;">${cfg.name} <span style="color:#e6bc6a; font-size:12px;">Lv.${lv}/${cfg.maxLevel}</span></div>
-            <div style="font-size:12px; color:#98a6b0; margin-top:2px;">${cfg.description}</div>
+            <div style="font-size:12px; color:#a69986; margin-top:2px;">${cfg.description}</div>
           </div>
           <button class="icon-btn" ${canBuy ? '' : 'disabled'} style="min-width:110px; ${
           canBuy ? 'border-color:#b89150; color:#e6bc6a;' : 'opacity:0.45; cursor:not-allowed;'
@@ -2063,7 +2066,7 @@ export class UIManager {
                 isUnlocked ? '✓ 已入池' : '🔒 未解锁'
               }</span>
             </div>
-            <div style="font-size:11.5px; color:${isUnlocked ? '#98a6b0' : '#b7c2d4'}; margin-top:2px; line-height:1.35;">
+            <div style="font-size:11.5px; color:${isUnlocked ? '#a69986' : '#d8cbb4'}; margin-top:2px; line-height:1.35;">
               ${isUnlocked ? cfg.summary : `解锁条件：${cfg.unlockHint ?? '探索深渊解锁'}`}
             </div>
           `;
@@ -2553,7 +2556,7 @@ export class UIManager {
         ctx.font = `900 ${Math.round(cellH * 0.56)}px sans-serif`;
         ctx.fillText('?', cx, cy);
       } else {
-        const meta = iconMap[r.type] ?? { glyph: '', color: '#c8d2de' };
+        const meta = iconMap[r.type] ?? { glyph: '', color: '#d8cbb4' };
         if (meta.glyph) {
           ctx.font = `${Math.round(cellH * 0.5)}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
           ctx.fillStyle = meta.color;
@@ -2633,7 +2636,7 @@ export class UIManager {
           .join('、');
         return `<div class="item-detail-syn ${active ? 'is-active' : ''}">
           <span style="font-weight:900; color:${active ? '#44f5ad' : '#e6bc6a'};">${active ? '✦ 已共鸣' : '◇ 协同'}「${syn.name}」</span>
-          <span style="color:#c8d2de; font-size:11px;">${active ? syn.desc : `尚缺：${missing}`}</span>
+          <span style="color:#d8cbb4; font-size:11px;">${active ? syn.desc : `尚缺：${missing}`}</span>
         </div>`;
       })
       .join('');
@@ -2658,7 +2661,7 @@ export class UIManager {
             <span class="upgrade-badge" style="background:${arch.color}; color:#110c1e;">${arch.icon} ${arch.name}</span>
             <span class="gothic-tag-bronze">Lv.${level} / ${cfg.maxLevel}</span>
           </div>
-          <div style="font-size:12px; color:#c8d2de; margin-top:4px; line-height:1.45;">${cfg.summary}</div>
+          <div style="font-size:12px; color:#d8cbb4; margin-top:4px; line-height:1.45;">${cfg.summary}</div>
         </div>
         <button class="icon-btn" id="btn-item-detail-close" style="padding:5px 10px; font-size:12px; align-self:flex-start;">✕</button>
       </div>
@@ -2934,8 +2937,17 @@ export class UIManager {
             ${seg('musicMuted', [{ value: 'false', label: '开启' }, { value: 'true', label: '关闭' }], String(Boolean(s.musicMuted)))}
           </div>
           <div class="setting-row">
-            <div class="setting-label">主音量 <b id="val-vol">${Math.round(s.volume * 100)}%</b></div>
+            <div class="setting-label">总音量 <b id="val-vol">${Math.round(s.volume * 100)}%</b></div>
             <input class="setting-slider" id="set-vol" type="range" min="0" max="100" step="5" value="${Math.round(s.volume * 100)}" />
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">背景音乐（BGM） <b id="val-bgm-vol">${Math.round((s.musicVolume ?? 0.78) * 100)}%</b></div>
+            <input class="setting-slider" id="set-bgm-vol" type="range" min="0" max="100" step="2" value="${Math.round((s.musicVolume ?? 0.78) * 100)}" />
+          </div>
+          <div class="setting-row setting-span2">
+            <div class="setting-label">战斗音效（SFX） <b id="val-sfx-vol">${Math.round((s.sfxVolume ?? 1.0) * 100)}%</b></div>
+            <input class="setting-slider" id="set-sfx-vol" type="range" min="0" max="100" step="5" value="${Math.round((s.sfxVolume ?? 1.0) * 100)}" />
+            <div style="font-size:11px; color:#a69986; margin-top:4px; line-height:1.4;">将 AI 配乐放入 <code>public/audio/</code> 并在 <code>index.html</code> 声明 <code>__EMBER_BGM_MANIFEST__</code> 可零 404 切换真实原声</div>
           </div>
           <div class="setting-row setting-span2">
             <div class="setting-label">存档导出 / 导入（换设备或跨网址迁移进度）</div>
@@ -2966,7 +2978,7 @@ export class UIManager {
         ${tabBtn('audio', '🔊 音频与存档')}
       </div>
       <div class="settings-body">${bodyHtml}</div>
-      <div style="text-align:center; font-size:10px; color:#a69986; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v1.7 (20261229)</div>
+      <div style="text-align:center; font-size:10px; color:#a69986; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v1.8 (20261229)</div>
     `;
 
     panel.querySelector('#btn-settings-close')!.addEventListener('click', () => this.closeSettingsModal());
@@ -3011,6 +3023,13 @@ export class UIManager {
     bindRange('set-ks', 'val-ks', (n) => `${n}%`, (n) => patchAndApply({ skillScale: n / 100 }));
     bindRange('set-vol', 'val-vol', (n) => `${n}%`, (n) => {
       patchAndApply({ volume: n / 100 });
+      this.engine.sound.playHit();
+    });
+    bindRange('set-bgm-vol', 'val-bgm-vol', (n) => `${n}%`, (n) => {
+      patchAndApply({ musicVolume: n / 100 });
+    });
+    bindRange('set-sfx-vol', 'val-sfx-vol', (n) => `${n}%`, (n) => {
+      patchAndApply({ sfxVolume: n / 100 });
       this.engine.sound.playHit();
     });
 
@@ -3384,7 +3403,7 @@ export class UIManager {
       ${
         isBossRush
           ? ''
-          : `<div class="gothic-inset-slate" style="display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; padding:7px 12px; font-size:12px; color:#b8c0cc;">
+          : `<div class="gothic-inset-slate" style="display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; padding:7px 12px; font-size:12px; color:#d8cbb4;">
                <span>本局种子${dailyTag}：<strong style="color:#e6c67c; letter-spacing:1px;">${runSeed}</strong></span>
                <button class="icon-btn" id="btn-copy-seed" style="padding:3px 9px; font-size:11px;">复制</button>
                <button class="icon-btn" id="btn-replay-seed" style="padding:3px 9px; font-size:11px;">同种子重开</button>

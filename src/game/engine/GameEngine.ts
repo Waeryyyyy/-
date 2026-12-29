@@ -18,6 +18,16 @@ import {
 } from '../assets/pixelSprites';
 import { SoundEngine } from '../audio/soundEngine';
 import {
+  CAMP_DUMMY_DEFS,
+  CAMP_HERO_SEATS,
+  CAMP_LIGHTS,
+  CAMP_OBSTACLES,
+  CAMP_SPAWN,
+  CAMP_SPOTS,
+  CAMP_WORLD_BOUNDS,
+  clampPointToCamp
+} from '../config/campLayout';
+import {
   ENCOUNTER_RECIPES,
   ENDLESS_MODIFIERS,
   ENEMY_CONFIGS,
@@ -79,6 +89,7 @@ import { createSeededRng, generateRunSeed, getDailySeed, normalizeSeedInput, typ
 import {
   clearAllSaves,
   clearRunData,
+  consumeMetaBackupRecovered,
   getDefaultSettings,
   getTalentUpgradeCost,
   loadAllRunSlots,
@@ -190,6 +201,8 @@ export interface EngineCallbacks {
   onRequestStartNewGame?: (slot: SaveSlotId) => void;
   /** 营地裂隙之门直入第 4 层前回调（用于触发普通槽覆盖确认） */
   onRequestStartRift?: () => void;
+  /** 营地南翼死斗石碑发起星烬死斗场前回调 */
+  onOpenBossRush?: () => void;
 }
 
 interface LobbyDummy {
@@ -197,6 +210,7 @@ interface LobbyDummy {
   y: number;
   flash: number;
   wobble: number;
+  tag?: 'base' | 'armor' | 'aoe';
 }
 
 interface TouchStick {
@@ -282,10 +296,13 @@ export class GameEngine {
   private lobbyModalOpen = false;
   private lobbyPortalCooldown = 0;
   private currentLobbyPrompt: LobbyInteractPrompt | null = null;
-  private lobbyDummies: LobbyDummy[] = [
-    { x: 285, y: 75, flash: 0, wobble: 0 },
-    { x: 285, y: 185, flash: 0, wobble: 0 }
-  ];
+  private lobbyDummies: LobbyDummy[] = CAMP_DUMMY_DEFS.map((d) => ({
+    x: d.x,
+    y: d.y,
+    flash: 0,
+    wobble: 0,
+    tag: d.tag
+  }));
   // 角色灵动动画瞬态（持械瞄准、射击后坐力、攻击相位、丝滑转身缩放、蓄能炮发射冲击）
   private heroRecoil = 0;
   private heroSwingSign = 1;
@@ -677,9 +694,7 @@ export class GameEngine {
     preloadAbyssV5Assets();
     setAbyssSpriteProvider(getAbyssV5Image);
 
-    this.sound.setMuted(this.settings.muted);
-    this.sound.setMusicMuted(Boolean(this.settings.musicMuted));
-    this.sound.setVolume(this.settings.volume);
+    this.syncSoundSettings();
     this.handleResize();
     this.applyGraphicsQuality();
     this.bindInputs();
@@ -698,6 +713,22 @@ export class GameEngine {
     }
   }
 
+  private syncSoundSettings(): void {
+    this.sound.setMuted(this.settings.muted);
+    this.sound.setMusicMuted(Boolean(this.settings.musicMuted));
+    this.sound.setVolume(this.settings.volume);
+    this.sound.setBgmVolume(this.settings.musicVolume ?? 0.78);
+    this.sound.setSfxVolume(this.settings.sfxVolume ?? 1.0);
+  }
+
+  public unlockAudio(): void {
+    this.sound.unlockAudio();
+  }
+
+  public consumeMetaBackupRecovered(): boolean {
+    return consumeMetaBackupRecovered();
+  }
+
   public getSettings(): GameSettings {
     return { ...this.settings };
   }
@@ -705,9 +736,7 @@ export class GameEngine {
   public updateSettings(patch: Partial<GameSettings>): GameSettings {
     this.settings = { ...this.settings, ...patch, version: 1 };
     saveSettings(this.settings);
-    this.sound.setMuted(this.settings.muted);
-    this.sound.setMusicMuted(Boolean(this.settings.musicMuted));
-    this.sound.setVolume(this.settings.volume);
+    this.syncSoundSettings();
     this.applyGraphicsQuality();
     this.handleResize();
     this.updateWorldScale();
@@ -717,9 +746,7 @@ export class GameEngine {
   public resetSettings(): GameSettings {
     this.settings = getDefaultSettings();
     saveSettings(this.settings);
-    this.sound.setMuted(this.settings.muted);
-    this.sound.setMusicMuted(Boolean(this.settings.musicMuted));
-    this.sound.setVolume(this.settings.volume);
+    this.syncSoundSettings();
     this.applyGraphicsQuality();
     this.handleResize();
     this.updateWorldScale();
@@ -729,11 +756,9 @@ export class GameEngine {
   public reloadSettingsAndMeta(): void {
     this.settings = loadSettings();
     this.metaSave = loadMetaSave();
-    this.sound.setMuted(this.settings.muted);
-    this.sound.setMusicMuted(Boolean(this.settings.musicMuted));
+    this.syncSoundSettings();
     this.applyGraphicsQuality();
     this.handleResize();
-    this.sound.setVolume(this.settings.volume);
     this.updateWorldScale();
     this.emitHud();
   }
@@ -1934,8 +1959,8 @@ export class GameEngine {
     const bonusHp = (this.metaSave.talents.meta_hp ?? 0) * 15;
     this.player = {
       heroId: hero.id,
-      x: 0,
-      y: 45,
+      x: CAMP_SPAWN.x,
+      y: CAMP_SPAWN.y,
       vx: 0,
       vy: 0,
       facing: 1,
@@ -1961,8 +1986,8 @@ export class GameEngine {
 
     this.cat = {
       variant: catVariant,
-      x: -36,
-      y: 62,
+      x: CAMP_SPAWN.x + 42,
+      y: CAMP_SPAWN.y + 10,
       vx: 0,
       vy: 0,
       facing: 1,
@@ -1972,8 +1997,8 @@ export class GameEngine {
       speechTimer: 2.5
     };
 
-    this.camX = 0;
-    this.camY = 0;
+    this.camX = CAMP_SPAWN.x;
+    this.camY = CAMP_SPAWN.y;
   }
 
   public selectLobbyHero(heroId: string): void {
@@ -2023,11 +2048,13 @@ export class GameEngine {
     else if (spotId === 'cat_nest') this.toggleLobbyCatVariant();
     else if (spotId === 'altar') this.callbacks.onOpenLobbyModal('altar');
     else if (spotId === 'archive') this.callbacks.onOpenLobbyModal('archive');
-    else if (spotId === 'portal_new') {
+    else if (spotId === 'boss_rush') {
+      if (this.callbacks.onOpenBossRush) this.callbacks.onOpenBossRush();
+      else this.callbacks.onChestOpened('⚔ 请从主界面「星烬死斗」进入');
+    } else if (spotId === 'portal_new') {
       if (this.callbacks.onRequestStartNewGame) this.callbacks.onRequestStartNewGame('normal');
       else this.startNewGame(this.selectedHeroId, this.selectedCatVariant);
-    }
-    else if (spotId === 'portal_resume') this.resumeSavedRun();
+    } else if (spotId === 'portal_resume') this.resumeSavedRun();
     else if (spotId === 'portal_rift') {
       if (!this.metaSave.act1Cleared) {
         this.sound.playUiClick();
@@ -2037,6 +2064,13 @@ export class GameEngine {
       }
       if (this.callbacks.onRequestStartRift) this.callbacks.onRequestStartRift();
       else this.startRiftRun(this.selectedHeroId, this.selectedCatVariant);
+    } else {
+      const spot = CAMP_SPOTS[spotId];
+      if (spot?.reserved) {
+        this.sound.playUiClick();
+        this.spawnFloatingText(this.player.x, this.player.y - 36, '待重建区域', spot.accentColor ?? '#a69986', 1.05);
+        if (spot.toastText) this.callbacks.onChestOpened(spot.toastText);
+      }
     }
   }
 
@@ -4285,32 +4319,36 @@ export class GameEngine {
       if (d.wobble > 0) d.wobble = Math.max(0, d.wobble - dt);
     }
 
-    // 摄像机居中锁定或跟随营地边界
-    const lobbyW = 920;
-    const lobbyH = 600;
+    // 摄像机居中锁定或按「十字星庭」大世界边界阻尼跟随
     const halfWorldW = this.viewW / (2 * this.worldScale);
     const halfWorldH = this.viewH / (2 * this.worldScale);
-    const boundW = lobbyW / 2 + WALL_THICKNESS + 24;
-    const boundH = lobbyH / 2 + WALL_THICKNESS + 24;
+    const halfBoundsW = (CAMP_WORLD_BOUNDS.maxX - CAMP_WORLD_BOUNDS.minX) / 2;
+    const halfBoundsH = (CAMP_WORLD_BOUNDS.maxY - CAMP_WORLD_BOUNDS.minY) / 2;
 
     const targetCamX =
-      halfWorldW >= boundW ? 0 : Math.max(-(boundW - halfWorldW), Math.min(boundW - halfWorldW, this.player.x));
+      halfWorldW >= halfBoundsW
+        ? 0
+        : Math.max(CAMP_WORLD_BOUNDS.minX + halfWorldW, Math.min(CAMP_WORLD_BOUNDS.maxX - halfWorldW, this.player.x));
     const targetCamY =
-      halfWorldH >= boundH ? 0 : Math.max(-(boundH - halfWorldH), Math.min(boundH - halfWorldH, this.player.y));
+      halfWorldH >= halfBoundsH
+        ? 0
+        : Math.max(CAMP_WORLD_BOUNDS.minY + halfWorldH, Math.min(CAMP_WORLD_BOUNDS.maxY - halfWorldH, this.player.y));
 
     const lerp = 1 - Math.exp(-10 * dt);
     this.camX += (targetCamX - this.camX) * lerp;
     this.camY += (targetCamY - this.camY) * lerp;
 
-    // 自动走入北侧传送门或存档裂隙触发开局
+    // 自动走入北翼主传送门或回溯裂隙触发开局
     if (this.lobbyPortalCooldown <= 0) {
-      if (Math.hypot(this.player.x - 0, this.player.y - -248) < 30) {
+      const portalNew = CAMP_SPOTS.portal_new;
+      if (Math.hypot(this.player.x - portalNew.x, this.player.y - portalNew.y) < 36) {
         this.lobbyPortalCooldown = 1.2;
         if (this.callbacks.onRequestStartNewGame) this.callbacks.onRequestStartNewGame('normal');
         else this.startNewGame(this.selectedHeroId, this.selectedCatVariant);
         return;
       }
-      if (this.hasSavedRun() && Math.hypot(this.player.x - 155, this.player.y - -238) < 30) {
+      const portalResume = CAMP_SPOTS.portal_resume;
+      if (this.hasSavedRun() && Math.hypot(this.player.x - portalResume.x, this.player.y - portalResume.y) < 34) {
         this.resumeSavedRun();
         return;
       }
@@ -4329,45 +4367,35 @@ export class GameEngine {
     const px = this.player.x;
     const py = this.player.y;
     const hasSave = Boolean(this.hasSavedRun());
+    const heroLabels: Record<'knight' | 'ranger' | 'mage', { label: string; action: string }> = {
+      knight: { label: '星辉骑士 · 艾伦（圣银剑气弹）', action: '切换为骑士' },
+      ranger: { label: '暗影游侠 · 琳（疾风连矢）', action: '切换为游侠' },
+      mage: { label: '秘法贤者 · 索菲亚（奥术星泪）', action: '切换为贤者' }
+    };
 
-    const candidates: Array<{ x: number; y: number; r: number; prompt: LobbyInteractPrompt }> = [
+    const candidates: Array<{ x: number; y: number; r: number; prompt: LobbyInteractPrompt }> = CAMP_HERO_SEATS.map(
+      (seat) => {
+        const spot = CAMP_SPOTS[seat.spotId];
+        const meta = heroLabels[seat.heroId];
+        return {
+          x: spot.x,
+          y: spot.y,
+          r: spot.radius,
+          prompt: {
+            spotId: seat.spotId,
+            label: meta.label,
+            actionText: this.selectedHeroId === seat.heroId ? '✓ 已出战此角色' : meta.action,
+            accentColor: seat.accent
+          }
+        };
+      }
+    );
+
+    candidates.push(
       {
-        x: -335,
-        y: -85,
-        r: 56,
-        prompt: {
-          spotId: 'hero_knight',
-          label: '星辉骑士 · 艾伦（圣银剑气弹）',
-          actionText: this.selectedHeroId === 'knight' ? '✓ 已出战此角色' : '切换为骑士',
-          accentColor: '#7bf5ff'
-        }
-      },
-      {
-        x: -335,
-        y: 45,
-        r: 56,
-        prompt: {
-          spotId: 'hero_ranger',
-          label: '暗影游侠 · 琳（疾风连矢）',
-          actionText: this.selectedHeroId === 'ranger' ? '✓ 已出战此角色' : '切换为游侠',
-          accentColor: '#44f5ad'
-        }
-      },
-      {
-        x: -245,
-        y: 115,
-        r: 56,
-        prompt: {
-          spotId: 'hero_mage',
-          label: '秘法贤者 · 索菲亚（奥术星泪）',
-          actionText: this.selectedHeroId === 'mage' ? '✓ 已出战此角色' : '切换为贤者',
-          accentColor: '#dc8cff'
-        }
-      },
-      {
-        x: -210,
-        y: 210,
-        r: 60,
+        x: CAMP_SPOTS.cat_nest.x,
+        y: CAMP_SPOTS.cat_nest.y,
+        r: CAMP_SPOTS.cat_nest.radius,
         prompt: {
           spotId: 'cat_nest',
           label: '暖心猫窝（切换出战花色）',
@@ -4376,9 +4404,9 @@ export class GameEngine {
         }
       },
       {
-        x: -250,
-        y: -200,
-        r: 64,
+        x: CAMP_SPOTS.archive.x,
+        y: CAMP_SPOTS.archive.y,
+        r: CAMP_SPOTS.archive.radius,
         prompt: {
           spotId: 'archive',
           label: '冒险日志与存档水晶',
@@ -4387,9 +4415,9 @@ export class GameEngine {
         }
       },
       {
-        x: 255,
-        y: -190,
-        r: 64,
+        x: CAMP_SPOTS.altar.x,
+        y: CAMP_SPOTS.altar.y,
+        r: CAMP_SPOTS.altar.radius,
         prompt: {
           spotId: 'altar',
           label: `星烬祭坛（魂晶 💎 ${this.metaSave.shards}）`,
@@ -4398,9 +4426,9 @@ export class GameEngine {
         }
       },
       {
-        x: 0,
-        y: -248,
-        r: 66,
+        x: CAMP_SPOTS.portal_new.x,
+        y: CAMP_SPOTS.portal_new.y,
+        r: CAMP_SPOTS.portal_new.radius,
         prompt: {
           spotId: 'portal_new',
           label: '地牢传送门（第 1 层 · 幽暗石窟）',
@@ -4409,9 +4437,9 @@ export class GameEngine {
         }
       },
       {
-        x: -145,
-        y: -238,
-        r: 64,
+        x: CAMP_SPOTS.portal_rift.x,
+        y: CAMP_SPOTS.portal_rift.y,
+        r: CAMP_SPOTS.portal_rift.radius,
         prompt: this.metaSave.act1Cleared
           ? {
               spotId: 'portal_rift',
@@ -4427,19 +4455,45 @@ export class GameEngine {
               actionText: '通关第一幕后开启',
               accentColor: '#7b6f99'
             }
+      },
+      {
+        x: CAMP_SPOTS.boss_rush.x,
+        y: CAMP_SPOTS.boss_rush.y,
+        r: CAMP_SPOTS.boss_rush.radius,
+        prompt: {
+          spotId: 'boss_rush',
+          label: CAMP_SPOTS.boss_rush.label ?? '星烬死斗石碑（十连战重塑）',
+          actionText: CAMP_SPOTS.boss_rush.actionText ?? '选择誓约并开启死斗',
+          accentColor: CAMP_SPOTS.boss_rush.accentColor ?? '#c9a6ff'
+        }
       }
-    ];
+    );
 
     if (hasSave) {
       candidates.push({
-        x: 155,
-        y: -238,
-        r: 64,
+        x: CAMP_SPOTS.portal_resume.x,
+        y: CAMP_SPOTS.portal_resume.y,
+        r: CAMP_SPOTS.portal_resume.radius,
         prompt: {
           spotId: 'portal_resume',
           label: '时空回溯裂隙（检测到未完成战局）',
           actionText: '继续上次冒险',
-          accentColor: '#06d6a0'
+          accentColor: '#4da892'
+        }
+      });
+    }
+
+    for (const spot of Object.values(CAMP_SPOTS)) {
+      if (!spot.reserved) continue;
+      candidates.push({
+        x: spot.x,
+        y: spot.y,
+        r: spot.radius,
+        prompt: {
+          spotId: spot.spotId,
+          label: spot.label ?? '待重建区域',
+          actionText: spot.actionText ?? '查看规划',
+          accentColor: spot.accentColor ?? '#a69986'
         }
       });
     }
@@ -4457,15 +4511,19 @@ export class GameEngine {
   }
 
   private updateLobbyProjectiles(dt: number): void {
-    const hw = 920 / 2;
-    const hh = 600 / 2;
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.life -= dt;
 
-      if (p.life <= 0 || p.x < -hw + 6 || p.x > hw - 6 || p.y < -hh + 6 || p.y > hh - 6) {
+      if (
+        p.life <= 0 ||
+        p.x < CAMP_WORLD_BOUNDS.minX + 12 ||
+        p.x > CAMP_WORLD_BOUNDS.maxX - 12 ||
+        p.y < CAMP_WORLD_BOUNDS.minY + 12 ||
+        p.y > CAMP_WORLD_BOUNDS.maxY - 12
+      ) {
         this.spawnParticles(p.x, p.y, p.trailColor, 4, 70);
         this.projectiles.splice(i, 1);
         continue;
@@ -4475,15 +4533,18 @@ export class GameEngine {
         if (Math.hypot(p.x - d.x, p.y - d.y) <= p.radius + 18) {
           d.flash = 0.1;
           d.wobble = 0.25;
-          this.sound.playHit();
-          const dmg = Math.round(p.isCrit ? p.damage * 1.65 : p.damage);
+          const isArmor = d.tag === 'armor';
+          if (isArmor) this.sound.playBlock();
+          else this.sound.playHit();
+          const rawDmg = p.isCrit ? p.damage * 1.65 : p.damage;
+          const dmg = Math.max(1, Math.round(isArmor ? rawDmg * 0.7 : rawDmg));
           this.spawnParticles(p.x, p.y, p.trailColor, 4, 95);
-          this.spawnParticles(p.x, p.y, '#d4a359', 4, 115); // 飞溅的稻草屑
+          this.spawnParticles(p.x, p.y, isArmor ? '#9eb4c4' : '#d4a359', 4, 115);
           this.spawnFloatingText(
             d.x + (this.vfxRng.next() - 0.5) * 14,
             d.y - 26,
-            p.isCrit ? `${dmg}!` : `${dmg}`,
-            p.isCrit ? '#ffd166' : '#ffffff',
+            isArmor ? `🛡 ${dmg}` : p.isCrit ? `${dmg}!` : `${dmg}`,
+            p.isCrit ? '#ffd166' : isArmor ? '#b4cbd8' : '#ffffff',
             p.isCrit ? 1.25 : 1.0
           );
           this.projectiles.splice(i, 1);
@@ -4959,22 +5020,12 @@ export class GameEngine {
    */
   private resolvePlayerRoomCollision(): void {
     if (this.phase === 'lobby') {
-      const lobbyW = 920;
-      const lobbyH = 600;
-      // 营地内的实体碰撞物（篝火台、祭坛、档案桌、木桩）
-      const lobbyBoxes: ObstacleBox[] = [
-        { x: -245, y: -15, w: 38, h: 38, kind: 'brazier' },
-        { x: -250, y: -200, w: 46, h: 34, kind: 'crate' },
-        { x: 255, y: -190, w: 44, h: 40, kind: 'pillar' },
-        { x: 285, y: 75, w: 30, h: 30, kind: 'crate' },
-        { x: 285, y: 185, w: 30, h: 30, kind: 'crate' }
-      ];
-      for (const box of lobbyBoxes) {
+      for (const box of CAMP_OBSTACLES) {
         this.pushCircleOutOfBox(this.player, this.player.radius, box);
       }
-      const r = this.player.radius;
-      this.player.x = Math.max(-lobbyW / 2 + r, Math.min(lobbyW / 2 - r, this.player.x));
-      this.player.y = Math.max(-lobbyH / 2 + r, Math.min(lobbyH / 2 - r, this.player.y));
+      const clamped = clampPointToCamp(this.player.x, this.player.y, this.player.radius);
+      this.player.x = clamped.x;
+      this.player.y = clamped.y;
       return;
     }
 
@@ -16102,7 +16153,7 @@ export class GameEngine {
       getStickAnchors: () => this.getStickAnchors(),
       shouldShowSticks: () => this.shouldShowSticks(),
       renderDetailedWalls: (ctx, roomW, roomH, wallPal, nowSec, skip) =>
-        this.renderDetailedWalls(ctx, roomW, roomH, wallPal, nowSec, skip),
+        this.renderDetailedWalls(ctx, roomW, roomH, wallPal as ThemeWallPalette, nowSec, skip),
       renderPixelFlame: (ctx, x, y, scale, nowSec, seed, variant) =>
         this.renderPixelFlame(ctx, x, y, scale, nowSec, seed, variant),
       renderHeroEntity: (ctx, opts) =>
@@ -16129,26 +16180,39 @@ export class GameEngine {
       const camY = Math.round(this.camY);
       const scale = this.worldScale;
 
-      // 中央石砌大营火（炽热暖橙核心光 + 上升火星雨）
-      this.pushWorldLight(lights, -245, -15, 330 * flicker, 1.0, 0.58, 0.20, 1.48, camX, camY, scale, 0.84);
-      emitters.push({ x: -245, y: -22, color: 0xff8a2b, radius: 130, intensity: 1.15, sparks: true, seed: 1.2 });
-      // 北侧地牢传送门（青蓝星界辉光 + 星屑）
-      this.pushWorldLight(lights, 0, -254, 240, 0.38, 0.88, 1.0, 1.25, camX, camY, scale, 0.88);
-      emitters.push({ x: 0, y: -258, color: 0x5aeaff, radius: 112, intensity: 1.0, sparks: true, seed: 2.4 });
+      // 从单一事实源 CAMP_LIGHTS 发射十字星庭动态光源与火星发射器
+      for (const l of CAMP_LIGHTS) {
+        if (lights.length >= 15) break;
+        const isWarmFlame = l.r > 0.8 && l.b < 0.45;
+        this.pushWorldLight(
+          lights,
+          l.x,
+          l.y,
+          l.radius * (isWarmFlame ? flicker : 1),
+          l.r,
+          l.g,
+          l.b,
+          l.intensity,
+          camX,
+          camY,
+          scale,
+          l.squashY ?? 0.88
+        );
+        if (l.emitterColor !== undefined && l.emitterRadius !== undefined) {
+          emitters.push({
+            x: l.x,
+            y: l.y - 6,
+            color: l.emitterColor,
+            radius: l.emitterRadius,
+            intensity: l.emitterIntensity ?? 0.85,
+            sparks: true,
+            seed: l.seed ?? 1.0
+          });
+        }
+      }
       // 主角随身提灯微光
       this.pushWorldLight(lights, this.player.x, this.player.y + 4, 225 * flicker, 1.0, 0.74, 0.38, 1.02, camX, camY, scale, 0.88);
-      // 右上角星烬祭坛
-      this.pushWorldLight(lights, 255, -190, 195 * flicker, 1.0, 0.72, 0.32, 1.08, camX, camY, scale, 0.86);
-      emitters.push({ x: 255, y: -196, color: 0xffc44d, radius: 84, intensity: 0.85, sparks: true, seed: 3.6 });
-      // 左上角存档水晶桌
-      this.pushWorldLight(lights, -230, -214, 150, 0.52, 0.90, 1.0, 0.88, camX, camY, scale, 0.9);
-      emitters.push({ x: -230, y: -220, color: 0x70f0ff, radius: 68, intensity: 0.78, sparks: true, seed: 4.8 });
-      // 步道两侧四盏锻铁风烛台
-      for (const [lx, ly] of [[-102, -160], [102, -156], [-98, -26], [104, -34]]) {
-        this.pushWorldLight(lights, lx, ly - 10, 145 * flicker, 1.0, 0.68, 0.28, 0.92, camX, camY, scale, 0.88);
-        emitters.push({ x: lx, y: ly - 16, color: 0xffa838, radius: 58, intensity: 0.72, sparks: true, seed: lx * 0.1 });
-      }
-      // 营地试刀弹幕微光
+      // 营地试刀弹幕微光（总光源严格 <= 16）
       for (let i = 0; i < this.projectiles.length && lights.length < 16; i++) {
         const p = this.projectiles[i];
         this.pushWorldLight(lights, p.x, p.y, 92, 1.0, 0.74, 0.38, 0.70, camX, camY, scale, 1.0);
@@ -16202,7 +16266,7 @@ export class GameEngine {
     }
     switch (theme) {
       case 'lobby':
-        return { ambientR: 0.56, ambientG: 0.60, ambientB: 0.76, vignette: 0.20, bloomStrength: 0.70, bloomThreshold: 0.72 };
+        return { ambientR: 0.58, ambientG: 0.52, ambientB: 0.52, vignette: 0.24, bloomStrength: 0.76, bloomThreshold: 0.72 };
       case 'ossuary':
         return { ambientR: 0.50, ambientG: 0.64, ambientB: 0.82, vignette: 0.22, bloomStrength: 0.76, bloomThreshold: 0.72 };
       case 'abyss':

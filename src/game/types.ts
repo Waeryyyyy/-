@@ -13,9 +13,14 @@ export type LobbySpotId =
   | 'cat_nest'
   | 'altar'
   | 'archive'
+  | 'boss_rush'
   | 'portal_new'
   | 'portal_resume'
-  | 'portal_rift';
+  | 'portal_rift'
+  | 'reserved_cat_shrine'
+  | 'reserved_library'
+  | 'reserved_forge'
+  | 'reserved_blueprint';
 
 export interface LobbyInteractPrompt {
   spotId: LobbySpotId;
@@ -1031,4 +1036,8 @@ export interface GameSettings {
   musicMuted?: boolean;
   /** 主音量（0 ~ 1） */
   volume: number;
+  /** 背景音乐独立音量（0 ~ 1，默认 0.78） */
+  musicVolume?: number;
+  /** 战斗与交互音效独立音量（0 ~ 1，默认 1.0） */
+  sfxVolume?: number;
 }

@@ -6,18 +6,94 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#0f0d16" />
+    <meta name="theme-color" content="#0e0c0d" />
+    <meta
+      name="description"
+      content="《暗夜星烬 · Ember Survivors》暗黑哥特像素弹幕肉鸽地牢小游戏：持火入渊，迎战十层古神与裂穹盲主瓦尔戈斯。"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="暗夜星烬 · Ember Survivors" />
+    <meta
+      property="og:description"
+      content="熄灭之前，持火入渊。暗黑哥特像素弹幕肉鸽地牢，十层终章与全站重器 UI。"
+    />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="暗夜星烬 · Ember Survivors" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link
       rel="icon"
       type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230f0d16'/%3E%3Cpath d='M8 2L11 6L10 10L12 11L8 14L4 11L6 10L5 6Z' fill='%23ff9e2c'/%3E%3Cpath d='M8 5L9.5 8.5L8 12L6.5 8.5Z' fill='%23ffe484'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230e0c0d'/%3E%3Cpath d='M8 2L11 6L10 10L12 11L8 14L4 11L6 10L5 6Z' fill='%23e2be76'/%3E%3Cpath d='M8 5L9.5 8.5L8 12L6.5 8.5Z' fill='%238c232d'/%3E%3C/svg%3E"
     />
     <title>暗夜星烬 · Ember Survivors</title>
+    <style>
+      /* 首屏瞬时黑曜石 Loading 遮罩（纯内联零外链，JS 就绪后淡出移除） */
+      #boot-loader {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        background: radial-gradient(ellipse at 50% 62%, #241812 0%, #100d0d 52%, #070506 100%);
+        color: #e2be76;
+        font-family: 'Songti SC', 'STSong', 'Noto Serif SC', Georgia, serif;
+        transition: opacity 0.36s ease;
+      }
+      #boot-loader.is-done {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .boot-sigil {
+        width: 44px;
+        height: 44px;
+        position: relative;
+        transform: rotate(45deg);
+        border: 2px solid #8f6e3f;
+        box-shadow: 0 0 26px rgba(212, 134, 48, 0.36), inset 0 0 14px rgba(140, 35, 45, 0.5);
+        animation: bootPulse 1.5s ease-in-out infinite;
+      }
+      .boot-sigil::after {
+        content: '';
+        position: absolute;
+        inset: 8px;
+        background: radial-gradient(circle, #ffd588 0%, #c96228 52%, #5e151d 100%);
+        animation: bootCore 1.5s ease-in-out infinite;
+      }
+      .boot-text {
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: 3px;
+        color: #e8cfa0;
+        text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+      }
+      .boot-sub {
+        font-size: 10px;
+        letter-spacing: 4px;
+        color: #8f7e66;
+        font-family: Georgia, serif;
+        margin-top: -10px;
+      }
+      @keyframes bootPulse {
+        0%, 100% { box-shadow: 0 0 18px rgba(212, 134, 48, 0.28), inset 0 0 12px rgba(140, 35, 45, 0.45); }
+        50% { box-shadow: 0 0 38px rgba(235, 162, 68, 0.62), inset 0 0 18px rgba(190, 56, 48, 0.72); }
+      }
+      @keyframes bootCore {
+        0%, 100% { opacity: 0.72; transform: scale(0.92); }
+        50% { opacity: 1; transform: scale(1.06); }
+      }
+    </style>
   </head>
   <body>
+    <div id="boot-loader" role="status" aria-live="polite">
+      <div class="boot-sigil" aria-hidden="true"></div>
+      <div class="boot-text">正在点燃星烬……</div>
+      <div class="boot-sub">EMBER SURVIVORS</div>
+    </div>
     <div id="app">
       <canvas id="game-canvas"></canvas>
       <div id="ui-layer"></div>
