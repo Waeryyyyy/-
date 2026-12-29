@@ -1,4 +1,5 @@
 import type {
+  CombatRoomVariant,
   Direction,
   ObstacleBox,
   RoomData,
@@ -65,7 +66,7 @@ function generateObstaclesForRoom(type: RoomType, w: number, h: number, rng: See
     ];
   }
 
-  if (type === 'altar' || type === 'cat_den' || type === 'shop' || type === 'secret' || type === 'cursed') {
+  if (type === 'altar' || type === 'cat_den' || type === 'shop' || type === 'secret' || type === 'cursed' || type === 'vault') {
     return [
       { x: -w * 0.28, y: -h * 0.26, w: 38, h: 38, kind: 'brazier' },
       { x: w * 0.28, y: -h * 0.26, w: 38, h: 38, kind: 'brazier' },
@@ -265,6 +266,7 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
   const shopKey = stageRng.next() < 0.55 ? takeSpecial() : '';
   const cursedKey = stageRng.next() < 0.35 ? takeSpecial() : '';
   const secretKey = stageRng.next() < 0.35 ? takeSpecial() : '';
+  const vaultKey = stageRng.next() < 0.45 ? takeSpecial() : '';
   const shrineKey = takeSpecial();
 
   // 先构建房型映射表，便于首层邻门必战互换后统一生成尺寸/掩体/陷阱/目标
@@ -280,6 +282,7 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
     else if (key === secretKey) type = 'secret';
     else if (key === shrineKey) type = 'shrine';
     else if (key === cursedKey) type = 'cursed';
+    else if (key === vaultKey) type = 'vault';
     typeMap.set(key, type);
   }
 
@@ -323,7 +326,8 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
       type === 'cat_den' ||
       type === 'shop' ||
       type === 'secret' ||
-      type === 'cursed'
+      type === 'cursed' ||
+      type === 'vault'
     ) {
       width = 620;
       height = 450;
@@ -373,17 +377,35 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
 
     // 战斗房额外目标：无伤 / 限时 / 守护圣烛（概率为 [PLACEHOLDER · 待试玩]）
     let objective: RoomObjective | null = null;
+    let combatVariant: CombatRoomVariant | undefined = undefined;
     if (type === 'combat') {
       const roll = roomRng.next();
       if (roll < 0.2) objective = { kind: 'flawless' };
       else if (roll < 0.38) objective = { kind: 'timed', timeLimit: 35 };
       else if (roll < 0.55) objective = { kind: 'guard' };
+
+      // V2.0 普通战斗房地形/机关变体（约 62% 概率赋变体；与守卫圣烛互斥以免中央空间冲突）
+      const distFromStart = Math.abs(pos.gx) + Math.abs(pos.gy);
+      if (objective?.kind !== 'guard' && (stageNumber >= 2 || distFromStart >= 1)) {
+        const varRng = roomRng.fork('variant');
+        if (varRng.next() < 0.62) {
+          const allVars: CombatRoomVariant[] = ['pendulum', 'causeway', 'ember_circle', 'prism_gallery', 'timed_cage'];
+          combatVariant = allVars[Math.floor(varRng.next() * allVars.length)];
+          if (combatVariant === 'timed_cage' && objective?.kind === 'timed') {
+            objective = null;
+          }
+        }
+      }
     }
 
     let obstacles = generateObstaclesForRoom(type, width, height, roomRng.fork('obs'));
-    if (objective?.kind === 'guard') {
-      // 圣烛立于房间中央，清掉会压住它的掩体
-      obstacles = obstacles.filter((b) => Math.hypot(b.x, b.y) > 72 + Math.max(b.w, b.h) / 2);
+    if (objective?.kind === 'guard' || combatVariant === 'ember_circle') {
+      // 圣烛/献祭篝火阵立于房间中央，清掉会压住它的掩体
+      obstacles = obstacles.filter((b) => Math.hypot(b.x, b.y) > 96 + Math.max(b.w, b.h) / 2);
+    }
+    if (combatVariant === 'pendulum' || combatVariant === 'prism_gallery') {
+      // 留出摆锤轨道或斜镜折射走廊
+      obstacles = obstacles.filter((b) => Math.abs(b.x) < width * 0.33 && Math.abs(b.y) < height * 0.32);
     }
 
     const isSafeSpecial =
@@ -394,7 +416,8 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
       type === 'cat_den' ||
       type === 'shop' ||
       type === 'secret' ||
-      type === 'cursed';
+      type === 'cursed' ||
+      type === 'vault';
 
     rooms[key] = {
       gx: pos.gx,
@@ -407,12 +430,13 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
       cleared: isSafeSpecial,
       visited: type === 'start',
       obstacles,
-      traps: generateTrapsForRoom(type, width, height, roomRng.fork('traps'), objective),
+      traps: combatVariant ? [] : generateTrapsForRoom(type, width, height, roomRng.fork('traps'), objective),
       eventUsed: false,
       hasPortal: false,
       savedPickups,
       locked: type === 'treasure',
-      objective
+      objective,
+      ...(combatVariant ? { combatVariant } : {})
     };
   }
 

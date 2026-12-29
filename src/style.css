@@ -410,6 +410,23 @@ body {
   box-shadow: 0 3px 0 #080b0f, 0 0 8px rgba(78, 198, 255, 0.25);
 }
 
+.slot-box.is-gilded {
+  border-color: #ffd166;
+  background: linear-gradient(180deg, rgba(64, 46, 16, 0.92) 0%, rgba(30, 22, 10, 0.96) 100%);
+  box-shadow: 0 3px 0 #1f1606, 0 0 8px rgba(255, 209, 102, 0.48), inset 0 0 6px rgba(255, 224, 130, 0.28);
+}
+
+.slot-gild-star {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  font-size: 9px;
+  line-height: 1;
+  color: #ffe066;
+  text-shadow: 0 0 4px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+
 .slot-box canvas {
   max-width: 28px;
   max-height: 28px;
@@ -623,6 +640,34 @@ body {
 .vow-micro-badge.is-tide {
   border-style: solid;
   background: rgba(9, 27, 38, 0.88);
+}
+
+.vow-micro-badge.is-variant {
+  border-style: solid;
+  background: rgba(24, 18, 12, 0.88);
+}
+
+.vow-micro-badge.is-haunt {
+  border-style: solid;
+  background: rgba(34, 14, 28, 0.9);
+  box-shadow: 0 0 6px rgba(199, 125, 255, 0.28);
+}
+
+.vow-micro-badge.is-haunt.is-urgent {
+  border-color: #ff4d6d;
+  color: #ff99ac;
+  animation: hudUrgentPulse 0.75s ease-in-out infinite alternate;
+}
+
+.vow-micro-badge.is-haunt.is-suppressed {
+  opacity: 0.62;
+  text-decoration: line-through;
+  box-shadow: none;
+}
+
+@keyframes hudUrgentPulse {
+  from { box-shadow: 0 0 4px rgba(255, 77, 109, 0.3); }
+  to { box-shadow: 0 0 10px rgba(255, 77, 109, 0.75); }
 }
 
 /* 切角锻铁徽章按钮（彻底告别生硬 90° 方块） */
@@ -1248,6 +1293,16 @@ body {
 .badge-heal {
   background: #8c2d3d;
   color: #f7e8e4;
+}
+
+.badge-supply {
+  background: #4b391a;
+  color: #ffe08a;
+  border: 1px solid #d4a652;
+}
+
+.upgrade-card.is-supply {
+  border-color: rgba(212, 166, 82, 0.55);
 }
 
 .badge-curse {
@@ -3410,6 +3465,11 @@ body {
   --p-top-tint: rgba(82, 217, 168, 0.13);
   --p-glow: rgba(46, 196, 146, 0.18);
 }
+.pixel-panel.is-vault {
+  --p-accent: #ff5c93;
+  --p-top-tint: rgba(255, 92, 147, 0.16);
+  --p-glow: rgba(196, 48, 128, 0.24);
+}
 .pixel-panel.storm-choice-panel {
   --p-accent: #9ff5ff;
   --p-top-tint: rgba(159, 245, 255, 0.14);
@@ -3747,6 +3807,10 @@ body {
 .is-shrine .event-choice-card {
   --item-accent: #52d9a8;
   background: linear-gradient(180deg, rgba(20, 38, 34, 0.95) 0%, rgba(13, 24, 22, 0.98) 100%);
+}
+.is-vault .event-choice-card {
+  --item-accent: #ff5c93;
+  background: linear-gradient(180deg, rgba(46, 18, 32, 0.95) 0%, rgba(24, 11, 20, 0.98) 100%);
 }
 
 .workshop-card:hover:not(:disabled),

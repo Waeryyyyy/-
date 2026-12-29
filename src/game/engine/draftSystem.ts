@@ -26,6 +26,7 @@ export interface DraftContext {
   activeVowId: VowId;
   bannedArchetype: ItemArchetype | null;
   lastOfferedItemIds: ReadonlySet<UpgradeItemId>;
+  scrappedRelicIds?: ReadonlySet<UpgradeItemId>;
   itemSkipCounts: Partial<Record<UpgradeItemId, number>>;
   hp: number;
   maxHp: number;
@@ -35,11 +36,12 @@ export interface DraftContext {
 }
 
 export const DEFENSIVE_RESCUE_IDS: ReadonlySet<UpgradeItemId> = new Set<UpgradeItemId>([
-  'vitality',
+  'thin_ice_veil',
   'iron_bastion',
   'hearth_charm',
   'cat_collar',
-  'moon_seal'
+  'moon_seal',
+  'blood_thorn'
 ]);
 
 /** 计算三选一卡片的四态精简协同提示（优先级：拿即激活 ready > 差件提示 missing > 满阶 maxed > 已激活 active） */
@@ -88,19 +90,19 @@ export function computeSynergyHint(
   return missingHint ?? maxedHint ?? activeHint;
 }
 
-/** 按当前誓约计算道具基础抽样权重（主归属 ×2.8，副标签 ×1.5，克制流派 ×0.45） */
+/** V2.0 温和誓约权重（打破四大线路死板套餐，主归属 ×1.6，副标签 ×1.25，克制流派 ×0.85） */
 export function getVowItemWeight(itemId: UpgradeItemId, activeVowId: VowId): number {
   const vow = VOW_CONFIGS[activeVowId];
   const cfg = UPGRADE_ITEM_CONFIGS[itemId];
   if (!vow || !cfg) return 1;
   let w = 1;
   if (cfg.archetype && vow.boostedArchetypes.includes(cfg.archetype)) {
-    w *= 2.8;
+    w *= 1.6;
   } else if (cfg.tags?.some((t) => vow.boostedArchetypes.includes(t))) {
-    w *= 1.5;
+    w *= 1.25;
   }
   if (cfg.archetype && vow.reducedArchetypes?.includes(cfg.archetype)) {
-    w *= 0.45;
+    w *= 0.85;
   }
   return w;
 }
@@ -127,15 +129,15 @@ export function pickWeightedOption(
   return best;
 }
 
-/** 生成三选一遗物选项（五层定向构筑 + 重随去重 + 全满级烤鱼干兜底） */
+/** 生成全唯一遗物三选一（maxLevel = 1，永不重复；剥离纯白板卡，抽空后转入局内补给兜底） */
 export function generateDirectedUpgradeOptions(ctx: DraftContext, rng: DraftRngLike): UpgradeOption[] {
   const eligibleIds: UpgradeItemId[] = [];
-  let uniqueOwned = 0;
   for (const id of UPGRADE_ITEM_IDS) {
-    const curLv = ctx.upgrades[id];
+    const curLv = ctx.upgrades[id] ?? 0;
     const cfg = UPGRADE_ITEM_CONFIGS[id];
-    if (curLv > 0) uniqueOwned += 1;
-    if (curLv >= cfg.maxLevel) continue;
+    if (cfg.retiredFromRelicPool) continue;
+    if (ctx.scrappedRelicIds?.has(id)) continue;
+    if (curLv >= 1 || curLv >= cfg.maxLevel) continue;
     if (!ctx.isItemUnlocked(id)) continue;
     // V1.3 观测之誓硬戒律：完全禁止拾取诅咒类遗物
     if (ctx.activeVowId === 'observatory' && cfg.category === 'curse') continue;
@@ -187,33 +189,20 @@ export function generateDirectedUpgradeOptions(ctx: DraftContext, rng: DraftRngL
   });
 
   const hpRatio = ctx.hp / Math.max(1, ctx.maxHp);
-  const needDefensiveRescue = hpRatio < 0.7 || eligibleIds.length >= 30;
-  const isEarly = ctx.playerLevel <= 5;
-  const isLate = ctx.playerLevel >= 12;
+  const needDefensiveRescue = hpRatio < 0.7;
   const vowBoosts = ctx.activeVowId !== 'none' ? VOW_CONFIGS[ctx.activeVowId].boostedArchetypes : [];
 
-  const calcWeight = (opt: UpgradeOption): number => {
+  const calcWeight = (opt: UpgradeOption, ignoreVow = false): number => {
     const id = opt.itemId!;
-    const cfg = UPGRADE_ITEM_CONFIGS[id];
-    const curLv = opt.currentLevel;
-    let w = getVowItemWeight(id, ctx.activeVowId);
-    // 1. 协同加权（临门一脚 ×3.0，缺件组件 ×1.6）
-    if (opt.synergyHint?.state === 'ready') w *= 3.0;
-    else if (opt.synergyHint?.state === 'missing') w *= 1.6;
-    // 2. 已持有深化 & 临满级冲刺（中后期收敛核心，避免满身 Lv.1 散件）
-    if (curLv > 0) {
-      w *= isLate ? 3.0 : isEarly ? 1.45 : 2.3;
-      if (curLv === cfg.maxLevel - 1) w *= 1.4;
-    } else if (uniqueOwned >= 9 && opt.synergyHint?.state !== 'ready') {
-      w *= 0.18;
-    } else if (uniqueOwned >= 7 && opt.synergyHint?.state !== 'ready') {
-      w *= 0.35;
-    }
-    // 3. 防御/续航残血兜底
+    let w = ignoreVow ? 1 : getVowItemWeight(id, ctx.activeVowId);
+    // 1. 协同加权（适度保留惊喜感，全唯一 1+1 一旦凑齐即刻质变）
+    if (opt.synergyHint?.state === 'ready') w *= 2.4;
+    else if (opt.synergyHint?.state === 'missing') w *= 1.35;
+    // 2. 防御/续航残血兜底
     if (needDefensiveRescue && DEFENSIVE_RESCUE_IDS.has(id)) {
-      w *= 2.0;
+      w *= 1.75;
     }
-    // 4. 跳过衰减（玩家连续跳过某件遗物后权重按 0.65^skip 衰减）
+    // 3. 跳过衰减（玩家连续跳过某件遗物后权重按 0.65^skip 衰减）
     const skips = ctx.itemSkipCounts[id] ?? 0;
     if (skips > 0) w *= Math.pow(0.65, skips);
     return Math.max(0.08, w);
@@ -227,60 +216,52 @@ export function generateDirectedUpgradeOptions(ctx: DraftContext, rng: DraftRngL
     picked.push(opt);
   };
 
-  // 槽位 1（核心/保命槽）：残血 <=60% 优先保命；否则优先当前誓约流派或已有核心
-  if (hpRatio <= 0.6) {
+  // 槽位 1（灵活倾向槽）：残血 <=55% 优先保命；否则 70% 权重倾向、30% 完全全池盲抽
+  if (hpRatio <= 0.55) {
     take(
       pickWeightedOption(
         allOptions.filter((o) => o.itemId && DEFENSIVE_RESCUE_IDS.has(o.itemId)),
         usedIds,
-        calcWeight,
+        (o) => calcWeight(o),
         rng
       )
     );
-  } else if (vowBoosts.length > 0) {
+  } else if (vowBoosts.length > 0 && rng.next() < 0.7) {
     take(
       pickWeightedOption(
-        allOptions.filter((o) => {
-          const arch = o.itemId ? UPGRADE_ITEM_CONFIGS[o.itemId].archetype : undefined;
-          return Boolean(arch && vowBoosts.includes(arch));
-        }),
+        allOptions,
         usedIds,
-        calcWeight,
+        (o) => calcWeight(o),
         rng
       )
     );
+  } else {
+    take(pickWeightedOption(allOptions, usedIds, (o) => calcWeight(o, true), rng));
   }
   if (picked.length < 1) {
-    take(pickWeightedOption(allOptions, usedIds, calcWeight, rng));
+    take(pickWeightedOption(allOptions, usedIds, (o) => calcWeight(o), rng));
   }
 
-  // 槽位 2（深化/协同槽）：优先已持有待升级遗物或协同临门组件
-  const deepeningPool = allOptions.filter(
+  // 槽位 2（共鸣/机制槽）：优先协同临门组件，否则全池未拥有机制卡
+  const synergyPool = allOptions.filter(
+    (o) => !usedIds.has(o.id) && (o.synergyHint?.state === 'ready' || o.synergyHint?.state === 'missing')
+  );
+  if (synergyPool.length > 0 && rng.next() < 0.72) {
+    take(pickWeightedOption(synergyPool, usedIds, (o) => calcWeight(o), rng));
+  } else {
+    take(pickWeightedOption(allOptions, usedIds, (o) => calcWeight(o, true), rng));
+  }
+
+  // 槽位 3（野生狂想盲盒槽）：全程完全无视誓约加权！
+  const wildPool = allOptions.filter(
     (o) =>
       !usedIds.has(o.id) &&
-      (o.currentLevel > 0 || o.synergyHint?.state === 'ready' || o.synergyHint?.state === 'missing')
+      (o.category === 'tear_mod' || o.category === 'tech' || o.category === 'companion' || o.category === 'curse')
   );
-  if (deepeningPool.length > 0) {
-    take(pickWeightedOption(deepeningPool, usedIds, calcWeight, rng));
-  } else {
-    take(pickWeightedOption(allOptions, usedIds, calcWeight, rng));
-  }
-
-  // 槽位 3（探索/变阵槽）：前期鼓励未持有机制改造/禁械；中后期全池高权重择优
-  if (isEarly) {
-    const discoveryPool = allOptions.filter(
-      (o) =>
-        !usedIds.has(o.id) &&
-        o.currentLevel === 0 &&
-        (o.category === 'tear_mod' || o.category === 'tech' || o.category === 'companion')
-    );
-    take(pickWeightedOption(discoveryPool.length > 0 ? discoveryPool : allOptions, usedIds, calcWeight, rng));
-  } else {
-    take(pickWeightedOption(allOptions, usedIds, calcWeight, rng));
-  }
+  take(pickWeightedOption(wildPool.length > 0 ? wildPool : allOptions, usedIds, (o) => calcWeight(o, true), rng));
 
   while (picked.length < 3) {
-    const next = pickWeightedOption(allOptions, usedIds, calcWeight, rng);
+    const next = pickWeightedOption(allOptions, usedIds, (o) => calcWeight(o, true), rng);
     if (!next) break;
     take(next);
   }
@@ -291,18 +272,28 @@ export function generateDirectedUpgradeOptions(ctx: DraftContext, rng: DraftRngL
     [picked[i], picked[j]] = [picked[j], picked[i]];
   }
 
+  // 池空兜底：发放不占遗物格子的「局内基础补给」
+  const supplyDefs: Array<{ supplyId: NonNullable<UpgradeOption['supplyId']>; title: string; icon: UpgradeOption['icon']; desc: string; pros: string }> = [
+    { supplyId: 'whetstone', title: '染血磨刀石', icon: 'icon_might', desc: '局内基础补给（不占遗物格）：基础伤害永久 +4。', pros: '基础伤害 +4（不占格）' },
+    { supplyId: 'clockwork_oil', title: '发条油膏', icon: 'icon_haste', desc: '局内基础补给（不占遗物格）：攻击速度永久 +10%。', pros: '射击频率 +10%（不占格）' },
+    { supplyId: 'feather_insole', title: '轻羽鞋垫', icon: 'icon_swiftness', desc: '局内基础补给（不占遗物格）：移动速度永久 +16。', pros: '移动速度 +16（不占格）' },
+    { supplyId: 'crimson_chalice', title: '血色圣餐', icon: 'icon_vitality', desc: '局内基础补给（不占遗物格）：最大生命 +20 并立刻回复 20 HP。', pros: '生命上限 +20 & 回血 20' }
+  ];
+  let supIdx = Math.floor(rng.next() * supplyDefs.length);
   while (picked.length < 3) {
+    const s = supplyDefs[supIdx++ % supplyDefs.length];
     picked.push({
-      id: `heal_${picked.length}`,
-      kind: 'heal',
-      title: '美味烤鱼干',
-      icon: 'meat',
-      categoryLabel: '生命恢复',
+      id: `supply_${s.supplyId}_${picked.length}`,
+      kind: 'supply',
+      supplyId: s.supplyId,
+      title: s.title,
+      icon: s.icon,
+      categoryLabel: '局内补给 · 不占格',
       currentLevel: 0,
       nextLevel: 1,
       isNew: false,
-      description: '所有道具已满级！立即回复 40% 最大生命值。',
-      pros: '立刻回复 40% 最大生命值'
+      description: s.desc,
+      pros: s.pros
     });
   }
 

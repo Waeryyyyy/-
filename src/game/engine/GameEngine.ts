@@ -108,6 +108,10 @@ import {
   generateDirectedUpgradeOptions,
   getVowItemWeight as getDraftVowItemWeight
 } from './draftSystem';
+import { HauntSystem, HAUNT_DEFS, type HauntCallbacks, type HauntId } from './hauntSystem';
+import { COMBAT_VARIANT_DEFS, RoomVariantRuntime, type VariantCallbacks } from '../dungeon/roomVariants';
+import { V2RelicRuntime, type V2RelicCallbacks } from './v2RelicRuntime';
+import { V21RelicRuntime, V21_RETIRED_STAT_IDS, GILDABLE_RELIC_IDS, type V21Callbacks } from './v21RelicRuntime';
 import {
   applyEnemyShockStack,
   buildLightningSegments,
@@ -164,6 +168,8 @@ import type {
   HeroConfig,
   HudSnapshot,
   ItemArchetype,
+  RunSupplyBuffs,
+  RunSupplyId,
   SanityTier,
   LightningBoltEffect,
   LobbyInteractPrompt,
@@ -359,7 +365,20 @@ export class GameEngine {
   private roomTransitionGrace = 0;
   private eventCooldown = 0;
   private enemyTrapTick = 0;
-  private activeEventType: 'altar' | 'cat_den' | 'shop' | 'shrine' | 'observatory' | null = null;
+  private activeEventType: 'altar' | 'cat_den' | 'shop' | 'shrine' | 'observatory' | 'vault' | null = null;
+  // V2.0 稳健进化三大模块（活体古神惩罚 / 战斗房机关变体 / 10 件跨流派机制道具）
+  private hauntSystem = new HauntSystem();
+  private roomVariants = new RoomVariantRuntime();
+  private v2RelicRuntime = new V2RelicRuntime();
+  private v21RelicRuntime = new V21RelicRuntime();
+  private scrappedRelicIds = new Set<UpgradeItemId>();
+  private gildedRelicIds = new Set<UpgradeItemId>();
+  private runSupplyBuffs: RunSupplyBuffs = { dmgFlat: 0, fireMult: 1, speedFlat: 0, maxHpFlat: 0, catDmgMult: 1 };
+  private shopGildStage = 0;
+  private shopGildCount = 0;
+  private v2Rng: SeededRng = createSeededRng('v2:init');
+  private v2PrevPlayerX = 0;
+  private v2PrevPlayerY = 0;
   private bossEchoes: BossEchoId[] = [];
   private runEndedCommitted = false;
   private metaSave: MetaSaveData = loadMetaSave();
@@ -1159,6 +1178,16 @@ export class GameEngine {
     this.heroSkillCd = Math.max(0.8, hero.skillCooldown * cdMult);
     this.player.skillCooldown = this.heroSkillCd;
     this.vibrate(18);
+    // V2.1 掠影鸦羽：主动技后铺设 1.2s 黑羽割裂流血区
+    this.v21RelicRuntime.onActiveSkill(u, this.gildedRelicIds);
+    // V2.0 折影斗篷：主动技留 2.5s 挡弹假身
+    this.v2RelicRuntime.onDashOrSkill(
+      u,
+      this.player.x,
+      this.player.y,
+      hero.baseDamage * this.getDamageMultiplier(),
+      this.getV2RelicCallbacks()
+    );
     // V1.3/V1.4 荒雷之誓：释放主动技能后进入 2.5s「雷跃」；II 阶附带 1.2s 避雷护膜（6s CD）；III 阶额外留下 3s 高压雷弧路径
     if (this.activeVowId === 'storm') {
       this.stormLeapTimer = 2.5;
@@ -1606,6 +1635,14 @@ export class GameEngine {
     this.catSkillCd = this.getCatSkillMaxCd();
     this.player.catSkillCooldown = this.catSkillCd;
     this.vibrate(16);
+    // V2.0 折影斗篷：猫扑同样留 2.5s 挡弹假身
+    this.v2RelicRuntime.onDashOrSkill(
+      this.player.upgrades,
+      this.player.x,
+      this.player.y,
+      this.getHeroConfig().baseDamage * this.getDamageMultiplier(),
+      this.getV2RelicCallbacks()
+    );
 
     const room = this.getCurrentRoom();
     const jumpDist = 170;
@@ -1644,6 +1681,16 @@ export class GameEngine {
     if (clearedProjCount > 0) {
       this.spawnFloatingText(tx, ty - 54, `清弹 ×${clearedProjCount}!`, '#ffd84d', 1.32);
     }
+    // V2.1 猫抓护符 & 协同「猫皇黑客」：猫扑清弹叠加炸毛散弹层数
+    this.v21RelicRuntime.onCatPounceCleared(
+      this.player.upgrades,
+      clearedProjCount,
+      this.v2RelicRuntime.isSlowFieldActive(this.player.upgrades.magnet_watch ?? 0),
+      this.hasSynergy('cat_hacker'),
+      tx,
+      ty,
+      this.getV21Callbacks()
+    );
     this.sayCat(clearedProjCount > 0 ? `喵呜!! 拍飞了${clearedProjCount}发弹幕!` : '喵呜!! 看我的猫爪!');
     // V1.5 协同「炸毛电扑」主触发已对齐至裂穹雷影 0.6s 贯通电弧（combatEffects.ts），手动猫扑若场上存在活跃雷影则顺势附带 2 层感电
     if (this.hasSynergy('cat_thunder_pounce') && this.stormAfterimages.length > 0) {
@@ -1793,6 +1840,12 @@ export class GameEngine {
         this.triggerAlert('👁 心智动摇：全伤害 +12%，但敌方弹速 +10%！');
       } else if (nextTier === 'frayed' && (prevTier === 'lucid' || prevTier === 'uneasy')) {
         this.triggerAlert('⚠ 心智溃散：全伤害 +25% / 承伤 +25%！按 C 喂猫吃鱼干净化');
+        // V2.0 心智首次跌破 35% 唤醒 1 条随机活体古神纠缠
+        const awakened = this.hauntSystem.addRandomHaunt(() => this.v2Rng.next());
+        if (awakened) {
+          this.triggerAlert(`⛓ 理智裂隙招来古神纠缠【${HAUNT_DEFS[awakened].name}】：${HAUNT_DEFS[awakened].shortRule}`);
+          this.sayCat('喵呜!! 有东西跟着我们进影子里了!');
+        }
       } else if (nextTier === 'shattered') {
         this.triggerAlert('☠ 心智蚀心：低语持续侵蚀生命！快喂小猫吃炙星鱼干');
       }
@@ -1817,14 +1870,30 @@ export class GameEngine {
     }
     const curSan = this.getSanityValue();
     if (curSan >= 100 && (this.player.calmTimer ?? 0) > 0.25) {
+      // V2.0 高心智喂猫可消耗 1 份炙星鱼干压制本房全部古神纠缠
+      if (this.hauntSystem.suppressForCurrentRoom()) {
+        this.player.driedFish = fishCount - 1;
+        this.sound.playSparkle();
+        this.spawnParticles(this.player.x, this.player.y, '#ffd166', 16, 150);
+        this.spawnFloatingText(this.player.x, this.player.y - 42, '🐟 鱼干压制 · 本房纠缠退散!', '#ffe066', 1.18);
+        this.sayCat('呼噜呼噜~这间房里的坏东西不敢靠近啦!');
+        this.triggerAlert('🐟 已消耗 1 份炙星鱼干，本房间古神纠缠已被暂时压制！');
+        this.emitHud();
+        return true;
+      }
       this.spawnFloatingText(this.player.x, this.player.y - 34, '心智已满，先省着鱼干', '#7bf5ff', 1.0);
       this.sayCat('喵~现在很清醒，鱼干留着吧!');
       return false;
     }
     this.player.driedFish = fishCount - 1;
     const gained = this.shiftSanity(45, { ignoreCalm: true, quiet: true });
+    // V2.0 若心智原本已较高（>=80%），喂鱼干同步压制本房古神纠缠
+    const suppressed = curSan >= 80 ? this.hauntSystem.suppressForCurrentRoom() : false;
     this.shatteredPulseTimer = 0;
     this.player.calmTimer = Math.max(this.player.calmTimer ?? 0, 3.0);
+    if (suppressed) {
+      this.triggerAlert('🐟 高心智喂猫顺带压制了本房古神纠缠！');
+    }
     // 小猫跃到主角身侧蹭脸 + 金色肉球与暖橙光晕
     this.cat.x = this.player.x + (this.player.facing >= 0 ? 15 : -15);
     this.cat.y = this.player.y + 4;
@@ -1919,6 +1988,8 @@ export class GameEngine {
   }
 
   private applyItemUpgradeEffects(itemId: import('../types').UpgradeItemId): void {
+    // V2.0 记录最近新获机制道具供「哑剧面具」进入新战斗房免费复刻
+    this.v2RelicRuntime.recordRelicPicked(itemId);
     // 自动将已邂逅的圣物/诅咒记入永久图鉴
     if (!this.metaSave.discoveredItems) this.metaSave.discoveredItems = [];
     if (!this.metaSave.discoveredItems.includes(itemId)) {
@@ -2986,6 +3057,68 @@ export class GameEngine {
 
     // 复原圣烛状态：严禁伪造 80/80 中间态
     const resumedRoom = this.getCurrentRoom();
+    // V2.0 复原活体古神纠缠、哑剧面具记忆与当前房型机关变体
+    this.v2Rng = this.forkRng(`v2:${this.stage.stageNumber}:${resumedRoom.key}`);
+    const rawHauntIds = typeof flags.hauntIds === 'string' ? flags.hauntIds : '';
+    const parsedHaunts = rawHauntIds
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s): s is HauntId => s in HAUNT_DEFS);
+    this.hauntSystem.restore(parsedHaunts);
+    this.v2RelicRuntime.resetRun();
+    const rawLastMech = typeof flags.lastPickedMechRelic === 'string' ? flags.lastPickedMechRelic.trim() : '';
+    this.v2RelicRuntime.setLastPickedMechRelic(
+      rawLastMech && rawLastMech in UPGRADE_ITEM_CONFIGS ? (rawLastMech as UpgradeItemId) : null
+    );
+    const isResumedCombatLike =
+      resumedRoom.type === 'combat' || resumedRoom.type === 'boss' || resumedRoom.type === 'cursed';
+    this.roomVariants.enterRoom(
+      resumedRoom.type === 'combat' ? resumedRoom.combatVariant : null,
+      resumedRoom.width,
+      resumedRoom.height,
+      resumedRoom.cleared,
+      () => this.v2Rng.next(),
+      this.stage.stageNumber
+    );
+    this.hauntSystem.enterRoom(
+      isResumedCombatLike && !resumedRoom.cleared,
+      resumedRoom.width,
+      resumedRoom.height,
+      () => this.v2Rng.next()
+    );
+    this.v2PrevPlayerX = this.player.x;
+    this.v2PrevPlayerY = this.player.y;
+    // V2.1 复原已拆解唯一遗物、镀金列表与局内无槽属性补给
+    this.v21RelicRuntime.resetRun();
+    this.scrappedRelicIds = new Set(
+      (typeof flags.scrappedRelics === 'string' ? flags.scrappedRelics : '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s): s is UpgradeItemId => s in UPGRADE_ITEM_CONFIGS)
+    );
+    this.gildedRelicIds = new Set(
+      (typeof flags.gildedRelics === 'string' ? flags.gildedRelics : '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s): s is UpgradeItemId => s in UPGRADE_ITEM_CONFIGS)
+    );
+    const rawGildStage = Number(flags.shopGildStage);
+    this.shopGildStage = Number.isFinite(rawGildStage) && rawGildStage > 0 ? Math.floor(rawGildStage) : 0;
+    const rawGildCount = Number(flags.shopGildCount);
+    this.shopGildCount = Number.isFinite(rawGildCount) && rawGildCount > 0 ? Math.floor(rawGildCount) : 0;
+    this.runSupplyBuffs = { dmgFlat: 0, fireMult: 1, speedFlat: 0, maxHpFlat: 0, catDmgMult: 1 };
+    if (typeof flags.runSupply === 'string' && flags.runSupply) {
+      try {
+        const parsed = JSON.parse(flags.runSupply) as Partial<RunSupplyBuffs>;
+        this.runSupplyBuffs = {
+          dmgFlat: Number.isFinite(Number(parsed.dmgFlat)) ? Number(parsed.dmgFlat) : 0,
+          fireMult: Number.isFinite(Number(parsed.fireMult)) && Number(parsed.fireMult) > 0 ? Number(parsed.fireMult) : 1,
+          speedFlat: Number.isFinite(Number(parsed.speedFlat)) ? Number(parsed.speedFlat) : 0,
+          maxHpFlat: Number.isFinite(Number(parsed.maxHpFlat)) ? Number(parsed.maxHpFlat) : 0,
+          catDmgMult: Number.isFinite(Number(parsed.catDmgMult)) && Number(parsed.catDmgMult) > 0 ? Number(parsed.catDmgMult) : 1
+        };
+      } catch { /* ignore corrupted legacy supply */ }
+    }
     if (saved.roomCandle !== undefined) {
       this.roomCandle = saved.roomCandle ? { ...saved.roomCandle } : null;
     } else if (this.roomObjectiveFailed) {
@@ -3134,7 +3267,14 @@ export class GameEngine {
         shopBlackMarketStage: this.shopBlackMarketStage,
         ascensionLevel: this.ascensionLevel,
         bossFirstControlImmuneUsed: this.bossFirstControlImmuneUsed,
-        valgothStrikeCount: this.valgothStrikeCount
+        valgothStrikeCount: this.valgothStrikeCount,
+        hauntIds: this.hauntSystem.getIds().join(','),
+        lastPickedMechRelic: this.v2RelicRuntime.getLastPickedMechRelic() ?? '',
+        scrappedRelics: Array.from(this.scrappedRelicIds).join(','),
+        gildedRelics: Array.from(this.gildedRelicIds).join(','),
+        shopGildStage: this.shopGildStage,
+        shopGildCount: this.shopGildCount,
+        runSupply: JSON.stringify(this.runSupplyBuffs)
       },
       damageBreakdown: { ...this.damageBreakdown },
       enemies: this.enemies.slice(0, 120).map((e) => ({
@@ -3364,7 +3504,13 @@ export class GameEngine {
   private getVowSkillCdMult(): number {
     const u = this.player?.upgrades;
     const itemCdMult = Math.pow(0.92, (u?.cinder_mantle ?? 0) + (u?.gale_feather ?? 0));
-    return (this.activeVowId === 'storm' ? 0.88 : 1) * itemCdMult;
+    const v21CdMult =
+      this.hasSynergy('blasphemous_hound') &&
+      this.getSanityValue() < 35 &&
+      this.hauntSystem.activeHaunts.length > 0
+        ? 0.5
+        : 1;
+    return (this.activeVowId === 'storm' ? 0.88 : 1) * itemCdMult * v21CdMult;
   }
 
   private applyVowHeal(baseAmount: number, source: 'default' | 'meat' | 'cat_den' | 'shrine' = 'default'): number {
@@ -3570,11 +3716,12 @@ export class GameEngine {
     if (option.kind === 'item' && option.itemId) {
       this.itemSkipCounts[option.itemId] = 0;
       const cur = this.player.upgrades[option.itemId];
-      const max = UPGRADE_ITEM_CONFIGS[option.itemId].maxLevel;
-      if (cur < max) {
-        this.player.upgrades[option.itemId] = cur + 1;
+      if (cur < 1) {
+        this.player.upgrades[option.itemId] = 1;
         this.applyItemUpgradeEffects(option.itemId);
       }
+    } else if (option.kind === 'supply' && option.supplyId) {
+      this.applyRunSupply(option.supplyId);
     } else if (option.kind === 'heal') {
       const healAmt = this.applyVowHeal(Math.round(this.player.maxHp * 0.4));
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
@@ -3735,7 +3882,7 @@ export class GameEngine {
       xpToNext: isAct3Start ? 150 : isRiftStart ? 90 : 20,
       level: isAct3Start ? 10 : isRiftStart ? 6 : 1,
       baseMoveSpeed: hero.moveSpeed,
-      basePickupRadius: 68 + hero.pickupRadiusBonus + bonusCatMagnet,
+      basePickupRadius: 103 + hero.pickupRadiusBonus + bonusCatMagnet,
       invulnTimer: 0,
       hitFlashTimer: 0,
       animTimer: 0,
@@ -3824,6 +3971,18 @@ export class GameEngine {
     this.moonSealUsed = false;
     this.techSystem.reset();
     this.eldritchSystem.resetRun();
+    this.hauntSystem.resetRun();
+    this.v2RelicRuntime.resetRun();
+    this.v21RelicRuntime.resetRun();
+    this.scrappedRelicIds.clear();
+    this.gildedRelicIds.clear();
+    this.runSupplyBuffs = { dmgFlat: 0, fireMult: 1, speedFlat: 0, maxHpFlat: 0, catDmgMult: 1 };
+    this.shopGildStage = 0;
+    this.shopGildCount = 0;
+    this.v2Rng = this.forkRng(`v2:${startStage}:0,0`);
+    this.roomVariants.enterRoom(null, 0, 0, true, () => 0.5);
+    this.v2PrevPlayerX = 0;
+    this.v2PrevPlayerY = 0;
     this.echoBellTimer = 0;
     this.echoBellFirstCritReady = false;
     this.stormWardTimer = 0;
@@ -4275,19 +4434,33 @@ export class GameEngine {
       sanDmgBonus +
       valgothBuff +
       (u.might ?? 0) * 0.14 +
-      (u.cinder_mantle ?? 0) * 0.1 +
-      (u.pyre_flask ?? 0) * 0.14 +
-      (u.crimson_edge ?? 0) * 0.08 +
-      (u.glass_cannon ?? 0) * 0.5 +
-      (u.heavy_caliber ?? 0) * 0.48;
+      (u.cinder_mantle ?? 0) * 0.16 * this.v21RelicRuntime.getGildMult('cinder_mantle', this.gildedRelicIds) +
+      (u.pyre_flask ?? 0) * 0.2 * this.v21RelicRuntime.getGildMult('pyre_flask', this.gildedRelicIds) +
+      (u.crimson_edge ?? 0) * 0.14 * this.v21RelicRuntime.getGildMult('crimson_edge', this.gildedRelicIds) +
+      (u.glass_cannon ?? 0) * 0.65 * this.v21RelicRuntime.getGildMult('glass_cannon', this.gildedRelicIds) +
+      (u.heavy_caliber ?? 0) * 0.58 * this.v21RelicRuntime.getGildMult('heavy_caliber', this.gildedRelicIds);
     const penalty =
-      (u.multishot ?? 0) * 0.18 +
-      (u.homing ?? 0) * 0.07 +
-      (u.piercing ?? 0) * 0.07 +
-      (u.ricochet ?? 0) * 0.06 +
-      (u.orbit_shield ?? 0) * 0.08 +
-      (u.cat_overdrive ?? 0) * 0.2;
-    return Math.max(0.35, 1 + bonus - penalty);
+      (u.multishot ?? 0) * 0.1 +
+      (u.homing ?? 0) * 0.05 +
+      (u.piercing ?? 0) * 0.05 +
+      (u.ricochet ?? 0) * 0.05 +
+      (u.orbit_shield ?? 0) * 0.06 +
+      (u.cat_overdrive ?? 0) * 0.18;
+    const v21Mods = this.v21RelicRuntime.getStatModifiers({
+      upgrades: u,
+      gilded: this.gildedRelicIds,
+      vx: this.player.vx,
+      vy: this.player.vy,
+      aimAngle: this.player.aimAngle,
+      px: this.player.x,
+      py: this.player.y,
+      catX: this.cat.x,
+      catY: this.cat.y,
+      sanity: this.getSanityValue(),
+      hauntCount: this.hauntSystem.activeHaunts.length,
+      hasBlasphemousHoundSynergy: this.hasSynergy('blasphemous_hound')
+    });
+    return Math.max(0.35, (1 + bonus - penalty) * v21Mods.dmgMult);
   }
 
   private getFireInterval(): number {
@@ -4325,8 +4498,29 @@ export class GameEngine {
       mult *= Math.pow(0.83, u.overclock_core);
     }
     if ((u.volt_capacitor ?? 0) > 0) {
-      mult *= Math.pow(0.92, u.volt_capacitor);
+      mult *= Math.pow(0.92, u.volt_capacitor) / (this.gildedRelicIds.has('volt_capacitor') ? 1.03 : 1);
     }
+    // V2.0 献祭篝火阵：站在中央圆环内射速 +20%
+    if (this.roomVariants.isPlayerInEmberCircle(this.player.x, this.player.y)) {
+      mult *= 0.8;
+    }
+    // V2.1 局内补给（发条油膏）+ 倒悬圣像 / 折门铁栓 / 猫窝暖垫 / 失律沙漏
+    mult *= this.runSupplyBuffs.fireMult;
+    const v21Mods = this.v21RelicRuntime.getStatModifiers({
+      upgrades: u,
+      gilded: this.gildedRelicIds,
+      vx: this.player.vx,
+      vy: this.player.vy,
+      aimAngle: this.player.aimAngle,
+      px: this.player.x,
+      py: this.player.y,
+      catX: this.cat.x,
+      catY: this.cat.y,
+      sanity: this.getSanityValue(),
+      hauntCount: this.hauntSystem.activeHaunts.length,
+      hasBlasphemousHoundSynergy: this.hasSynergy('blasphemous_hound')
+    });
+    mult *= v21Mods.fireIntervalMult;
     return Math.max(0.11, hero.fireInterval * mult);
   }
 
@@ -4369,10 +4563,14 @@ export class GameEngine {
     const engraveCrit = getWeaponEngraveConfig(this.getHeroWeaponEngrave(this.player.heroId))?.critBonus ?? 0;
     // V1.3 心智清醒 (>=70%) 暴击率 +5%
     const lucidCrit = this.getSanityTier() === 'lucid' ? 0.05 : 0;
+    const v21Crit =
+      this.v21RelicRuntime.gateBoltTimer > 0 && (u.gate_bolt ?? 0) > 0
+        ? 0.2 * this.v21RelicRuntime.getGildMult('gate_bolt', this.gildedRelicIds)
+        : 0;
     return Math.min(
       0.85,
       hero.critChance +
-        (u.range_crit ?? 0) * 0.06 +
+        (u.range_crit ?? 0) * 0.08 +
         (u.glass_cannon ?? 0) * 0.1 +
         (u.cat_eye ?? 0) * 0.14 +
         synergyBonus +
@@ -4380,7 +4578,8 @@ export class GameEngine {
         passiveCrit +
         wepCrit +
         engraveCrit +
-        lucidCrit
+        lucidCrit +
+        v21Crit
     );
   }
 
@@ -4407,7 +4606,21 @@ export class GameEngine {
     // 守誓举盾期间适度减速，保持边走边挡的流畅衔接
     const guardSlow = this.heroGuardTimer > 0 ? 0.72 : 1;
     const tideSpeed = this.isTideStage() ? (this.tidePhase === 'high' ? 0.88 : this.tidePhase === 'ebb' ? 1.08 : 1) : 1;
-    const val = this.player.baseMoveSpeed * metaSpeed * vowSpeed * passiveSpeed * tideSpeed * Math.max(0.55, mult) * poisonSlow * silkSlow * tideWaveSlow * guardSlow;
+    const v21Spd = this.v21RelicRuntime.getStatModifiers({
+      upgrades: u,
+      gilded: this.gildedRelicIds,
+      vx: this.player.vx,
+      vy: this.player.vy,
+      aimAngle: this.player.aimAngle,
+      px: this.player.x,
+      py: this.player.y,
+      catX: this.cat.x,
+      catY: this.cat.y,
+      sanity: this.getSanityValue(),
+      hauntCount: this.hauntSystem.activeHaunts.length,
+      hasBlasphemousHoundSynergy: this.hasSynergy('blasphemous_hound')
+    }).moveSpeedMult;
+    const val = (this.player.baseMoveSpeed + this.runSupplyBuffs.speedFlat) * metaSpeed * vowSpeed * passiveSpeed * tideSpeed * v21Spd * Math.max(0.55, mult) * poisonSlow * silkSlow * tideWaveSlow * guardSlow;
     return Number.isFinite(val) ? val : 195;
   }
 
@@ -4699,6 +4912,276 @@ export class GameEngine {
   }
 
   // === 主更新逻辑 ===
+  private getV21Callbacks(): V21Callbacks {
+    return {
+      damageEnemy: (uid, dmg, srcX, srcY, kb, label) => {
+        const enemy = this.enemies.find((e) => e.uid === uid && e.hp > 0);
+        if (!enemy) return;
+        this.damageEnemy(enemy, dmg, srcX, srcY, kb, false, true, false, 'other');
+        if (label && enemy.hp > 0) {
+          this.spawnFloatingText(enemy.x, enemy.y - enemy.radius - 8, label, '#ffd166', 0.94);
+        }
+      },
+      healPlayer: (amount, label) => {
+        if (this.player.hp <= 0) return;
+        const h = this.applyVowHeal(amount);
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + h);
+        if (label) this.spawnFloatingText(this.player.x, this.player.y - 34, label, '#7bf5c7', 0.9);
+      },
+      spawnPlayerShot: (x, y, vx, vy, dmg, radius, color, homing, pierce) => {
+        if (this.projectiles.length >= 430) return;
+        this.projectiles.push({
+          uid: this.uidCounter++,
+          fromCat: false,
+          isMagePassive: true,
+          spriteId: 'proj_tear',
+          x,
+          y,
+          vx,
+          vy,
+          radius,
+          damage: dmg,
+          isCrit: false,
+          pierceLeft: pierce ?? 1,
+          bounceLeft: 0,
+          homingStrength: homing ?? 0,
+          chainLevel: 0,
+          emberLevel: 0,
+          life: 1.5,
+          maxLife: 1.5,
+          hitEnemyIds: new Set(),
+          trailColor: color,
+          angle: Math.atan2(vy, vx),
+          scale: 1.7
+        });
+      },
+      freezeEnemies: (cx, cy, radius, durationSec) => {
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.hypot(e.x - cx, e.y - cy) <= radius + e.radius) {
+            if (e.isBoss) {
+              e.slowTimer = Math.max(e.slowTimer ?? 0, durationSec);
+            } else {
+              e.slowTimer = Math.max(e.slowTimer ?? 0, durationSec);
+              e.aiState = 'recover';
+              e.aiTimer = Math.max(e.aiTimer ?? 0, durationSec * 0.85);
+            }
+          }
+        }
+      },
+      floatText: (x, y, text, color, scale) => this.spawnFloatingText(x, y, text, color, scale ?? 1),
+      playSfx: (kind) => {
+        if (kind === 'ice') this.sound.playShieldReflect();
+        else if (kind === 'keyblade') this.sound.playCrit();
+        else if (kind === 'frenzy') this.sound.playNova();
+        else if (kind === 'feather') this.sound.playDash();
+        else if (kind === 'cat_bristle') this.sound.playCatMeow();
+        else this.sound.playSparkle();
+      }
+    };
+  }
+
+  private isRelicEligibleForPool(id: UpgradeItemId): boolean {
+    const cfg = UPGRADE_ITEM_CONFIGS[id];
+    if (!cfg || cfg.retiredFromRelicPool || V21_RETIRED_STAT_IDS.has(id)) return false;
+    if (this.scrappedRelicIds.has(id)) return false;
+    if ((this.player.upgrades[id] ?? 0) >= 1) return false;
+    if (!this.isItemUnlocked(id)) return false;
+    if (this.activeVowId === 'observatory' && cfg.category === 'curse') return false;
+    return true;
+  }
+
+  private applyRunSupply(supplyId: RunSupplyId): void {
+    this.sound.playChest();
+    if (supplyId === 'whetstone') {
+      this.runSupplyBuffs.dmgFlat += 4;
+      this.spawnFloatingText(this.player.x, this.player.y - 30, '🗡 基础伤害 +4', '#ffd166', 1.15);
+    } else if (supplyId === 'clockwork_oil') {
+      this.runSupplyBuffs.fireMult *= 0.91;
+      this.spawnFloatingText(this.player.x, this.player.y - 30, '⚙ 攻击速度 +10%', '#7bf5ff', 1.15);
+    } else if (supplyId === 'feather_insole') {
+      this.runSupplyBuffs.speedFlat += 16;
+      this.spawnFloatingText(this.player.x, this.player.y - 30, '🪶 移动速度 +16', '#5eead4', 1.15);
+    } else if (supplyId === 'crimson_chalice') {
+      this.runSupplyBuffs.maxHpFlat += 20;
+      this.player.maxHp += 20;
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + 20);
+      this.spawnFloatingText(this.player.x, this.player.y - 30, '🍷 最大生命 +20', '#ff7aa2', 1.15);
+    }
+  }
+
+  private getHauntCallbacks(): HauntCallbacks {
+    return {
+      damageEnemy: (uid, dmg, labelColor, text, stunSec) => {
+        const enemy = this.enemies.find((e) => e.uid === uid && e.hp > 0);
+        if (!enemy) return;
+        this.damageEnemy(enemy, dmg, this.player.x, this.player.y, 60, false, true, true, 'other');
+        this.v21RelicRuntime.onEnvOrHauntHitEnemy(
+          this.player.upgrades,
+          this.gildedRelicIds,
+          this.player.x,
+          this.player.y,
+          enemy.x,
+          enemy.y,
+          this.getHeroConfig().baseDamage * this.getDamageMultiplier(),
+          this.enemies,
+          this.getV21Callbacks()
+        );
+        if (stunSec && enemy.hp > 0 && !enemy.isBoss) {
+          enemy.aiState = 'recover';
+          enemy.aiTimer = Math.max(enemy.aiTimer ?? 0, stunSec);
+        }
+        if (text && enemy.hp > 0) {
+          this.spawnFloatingText(enemy.x, enemy.y - enemy.radius - 10, text, labelColor, 0.92);
+        }
+      },
+      damagePlayer: (dmg, sourceLabel) => {
+        if (this.player.invulnTimer > 0) return;
+        this.damagePlayer(dmg);
+        this.spawnFloatingText(this.player.x, this.player.y - 24, sourceLabel, '#ff99ac', 0.9);
+      },
+      floatText: (x, y, text, color, scale) => this.spawnFloatingText(x, y, text, color, scale ?? 1),
+      playSfx: (kind) => {
+        if (kind === 'bite') this.sound.playPlayerHurt();
+        else if (kind === 'bell') this.sound.playBossBreak();
+        else if (kind === 'beam') this.sound.playLaserBeam(false);
+        else if (kind === 'boom') this.sound.playExplosion();
+        else this.sound.playSparkle();
+      },
+      addTrauma: (amount) => this.addShake(Math.min(0.45, amount * 0.65), Math.min(10, amount * 18))
+    };
+  }
+
+  private getVariantCallbacks(): VariantCallbacks {
+    return {
+      damageEnemy: (uid, dmg, srcX, srcY, kb, label) => {
+        const enemy = this.enemies.find((e) => e.uid === uid && e.hp > 0);
+        if (!enemy) return;
+        this.damageEnemy(enemy, dmg, srcX, srcY, kb, false, true, false, 'other');
+        this.v21RelicRuntime.onEnvOrHauntHitEnemy(
+          this.player.upgrades,
+          this.gildedRelicIds,
+          this.player.x,
+          this.player.y,
+          enemy.x,
+          enemy.y,
+          this.getHeroConfig().baseDamage * this.getDamageMultiplier(),
+          this.enemies,
+          this.getV21Callbacks()
+        );
+        if (label && enemy.hp > 0) {
+          this.spawnFloatingText(enemy.x, enemy.y - enemy.radius - 8, label, '#ffd166', 0.95);
+        }
+      },
+      damagePlayer: (dmg, sourceLabel) => {
+        if (this.player.invulnTimer > 0) return;
+        this.damagePlayer(dmg);
+        this.spawnFloatingText(this.player.x, this.player.y - 24, sourceLabel, '#ff9e6b', 0.95);
+      },
+      pushPlayerTo: (x, y) => {
+        this.player.x = x;
+        this.player.y = y;
+        this.v2PrevPlayerX = x;
+        this.v2PrevPlayerY = y;
+      },
+      floatText: (x, y, text, color) => this.spawnFloatingText(x, y, text, color, 1.05),
+      onBonusReward: (kind) => {
+        if (kind === 'ember_circle') {
+          this.spawnPickup('chest', 0, -28, 1);
+          this.spawnPickup('gold', -34, 10, 12);
+          this.spawnPickup('xp_large', 34, 10, 35);
+          this.callbacks.onChestOpened('🔥 献祭篝火阵满充：圣物宝箱与余烬已降临！');
+        } else {
+          this.spawnPickup('chest', this.player.x, Math.min(this.player.y - 36, 40), 1);
+          this.spawnPickup('gold', this.player.x + 30, this.player.y, 10);
+          this.spawnPickup('key', this.player.x - 30, this.player.y, 1);
+          this.callbacks.onChestOpened('🎁 贪婪铁笼限时夺宝成功：鎏金宝箱已开启！');
+        }
+      },
+      playSfx: (kind) => {
+        if (kind === 'mirror') this.sound.playShieldReflect();
+        else if (kind === 'collapse') this.sound.playCrateBreak();
+        else if (kind === 'pendulum') this.sound.playBlock();
+        else if (kind === 'reward') this.sound.playChest();
+        else this.sound.playPause(true);
+      },
+      addTrauma: (amount) => this.addShake(Math.min(0.4, amount * 0.6), Math.min(9, amount * 16))
+    };
+  }
+
+  private getV2RelicCallbacks(): V2RelicCallbacks {
+    return {
+      damageEnemy: (uid, dmg, color, slowSec, label, kb) => {
+        const enemy = this.enemies.find((e) => e.uid === uid && e.hp > 0);
+        if (!enemy) return;
+        this.damageEnemy(enemy, dmg, this.player.x, this.player.y, kb ?? 95, false, false, false, 'other');
+        if (this.hasSynergy('borrowed_soul') && (label?.includes('烛') || label?.includes('焚渊'))) {
+          this.v21RelicRuntime.onEnvOrHauntHitEnemy(
+            this.player.upgrades,
+            this.gildedRelicIds,
+            this.player.x,
+            this.player.y,
+            enemy.x,
+            enemy.y,
+            this.getHeroConfig().baseDamage * this.getDamageMultiplier(),
+            this.enemies,
+            this.getV21Callbacks()
+          );
+        }
+        if (slowSec && slowSec > 0 && enemy.hp > 0 && !enemy.isBoss) {
+          enemy.slowTimer = Math.max(enemy.slowTimer ?? 0, slowSec);
+        }
+        if (label && enemy.hp > 0) {
+          this.spawnFloatingText(enemy.x, enemy.y - enemy.radius - 10, label, color, 0.94);
+        }
+      },
+      damagePlayer: (dmg, sourceLabel) => {
+        if (this.player.invulnTimer > 0) return;
+        this.damagePlayer(dmg);
+        this.spawnFloatingText(this.player.x, this.player.y - 24, sourceLabel, '#ff8a3d', 0.95);
+      },
+      spawnPlayerShot: (x, y, vx, vy, dmg, radius, color, homing) => {
+        if (this.projectiles.length >= 420) return;
+        this.projectiles.push({
+          uid: this.uidCounter++,
+          fromCat: false,
+          isMagePassive: true,
+          spriteId: 'proj_tear',
+          x,
+          y,
+          vx,
+          vy,
+          radius,
+          damage: dmg,
+          isCrit: false,
+          pierceLeft: 1,
+          bounceLeft: 0,
+          homingStrength: homing ?? 0,
+          chainLevel: 0,
+          emberLevel: 0,
+          life: 1.4,
+          maxLife: 1.4,
+          hitEnemyIds: new Set(),
+          trailColor: color,
+          angle: Math.atan2(vy, vx),
+          scale: 1.65
+        });
+      },
+      floatText: (x, y, text, color, scale) => this.spawnFloatingText(x, y, text, color, scale ?? 1),
+      playSfx: (kind) => {
+        if (kind === 'bell') this.sound.playSparkle();
+        else if (kind === 'coin') this.sound.playCoinBag();
+        else if (kind === 'moth') this.sound.playShoot('arcane_tear');
+        else if (kind === 'boom') this.sound.playExplosion();
+        else if (kind === 'cloak') this.sound.playDash();
+        else if (kind === 'anklet') this.sound.playShieldReflect();
+        else if (kind === 'scythe') this.sound.playCrit();
+        else this.sound.playSparkle();
+      },
+      addTrauma: (amount) => this.addShake(Math.min(0.45, amount * 0.6), Math.min(9, amount * 16))
+    };
+  }
+
   private update(dt: number): void {
     this.elapsedSeconds += dt;
 
@@ -4808,6 +5291,97 @@ export class GameEngine {
     }
     this.updateProjectiles(dt);
     this.updateEnemyProjectiles(dt);
+    // V2.0 更新战斗房机关变体 / 6 大活体古神惩罚 / 10 件跨流派机制道具
+    {
+      const v2Room = this.getCurrentRoom();
+      const rawMoveDist = Math.hypot(this.player.x - this.v2PrevPlayerX, this.player.y - this.v2PrevPlayerY);
+      const movedDist = rawMoveDist > 120 ? 0 : rawMoveDist;
+      this.v2PrevPlayerX = this.player.x;
+      this.v2PrevPlayerY = this.player.y;
+      const isCombatActive =
+        !v2Room.cleared &&
+        (v2Room.type === 'combat' || v2Room.type === 'boss' || v2Room.type === 'cursed') &&
+        this.enemies.length > 0;
+      const enemyRefs = this.enemies.map((e) => ({
+        uid: e.uid,
+        x: e.x,
+        y: e.y,
+        radius: e.radius,
+        hp: e.hp,
+        maxHp: e.maxHp,
+        isBoss: e.isBoss
+      }));
+      this.roomVariants.update(
+        dt,
+        v2Room.width,
+        v2Room.height,
+        isCombatActive,
+        this.player.x,
+        this.player.y,
+        this.player.radius,
+        this.player.invulnTimer > 0,
+        enemyRefs,
+        this.getVariantCallbacks()
+      );
+      const hauntRm = this.hauntSystem.update({
+        dt,
+        roomW: v2Room.width,
+        roomH: v2Room.height,
+        playerX: this.player.x,
+        playerY: this.player.y,
+        playerMoving: movedDist > 0.8 || Math.hypot(this.player.vx, this.player.vy) > 10,
+        playerAimAngle: this.player.aimAngle,
+        playerInvuln: this.player.invulnTimer > 0,
+        isCombatActive,
+        enemies: enemyRefs,
+        enemyProjectiles: this.enemyProjectiles,
+        rng: () => this.v2Rng.next(),
+        callbacks: this.getHauntCallbacks()
+      });
+      const relicRm = this.v2RelicRuntime.update(
+        dt,
+        v2Room.width,
+        v2Room.height,
+        this.player.x,
+        this.player.y,
+        movedDist,
+        this.player.invulnTimer > 0,
+        this.player.upgrades,
+        this.getHeroConfig().baseDamage * this.getDamageMultiplier(),
+        enemyRefs,
+        this.enemyProjectiles,
+        this.getV2RelicCallbacks(),
+        isCombatActive,
+        () => this.v2Rng.next(),
+        {
+          hasInfernoMothSea: this.hasSynergy('inferno_moth_sea'),
+          hasBorrowedSoul: this.hasSynergy('borrowed_soul'),
+          gildedIds: this.gildedRelicIds
+        }
+      );
+      this.v21RelicRuntime.update(
+        dt,
+        isCombatActive,
+        this.player.upgrades,
+        this.gildedRelicIds,
+        this.player.keys ?? 0,
+        this.player.x,
+        this.player.y,
+        this.getHeroConfig().baseDamage * this.getDamageMultiplier(),
+        this.stage.stageNumber,
+        enemyRefs,
+        this.getV21Callbacks()
+      );
+      if (hauntRm.length > 0 || relicRm.length > 0) {
+        const merged = Array.from(new Set([...hauntRm, ...relicRm])).sort((a, b) => b - a);
+        for (let ri = 0; ri < merged.length; ri++) {
+          const idx = merged[ri];
+          if (idx >= 0 && idx < this.enemyProjectiles.length) {
+            this.enemyProjectiles.splice(idx, 1);
+          }
+        }
+      }
+    }
     this.updateHazards(dt);
     this.updateR8Effects(dt);
     this.updateOrbitBlades(dt);
@@ -5484,6 +6058,9 @@ export class GameEngine {
       this.triggerAlert('🩸 渎神密室：石门吸走了你两成生命与 8 点心智，但里面堆满战利品');
       this.sayCat('喵呜...这里好冷!');
       this.grantUnlock('enter_cursed', '🔓 永久解锁新道具【贪财猫爪】：此后会出现在三选一与宝箱中');
+    } else if (nextRoom.type === 'vault' && firstVisit) {
+      this.triggerAlert('⛓ 发现渎神宝库！走近紫焰铁笼可免费摘取重宝，但会背上活体古神纠缠');
+      this.sayCat('喵呜…笼子里的光好香又好吓人!');
     }
 
     // V1.3 校准版进战斗房心智侵蚀（第 1 层起温和生效：Act1 -0.6 / Act2 -1.3 / Act3 -2.0，归位>=50%额外×1.25）
@@ -5499,6 +6076,51 @@ export class GameEngine {
     this.decals.clear();
     this.footstepDistAcc = 0;
     this.combatRng = this.forkRng(`combat:${this.stage.stageNumber}:${nextRoom.key}`);
+    this.v2Rng = this.forkRng(`v2:${this.stage.stageNumber}:${nextRoom.key}`);
+    this.v2PrevPlayerX = this.player.x;
+    this.v2PrevPlayerY = this.player.y;
+    const isNextCombatLike = nextRoom.type === 'combat' || nextRoom.type === 'boss' || nextRoom.type === 'cursed';
+    this.roomVariants.enterRoom(
+      nextRoom.type === 'combat' ? nextRoom.combatVariant : null,
+      nextRoom.width,
+      nextRoom.height,
+      nextRoom.cleared,
+      () => this.v2Rng.next(),
+      this.stage.stageNumber
+    );
+    this.hauntSystem.enterRoom(
+      isNextCombatLike && !nextRoom.cleared,
+      nextRoom.width,
+      nextRoom.height,
+      () => this.v2Rng.next()
+    );
+    if (isNextCombatLike && !nextRoom.cleared) {
+      this.v2RelicRuntime.onEnterCombatRoom(
+        this.player.upgrades,
+        this.player.x,
+        this.player.y,
+        this.getHeroConfig().baseDamage * this.getDamageMultiplier(),
+        () => this.v2Rng.next(),
+        this.getV2RelicCallbacks()
+      );
+      this.v21RelicRuntime.onEnterCombatRoom(
+        this.player.upgrades,
+        this.gildedRelicIds,
+        this.player.keys ?? 0,
+        this.player.x,
+        this.player.y,
+        this.getHeroConfig().baseDamage * this.getDamageMultiplier(),
+        this.enemies,
+        this.getV21Callbacks()
+      );
+    } else {
+      this.v2RelicRuntime.clearRoom();
+      this.v21RelicRuntime.clearRoom();
+    }
+    if (!nextRoom.cleared && nextRoom.type === 'combat' && nextRoom.combatVariant) {
+      const vDef = COMBAT_VARIANT_DEFS[nextRoom.combatVariant];
+      this.triggerAlert(`⛨ 机关房【${vDef.name}】：${vDef.shortHint}`);
+    }
     this.roomTimer = 0;
     this.roomDamaged = false;
     this.roomObjectiveFailed = false;
@@ -5993,10 +6615,47 @@ export class GameEngine {
       return;
     }
     if (room.eventUsed) return;
-    if (room.type !== 'altar' && room.type !== 'cat_den' && room.type !== 'shop' && room.type !== 'shrine') return;
+    if (
+      room.type !== 'altar' &&
+      room.type !== 'cat_den' &&
+      room.type !== 'shop' &&
+      room.type !== 'shrine' &&
+      room.type !== 'vault'
+    )
+      return;
     if (Math.hypot(this.player.x, this.player.y) > 48) return;
 
     this.activeEventType = room.type;
+    if (room.type === 'vault') {
+      const fullHaunts = this.hauntSystem.activeHaunts.length >= 2;
+      const bloodCost = Math.max(1, Math.round(this.player.hp * 0.18));
+      const choices: RoomEventChoice[] = [
+        {
+          id: 'vault_claim',
+          title: '强启紫焰锁链 · 夺取禁藏',
+          badge: fullHaunts ? `免费重宝 · 献祭 ${bloodCost} HP` : '免费重宝 · 唤醒 1 条古神纠缠',
+          badgeColor: '#ff5c93',
+          description: fullHaunts
+            ? `已背负 2 条古神纠缠（上限），改为献祭 ${bloodCost} 点生命免费夺取 1 件机制/高阶遗物与 15 余烬！`
+            : '零余烬代价直接夺取 1 件未满机制/高阶遗物与 15 余烬，但会惊醒 1 条活体古神纠缠跟随你（可用圣泉/鱼干/跨幕首领净化）。'
+        },
+        {
+          id: 'leave',
+          title: '掩上铁笼，冷静退开',
+          badge: '安全离开',
+          badgeColor: '#9e95b5',
+          description: '不惊动古神纠缠，稍后可随时返回开启。'
+        }
+      ];
+      this.setPhase('event');
+      this.callbacks.onRoomEvent({
+        roomType: 'vault',
+        title: '⛓ 渎神宝库 · 枷锁中的赠礼',
+        subtitle: '缠绕紫焰铁链的石笼里躺着一枚仍在呼吸的遗物：“拿走它不用一枚余烬……只是影子里的主顾会跟上你。”',
+        choices
+      });
+      return;
+    }
     if (room.type === 'shop') {
       this.lastWorkshopResult = undefined;
       this.openEmberWorkshopModal();
@@ -6038,6 +6697,17 @@ export class GameEngine {
               : '当前群星归位度已为 0%，无需镇压。',
           disabled: !canSuppressAlign
         },
+        ...(this.hauntSystem.activeHaunts.length > 0
+          ? [
+              {
+                id: 'shrine_purify_haunt',
+                title: `泉光驱邪（净化【${HAUNT_DEFS[this.hauntSystem.activeHaunts[0]].name}】）`,
+                badge: '免费净化纠缠 · +10 心智',
+                badgeColor: '#ff99ac',
+                description: `借圣泉清辉立刻驱散最早缠身的古神纠缠【${HAUNT_DEFS[this.hauntSystem.activeHaunts[0]].name}】，并回复 10 点心智。`
+              }
+            ]
+          : []),
         {
           id: 'leave',
           title: '暂不献祭，留待稍后',
@@ -6156,9 +6826,7 @@ export class GameEngine {
         this.player.maxHp = Math.max(25, this.player.maxHp - 25);
         this.player.hp = Math.min(this.player.maxHp, this.player.hp);
 
-        const modPool: UpgradeItemId[] = (
-          ['multishot', 'homing', 'piercing', 'chain_bolt', 'ember_burst', 'ricochet'] as UpgradeItemId[]
-        ).filter((id) => this.player.upgrades[id] < UPGRADE_ITEM_CONFIGS[id].maxLevel);
+        const modPool: UpgradeItemId[] = UPGRADE_ITEM_IDS.filter((id) => this.isRelicEligibleForPool(id));
 
         const altarRng = this.forkRng(
           `event:altar:${this.stage.stageNumber}:${room.key}:${++this.rngCounters.event}`
@@ -6220,11 +6888,9 @@ export class GameEngine {
       if (choiceId === 'cat_party') {
         const partyHeal = this.applyVowHeal(20, 'cat_den');
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + partyHeal);
-        if (this.player.upgrades.cat_bond < UPGRADE_ITEM_CONFIGS.cat_bond.maxLevel) {
-          this.player.upgrades.cat_bond += 1;
-        }
+        this.runSupplyBuffs.catDmgMult = Number((this.runSupplyBuffs.catDmgMult + 0.12).toFixed(2));
         this.sayCat('喵呜~薄荷太香啦!');
-        this.callbacks.onChestOpened(`猫猫祝福：回复 ${partyHeal} 生命、+18 心智，狸花猫特训等级 +1！`);
+        this.callbacks.onChestOpened(`猫猫祝福：回复 ${partyHeal} 生命、+18 心智，猫猫攻击永久 +12%（不占遗物格）！`);
       } else if (choiceId === 'cat_loot') {
         // V1.3 压缩猫窝白送免费宝箱与烤肉，改为余烬 + 经验 + 钥匙
         this.spawnPickup('gold', -34, 0, 10);
@@ -6233,13 +6899,11 @@ export class GameEngine {
         this.sayCat('喵~好多宝贝!');
         this.callbacks.onChestOpened('猫猫藏宝罐碎裂，心智 +18 并掉出余烬、星铜钥匙与经验！');
       } else if (choiceId === 'cat_nap') {
-        if (this.player.upgrades.swiftness < UPGRADE_ITEM_CONFIGS.swiftness.maxLevel) {
-          this.player.upgrades.swiftness += 1;
-        }
+        this.runSupplyBuffs.speedFlat += 16;
         this.metaSave.shards += 15;
         saveMetaData(this.metaSave);
         this.sayCat('呼噜呼噜~好暖和!');
-        this.callbacks.onChestOpened('猫窝小憩：心智 +18、获得 💎 15 星烬魂晶，移动速度提升！');
+        this.callbacks.onChestOpened('猫窝小憩：心智 +18、获得 💎 15 星烬魂晶，移动速度永久 +16（不占遗物格）！');
       } else if (choiceId === 'cat_bless') {
         this.catBlessingStage = this.stage.stageNumber;
         const healAmt = this.applyVowHeal(12, 'cat_den');
@@ -6285,6 +6949,73 @@ export class GameEngine {
         this.shiftAlignmentAndNotify(-20, true);
         this.spawnFloatingText(this.player.x, this.player.y - 28, '🕯-15 · 归位-20%', '#7bf5ff', 1.15);
         this.callbacks.onChestOpened('燃烬镇星：消耗 15 余烬，群星归位度降低 20%！');
+      } else if (choiceId === 'shrine_purify_haunt') {
+        const purified = this.hauntSystem.purifyOldest();
+        this.shiftSanity(10, { ignoreCalm: true, quiet: true });
+        if (purified) {
+          this.sound.playSparkle();
+          this.spawnFloatingText(this.player.x, this.player.y - 30, `✨ 净化【${HAUNT_DEFS[purified].name}】`, '#7bf5c7', 1.2);
+          this.callbacks.onChestOpened(`泉光驱邪：已净化古神纠缠【${HAUNT_DEFS[purified].name}】并回复 10 心智！`);
+        }
+      }
+      this.emitHud();
+      this.setPhase('playing');
+    } else if (this.activeEventType === 'vault') {
+      room.eventUsed = true;
+      this.activeEventType = null;
+      if (choiceId === 'vault_claim') {
+        const vaultRng = this.forkRng(`event:vault:${this.stage.stageNumber}:${room.key}:${++this.rngCounters.event}`);
+        const mechIds = UPGRADE_ITEM_IDS.filter(
+          (id) =>
+            this.isRelicEligibleForPool(id) &&
+            (id === 'inverse_bell' ||
+              id === 'living_candle' ||
+              id === 'fire_moth' ||
+              id === 'magnet_watch' ||
+              id === 'echo_coin' ||
+              id === 'split_cloak' ||
+              id === 'bone_anklet' ||
+              id === 'mirror_shard' ||
+              id === 'ember_scythe' ||
+              id === 'mime_mask' ||
+              id === 'inverted_idol' ||
+              id === 'gate_bolt' ||
+              id === 'blood_thorn' ||
+              id === 'thin_ice_veil' ||
+              id === 'cat_scratch_charm' ||
+              id === 'cat_warm_pad' ||
+              id === 'arrhythmia_hourglass' ||
+              id === 'brass_skeleton_key' ||
+              id === 'blasphemous_collar' ||
+              id === 'borrowed_blade')
+        );
+        const allPool = UPGRADE_ITEM_IDS.filter((id) => this.isRelicEligibleForPool(id));
+        const pool = mechIds.length > 0 && vaultRng.next() < 0.72 ? mechIds : allPool;
+        let rewardText = '35 余烬';
+        if (pool.length > 0) {
+          const picked = pool[Math.floor(vaultRng.next() * pool.length)];
+          this.player.upgrades[picked] += 1;
+          this.applyItemUpgradeEffects(picked);
+          this.checkSynergies();
+          rewardText = `【${UPGRADE_ITEM_CONFIGS[picked].name} Lv.${this.player.upgrades[picked]}】`;
+          this.player.gold = (this.player.gold ?? 0) + 15;
+        } else {
+          this.player.gold = (this.player.gold ?? 0) + 35;
+        }
+        const newHaunt = this.hauntSystem.addRandomHaunt(() => this.v2Rng.next());
+        this.sound.playChest();
+        if (newHaunt) {
+          this.addShake(0.24, 6);
+          this.callbacks.onChestOpened(
+            `⛓ 渎神宝库启封：获得 ${rewardText} + 15 余烬，但唤醒古神纠缠【${HAUNT_DEFS[newHaunt].name}】！`
+          );
+          this.spawnFloatingText(this.player.x, this.player.y - 36, `⛓ 纠缠降临：${HAUNT_DEFS[newHaunt].name}`, '#ff5c93', 1.18);
+          this.sayCat('喵呜!! 拿到宝贝啦，快留意影子里的新麻烦!');
+        } else {
+          const cost = Math.max(1, Math.round(this.player.hp * 0.18));
+          this.player.hp = Math.max(1, this.player.hp - cost);
+          this.callbacks.onChestOpened(`⛓ 渎神宝库启封：获得 ${rewardText} + 15 余烬（献祭 ${cost} 生命）！`);
+        }
       }
       this.emitHud();
       this.setPhase('playing');
@@ -6394,17 +7125,26 @@ export class GameEngine {
       (id) => UPGRADE_ITEM_CONFIGS[id].category === 'curse' && (this.player.upgrades[id] ?? 0) > 0
     );
     const recyclableIds = UPGRADE_ITEM_IDS.filter(
-      (id) => id !== 'cat_bond' && (this.player.upgrades[id] ?? 0) > 0
+      (id) => (this.player.upgrades[id] ?? 0) > 0 && !UPGRADE_ITEM_CONFIGS[id].retiredFromRelicPool
     )
       .sort((a, b) => {
         const ca = UPGRADE_ITEM_CONFIGS[a].category === 'curse' ? 0 : 1;
         const cb = UPGRADE_ITEM_CONFIGS[b].category === 'curse' ? 0 : 1;
-        if (ca !== cb) return ca - cb;
-        return (this.player.upgrades[b] ?? 0) - (this.player.upgrades[a] ?? 0);
+        return ca - cb;
       })
-      .slice(0, 2);
+      .slice(0, 3);
+    const gildableIds = UPGRADE_ITEM_IDS.filter(
+      (id) =>
+        (this.player.upgrades[id] ?? 0) > 0 &&
+        !this.gildedRelicIds.has(id) &&
+        !UPGRADE_ITEM_CONFIGS[id].retiredFromRelicPool &&
+        GILDABLE_RELIC_IDS.has(id)
+    ).slice(0, 3);
+    const gildUsed = this.shopGildStage === this.stage.stageNumber ? this.shopGildCount : 0;
+    const gildRem = Math.max(0, 2 - gildUsed);
+    const gildPrice = this.getShopPrice(30 + gildUsed * 15, { allowTimedDiscount: false });
 
-    const catMaxed = this.player.upgrades.cat_bond >= UPGRADE_ITEM_CONFIGS.cat_bond.maxLevel;
+    const catMaxed = false;
     const choices: RoomEventChoice[] = [
       {
         id: 'shop_fish',
@@ -6475,7 +7215,7 @@ export class GameEngine {
             : '幻梦猫薄荷护符（限 1/层）',
         badge: catMaxed ? '已满级' : cat.catnipSoldOut ? '已售罄' : `🕯 ${cat.pCatnip} 余烬`,
         badgeColor: '#ff94ad',
-        description: '小猫伙伴立刻获得【狸花猫特训 +1】！',
+        description: '小猫伙伴获得本局永久【猫攻 +12%】（不占遗物格子）！',
         disabled: catMaxed || cat.catnipSoldOut || embers < cat.pCatnip
       }
     ];
@@ -6493,21 +7233,21 @@ export class GameEngine {
       });
     }
 
-    const recycleGroupLabel = `♻ 回收余烬（本层剩 ${cat.recycleRem}/2 次）`;
+    const recycleGroupLabel = `♻ 献祭拆解 · 永久移出本局池（剩 ${cat.recycleRem}/2 次）`;
     if (recyclableIds.length > 0) {
       for (const rid of recyclableIds) {
         const rCfg = UPGRADE_ITEM_CONFIGS[rid];
-        const refund = this.getRecycleRefund(rid);
+        const refund = Math.max(22, this.getRecycleRefund(rid) + 8);
         const isCurse = rCfg.category === 'curse';
         choices.push({
           id: `shop_recycle:${rid}`,
           group: recycleGroupLabel,
-          title: `回收【${rCfg.name}】1 层（当前 Lv.${this.player.upgrades[rid]}）`,
+          title: `献祭拆解【${rCfg.name}】`,
           badge: cat.recycleRem <= 0 ? '本层已满' : `+🕯 ${refund} 余烬`,
           badgeColor: '#6ee7b7',
           description: isCurse
-            ? `拆解 1 层诅咒遗物，返还 ${refund} 余烬，同时压制 10% 归位度并恢复 +10 心智（本层剩 ${cat.recycleRem}/2 次）。`
-            : `熔炼 1 层已有遗物换取 ${refund} 余烬，用于应急凑单买鱼干或锻打（本层剩 ${cat.recycleRem}/2 次）。`,
+            ? `拆解诅咒遗物返还 ${refund} 余烬、归位 -10%、心智 +10，且本局绝不再刷出！`
+            : `彻底拆解该唯一遗物换取 ${refund} 余烬，且本局绝不再刷回！`,
           disabled: cat.recycleRem <= 0
         });
       }
@@ -6515,10 +7255,36 @@ export class GameEngine {
       choices.push({
         id: 'shop_recycle_none',
         group: recycleGroupLabel,
-        title: '暂无可回收遗物',
+        title: '暂无可拆解遗物',
         badge: '需持有遗物',
         badgeColor: '#9e95b5',
-        description: '获得除猫猫特训外的任意遗物后，可在此拆解回收余烬（每层限 2 次）。',
+        description: '持有任意唯一遗物后，可在此献祭拆解换取余烬并永久移出本局池。',
+        disabled: true
+      });
+    }
+
+    const gildGroupLabel = `✦ 镀金淬炼 · 核心效果×1.35（本层剩 ${gildRem}/2 次）`;
+    if (gildableIds.length > 0) {
+      for (const gid of gildableIds) {
+        const gCfg = UPGRADE_ITEM_CONFIGS[gid];
+        choices.push({
+          id: `shop_gild:${gid}`,
+          group: gildGroupLabel,
+          title: `镀金淬炼【${gCfg.name}】`,
+          badge: gildRem <= 0 ? '本层已满' : `🕯 ${gildPrice} 余烬`,
+          badgeColor: '#ffd166',
+          description: `为这件唯一遗物镶上永恒金边，核心伤害、频率、范围或护盾强度 ×1.35（每件仅限一次）。`,
+          disabled: gildRem <= 0 || embers < gildPrice
+        });
+      }
+    } else {
+      choices.push({
+        id: 'shop_gild_none',
+        group: gildGroupLabel,
+        title: '暂无可镀金的唯一遗物',
+        badge: '需可淬炼件',
+        badgeColor: '#9e95b5',
+        description: '持有输出、机制、雷霆或猫猫系唯一遗物后，可在此耗余烬镀金淬炼（×1.35）。',
         disabled: true
       });
     }
@@ -6526,21 +7292,21 @@ export class GameEngine {
     choices.push(
       {
         id: 'shop_forge_temper',
-        group: '🎲 概率强化炉（不享 7 折）',
-        title: `淬烬锻打（本层剩 ${cat.forgeRem}/2 次）`,
+        group: '🎲 局内基础淬炼（不享 7 折 · 不占格）',
+        title: `染血磨刀淬火（本层剩 ${cat.forgeRem}/2 次）`,
         badge: cat.forgeRem <= 0 ? '已达上限' : `🕯 ${cat.pTemper} 余烬`,
         badgeColor: '#ff9f43',
-        description: `60% 大成（本局武器基础伤害 +10%） · 25% 火星溅伤（伤害 +4% 且心智 -6） · 15% 反噬（失败且心智 -10）。本层第 1/2 次分别为 ${cat.pTemper1}/${cat.pTemper2} 余烬。`,
+        description: `60% 大成（武器基础伤 +10%） · 25% 溅伤（+4% 且心智 -6） · 15% 反噬（心智 -10）。`,
         disabled: cat.forgeRem <= 0 || embers < cat.pTemper
       },
       {
         id: 'shop_forge_blind',
-        group: '🎲 概率强化炉（不享 7 折）',
+        group: '🎲 局内基础淬炼（不享 7 折 · 不占格）',
         title: cat.blindSoldOut ? '盲炉赌件（本层已锻）' : '盲炉赌件（每层限 1 次）',
         badge: cat.blindSoldOut ? '已使用' : `🕯 ${cat.pBlind} 余烬`,
         badgeColor: '#c77dff',
         description:
-          '45% 随机强力/稀有遗物 +1 级 · 35% 得 1 份🐟炙星鱼干 + 退 12 余烬 · 20% 灰烬诅咒（心智 -12 且归位 +10%）。',
+          '45% 随机未拥有唯一机制遗物 · 35% 得 1 份🐟炙星鱼干 + 退 12 余烬 · 20% 灰烬诅咒（心智 -12 且归位 +10%）。',
         disabled: cat.blindSoldOut || embers < cat.pBlind
       },
       {
@@ -6647,16 +7413,13 @@ export class GameEngine {
       return true;
     }
     if (choiceId === 'shop_catnip' && !cat.catnipSoldOut && embers >= cat.pCatnip) {
-      if (this.player.upgrades.cat_bond < UPGRADE_ITEM_CONFIGS.cat_bond.maxLevel) {
-        this.player.gold = embers - cat.pCatnip;
-        this.shopCatnipStage = stageNum;
-        this.player.upgrades.cat_bond += 1;
-        this.applyItemUpgradeEffects('cat_bond');
-        this.sound.playChest();
-        const msg = `猫猫狂喜：狸花猫特训升至 Lv.${this.player.upgrades.cat_bond}！`;
-        this.lastWorkshopResult = { text: `🐾 ${msg}`, tone: 'win' };
-        this.callbacks.onChestOpened(msg);
-      }
+      this.player.gold = embers - cat.pCatnip;
+      this.shopCatnipStage = stageNum;
+      this.runSupplyBuffs.catDmgMult = Number((this.runSupplyBuffs.catDmgMult + 0.12).toFixed(2));
+      this.sound.playChest();
+      const msg = `猫猫狂喜：本局猫猫攻击永久 +12%（累计 ×${this.runSupplyBuffs.catDmgMult.toFixed(2)}，不占遗物格）！`;
+      this.lastWorkshopResult = { text: `🐾 ${msg}`, tone: 'win' };
+      this.callbacks.onChestOpened(msg);
       return true;
     }
     if (choiceId === 'shop_black_market' && this.activeVowId === 'none' && this.vowTier >= 3) {
@@ -6664,17 +7427,10 @@ export class GameEngine {
       const pBm = cat.pBm;
       if (!bmSoldOut && embers >= pBm) {
         const rarePool = UPGRADE_ITEM_IDS.filter(
-          (id) =>
-            this.player.upgrades[id] < UPGRADE_ITEM_CONFIGS[id].maxLevel &&
-            this.isItemUnlocked(id) &&
-            (UPGRADE_ITEM_CONFIGS[id].unlockTier ?? 0) >= 2
+          (id) => this.isRelicEligibleForPool(id) && (UPGRADE_ITEM_CONFIGS[id].unlockTier ?? 0) >= 2
         );
         const fallbackPool =
-          rarePool.length > 0
-            ? rarePool
-            : UPGRADE_ITEM_IDS.filter(
-                (id) => this.player.upgrades[id] < UPGRADE_ITEM_CONFIGS[id].maxLevel && this.isItemUnlocked(id)
-              );
+          rarePool.length > 0 ? rarePool : UPGRADE_ITEM_IDS.filter((id) => this.isRelicEligibleForPool(id));
         if (fallbackPool.length > 0) {
           this.player.gold = embers - pBm;
           this.shopBlackMarketStage = stageNum;
@@ -6684,32 +7440,56 @@ export class GameEngine {
           this.applyItemUpgradeEffects(picked);
           this.checkSynergies();
           this.sound.playChest();
-          const msg = `🕯 黑市成交：购得高阶遗物【${UPGRADE_ITEM_CONFIGS[picked].name} Lv.${this.player.upgrades[picked]}】！`;
+          const msg = `🕯 黑市成交：购得高阶唯一遗物【${UPGRADE_ITEM_CONFIGS[picked].name}】！`;
           this.lastWorkshopResult = { text: msg, tone: 'win' };
           this.callbacks.onChestOpened(msg);
         }
       }
       return true;
     }
+    if (choiceId.startsWith('shop_gild:')) {
+      const targetId = choiceId.slice('shop_gild:'.length) as UpgradeItemId;
+      const gildUsed = this.shopGildStage === stageNum ? this.shopGildCount : 0;
+      const gildPrice = this.getShopPrice(30 + gildUsed * 15, { allowTimedDiscount: false });
+      if (
+        gildUsed < 2 &&
+        embers >= gildPrice &&
+        (this.player.upgrades[targetId] ?? 0) > 0 &&
+        !this.gildedRelicIds.has(targetId) &&
+        GILDABLE_RELIC_IDS.has(targetId)
+      ) {
+        this.player.gold = embers - gildPrice;
+        this.shopGildStage = stageNum;
+        this.shopGildCount = gildUsed + 1;
+        this.gildedRelicIds.add(targetId);
+        this.sound.playLevelUp();
+        const msg = `✦ 镀金淬炼成功：【${UPGRADE_ITEM_CONFIGS[targetId].name}】核心效果 ×1.35 并镶金边！`;
+        this.lastWorkshopResult = { text: msg, tone: 'win' };
+        this.callbacks.onChestOpened(msg);
+      }
+      return true;
+    }
     if (choiceId.startsWith('shop_recycle:')) {
       const targetId = choiceId.slice('shop_recycle:'.length) as UpgradeItemId;
-      if (cat.recycleRem > 0 && targetId !== 'cat_bond' && (this.player.upgrades[targetId] ?? 0) > 0) {
+      if (cat.recycleRem > 0 && (this.player.upgrades[targetId] ?? 0) > 0) {
         const cfg = UPGRADE_ITEM_CONFIGS[targetId];
-        const refund = this.getRecycleRefund(targetId);
+        const refund = Math.max(22, this.getRecycleRefund(targetId) + 8);
         this.shopRecycleStage = stageNum;
         this.shopRecycleCount = cat.recycleUsed + 1;
-        this.player.upgrades[targetId] -= 1;
+        this.player.upgrades[targetId] = 0;
+        this.gildedRelicIds.delete(targetId);
+        this.scrappedRelicIds.add(targetId);
         this.player.gold = embers + refund;
         this.checkSynergies();
         this.sound.playCoinBag();
         if (cfg.category === 'curse') {
           this.shiftAlignmentAndNotify(-10, true);
           this.shiftSanity(10, { ignoreCalm: true, quiet: true });
-          const msg = `♻ 回收诅咒【${cfg.name}】：返还 🕯 ${refund} 余烬，归位 -10%、心智 +10！`;
+          const msg = `♻ 献祭拆解诅咒【${cfg.name}】：返还 🕯 ${refund} 余烬，归位 -10%、心智 +10，本局绝不再刷！`;
           this.lastWorkshopResult = { text: msg, tone: 'win' };
           this.callbacks.onChestOpened(msg);
         } else {
-          const msg = `♻ 回收【${cfg.name}】1 层：返还 🕯 ${refund} 余烬！`;
+          const msg = `♻ 献祭拆解【${cfg.name}】：返还 🕯 ${refund} 余烬，已永久移出本局池！`;
           this.lastWorkshopResult = { text: msg, tone: 'info' };
           this.callbacks.onChestOpened(msg);
         }
@@ -6757,14 +7537,9 @@ export class GameEngine {
         const roll = rng.next();
         if (roll < 0.45) {
           const strongPool = UPGRADE_ITEM_IDS.filter(
-            (id) =>
-              this.player.upgrades[id] < UPGRADE_ITEM_CONFIGS[id].maxLevel &&
-              this.isItemUnlocked(id) &&
-              (UPGRADE_ITEM_CONFIGS[id].maxLevel <= 2 || UPGRADE_ITEM_CONFIGS[id].category === 'tear_mod')
+            (id) => this.isRelicEligibleForPool(id) && UPGRADE_ITEM_CONFIGS[id].category === 'tear_mod'
           );
-          const fallbackPool = UPGRADE_ITEM_IDS.filter(
-            (id) => this.player.upgrades[id] < UPGRADE_ITEM_CONFIGS[id].maxLevel && this.isItemUnlocked(id)
-          );
+          const fallbackPool = UPGRADE_ITEM_IDS.filter((id) => this.isRelicEligibleForPool(id));
           const pool = strongPool.length > 0 ? strongPool : fallbackPool;
           if (pool.length > 0) {
             const picked = pool[Math.floor(rng.next() * pool.length)];
@@ -7102,16 +7877,22 @@ export class GameEngine {
     const isMage = !isSword && !isArrow;
     const count = 1 + u.multishot;
     const arrowMultiDmgMult = isArrow && count > 1 ? 0.92 : 1;
-    const damage = hero.baseDamage * this.getDamageMultiplier() * arrowMultiDmgMult;
+    const damage = (hero.baseDamage + this.runSupplyBuffs.dmgFlat) * this.getDamageMultiplier() * arrowMultiDmgMult;
     const speed = this.getShotSpeed();
     const maxLife = this.getShotRange();
     const critChance = this.getCritChance();
+    const bloodThornPierce =
+      this.v21RelicRuntime.bloodThornTimer > 0 && (u.blood_thorn ?? 0) > 0
+        ? Math.round(2 * this.v21RelicRuntime.getGildMult('blood_thorn', this.gildedRelicIds))
+        : 0;
+    const greedyAutoCrit = this.v21RelicRuntime.rollGreedyPawAutoCrit(u, this.player.gold ?? 0, this.gildedRelicIds);
     const radius =
       (isSword ? 12 * (1 + wepLv * 0.04) : 9) *
       (1 + u.might * 0.06 + u.heavy_caliber * 0.38);
     const pierce =
       1 +
-      u.piercing +
+      (u.piercing ? 2 : 0) +
+      bloodThornPierce +
       ((u.crimson_edge ?? 0) > 0 ? 1 : 0) +
       (isSword ? 1 + (wepLv >= 2 ? 1 : 0) : 0);
 
@@ -7181,9 +7962,11 @@ export class GameEngine {
         vy,
         radius,
         damage,
-        isCrit: this.combatRng.next() < critChance,
+        isCrit: greedyAutoCrit || this.combatRng.next() < critChance,
+        isGreedyAutoCrit: greedyAutoCrit,
         pierceLeft: pierce,
         bounceLeft: u.ricochet,
+        shardBounceLeft: this.v2RelicRuntime.getMirrorShardBounces(u.mirror_shard ?? 0),
         homingStrength: u.homing * 4.5 + (u.cat_eye ?? 0) * 2.2 + (isMage ? wepLv * 0.6 : 0),
         chainLevel: u.chain_bolt,
         emberLevel: u.ember_burst,
@@ -7248,6 +8031,18 @@ export class GameEngine {
     }
 
     this.heroRecoil = 1;
+    // V2.0 叠加触发逆鸣丧钟（每第 4 击）、窃火飞蛾（每第 3 击）、回声铜币（每第 8 击）与 Boss 房活体烛台
+    this.v2RelicRuntime.setGildedIds(this.gildedRelicIds);
+    this.v2RelicRuntime.onPlayerFire(
+      u,
+      this.player.x,
+      this.player.y,
+      baseAngle,
+      damage,
+      () => this.v2Rng.next(),
+      this.getV2RelicCallbacks(),
+      this.getCurrentRoom().type === 'boss'
+    );
     this.heroAttackAnim = 1;
     this.heroSwingSign *= -1;
     this.heroMuzzleFlash = 0.085;
@@ -7264,13 +8059,30 @@ export class GameEngine {
       1 + Math.floor(catLv / 2) + overdriveLv + (this.isCatResonanceActive() ? 1 : 0) + (dreamPack ? 1 : 0);
     const metaCatMult = 1 + (this.metaSave.talents.meta_cat ?? 0) * 0.2;
     // 平衡猫系输出占比：未选「橘猫暴走」时小猫作为强力副C并部分同步主角的诅咒代价
-    const catDmgBase = 9 + catLv * 4.5;
-    const overdriveMult = 1 + overdriveLv * 0.4;
+    const catDmgBase =
+      (9 + catLv * 7.5 * this.v21RelicRuntime.getGildMult('cat_bond', this.gildedRelicIds)) *
+      this.runSupplyBuffs.catDmgMult;
+    const overdriveMult = 1 + overdriveLv * 0.4 * this.v21RelicRuntime.getGildMult('cat_overdrive', this.gildedRelicIds);
     const damage =
       catDmgBase *
       metaCatMult *
       overdriveMult *
       (overdriveLv > 0 ? 1 : Math.max(0.55, Math.min(1.85, this.getDamageMultiplier())));
+    // V2.1 猫抓护符：有炸毛层数时直接倾泻全量追踪爪弹散射！
+    if (
+      this.v21RelicRuntime.consumeCatBristleVolley(
+        u,
+        this.gildedRelicIds,
+        this.cat.x,
+        this.cat.y,
+        baseAngle,
+        damage,
+        this.getV21Callbacks()
+      )
+    ) {
+      this.cat.pounceTimer = 0.25;
+      return;
+    }
     const speed = 440;
     const maxLife = 0.85 + catLv * 0.12;
     const spreadStep = 0.18;
@@ -7403,6 +8215,50 @@ export class GameEngine {
       p.y += p.vy * dt;
       p.life -= dt;
 
+      // V2.0 镜像弹幕廊斜镜反射（玩家弹 ×1.3 伤并染金光）
+      {
+        const pRef = {
+          x: p.x,
+          y: p.y,
+          vx: p.vx,
+          vy: p.vy,
+          radius: p.radius,
+          damage: p.damage,
+          isEnemy: false,
+          reflected: p.reflected
+        };
+        if (this.roomVariants.tryReflectProjectile(pRef)) {
+          p.x = pRef.x;
+          p.vx = pRef.vx;
+          p.vy = pRef.vy;
+          p.reflected = true;
+          p.damage *= 1.3;
+          p.trailColor = '#ffe066';
+          if (p.spriteId === 'proj_sword') p.angle = Math.atan2(p.vy, p.vx) + Math.PI / 2;
+          else if (p.spriteId === 'proj_dagger' || p.spriteId === 'proj_cat_paw') p.angle = Math.atan2(p.vy, p.vx);
+          this.sound.playShieldReflect();
+          this.spawnParticles(p.x, p.y, '#ffe066', 4, 80);
+        }
+      }
+
+      // V2.0 回声铜币击碎：分裂 3 发（金钟弹雨协同 5 发）追踪金弹
+      if (
+        !p.fromCat &&
+        this.v2RelicRuntime.tryHitEchoCoin(
+          p.x,
+          p.y,
+          p.damage,
+          this.enemies,
+          this.getV2RelicCallbacks(),
+          this.hasSynergy('golden_bell_rain'),
+          this.v21RelicRuntime.getGildMult('echo_coin', this.gildedRelicIds)
+        )
+      ) {
+        const pIdx = projList.indexOf(p);
+        if (pIdx >= 0) projList.splice(pIdx, 1);
+        continue;
+      }
+
       // 协同「燃烧火线」：贯通的火弹飞过之处留下灼烧地面（只伤魔物）
       if (
         !p.fromCat &&
@@ -7518,8 +8374,14 @@ export class GameEngine {
       }
 
       if (hitWallAxis) {
-        if (p.bounceLeft > 0) {
-          p.bounceLeft -= 1;
+        const useShardBounce = p.bounceLeft <= 0 && (p.shardBounceLeft ?? 0) > 0;
+        if (p.bounceLeft > 0 || useShardBounce) {
+          if (p.bounceLeft > 0) p.bounceLeft -= 1;
+          else p.shardBounceLeft = (p.shardBounceLeft ?? 1) - 1;
+          if (useShardBounce) {
+            p.damage *= this.gildedRelicIds.has('mirror_shard') ? 1.35 : 1.25;
+            p.trailColor = '#7bf5ff';
+          }
           p.x = prevX;
           p.y = prevY;
           if (hitWallAxis === 'x') p.vx = -p.vx;
@@ -7599,8 +8461,28 @@ export class GameEngine {
             this.activeVowId === 'observatory' && this.vowTier >= 3
               ? TECH_ITEM_IDS.reduce((acc, tid) => acc + ((this.player.upgrades[tid] ?? 0) > 0 ? 1 : 0), 0) * 0.1
               : 0;
-          const critScale = 1.65 + (this.player.upgrades.crimson_edge ?? 0) * 0.25 + obsCritDmgBonus;
-          const finalDmg = (hitIsCrit ? p.damage * critScale : p.damage) * meteorMult;
+          const critScale = 1.65 + (this.player.upgrades.crimson_edge ?? 0) * 0.35 + obsCritDmgBonus;
+          const distMult = this.v21RelicRuntime.getDistanceDamageMult(
+            this.player.upgrades,
+            this.gildedRelicIds,
+            this.player.x,
+            this.player.y,
+            enemy.x,
+            enemy.y
+          );
+          if (hitIsCrit && (this.player.upgrades.range_crit ?? 0) > 0) {
+            p.pierceLeft += 1;
+          }
+          const finalDmg =
+            (hitIsCrit ? p.damage * critScale * (p.isGreedyAutoCrit ? this.v21RelicRuntime.getGreedyPawCritBonus(this.gildedRelicIds) : 1) : p.damage) *
+            meteorMult *
+            distMult;
+          this.v21RelicRuntime.onPlayerHitEnemy(
+            this.player.upgrades,
+            this.gildedRelicIds,
+            () => this.v2Rng.next(),
+            this.getV21Callbacks()
+          );
           const kbForce = (p.fromCat ? 70 : 125) * (1 + this.player.upgrades.heavy_caliber * 0.75);
           const bypassShield = p.pierceLeft > 0 || (this.player.upgrades.piercing ?? 0) > 0;
           const knightBossMult =
@@ -7621,6 +8503,12 @@ export class GameEngine {
           if (pyreLv > 0 && enemy.hp > 0) {
             enemy.burnTimer = 3.0;
             enemy.burnDps = Math.max(6, Math.round(p.damage * 0.28 * pyreLv));
+          }
+          // V2.0 余烬收割镰：自带轻灼烧，不覆盖更强的柴薪油瓶灼烧
+          const scytheLv = this.player.upgrades.ember_scythe ?? 0;
+          if (scytheLv > 0 && enemy.hp > 0) {
+            enemy.burnTimer = Math.max(enemy.burnTimer ?? 0, 2.0);
+            enemy.burnDps = Math.max(enemy.burnDps ?? 0, Math.max(5, Math.round(p.damage * 0.16 * scytheLv)));
           }
           // V1.3 烬火之誓：主武器暴击叠加余温
           if (hitIsCrit && !p.fromCat && this.activeVowId === 'ember') {
@@ -7969,10 +8857,39 @@ export class GameEngine {
 
     for (const ep of snapshot) {
       if (!this.enemyProjectiles.includes(ep)) continue;
-      ep.x += ep.vx * dt;
-      ep.y += ep.vy * dt;
+      // V2.0 磁铁怀表：移动脉冲或危急停步均会减速圈内敌弹（Lv1=40% / Lv2=45% / Lv3=50%）
+      const magnetLv = this.player.upgrades.magnet_watch ?? 0;
+      const epStep =
+        magnetLv > 0 &&
+        this.v2RelicRuntime.isSlowFieldActive(magnetLv) &&
+        Math.hypot(ep.x - this.player.x, ep.y - this.player.y) <= this.v2RelicRuntime.getSlowFieldRadius(magnetLv)
+          ? dt * this.v2RelicRuntime.getSlowFactor(magnetLv)
+          : dt;
+      ep.x += ep.vx * epStep;
+      ep.y += ep.vy * epStep;
       ep.life -= dt;
-      if (ep.style === 'scythe') ep.angle += dt * 11;
+      if (ep.style === 'scythe') ep.angle += epStep * 11;
+      // V2.0 镜像弹幕廊斜镜反射敌弹
+      {
+        const epRef = {
+          x: ep.x,
+          y: ep.y,
+          vx: ep.vx,
+          vy: ep.vy,
+          radius: ep.radius,
+          damage: ep.damage,
+          isEnemy: true,
+          reflected: ep.reflected
+        };
+        if (this.roomVariants.tryReflectProjectile(epRef)) {
+          ep.x = epRef.x;
+          ep.vx = epRef.vx;
+          ep.vy = epRef.vy;
+          ep.reflected = true;
+          ep.angle = Math.atan2(ep.vy, ep.vx);
+          this.sound.playShieldReflect();
+        }
+      }
 
       if (ep.life <= 0 || ep.x < -halfW + 6 || ep.x > halfW - 6 || ep.y < -halfH + 6 || ep.y > halfH - 6) {
         if (ep.style === 'silk') this.spawnSilkZone(ep.x, ep.y);
@@ -8415,7 +9332,10 @@ export class GameEngine {
         e.configId !== 'dream_moth' &&
         candleDist < 190 &&
         candleDist < Math.hypot(this.player.x - e.x, this.player.y - e.y);
-      const tauntImg = findTauntAfterimage(e, this.stormAfterimages, 260);
+      // V2.0 折影斗篷假身真正嘲讽 280px 内非首领敌怪（复用雷影仇恨逻辑）
+      const decoyPos = !e.isBoss ? this.v2RelicRuntime.getDecoyTarget() : null;
+      const decoyTaunt = decoyPos && Math.hypot(decoyPos.x - e.x, decoyPos.y - e.y) <= 280 ? decoyPos : null;
+      const tauntImg = decoyTaunt ?? findTauntAfterimage(e, this.stormAfterimages, 260);
       const targetX = tauntImg ? tauntImg.x : targetsCandle && candle ? candle.x : this.player.x;
       const targetY = tauntImg ? tauntImg.y : targetsCandle && candle ? candle.y : this.player.y;
       const dx = targetX - e.x;
@@ -8839,8 +9759,30 @@ export class GameEngine {
       }
     }
 
+    // V2.0 余烬收割镰：对 ≤25% 血量首领附加 +20% 处决伤害
+    if ((this.player.upgrades.ember_scythe ?? 0) > 0 && enemy.isBoss && enemy.maxHp > 0 && enemy.hp / enemy.maxHp <= 0.25) {
+      dmg = Math.round(dmg * 1.2);
+    }
+
     const actualDmg = Math.max(0, Math.min(enemy.hp, dmg));
+    enemy.lastHitCritOrSkill = isCrit || source === 'cat' || source === 'tech';
+    enemy.lastHitStatusOrEnv = source === 'fire' || source === 'other' || (enemy.burnTimer ?? 0) > 0;
     enemy.hp -= dmg;
+    // V2.0 余烬收割镰：直接斩杀 ≤18% 血量非首领敌人并触发追击收割弧光
+    if (
+      (this.player.upgrades.ember_scythe ?? 0) > 0 &&
+      enemy.hp > 0 &&
+      !enemy.isBoss &&
+      enemy.maxHp > 0 &&
+      enemy.hp / enemy.maxHp <= 0.18
+    ) {
+      const execHp = Math.ceil(enemy.hp);
+      this.player.totalDamageDealt += execHp;
+      this.damageBreakdown.other += execHp;
+      enemy.lastHitStatusOrEnv = true;
+      enemy.hp = 0;
+      this.spawnFloatingText(enemy.x, enemy.y - enemy.radius - 14, '⚰ 斩杀!', '#ffd166', 1.12);
+    }
     enemy.hitFlashTimer = isCrit ? 0.13 : 0.1;
     enemy.hitSquashTimer = isCrit ? 0.16 : 0.13;
     enemy.hitCritFlash = isCrit;
@@ -8981,6 +9923,19 @@ export class GameEngine {
 
   private onEnemyKilled(enemy: EnemyInstance): void {
     this.player.kills += 1;
+    // V2.0 古神影猫击杀续命 + 活体烛台/回声铜币/余烬收割镰
+    this.hauntSystem.onEnemyKilled();
+    this.v2RelicRuntime.onEnemyKilled(
+      this.player.upgrades,
+      enemy.x,
+      enemy.y,
+      Boolean(enemy.lastHitCritOrSkill),
+      Boolean(enemy.lastHitStatusOrEnv),
+      this.enemies,
+      this.getHeroConfig().baseDamage * this.getDamageMultiplier(),
+      () => this.v2Rng.next(),
+      this.getV2RelicCallbacks()
+    );
     // 协同「血契狂潮」：每次击杀魔物汲取 3 点生命
     if (this.hasSynergy('crimson_rush') && !enemy.isMini && this.player.hp > 0) {
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + 3);
@@ -9251,6 +10206,41 @@ export class GameEngine {
     this.roomCandle = null;
     this.eldritchSystem.clearRoomEffects();
     this.shiftAlignmentAndNotify(room.type === 'boss' ? 12 : 5);
+    // V2.0 机关房限时夺宝结算（贪婪铁笼）
+    this.roomVariants.onRoomCleared(this.getVariantCallbacks());
+    // V2.1 鎏金抓钩：清房自动吸回全房余烬；不熄灶火：每座未毁火盆爆经验或微疗火星
+    if ((this.player.upgrades.greedy_paw ?? 0) > 0) {
+      for (const p of this.pickups) {
+        if (p.kind === 'gold') p.magnetized = true;
+      }
+    }
+    if ((this.player.upgrades.hearth_charm ?? 0) > 0 && room.type !== 'boss') {
+      const injured = this.player.hp < this.player.maxHp * 0.9;
+      const g = this.v21RelicRuntime.getGildMult('hearth_charm', this.gildedRelicIds);
+      let spawned = 0;
+      for (const box of room.obstacles) {
+        if (box.kind === 'brazier' && spawned < 4) {
+          spawned++;
+          if (injured && this.v2Rng.next() < 0.25) {
+            this.spawnPickup('meat', box.x, box.y + 16, Math.round(5 * g));
+          } else {
+            this.spawnPickup('xp_medium', box.x, box.y + 16, Math.round(16 * g));
+          }
+        }
+      }
+    }
+    // V2.0 跨幕 Boss（第 3 / 6 / 9 层）击败自动净化最早 1 条古神纠缠
+    if (
+      room.type === 'boss' &&
+      !this.isBossRush &&
+      (this.stage.stageNumber === 3 || this.stage.stageNumber === 6 || this.stage.stageNumber === 9)
+    ) {
+      const purified = this.hauntSystem.purifyOldest();
+      if (purified) {
+        this.sound.playSparkle();
+        this.triggerAlert(`✨ 跨幕破誓：首领陨落已自动净化古神纠缠【${HAUNT_DEFS[purified].name}】！`);
+      }
+    }
 
     // 自动吸附地面散落的经验宝石
     for (const p of this.pickups) {
@@ -9715,6 +10705,21 @@ export class GameEngine {
       finalAmount = Math.max(1, Math.round(finalAmount * 0.5));
       this.spawnFloatingText(this.player.x, this.player.y - 40, '月印庇护', '#dc8cff', 1.1);
     }
+    // V2.1 薄冰护膜抵挡全额伤害并冻结周围敌怪；血偿荆棘触发 4s 猩红贯穿狂暴
+    if (
+      finalAmount > 0 &&
+      this.v21RelicRuntime.onPlayerDamaged(
+        u,
+        this.gildedRelicIds,
+        this.player.x,
+        this.player.y,
+        this.hasSynergy('frost_blood_revenge'),
+        this.getV21Callbacks()
+      )
+    ) {
+      this.player.invulnTimer = 0.55;
+      return;
+    }
     // V1.3 烬火之誓 III 阶「燃魂」临时护盾优先吸收伤害
     if (this.emberTempShield > 0 && finalAmount > 0) {
       const absorbed = Math.min(this.emberTempShield, finalAmount);
@@ -9884,6 +10889,11 @@ export class GameEngine {
   }
 
   private collectPickup(item: PickupInstance): void {
+    // V2.0 窥视之眼：捡大经验球、治疗烤肉或开箱时触发墙边预警激光
+    if (item.kind === 'xp_large' || item.kind === 'meat' || item.kind === 'chest') {
+      const r = this.getCurrentRoom();
+      this.hauntSystem.onResourcePickup(this.player.x, this.player.y, r.width, r.height, () => this.v2Rng.next());
+    }
     if (item.kind === 'xp_small' || item.kind === 'xp_medium' || item.kind === 'xp_large') {
       this.sound.playGem();
       this.gainXp(item.value);
@@ -9932,12 +10942,7 @@ export class GameEngine {
 
   private openChest(): void {
     this.sound.playChest();
-    const rawUpgradable = UPGRADE_ITEM_IDS.filter(
-      (id) =>
-        this.player.upgrades[id] < UPGRADE_ITEM_CONFIGS[id].maxLevel &&
-        this.isItemUnlocked(id) &&
-        !(this.activeVowId === 'observatory' && UPGRADE_ITEM_CONFIGS[id].category === 'curse')
-    );
+    const rawUpgradable = UPGRADE_ITEM_IDS.filter((id) => this.isRelicEligibleForPool(id));
     const nonBanned = this.bannedArchetype
       ? rawUpgradable.filter((id) => UPGRADE_ITEM_CONFIGS[id].archetype !== this.bannedArchetype)
       : rawUpgradable;
@@ -10041,6 +11046,7 @@ export class GameEngine {
         activeVowId: this.activeVowId,
         bannedArchetype: this.bannedArchetype,
         lastOfferedItemIds: this.lastOfferedItemIds,
+        scrappedRelicIds: this.scrappedRelicIds,
         itemSkipCounts: this.itemSkipCounts,
         hp: this.player.hp,
         maxHp: this.player.maxHp,
@@ -10456,8 +11462,8 @@ export class GameEngine {
         cleared: r.cleared,
         isCurrent: r.key === room.key,
         doors: r.doors,
-        // 未探索的房间不显示房型（首领房与渎神密室除外）
-        hiddenType: !r.visited && r.type !== 'boss' && r.type !== 'cursed',
+        // 未探索的房间不显示房型（首领房、渎神密室与渎神宝库除外）
+        hiddenType: !r.visited && r.type !== 'boss' && r.type !== 'cursed' && r.type !== 'vault',
         locked: Boolean(r.locked) && !r.visited
       }));
 
@@ -10468,7 +11474,8 @@ export class GameEngine {
       id,
       name: UPGRADE_ITEM_CONFIGS[id].name,
       icon: UPGRADE_ITEM_CONFIGS[id].icon,
-      level: this.player.upgrades[id]
+      level: this.player.upgrades[id],
+      gilded: this.gildedRelicIds.has(id)
     }));
 
     this.callbacks.onHudUpdate({
@@ -10588,6 +11595,8 @@ export class GameEngine {
       sanity: this.getSanityValue(),
       sanityTier: this.getSanityTier(),
       calmActive: (this.player.calmTimer ?? 0) > 0,
+      combatVariantBadge: this.roomVariants.getHudBadge(),
+      hauntBadges: this.hauntSystem.getHudItems(),
       activeBoss: boss
         ? {
             name: bossTitle,
@@ -10713,6 +11722,11 @@ export class GameEngine {
     if (this.valgothArena.active) {
       renderValgothArenaFloor(ctx, this.valgothArena, room.width / 2, room.height / 2, nowSec);
     }
+    // V2.0 地面机关层（钟摆轨道/崩落裂隙/篝火阵）+ 古神预警红环/激光 + 机制道具地面光环
+    this.roomVariants.renderFloor(ctx, room.width, room.height);
+    this.hauntSystem.renderFloor(ctx);
+    this.v2RelicRuntime.renderFloor(ctx, this.player.x, this.player.y, this.player.upgrades.magnet_watch ?? 0);
+    this.v21RelicRuntime.renderFloor(ctx, this.player.upgrades, this.gildedRelicIds, this.cat.x, this.cat.y);
 
     // 4. 房间内部可碰撞掩体障碍物（石柱、火盆、可破坏木箱）
     this.renderRoomObstacles(ctx, room, wallPal);
@@ -12555,6 +13569,10 @@ export class GameEngine {
     }
 
     // 13.8 V1.9.2 敌人击杀消散残影（实体之后、飘字与 HUD 之前）
+    this.roomVariants.renderProps(ctx, room.width, room.height);
+    this.hauntSystem.renderEntities(ctx, this.player.x, this.player.y);
+    this.v2RelicRuntime.renderEntities(ctx);
+    this.v21RelicRuntime.renderPlayerAura(ctx, this.player.x, this.player.y);
     this.decals.renderDeathGhosts(ctx, nowSec, this.settings.reduceFlash);
 
     // 14. 伤害飘字
@@ -14123,6 +15141,9 @@ export class GameEngine {
       } else if (nType === 'cursed') {
         frameColor = '#8c3dd9';
         iconText = '⚠';
+      } else if (nType === 'vault') {
+        frameColor = '#ff5c93';
+        iconText = '⛓';
       } else if (revealed && nType === 'treasure') {
         frameColor = '#ffe066';
         iconText = '🎁';
@@ -14862,6 +15883,51 @@ export class GameEngine {
         ctx.moveTo(-4, -6);
         ctx.lineTo(6, 6);
         ctx.stroke();
+      }
+      ctx.restore();
+    } else if (room.type === 'vault') {
+      // V2.0 渎神宝库：暗铁紫焰囚笼祭台
+      const pulse = 0.8 + Math.sin(nowSec * 3.0) * 0.2;
+      ctx.save();
+      ctx.fillStyle = room.eventUsed ? 'rgba(90, 46, 68, 0.16)' : `rgba(255, 92, 147, ${0.22 * pulse})`;
+      ctx.beginPath();
+      ctx.ellipse(0, 6, 66 * pulse, 38 * pulse, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#241422';
+      ctx.strokeStyle = room.eventUsed ? '#5a4452' : '#ff5c93';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(-28, -22, 56, 40, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // 铁笼竖栏
+      ctx.strokeStyle = room.eventUsed ? '#6d5866' : '#c9b3c4';
+      ctx.lineWidth = 2;
+      for (const bx of [-16, -5, 5, 16]) {
+        ctx.beginPath();
+        ctx.moveTo(bx, -20);
+        ctx.lineTo(bx, 16);
+        ctx.stroke();
+      }
+      if (!room.eventUsed) {
+        ctx.fillStyle = '#ff99c2';
+        ctx.beginPath();
+        ctx.arc(0, -2, 7 + pulse * 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff5fa';
+        ctx.beginPath();
+        ctx.arc(0, -2, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.font = '900 12px "Noto Sans SC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = 'rgba(12, 8, 24, 0.9)';
+        ctx.lineWidth = 3.5;
+        ctx.strokeText('⛓ 走近强启渎神宝库', 0, -34);
+        ctx.fillStyle = '#ff99c2';
+        ctx.fillText('⛓ 走近强启渎神宝库', 0, -34);
       }
       ctx.restore();
     }
