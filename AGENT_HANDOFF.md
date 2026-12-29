@@ -1,9 +1,13 @@
 # 《暗夜星烬 · Ember Survivors》Agent 协作对接文档
 
-> 最后更新：2026-12-29（**最新里程碑：`v1.5` 路线 C《铸基・视听・死斗场》**，`feat/v1.5-foundation-av-bossrush` 已完成三轮双线施工：修 2 处新雷霆协同漂移 + 增第 17 条协同「月蚀雷罚」+ 荒雷 III 阶 `4s` 对齐；`GameEngine.ts` 从 `16,701` 瘦身至 `15,728` 行并拆出 `draftSystem` / `combatEffects` / `bossAI` / `enemyAI` / `glowCache` 5 模块；22 条无头机制回归门禁 `test-v15-mechanics.mjs` 全绿；`createRadialGradient` `22→6`、裸 `Math.random()` `28→0`；补齐 `burrow_worm` / `tether_prism` 4 帧图集与 4 件雷霆遗物 96×96 HD 图标（`v15Assets.ts`）；升级 3 幕 BGM + S9 终局脉动 + 8 个新机制 SFX；新增 DPS 伤害构成拆解、720×960 战绩海报 PNG 导出与 **Boss Rush「星烬死斗场」（9 连战）**）
+> 最后更新：2026-12-29（**最新里程碑：`v1.8.1`《破晓前夜・残钟圣所・UI 比例精修》**，已合并并推送 `main @ 6a0ca34`：
+> - **V1.6《第 10 层 · 裂穹盲主瓦尔戈斯终章》**：`valgothArena.ts` + `v16Assets.ts` + 142 BPM 终章配乐 + `true_dawn` 第 6 真结局 + 28 张圣卷残页 + 10 连战死斗场 + 永久徽章「弑雷者」。
+> - **V1.7《沉钟铸铁 × 烟熏石刻 × 火漆残卷》**：全站重器暗黑哥特 UI 重铸（`gothicUiAssets.ts` 8 件材质 23 KB + 全站 16+ 面板与海报对齐）。
+> - **V1.8《破晓前夜 × 残钟圣所 · 十字星庭》**：电影级 Title Screen、开源裁剪 `EmberSerif` 衬线碑文字体（`621.1 KB` woff2）、首屏黑曜石 Loading 与 OG 标签、全局崩溃捕获与导出存档救援框、三路音量滑杆与 `META_BACKUP_KEY` 坏档回滚、`SoundEngine` 6 槽零 404 外部原声加载器、CI 接入 5 项回归门禁；营地重铸为 `1800×1240` 五翼悬崖圣庭（单一事实源 `campLayout.ts`、3 座差异化木桩、实体死斗石碑、4 处「待重建」预留槽位）。
+> - **V1.8.1（`453a57f` + `6a0ca34`）**：去除八角技能石印外层黑框、营地/HUD 按钮与小地图比例瘦身、超 6 件道具自动折叠、读档静默协同防 Toast 刷屏。）
 > **整合推进路线与双线分工大纲**：请先阅读 [ROADMAP_SYNC.md](./ROADMAP_SYNC.md)（R1~R7 批次排期、验收标准；**自 R1 起 Gemini 桌面端负责主力代码施工与美术出图，Antigravity 负责架构把关、审查验收、构建测试与同步推送**）。
 > 交流与注释规范：简体中文（代码标识符保持标准英文命名，注释与文档使用简体中文）
-> 线上地址（GitHub Pages）：`https://waeryyyyy.github.io/-/`
+> 线上地址（GitHub Pages）：`https://ember.waery.site/`（旧地址 `https://waeryyyyy.github.io/-/`）
 > GitHub 仓库：`https://github.com/Waeryyyyy/-.git`（`main` 分支）
 
 ---
