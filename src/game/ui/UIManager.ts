@@ -1078,7 +1078,7 @@ export class UIManager {
       <div class="asc-picker-wrap" id="asc-picker-wrap"></div>
       <div class="vow-cards-grid" id="vow-cards-grid"></div>
       <div class="vow-picker-footer">
-        <span style="font-size:11px; color:#a69986;">点击任意誓约立即出征（每日挑战仍固定同题派发）</span>
+        <span style="font-size:11px; color:#a69986;">点击任意誓约立即出征（每日挑战由今日种子固定派发）</span>
         <button class="icon-btn" id="btn-vow-cancel" style="padding:8px 16px;">取消返回</button>
       </div>
     `;
@@ -3124,7 +3124,7 @@ export class UIManager {
         ${tabBtn('audio', '🔊 音频与存档')}
       </div>
       <div class="settings-body">${bodyHtml}</div>
-      <div style="text-align:center; font-size:10px; color:#a69986; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v1.9.2 (20261229)</div>
+      <div style="text-align:center; font-size:10px; color:#a69986; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v1.9.4 (20261229)</div>
     `;
 
     panel.querySelector('#btn-settings-close')!.addEventListener('click', () => this.closeSettingsModal());

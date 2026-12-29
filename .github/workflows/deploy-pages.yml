@@ -36,10 +36,17 @@ jobs:
           node scripts/test-v15-mechanics.mjs
           node scripts/test-v16-mechanics.mjs
           node scripts/test-v17-gothic-ui.mjs
+          node scripts/test-v18-stage-a.mjs
+          node scripts/test-v18-camp.mjs
+          node scripts/test-v19-rekindled.mjs
+          node scripts/test-v192-feel.mjs
           node scripts/check-dungeon-fairness.mjs
 
       - name: 构建生产版本
         run: npm run build
+
+      - name: 校验生产分块体积与懒加载契约
+        run: node scripts/test-v193-assets.mjs
 
       - name: 上传 Pages 构建产物
         uses: actions/upload-pages-artifact@v3

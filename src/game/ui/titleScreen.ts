@@ -44,7 +44,7 @@ export function mountTitleScreen(options: TitleScreenOptions): () => void {
       ? `<button type="button" class="primary-btn title-btn btn-verdigris" id="title-btn-resume">✦ 继续冒险（第 ${options.resumeStage} 层）</button>`
       : '';
 
-  const versionText = options.versionLabel ?? 'v1.9.2';
+  const versionText = options.versionLabel ?? 'v1.9.4';
 
   overlay.innerHTML = `
     <canvas class="title-ember-canvas" aria-hidden="true"></canvas>
