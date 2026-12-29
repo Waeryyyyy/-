@@ -5486,3 +5486,625 @@ body {
     transition: opacity 0.15s ease;
   }
 }
+
+/* ==========================================================================
+ * V1.9.1 全视口 UI 比例、设置面板、升级三选一、誓约与营地手机避让专项修复
+ * 覆盖 4 类基准视口：desk 1366×768 / short 1280×620 / mob_p 390×844 / mob_l 844×390
+ * ========================================================================== */
+
+/* 1) 设置面板：彻底解除 500px / 62dvh / 36dvh 锁死约束，桌面默认居中零滚条 */
+.modal-overlay.is-preview {
+  background: rgba(9, 7, 14, 0.34);
+  backdrop-filter: none;
+  align-items: center;
+  justify-content: center;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+}
+.settings-panel,
+.modal-overlay.is-preview .settings-panel {
+  width: min(92vw, 720px) !important;
+  max-width: min(92vw, 720px) !important;
+  max-height: min(90dvh, 720px) !important;
+  border-width: 10px !important;
+  border-image-width: 14px !important;
+  padding: 12px 16px 10px !important;
+  gap: 7px !important;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.modal-overlay.is-preview .settings-panel {
+  background-color: rgba(20, 16, 17, 0.92) !important;
+}
+.settings-panel .panel-title {
+  flex-direction: row;
+  font-size: 18px;
+  letter-spacing: 1px;
+  gap: 6px;
+  padding-bottom: 0;
+}
+.settings-panel .panel-title::after {
+  display: none !important;
+}
+.settings-head {
+  flex-shrink: 0;
+}
+.settings-tabs {
+  flex-shrink: 0;
+  gap: 6px;
+}
+.settings-tabs .archive-tab {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.settings-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none !important;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 8px;
+}
+.setting-row {
+  padding: 6px 9px;
+  gap: 4px;
+}
+.settings-io-box {
+  min-height: 48px;
+}
+
+/* 2) 升级三选一：弹性居中（1/2 张卡自动居中无留白）+ 桌面/矮屏一屏全显零滚条 */
+.pixel-panel.is-levelup {
+  width: min(94vw, 860px);
+  max-width: min(94vw, 860px);
+  max-height: 92dvh;
+  border-width: 11px !important;
+  border-image-width: 15px !important;
+  padding: 13px 18px 11px !important;
+  gap: 7px;
+}
+.pixel-panel.is-levelup .panel-title {
+  font-size: 20px;
+  gap: 4px;
+}
+.pixel-panel.is-levelup .panel-title::after {
+  height: 11px;
+}
+.pixel-panel.is-levelup .panel-subtitle {
+  font-size: 12px;
+  margin-top: -2px;
+}
+.upgrade-list {
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  align-items: stretch;
+  gap: 12px;
+  margin-top: 2px;
+}
+.upgrade-card.is-tarot {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 268px;
+  min-height: 0;
+  border-width: 7px !important;
+  border-image-width: 9px !important;
+  padding: 12px 12px 9px;
+  gap: 6px;
+}
+.upgrade-card.is-tarot .upgrade-header {
+  gap: 6px;
+}
+.upgrade-card.is-tarot .upgrade-icon-box {
+  width: 52px;
+  height: 52px;
+}
+.upgrade-card.is-tarot .upgrade-icon-box canvas {
+  max-width: 38px;
+  max-height: 38px;
+}
+.upgrade-card.is-tarot .upgrade-title {
+  font-size: 14.5px;
+}
+.upgrade-card.is-tarot .upgrade-desc {
+  font-size: 12px;
+  line-height: 1.42;
+}
+.upgrade-card.is-tarot .upgrade-effects {
+  gap: 4px;
+}
+.upgrade-card.is-tarot .upgrade-pro,
+.upgrade-card.is-tarot .upgrade-con {
+  padding: 3px 7px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.upgrade-card.is-tarot .upgrade-lore {
+  font-size: 10.5px;
+  padding-top: 4px;
+  line-height: 1.35;
+}
+.upgrade-card.is-tarot .upgrade-card-foot {
+  padding-top: 4px;
+  font-size: 10.5px;
+}
+.upgrade-util-bar {
+  margin-top: 2px;
+  padding-top: 8px;
+  gap: 8px;
+}
+
+/* 3) 誓约选择面板：桌面/矮屏收紧留白确保一屏全显 */
+.vow-picker-panel {
+  width: min(94vw, 700px);
+  max-width: min(94vw, 700px);
+  max-height: 92dvh;
+  border-width: 11px !important;
+  border-image-width: 15px !important;
+  padding: 13px 18px 11px !important;
+  gap: 7px;
+}
+.vow-picker-panel .panel-title {
+  font-size: 20px;
+  gap: 4px;
+}
+.vow-picker-panel .panel-title::after {
+  height: 11px;
+}
+.vow-starsign-banner {
+  padding: 5px 10px;
+  font-size: 11.5px;
+}
+.vow-cards-grid {
+  gap: 8px;
+  margin-top: 2px;
+}
+.vow-card {
+  padding: 8px 11px !important;
+  gap: 4px;
+}
+.vow-card-desc {
+  font-size: 11.5px;
+  line-height: 1.38;
+}
+.vow-card-quote {
+  font-size: 10.5px;
+  padding-top: 3px;
+  line-height: 1.3;
+}
+
+/* 矮屏桌面（如 1280×620）：进一步收紧三选一与誓约垂直留白，彻底零滚条 */
+@media (max-height: 660px) and (min-width: 721px) {
+  .pixel-panel.is-levelup,
+  .vow-picker-panel {
+    border-width: 9px !important;
+    border-image-width: 12px !important;
+    padding: 9px 14px 8px !important;
+    gap: 5px !important;
+  }
+  .pixel-panel.is-levelup .panel-title,
+  .vow-picker-panel .panel-title {
+    font-size: 17px;
+  }
+  .pixel-panel.is-levelup .panel-title::after,
+  .vow-picker-panel .panel-title::after {
+    height: 8px;
+  }
+  .upgrade-card.is-tarot {
+    padding: 9px 10px 7px;
+    gap: 4px;
+  }
+  .upgrade-card.is-tarot .upgrade-icon-box {
+    width: 44px;
+    height: 44px;
+  }
+  .upgrade-card.is-tarot .upgrade-icon-box canvas {
+    max-width: 32px;
+    max-height: 32px;
+  }
+  .upgrade-card.is-tarot .upgrade-lore,
+  .vow-card-quote {
+    display: none;
+  }
+  .upgrade-util-bar {
+    padding-top: 6px;
+  }
+  .settings-panel,
+  .modal-overlay.is-preview .settings-panel {
+    border-width: 8px !important;
+    border-image-width: 11px !important;
+    padding: 8px 12px 7px !important;
+    gap: 5px !important;
+  }
+  .setting-row {
+    padding: 4px 8px;
+    gap: 3px;
+  }
+}
+
+/* 手机竖屏 390×844（及所有 <=720px 窄屏） */
+@media (max-width: 720px) {
+  /* 设置面板：宽至 96vw (>=360px) + 保持紧凑双列，3 页签零溢出 */
+  .settings-panel,
+  .modal-overlay.is-preview .settings-panel {
+    width: min(96vw, 440px) !important;
+    max-width: min(96vw, 440px) !important;
+    max-height: 92dvh !important;
+    border-width: 7px !important;
+    border-image-width: 10px !important;
+    padding: 9px 10px 8px !important;
+    gap: 6px !important;
+  }
+  .settings-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 5px;
+  }
+  .setting-row {
+    padding: 5px 7px;
+    gap: 3px;
+  }
+  .setting-label {
+    font-size: 11px;
+  }
+  .seg-btn {
+    padding: 2px 6px;
+    font-size: 10.5px;
+  }
+  .setting-slider {
+    min-width: 60px;
+  }
+
+  /* 升级三选一：横排转紧凑竖排卡（单行标题+图标，隐藏冗余 lore/foot），3 卡一屏全显零截断 */
+  .pixel-panel.is-levelup {
+    width: min(96vw, 440px);
+    max-width: min(96vw, 440px);
+    max-height: 94dvh;
+    border-width: 7px !important;
+    border-image-width: 10px !important;
+    padding: 9px 10px 8px !important;
+    gap: 6px !important;
+  }
+  .pixel-panel.is-levelup .panel-title {
+    font-size: 16px;
+    gap: 3px;
+  }
+  .pixel-panel.is-levelup .panel-title::after {
+    height: 8px;
+  }
+  .pixel-panel.is-levelup .panel-subtitle {
+    font-size: 11px;
+    margin-top: -1px;
+  }
+  .upgrade-list {
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 0;
+  }
+  .upgrade-card.is-tarot {
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: none;
+    min-height: 0;
+    border-width: 5px !important;
+    border-image-width: 7px !important;
+    padding: 7px 10px 6px !important;
+    gap: 4px;
+    align-items: stretch;
+    text-align: left;
+  }
+  .upgrade-card.is-tarot .upgrade-header {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+  .upgrade-card.is-tarot .upgrade-head-meta {
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+  }
+  .upgrade-card.is-tarot .upgrade-icon-box {
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+  }
+  .upgrade-card.is-tarot .upgrade-icon-box canvas {
+    max-width: 28px;
+    max-height: 28px;
+  }
+  .upgrade-card.is-tarot .upgrade-title {
+    font-size: 13.5px;
+  }
+  .upgrade-card.is-tarot .upgrade-badge {
+    font-size: 9.5px;
+    padding: 1px 6px;
+  }
+  .upgrade-card.is-tarot .upgrade-desc {
+    font-size: 11.5px;
+    line-height: 1.32;
+  }
+  .upgrade-card.is-tarot .upgrade-effects {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 1px;
+  }
+  .upgrade-card.is-tarot .upgrade-pro,
+  .upgrade-card.is-tarot .upgrade-con {
+    font-size: 10.5px;
+    padding: 2px 6px;
+    text-align: left;
+  }
+  .upgrade-card.is-tarot .upgrade-card-divider,
+  .upgrade-card.is-tarot .upgrade-lore,
+  .upgrade-card.is-tarot .upgrade-card-foot {
+    display: none;
+  }
+  .upgrade-util-bar {
+    margin-top: 2px;
+    padding-top: 6px;
+    gap: 6px;
+  }
+  .upgrade-util-bar .icon-btn {
+    min-height: 30px;
+    padding: 4px 10px;
+    font-size: 11.5px;
+  }
+
+  /* 誓约选择：手机竖屏改为紧凑 2×2 网格 + 隐藏长引言，一屏全显 */
+  .vow-picker-panel {
+    width: min(96vw, 440px);
+    max-width: min(96vw, 440px);
+    max-height: 94dvh;
+    border-width: 7px !important;
+    border-image-width: 10px !important;
+    padding: 9px 10px 8px !important;
+    gap: 6px !important;
+  }
+  .vow-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px;
+  }
+  .vow-card {
+    padding: 7px 8px !important;
+    gap: 3px;
+    border-width: 5px !important;
+    border-image-width: 7px !important;
+  }
+  .vow-card-head {
+    font-size: 12.5px;
+    gap: 4px;
+  }
+  .vow-card-desc {
+    font-size: 10.5px;
+    line-height: 1.32;
+  }
+  .vow-card-quote {
+    display: none;
+  }
+}
+
+/* 营地手机竖屏：上移底部行动条并隐藏键鼠提示，避让左下/右下虚拟双摇杆圆环 */
+@media (max-width: 720px) and (orientation: portrait) {
+  .lobby-bottom {
+    margin-bottom: 106px;
+  }
+  .lobby-cta-row {
+    max-width: 280px;
+    gap: 6px;
+  }
+  .lobby-hint {
+    display: none;
+  }
+}
+
+/* 手机横屏 844×390（及所有短高度横屏 <=520px）：设置 bodyCh >= 220px、三选一与誓约一屏全显 */
+@media (max-height: 520px) and (orientation: landscape) {
+  .pixel-panel,
+  .pixel-panel.is-levelup,
+  .pixel-panel.is-shop,
+  .pixel-panel.is-altar,
+  .pixel-panel.is-shrine,
+  .pixel-panel.storm-choice-panel,
+  .vow-picker-panel {
+    border-width: 6px !important;
+    border-image-width: 8px !important;
+    padding: 6px 10px 6px !important;
+    max-height: 95dvh !important;
+    gap: 4px !important;
+  }
+  .pixel-panel .panel-title {
+    font-size: 14.5px !important;
+    gap: 2px;
+    letter-spacing: 0.8px;
+  }
+  .pixel-panel .panel-title::after {
+    height: 7px;
+  }
+
+  /* 设置面板横屏：拉满 94dvh（~366px）+ 3 列紧凑网格，内容区 >= 240px */
+  .settings-panel,
+  .modal-overlay.is-preview .settings-panel {
+    width: min(95vw, 760px) !important;
+    max-width: min(95vw, 760px) !important;
+    max-height: 94dvh !important;
+    border-width: 6px !important;
+    border-image-width: 8px !important;
+    padding: 6px 10px 5px !important;
+    gap: 4px !important;
+  }
+  .settings-head .panel-title {
+    font-size: 14px !important;
+  }
+  .settings-head .icon-btn,
+  .settings-head .primary-btn {
+    min-height: 26px !important;
+    padding: 2px 10px !important;
+    font-size: 11.5px !important;
+  }
+  .settings-tabs .archive-tab {
+    min-height: 25px !important;
+    padding: 2px 8px !important;
+    font-size: 11px !important;
+  }
+  .settings-body {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+  }
+  .settings-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 4px 6px !important;
+  }
+  .setting-row {
+    padding: 4px 6px !important;
+    gap: 2px !important;
+  }
+  .setting-label {
+    font-size: 10.5px;
+  }
+  .seg-btn {
+    padding: 2px 5px;
+    font-size: 10px;
+  }
+  .settings-io-box {
+    min-height: 36px;
+    font-size: 10px;
+  }
+
+  /* 升级三选一横屏：3 张卡并排一屏看全增益与代价 */
+  .pixel-panel.is-levelup {
+    width: min(96vw, 820px) !important;
+    max-width: min(96vw, 820px) !important;
+  }
+  .pixel-panel.is-levelup .panel-title::after,
+  .pixel-panel.is-levelup .panel-subtitle {
+    display: none !important;
+  }
+  .upgrade-list {
+    flex-direction: row !important;
+    gap: 7px !important;
+    margin-top: 0 !important;
+  }
+  .upgrade-card.is-tarot {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    max-width: 266px !important;
+    min-height: 0 !important;
+    border-width: 5px !important;
+    border-image-width: 7px !important;
+    padding: 6px 8px !important;
+    gap: 3px !important;
+    align-items: stretch !important;
+    text-align: left !important;
+  }
+  .upgrade-card.is-tarot .upgrade-header {
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 6px !important;
+  }
+  .upgrade-card.is-tarot .upgrade-head-meta {
+    align-items: flex-start !important;
+    gap: 1px !important;
+    min-width: 0;
+  }
+  .upgrade-card.is-tarot .upgrade-icon-box {
+    width: 34px !important;
+    height: 34px !important;
+    flex-shrink: 0;
+  }
+  .upgrade-card.is-tarot .upgrade-icon-box canvas {
+    max-width: 24px !important;
+    max-height: 24px !important;
+  }
+  .upgrade-card.is-tarot .upgrade-title {
+    font-size: 12px !important;
+    line-height: 1.2;
+  }
+  .upgrade-card.is-tarot .upgrade-badge {
+    font-size: 9px !important;
+    padding: 1px 5px !important;
+  }
+  .upgrade-card.is-tarot .upgrade-desc {
+    font-size: 10.5px !important;
+    line-height: 1.26 !important;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .upgrade-card.is-tarot .upgrade-effects {
+    flex-direction: column !important;
+    gap: 3px !important;
+    margin-top: auto !important;
+  }
+  .upgrade-card.is-tarot .upgrade-pro,
+  .upgrade-card.is-tarot .upgrade-con {
+    font-size: 10px !important;
+    line-height: 1.24 !important;
+    padding: 2px 5px !important;
+    text-align: left !important;
+  }
+  .upgrade-card.is-tarot .upgrade-card-divider,
+  .upgrade-card.is-tarot .upgrade-lore,
+  .upgrade-card.is-tarot .upgrade-card-foot,
+  .upgrade-card.is-tarot .upgrade-hotkey,
+  .upgrade-card.is-tarot .gothic-wax-seal {
+    display: none !important;
+  }
+  .upgrade-util-bar {
+    margin-top: 2px !important;
+    padding-top: 4px !important;
+    gap: 6px !important;
+  }
+  .upgrade-util-bar .icon-btn {
+    min-height: 26px !important;
+    padding: 2px 10px !important;
+    font-size: 11px !important;
+  }
+
+  /* 誓约选择横屏：4 卡并排一屏全显 */
+  .vow-picker-panel {
+    width: min(96vw, 800px) !important;
+    max-width: min(96vw, 800px) !important;
+  }
+  .vow-picker-panel .panel-title::after {
+    display: none !important;
+  }
+  .vow-starsign-banner {
+    padding: 3px 8px !important;
+    font-size: 10.5px !important;
+  }
+  .vow-cards-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+  }
+  .vow-card {
+    padding: 6px 7px !important;
+    gap: 3px !important;
+    border-width: 5px !important;
+    border-image-width: 7px !important;
+  }
+  .vow-card-head {
+    font-size: 11.5px !important;
+    gap: 4px;
+  }
+  .vow-card-desc {
+    font-size: 10px !important;
+    line-height: 1.28 !important;
+  }
+  .vow-card-quote {
+    display: none !important;
+  }
+  .vow-picker-footer .icon-btn,
+  .vow-picker-footer .primary-btn {
+    min-height: 26px !important;
+    padding: 2px 10px !important;
+    font-size: 11px !important;
+  }
+}

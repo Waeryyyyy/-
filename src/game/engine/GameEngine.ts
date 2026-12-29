@@ -143,9 +143,12 @@ import {
 import { updateBossAI } from './bossAI';
 import { updateEnemyAI } from './enemyAI';
 import { drawCachedGlow, drawCachedRingGlow } from './glowCache';
+import { getCatBlessingConfig, getWeaponEngraveConfig } from '../config/sanctuary';
 import type {
   BossEchoId,
+  CatBlessingId,
   CatCompanionState,
+  WeaponEngraveId,
   CatVariant,
   DamageBreakdown,
   DamageSourceKey,
@@ -194,7 +197,7 @@ export interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
   onLevelUpChoices: (choices: UpgradeOption[]) => void;
   onRoomEvent: (modal: RoomEventModalData) => void;
-  onOpenLobbyModal: (kind: 'heroes' | 'altar' | 'archive') => void;
+  onOpenLobbyModal: (kind: 'heroes' | 'altar' | 'archive' | 'forge' | 'cat_shrine') => void;
   onPhaseChange: (phase: GamePhase) => void;
   onChestOpened: (message: string) => void;
   /** 营地传送门等非按钮入口发起新开局时回调（用于触发双槽覆盖确认） */
@@ -2065,6 +2068,10 @@ export class GameEngine {
       }
       if (this.callbacks.onRequestStartRift) this.callbacks.onRequestStartRift();
       else this.startRiftRun(this.selectedHeroId, this.selectedCatVariant);
+    } else if (spotId === 'reserved_forge') {
+      this.callbacks.onOpenLobbyModal('forge');
+    } else if (spotId === 'reserved_cat_shrine') {
+      this.callbacks.onOpenLobbyModal('cat_shrine');
     } else {
       const spot = CAMP_SPOTS[spotId];
       if (spot?.reserved) {
@@ -3136,6 +3143,42 @@ export class GameEngine {
     return true;
   }
 
+  /** V1.9 读取英雄武器铭刻词条（仅 Lv.1+ 生效） */
+  public getHeroWeaponEngrave(heroId: string = this.player?.heroId ?? this.selectedHeroId): WeaponEngraveId | null {
+    if (heroId !== 'knight' && heroId !== 'ranger' && heroId !== 'mage') return null;
+    if (this.getHeroWeaponLevel(heroId) < 1) return null;
+    const val = this.metaSave.weaponEngravings?.[heroId];
+    return val === 'keen' || val === 'ember' || val === 'storm' ? val : null;
+  }
+
+  /** V1.9 在东翼「淬烬铁匠铺」切换英雄武器铭刻（Lv.1+ 免费） */
+  public setHeroWeaponEngrave(heroId: HeroWeaponId, engraveId: WeaponEngraveId): boolean {
+    if (this.getHeroWeaponLevel(heroId) < 1) return false;
+    this.metaSave.weaponEngravings = {
+      ...(this.metaSave.weaponEngravings ?? {}),
+      [heroId]: engraveId
+    };
+    saveMetaData(this.metaSave);
+    this.sound.playUiClick();
+    this.emitHud();
+    return true;
+  }
+
+  /** V1.9 读取西翼「猫神祈愿龛」当前出征赐福 */
+  public getActiveCatBlessing(): CatBlessingId | null {
+    const val = this.metaSave.activeCatBlessing;
+    return val === 'soft_paw' || val === 'fish_sense' || val === 'cat_eye' || val === 'nine_lives' ? val : null;
+  }
+
+  /** V1.9 选定猫神出征赐福（免费随时切换） */
+  public setActiveCatBlessing(blessingId: CatBlessingId): void {
+    this.metaSave.activeCatBlessing = blessingId;
+    saveMetaData(this.metaSave);
+    this.sound.playLevelUp();
+    this.sayCat('喵~赐福已收下！');
+    this.emitHud();
+  }
+
   public getTechBlueprintCount(): number {
     return this.metaSave.techBlueprints ?? 0;
   }
@@ -3652,6 +3695,31 @@ export class GameEngine {
     if (this.activeVowId === 'observatory' && (this.player.upgrades.drone_turret ?? 0) === 0) {
       this.player.upgrades.drone_turret = 1;
     }
+    // V1.9 西翼「猫神祈愿龛」出征赐福生效
+    const blessing = getCatBlessingConfig(this.getActiveCatBlessing());
+    if (blessing) {
+      if (blessing.startShield) {
+        this.player.upgrades.orbit_shield = (this.player.upgrades.orbit_shield ?? 0) + blessing.startShield;
+      }
+      if (blessing.startFish) {
+        this.player.driedFish = (this.player.driedFish ?? 0) + blessing.startFish;
+      }
+      if (blessing.startKey) {
+        this.player.keys = (this.player.keys ?? 0) + blessing.startKey;
+      }
+      if (blessing.startMaxHpBonus) {
+        this.player.maxHp += blessing.startMaxHpBonus;
+        this.player.hp += blessing.startMaxHpBonus;
+      }
+      if (blessing.startMoveSpeedBonus) {
+        this.player.baseMoveSpeed *= 1 + blessing.startMoveSpeedBonus;
+      }
+    }
+    // V1.9 东翼「淬烬铁匠铺」武器铭刻轻量移速修正
+    const engraveStart = getWeaponEngraveConfig(this.getHeroWeaponEngrave(hero.id));
+    if (engraveStart && engraveStart.moveSpeedBonus > 0) {
+      this.player.baseMoveSpeed *= 1 + engraveStart.moveSpeedBonus;
+    }
     this.enemyProjectiles = [];
     this.hazards = [];
     this.orbitBlades = { angle: 0, cooldowns: [] };
@@ -4128,7 +4196,9 @@ export class GameEngine {
     const wepLv = this.getHeroWeaponLevel(this.player.heroId);
     const wepDmgBonus =
       wepLv * (this.player.heroId === 'ranger' ? 0.035 : this.player.heroId === 'mage' ? 0.045 : 0.05);
-    const forgeBonus = this.player.forgeDamageBonus ?? 0;
+    const engraveDmg = getWeaponEngraveConfig(this.getHeroWeaponEngrave(this.player.heroId));
+    const engraveDmgBonus = engraveDmg ? engraveDmg.dmgMult - 1 : 0;
+    const forgeBonus = (this.player.forgeDamageBonus ?? 0) + engraveDmgBonus;
     // V1.3 心智三段双轨增伤：动摇 (35~69%) 全伤 +12%，溃散 (<35%) 全伤 +25%
     const sanTier = this.getSanityTier();
     const sanDmgBonus = sanTier === 'frayed' || sanTier === 'shattered' ? 0.25 : sanTier === 'uneasy' ? 0.12 : 0;
@@ -4163,6 +4233,10 @@ export class GameEngine {
     if (this.player.heroId === 'ranger') {
       const rangerWepLv = this.getHeroWeaponLevel('ranger');
       if (rangerWepLv > 0) mult /= 1 + rangerWepLv * 0.025;
+    }
+    const engraveRate = getWeaponEngraveConfig(this.getHeroWeaponEngrave(this.player.heroId));
+    if (engraveRate && engraveRate.fireRateBonus > 0) {
+      mult /= 1 + engraveRate.fireRateBonus;
     }
     mult *= Math.pow(0.75, u.blood_pact ?? 0);
     if ((this.player.hurtRageTimer ?? 0) > 0) {
@@ -4210,8 +4284,10 @@ export class GameEngine {
   private getShotRange(): number {
     const hero = this.getHeroConfig();
     const u = this.player.upgrades;
+    const engraveRange = getWeaponEngraveConfig(this.getHeroWeaponEngrave(this.player.heroId))?.rangeBonus ?? 0;
     const mult =
       1 +
+      engraveRange +
       (u.range_crit ?? 0) * 0.16 +
       (u.ricochet ?? 0) * 0.08 -
       (u.ember_burst ?? 0) * 0.12 -
@@ -4226,6 +4302,7 @@ export class GameEngine {
     const vowCrit = this.activeVowId === 'observatory' ? 0.05 : 0;
     const passiveCrit = this.player.heroId === 'ranger' && this.rangerGaleTimer > 0 ? 0.12 : 0;
     const wepCrit = this.player.heroId === 'ranger' && this.getHeroWeaponLevel('ranger') >= 2 ? 0.05 : 0;
+    const engraveCrit = getWeaponEngraveConfig(this.getHeroWeaponEngrave(this.player.heroId))?.critBonus ?? 0;
     // V1.3 心智清醒 (>=70%) 暴击率 +5%
     const lucidCrit = this.getSanityTier() === 'lucid' ? 0.05 : 0;
     return Math.min(
@@ -4238,6 +4315,7 @@ export class GameEngine {
         vowCrit +
         passiveCrit +
         wepCrit +
+        engraveCrit +
         lucidCrit
     );
   }
