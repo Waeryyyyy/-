@@ -109,7 +109,18 @@ export type UpgradeItemId =
   | 'lightning_rod'
   | 'storm_afterimage'
   | 'bipolar_arc'
-  | 'valgoth_brand';
+  | 'valgoth_brand'
+  // V2.0 跨流派零门槛机制类新道具（10 件）
+  | 'inverse_bell'
+  | 'living_candle'
+  | 'fire_moth'
+  | 'magnet_watch'
+  | 'echo_coin'
+  | 'split_cloak'
+  | 'bone_anklet'
+  | 'mirror_shard'
+  | 'ember_scythe'
+  | 'mime_mask';
 
 export type CatVariant = 'classic_tabby' | 'orange_tabby';
 
@@ -144,7 +155,9 @@ export type PickupKind = 'xp_small' | 'xp_medium' | 'xp_large' | 'meat' | 'magne
 
 export type Direction = 'up' | 'down' | 'left' | 'right';
 
-export type RoomType = 'start' | 'combat' | 'treasure' | 'shrine' | 'altar' | 'cat_den' | 'shop' | 'secret' | 'boss' | 'cursed';
+export type RoomType = 'start' | 'combat' | 'treasure' | 'shrine' | 'altar' | 'cat_den' | 'shop' | 'secret' | 'boss' | 'cursed' | 'vault';
+
+export type CombatRoomVariant = 'pendulum' | 'causeway' | 'ember_circle' | 'prism_gallery' | 'timed_cage';
 
 /**
  * 战斗房额外目标（完成后给额外奖励，失败不影响开门）
@@ -201,7 +214,7 @@ export interface RoomEventResultBanner {
 }
 
 export interface RoomEventModalData {
-  roomType: 'altar' | 'cat_den' | 'shop' | 'observatory' | 'shrine';
+  roomType: 'altar' | 'cat_den' | 'shop' | 'observatory' | 'shrine' | 'vault';
   title: string;
   subtitle: string;
   choices: RoomEventChoice[];
@@ -228,6 +241,8 @@ export interface RoomData {
   locked?: boolean;
   /** 战斗房额外目标 */
   objective?: RoomObjective | null;
+  /** V2.0 普通战斗房地形/机关变体 */
+  combatVariant?: CombatRoomVariant;
 }
 
 export interface StageData {
@@ -590,6 +605,9 @@ export interface EnemyInstance {
   bossWaveDir?: number;
   bossWaveGap1?: number;
   bossWaveGap2?: number;
+  /** V2.0 击杀前最后一次受击来源标记（回声铜币/余烬收割镰判定） */
+  lastHitCritOrSkill?: boolean;
+  lastHitStatusOrEnv?: boolean;
 }
 
 export interface EnemyProjectile {
@@ -605,6 +623,8 @@ export interface EnemyProjectile {
   style: 'bone' | 'orb' | 'frost' | 'scythe' | 'silk' | 'acoustic' | 'stardust';
   angle: number;
   blockedByCover?: boolean;
+  /** V2.0 镜像弹幕廊是否已反射过 1 次 */
+  reflected?: boolean;
 }
 
 export interface TelegraphHazard {
@@ -666,6 +686,9 @@ export interface ProjectileInstance {
   };
   /** R11.5 仅用于渲染拖尾倍率（如琳重弹贯穿长箭） */
   trailScale?: number;
+  /** V2.0 镜像弹幕廊反射标记 & 碎镜棱角剩余折射次数 */
+  reflected?: boolean;
+  shardBounceLeft?: number;
 }
 
 export interface LightningBoltEffect {
@@ -852,6 +875,9 @@ export interface HudSnapshot {
   valgothDefeated?: boolean;
   bossRushCanExtend10?: boolean;
   bossRushBest10Sec?: number;
+  /** V2.0 当前战斗房机关变体与激活古神纠缠徽章 */
+  combatVariantBadge?: { name: string; color: string; status: string } | null;
+  hauntBadges?: Array<{ id: string; name: string; color: string; timerText?: string; urgent?: boolean; suppressed?: boolean }>;
 }
 
 export type DamageSourceKey = 'weapon' | 'storm' | 'fire' | 'tech' | 'cat' | 'other';

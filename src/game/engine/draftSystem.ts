@@ -88,19 +88,19 @@ export function computeSynergyHint(
   return missingHint ?? maxedHint ?? activeHint;
 }
 
-/** 按当前誓约计算道具基础抽样权重（主归属 ×2.8，副标签 ×1.5，克制流派 ×0.45） */
+/** V2.0 温和誓约权重（打破四大线路死板套餐，主归属 ×1.6，副标签 ×1.25，克制流派 ×0.85） */
 export function getVowItemWeight(itemId: UpgradeItemId, activeVowId: VowId): number {
   const vow = VOW_CONFIGS[activeVowId];
   const cfg = UPGRADE_ITEM_CONFIGS[itemId];
   if (!vow || !cfg) return 1;
   let w = 1;
   if (cfg.archetype && vow.boostedArchetypes.includes(cfg.archetype)) {
-    w *= 2.8;
+    w *= 1.6;
   } else if (cfg.tags?.some((t) => vow.boostedArchetypes.includes(t))) {
-    w *= 1.5;
+    w *= 1.25;
   }
   if (cfg.archetype && vow.reducedArchetypes?.includes(cfg.archetype)) {
-    w *= 0.45;
+    w *= 0.85;
   }
   return w;
 }
@@ -192,26 +192,26 @@ export function generateDirectedUpgradeOptions(ctx: DraftContext, rng: DraftRngL
   const isLate = ctx.playerLevel >= 12;
   const vowBoosts = ctx.activeVowId !== 'none' ? VOW_CONFIGS[ctx.activeVowId].boostedArchetypes : [];
 
-  const calcWeight = (opt: UpgradeOption): number => {
+  const calcWeight = (opt: UpgradeOption, ignoreVow = false): number => {
     const id = opt.itemId!;
     const cfg = UPGRADE_ITEM_CONFIGS[id];
     const curLv = opt.currentLevel;
-    let w = getVowItemWeight(id, ctx.activeVowId);
-    // 1. 协同加权（临门一脚 ×3.0，缺件组件 ×1.6）
-    if (opt.synergyHint?.state === 'ready') w *= 3.0;
-    else if (opt.synergyHint?.state === 'missing') w *= 1.6;
-    // 2. 已持有深化 & 临满级冲刺（中后期收敛核心，避免满身 Lv.1 散件）
+    let w = ignoreVow ? 1 : getVowItemWeight(id, ctx.activeVowId);
+    // 1. 协同加权（适度保留惊喜感，不再强行喂饭）
+    if (opt.synergyHint?.state === 'ready') w *= 2.2;
+    else if (opt.synergyHint?.state === 'missing') w *= 1.35;
+    // 2. 已持有深化（放宽软上限，后期依然能摸到改变战局的新机制）
     if (curLv > 0) {
-      w *= isLate ? 3.0 : isEarly ? 1.45 : 2.3;
-      if (curLv === cfg.maxLevel - 1) w *= 1.4;
+      w *= isLate ? 2.0 : isEarly ? 1.2 : 1.65;
+      if (curLv === cfg.maxLevel - 1) w *= 1.2;
     } else if (uniqueOwned >= 9 && opt.synergyHint?.state !== 'ready') {
-      w *= 0.18;
+      w *= 0.55;
     } else if (uniqueOwned >= 7 && opt.synergyHint?.state !== 'ready') {
-      w *= 0.35;
+      w *= 0.75;
     }
     // 3. 防御/续航残血兜底
     if (needDefensiveRescue && DEFENSIVE_RESCUE_IDS.has(id)) {
-      w *= 2.0;
+      w *= 1.75;
     }
     // 4. 跳过衰减（玩家连续跳过某件遗物后权重按 0.65^skip 衰减）
     const skips = ctx.itemSkipCounts[id] ?? 0;
@@ -227,60 +227,66 @@ export function generateDirectedUpgradeOptions(ctx: DraftContext, rng: DraftRngL
     picked.push(opt);
   };
 
-  // 槽位 1（核心/保命槽）：残血 <=60% 优先保命；否则优先当前誓约流派或已有核心
-  if (hpRatio <= 0.6) {
+  // 槽位 1（灵活倾向槽）：残血 <=55% 优先保命；否则 70% 权重倾向、30% 完全全池盲抽
+  if (hpRatio <= 0.55) {
     take(
       pickWeightedOption(
         allOptions.filter((o) => o.itemId && DEFENSIVE_RESCUE_IDS.has(o.itemId)),
         usedIds,
-        calcWeight,
+        (o) => calcWeight(o),
         rng
       )
     );
-  } else if (vowBoosts.length > 0) {
+  } else if (vowBoosts.length > 0 && rng.next() < 0.7) {
     take(
       pickWeightedOption(
-        allOptions.filter((o) => {
-          const arch = o.itemId ? UPGRADE_ITEM_CONFIGS[o.itemId].archetype : undefined;
-          return Boolean(arch && vowBoosts.includes(arch));
-        }),
+        allOptions,
         usedIds,
-        calcWeight,
+        (o) => calcWeight(o),
         rng
       )
     );
+  } else {
+    take(pickWeightedOption(allOptions, usedIds, (o) => calcWeight(o, true), rng));
   }
   if (picked.length < 1) {
-    take(pickWeightedOption(allOptions, usedIds, calcWeight, rng));
+    take(pickWeightedOption(allOptions, usedIds, (o) => calcWeight(o), rng));
   }
 
-  // 槽位 2（深化/协同槽）：优先已持有待升级遗物或协同临门组件
+  // 槽位 2（深化/共鸣槽）：25% 概率混入跨流派机制卡，其余优先已持有或协同组件
+  const wantCrossMod = rng.next() < 0.25;
+  const crossModPool = allOptions.filter((o) => !usedIds.has(o.id) && o.category === 'tear_mod' && o.currentLevel === 0);
   const deepeningPool = allOptions.filter(
     (o) =>
       !usedIds.has(o.id) &&
       (o.currentLevel > 0 || o.synergyHint?.state === 'ready' || o.synergyHint?.state === 'missing')
   );
-  if (deepeningPool.length > 0) {
-    take(pickWeightedOption(deepeningPool, usedIds, calcWeight, rng));
+  if (wantCrossMod && crossModPool.length > 0) {
+    take(pickWeightedOption(crossModPool, usedIds, (o) => calcWeight(o, true), rng));
+  } else if (deepeningPool.length > 0) {
+    take(pickWeightedOption(deepeningPool, usedIds, (o) => calcWeight(o), rng));
   } else {
-    take(pickWeightedOption(allOptions, usedIds, calcWeight, rng));
+    take(pickWeightedOption(allOptions, usedIds, (o) => calcWeight(o), rng));
   }
 
-  // 槽位 3（探索/变阵槽）：前期鼓励未持有机制改造/禁械；中后期全池高权重择优
-  if (isEarly) {
-    const discoveryPool = allOptions.filter(
-      (o) =>
-        !usedIds.has(o.id) &&
-        o.currentLevel === 0 &&
-        (o.category === 'tear_mod' || o.category === 'tech' || o.category === 'companion')
-    );
-    take(pickWeightedOption(discoveryPool.length > 0 ? discoveryPool : allOptions, usedIds, calcWeight, rng));
-  } else {
-    take(pickWeightedOption(allOptions, usedIds, calcWeight, rng));
-  }
+  // 槽位 3（野生狂想盲盒槽）：全程优先未持有机制/跨流派新卡，完全无视誓约加权！
+  const wildPool = allOptions.filter(
+    (o) =>
+      !usedIds.has(o.id) &&
+      o.currentLevel === 0 &&
+      (o.category === 'tear_mod' || o.category === 'tech' || o.category === 'companion' || o.category === 'curse')
+  );
+  take(
+    pickWeightedOption(
+      wildPool.length > 0 ? wildPool : allOptions,
+      usedIds,
+      (o) => calcWeight(o, true) * (o.currentLevel === 0 ? 1.8 : 1),
+      rng
+    )
+  );
 
   while (picked.length < 3) {
-    const next = pickWeightedOption(allOptions, usedIds, calcWeight, rng);
+    const next = pickWeightedOption(allOptions, usedIds, (o) => calcWeight(o, true), rng);
     if (!next) break;
     take(next);
   }

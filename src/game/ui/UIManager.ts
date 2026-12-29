@@ -62,7 +62,8 @@ const ROOM_TYPE_LABELS: Record<RoomType, string> = {
   shop: '🔥 余烬坊',
   secret: '👁 隐秘暗室',
   boss: '☠ 首领殿堂',
-  cursed: '⚠ 渎神密室'
+  cursed: '⚠ 渎神密室',
+  vault: '⛓ 渎神宝库'
 };
 
 // 统一古铜细线单色 SVG 图标（彻底取代花哨系统彩色 emoji）
@@ -187,6 +188,8 @@ export class UIManager {
   private vowBadgeEl!: HTMLElement;
   private banBadgeEl!: HTMLElement;
   private tideBadgeEl!: HTMLElement;
+  private variantBadgeEl!: HTMLElement;
+  private hauntBadgesEl!: HTMLElement;
 
   constructor(root: HTMLElement, engine: GameEngine) {
     this.root = root;
@@ -262,6 +265,8 @@ export class UIManager {
             <span class="vow-micro-badge" id="hud-vow-badge"></span>
             <span class="vow-micro-badge is-ban" id="hud-ban-badge" style="display:none;"></span>
             <span class="vow-micro-badge is-tide" id="hud-tide-badge" style="display:none;"></span>
+            <span class="vow-micro-badge is-variant" id="hud-variant-badge" style="display:none;"></span>
+            <span id="hud-haunt-badges" style="display:none; gap:4px; align-items:center; flex-wrap:wrap;"></span>
           </div>
           <div class="objective-text" id="hud-objective" style="display:none;"></div>
           <div class="synergy-text" id="hud-synergy" style="display:none;"></div>
@@ -391,6 +396,8 @@ export class UIManager {
     this.vowBadgeEl = this.hudContainer.querySelector('#hud-vow-badge')!;
     this.banBadgeEl = this.hudContainer.querySelector('#hud-ban-badge')!;
     this.tideBadgeEl = this.hudContainer.querySelector('#hud-tide-badge')!;
+    this.variantBadgeEl = this.hudContainer.querySelector('#hud-variant-badge')!;
+    this.hauntBadgesEl = this.hudContainer.querySelector('#hud-haunt-badges')!;
     this.alignmentEyeEl.innerHTML = `<img src="${ABYSS_V5_URIS.eye}" alt="" draggable="false" />`;
     this.techSkillBtn = this.skillBarEl.querySelector('#btn-tech-skill')!;
     const techIconFace = this.techSkillBtn.querySelector('.skill-face')!;
@@ -686,8 +693,16 @@ export class UIManager {
       this.alignmentEyeEl.style.transform = `scale(${(0.95 + s.alignment.tier * 0.08).toFixed(2)})`;
     }
 
-    // R4/R5a/R5b/V1.3-P2 顶部状态栏：誓约 + 星蚀阶 + 今日星象禁用流派 + 潮汐相位 / 沉眠之茧活体墙倒计时徽章
-    if (s.activeVow || (s.ascensionLevel ?? 0) > 0 || s.bannedArchetype || s.tideState || s.cocoonState) {
+    // R4/R5a/R5b/V1.3-P2/V2.0 顶部状态栏：誓约 + 星蚀阶 + 今日星象禁用流派 + 潮汐相位/茧膜 + 房型变体 + 古神纠缠徽章
+    if (
+      s.activeVow ||
+      (s.ascensionLevel ?? 0) > 0 ||
+      s.bannedArchetype ||
+      s.tideState ||
+      s.cocoonState ||
+      s.combatVariantBadge ||
+      (s.hauntBadges && s.hauntBadges.length > 0)
+    ) {
       this.vowStarRowEl.style.display = 'flex';
       if (s.activeVow) {
         const ascTag = (s.ascensionLevel ?? 0) > 0 ? ` · 🌑${s.ascensionLevel}` : '';
@@ -740,6 +755,27 @@ export class UIManager {
         }
       } else {
         this.tideBadgeEl.style.display = 'none';
+      }
+      if (s.combatVariantBadge) {
+        this.variantBadgeEl.style.display = 'inline-flex';
+        this.variantBadgeEl.textContent = `⛨ ${s.combatVariantBadge.name} · ${s.combatVariantBadge.status}`;
+        this.variantBadgeEl.title = `房型机关【${s.combatVariantBadge.name}】：${s.combatVariantBadge.status}`;
+        this.variantBadgeEl.style.setProperty('--badge-color', s.combatVariantBadge.color);
+      } else {
+        this.variantBadgeEl.style.display = 'none';
+      }
+      if (s.hauntBadges && s.hauntBadges.length > 0) {
+        this.hauntBadgesEl.style.display = 'inline-flex';
+        this.hauntBadgesEl.innerHTML = s.hauntBadges
+          .map((h) => {
+            const cls = `vow-micro-badge is-haunt${h.urgent ? ' is-urgent' : ''}${h.suppressed ? ' is-suppressed' : ''}`;
+            const label = h.suppressed ? `⛓ ${h.name}(压制)` : `⛓ ${h.name}${h.timerText ? ` ${h.timerText}` : ''}`;
+            return `<span class="${cls}" style="--badge-color:${h.color};" title="古神纠缠：${h.name}（圣泉净化/跨幕首领/高心智鱼干可驱散或压制）">${label}</span>`;
+          })
+          .join('');
+      } else {
+        this.hauntBadgesEl.style.display = 'none';
+        this.hauntBadgesEl.innerHTML = '';
       }
     } else {
       this.vowStarRowEl.style.display = 'none';
@@ -1292,6 +1328,7 @@ export class UIManager {
         ctx.fillText('?', rx + cellW / 2, ry + cellH / 2 + 0.5);
       } else if (r.type === 'boss') dotColor = '#8c232d';
       else if (r.type === 'cursed') dotColor = '#8c3dd9';
+      else if (r.type === 'vault') dotColor = '#ff5c93';
       else if (r.type === 'treasure') dotColor = '#ffe066';
       else if (r.type === 'shrine') dotColor = '#44f5ad';
       else if (r.type === 'altar') dotColor = '#c77dff';
@@ -2348,6 +2385,7 @@ export class UIManager {
     const isShop = modal.roomType === 'shop';
     const isAltar = modal.roomType === 'altar';
     const isShrine = modal.roomType === 'shrine';
+    const isVault = modal.roomType === 'vault';
     const prevScrollEl = isShop ? this.modalContainer.querySelector<HTMLElement>('#workshop-scroll-body') : null;
     if (isShop && prevScrollEl) {
       this.workshopScrollTop = prevScrollEl.scrollTop;
@@ -2361,7 +2399,7 @@ export class UIManager {
     this.modalContainer.innerHTML = '';
 
     const panel = document.createElement('div');
-    const themeCls = isShop ? 'is-shop' : isAltar ? 'is-altar' : isShrine ? 'is-shrine' : 'is-event';
+    const themeCls = isShop ? 'is-shop' : isAltar ? 'is-altar' : isShrine ? 'is-shrine' : isVault ? 'is-vault' : 'is-event';
     panel.className = `pixel-panel ${themeCls}`;
     panel.style.cssText = isShop
       ? 'width:min(95vw, 840px); max-width:840px; max-height:92vh; overflow:hidden; display:flex; flex-direction:column; gap:10px;'
@@ -2369,7 +2407,7 @@ export class UIManager {
 
     const title = document.createElement('div');
     title.className = 'panel-title';
-    title.style.color = isAltar ? '#e0aaff' : isShop ? '#ffc478' : isShrine ? '#7bf5c7' : '#ffe066';
+    title.style.color = isAltar ? '#e0aaff' : isShop ? '#ffc478' : isShrine ? '#7bf5c7' : isVault ? '#ff5c93' : '#ffe066';
     title.style.flexShrink = '0';
     title.textContent = modal.title;
 
@@ -2586,6 +2624,7 @@ export class UIManager {
         <span><i style="background:#ffb86c;"></i>余烬坊</span>
         <span><i style="background:#c77dff;"></i>祭坛</span>
         <span><i style="background:#8c3dd9;"></i>渎神</span>
+        <span><i style="background:#ff5c93;"></i>宝库</span>
         <span><i style="background:#ff94ad;"></i>猫窝</span>
         <span><i style="background:#44f5ad;"></i>神龛</span>
         <span><i style="background:#dc8cff;"></i>暗室</span>
@@ -2671,7 +2710,8 @@ export class UIManager {
       cat_den: { glyph: '🐾', color: '#ff94ad' },
       shop: { glyph: '🔥', color: '#ffb86c' },
       secret: { glyph: '👁', color: '#dc8cff' },
-      cursed: { glyph: '⚠', color: '#a855f7' }
+      cursed: { glyph: '⚠', color: '#a855f7' },
+      vault: { glyph: '⛓', color: '#ff5c93' }
     };
 
     for (const r of rooms) {
