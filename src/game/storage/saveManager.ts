@@ -112,7 +112,8 @@ export function getDefaultMetaSave(): MetaSaveData {
     heroVictories: {},
     heroMaxAscension: {},
     bossRushClears: 0,
-    bestBossRushSec: 0
+    bestBossRushSec: 0,
+    bestBossRush10Sec: 0
   };
 }
 
@@ -215,7 +216,8 @@ export function loadMetaSave(): MetaSaveData {
       heroVictories: safeHeroMap(parsed.heroVictories, 9999),
       heroMaxAscension: safeHeroMap(parsed.heroMaxAscension, 5),
       bossRushClears: safeNonNegInt(parsed.bossRushClears),
-      bestBossRushSec: Number.isFinite(parsed.bestBossRushSec) && parsed.bestBossRushSec! > 0 ? parsed.bestBossRushSec! : 0
+      bestBossRushSec: Number.isFinite(parsed.bestBossRushSec) && parsed.bestBossRushSec! > 0 ? parsed.bestBossRushSec! : 0,
+      bestBossRush10Sec: Number.isFinite(parsed.bestBossRush10Sec) && parsed.bestBossRush10Sec! > 0 ? parsed.bestBossRush10Sec! : 0
     };
   } catch {
     return getDefaultMetaSave();

@@ -59,6 +59,18 @@ export interface BossAIContext {
   playShootEnemy: () => void;
   playLaserBeam: (charging: boolean) => void;
   playTideWave: () => void;
+  /** V1.6 第 10 层雷狱穹顶竞技场联动回调 */
+  valgoth?: {
+    onBossJavelinLine: (x1: number, y1: number, x2: number, y2: number) => void;
+    onBossStrikeAt: (x: number, y: number, radius: number) => void;
+    spawnBipolarOrbs: (baseAngle: number) => void;
+    startGridStorm: (damage: number) => void;
+    startTempest: (activeSec: number, dmgPerTick: number) => void;
+    resetCycleCounter: () => void;
+    hasActiveTempest: () => boolean;
+    hasActiveBipolarOrbs: () => boolean;
+    getNearestIdlePylon: () => { x: number; y: number } | null;
+  };
 }
 
 export interface AIMoveResult {
@@ -381,6 +393,116 @@ export function updateBossAI(
           e.aiTimer = 0.95;
           e.aiCooldown = 2.9;
         }
+      } else if (e.configId === 'boss_valgoth') {
+        // V1.6 S10 裂穹盲主·瓦尔戈斯：P1(100~68%) / P2(68~35%) / P3(35~0%) 九招三阶段状态机
+        const valgothTier = hpRatio > 0.68 ? 1 : hpRatio > 0.35 ? 2 : 3;
+        // 每 3 招大循环重置一次逆流反制上限（最多 2 根避雷柱反制）
+        if (pattern === 0) ctx.valgoth?.resetCycleCounter();
+        const firePaleJavelin = () => {
+          const ang = Math.atan2(dy, dx);
+          const tx = e.x + Math.cos(ang) * 760;
+          const ty = e.y + Math.sin(ang) * 760;
+          ctx.pushHazard({
+            kind: 'boss_rail_line',
+            x: e.x,
+            y: e.y,
+            x2: tx,
+            y2: ty,
+            radius: 18,
+            damage: e.damage * 0.92,
+            timer: 0.9,
+            maxTimer: 0.9,
+            triggered: false
+          });
+          ctx.playLaserBeam(true);
+          ctx.spawnFloatingText(e.x, e.y - 46, '⚡ 苍白掷戟！引向避雷柱！', '#9cf6ff', 1.18);
+          e.aiState = 'recover';
+          e.aiTimer = 1.15;
+          e.aiCooldown = 2.5;
+        };
+
+        if (valgothTier === 1) {
+          if (pattern === 0) {
+            firePaleJavelin();
+          } else if (pattern === 1) {
+            // 落雷九宫：5 枚 R=68 落雷圈（0.95s 预警），1 枚偏置靠近 idle 避雷柱供引导反制（爆炸瞬间判定导雷）
+            const idlePylon = ctx.valgoth?.getNearestIdlePylon();
+            if (idlePylon) {
+              ctx.spawnHazard('doom_blast', idlePylon.x + 18, idlePylon.y - 12, 68, e.damage * 0.82, 0.95);
+            }
+            for (let k = 0; k < 4; k++) {
+              const a = (k * Math.PI) / 2 + nowSecSim * 0.7;
+              const sx = Math.max(-halfW + 76, Math.min(halfW - 76, ctx.playerX + Math.cos(a) * 148));
+              const sy = Math.max(-halfH + 76, Math.min(halfH - 76, ctx.playerY + Math.sin(a) * 148));
+              ctx.spawnHazard('doom_blast', sx, sy, 68, e.damage * 0.82, 0.95);
+            }
+            ctx.spawnFloatingText(e.x, e.y - 46, '⚡ 落雷九宫！', '#9cf6ff', 1.15);
+            e.aiState = 'recover';
+            e.aiTimer = 1.2;
+            e.aiCooldown = 2.6;
+          } else {
+            // 雷翼横扫
+            e.aiState = 'windup';
+            e.aiTimer = 0.9;
+            e.aiCooldown = 2.7;
+            ctx.spawnFloatingText(e.x, e.y - 46, '⚡ 雷翼横扫！', '#ffe066', 1.15);
+          }
+        } else if (valgothTier === 2) {
+          if (pattern === 0 && ctx.valgoth && !ctx.valgoth.hasActiveBipolarOrbs()) {
+            ctx.valgoth.spawnBipolarOrbs(nowSecSim);
+            ctx.spawnFloatingText(e.x, e.y - 46, '⚡ 雷极双子球！击破断链！', '#7bf5ff', 1.22);
+            e.aiState = 'recover';
+            e.aiTimer = 1.1;
+            e.aiCooldown = 2.8;
+          } else if (pattern === 1 && ctx.valgoth) {
+            ctx.valgoth.startGridStorm(Math.round(e.damage * 0.86));
+            ctx.spawnFloatingText(e.x, e.y - 46, '⚡ 十字雷网棋盘！', '#9cf6ff', 1.2);
+            e.aiState = 'recover';
+            e.aiTimer = 1.25;
+            e.aiCooldown = 2.9;
+          } else if (ctx.valgoth && !ctx.valgoth.hasActiveTempest()) {
+            ctx.valgoth.startTempest(1.6, Math.max(10, Math.round(e.damage * 0.42)));
+            ctx.spawnFloatingText(e.x, e.y - 50, '🌩 反噬引渡！进金铜庇护圈！', '#ffe066', 1.28);
+            e.aiState = 'recover';
+            e.aiTimer = 2.0;
+            e.aiCooldown = 3.6;
+          } else {
+            firePaleJavelin();
+          }
+        } else {
+          // P3（35%~0%）· 以神弑神 · 苍白黎明
+          if (pattern === 0) {
+            e.aiState = 'shoot_windup';
+            e.aiTimer = 0.9;
+            e.aiCooldown = 2.6;
+            ctx.spawnFloatingText(e.x, e.y - 46, '⚡ 苍白弧刃三连斩！', '#fff0a8', 1.22);
+          } else if (pattern === 1) {
+            const idlePylon = ctx.valgoth?.getNearestIdlePylon();
+            if (idlePylon) {
+              ctx.spawnHazard('doom_blast', idlePylon.x + 14, idlePylon.y, 64, e.damage * 0.85, 0.95);
+            }
+            for (let wave = 0; wave < 3; wave++) {
+              for (let k = 0; k < 3; k++) {
+                const a = (k * Math.PI * 2) / 3 + wave * 0.85 + nowSecSim * 0.5;
+                const sx = Math.max(-halfW + 72, Math.min(halfW - 72, ctx.playerX + Math.cos(a) * 142));
+                const sy = Math.max(-halfH + 72, Math.min(halfH - 72, ctx.playerY + Math.sin(a) * 142));
+                ctx.spawnHazard('doom_blast', sx, sy, 62, e.damage * 0.85, 0.95 + wave * 0.42);
+              }
+            }
+            ctx.spawnFloatingText(e.x, e.y - 48, '👁 盲眼天罚风暴！', '#fff0a8', 1.24);
+            e.aiState = 'recover';
+            e.aiTimer = 1.45;
+            e.aiCooldown = 2.9;
+          } else if (ctx.valgoth && !ctx.valgoth.hasActiveTempest()) {
+            ctx.valgoth.startTempest(1.8, Math.max(12, Math.round(e.damage * 0.46)));
+            ctx.spawnFloatingText(e.x, e.y - 50, '☀ 终末雷狱 · 破晓审问！', '#fff0a8', 1.3);
+            e.aiState = 'recover';
+            e.aiTimer = 2.2;
+            e.aiCooldown = 3.8;
+          } else {
+            firePaleJavelin();
+          }
+        }
       } else {
         // S9 沉眠母神·尤格本体：周期升起星骸护膜（可被盲主苍白雷柱震碎！）+ 双轴星轨 + 硫磺扫射 + 星海狂潮
         if (!e.wardActive && (e.bossPatternIdx ?? 0) % 3 === 1) {
@@ -508,8 +630,14 @@ export function updateBossAI(
     moveY = (e.aimDirY ?? ny) * effSpeed * 3.6;
     if ((e.aiTimer ?? 0) <= 0) {
       e.aiState = 'recover';
-      e.aiTimer = 0.85;
+      e.aiTimer = e.configId === 'boss_valgoth' ? 1.35 : 0.85;
       ctx.spawnHazard('shock_ring', e.x, e.y, 82, e.damage * 0.72, 0.28);
+      if (e.configId === 'boss_valgoth') {
+        const backX = -(e.aimDirX ?? nx);
+        const backY = -(e.aimDirY ?? ny);
+        ctx.spawnHazard('doom_blast', e.x + backX * 72, e.y + backY * 72, 56, e.damage * 0.76, 0.85);
+        ctx.spawnHazard('doom_blast', e.x + backX * 150, e.y + backY * 150, 56, e.damage * 0.76, 0.95);
+      }
     }
   } else if (state === 'shoot_windup') {
     if ((e.aiTimer ?? 0) <= 0) {
@@ -576,6 +704,19 @@ export function updateBossAI(
           const ang = baseAng + (s * Math.PI * 2) / 12;
           ctx.spawnEnemyProjectile(e.x, e.y, ang, 215, e.damage * 0.75, 'scythe', 7.5);
         }
+      } else if (e.configId === 'boss_valgoth') {
+        // P3 苍白弧刃三连斩：3 层交错 110° 苍白镰刃弧波（留足 250° 侧后安全区）
+        for (let ring = 0; ring < 3; ring++) {
+          const count = 5;
+          const arcSpan = (110 * Math.PI) / 180;
+          const spd = 248 + ring * 34;
+          const offset = (ring - 1) * 0.14;
+          for (let k = 0; k < count; k++) {
+            const ang = baseAng + offset - arcSpan * 0.5 + (arcSpan * k) / (count - 1);
+            ctx.spawnEnemyProjectile(e.x, e.y, ang, spd, e.damage * 0.78, k % 2 === 0 ? 'scythe' : 'frost', 8.2);
+          }
+        }
+        ctx.spawnHazard('shock_ring', e.x, e.y, 124, e.damage * 0.72, 0.55);
       } else if (e.configId === 'boss_warden') {
         for (let s = 0; s < 10; s++) {
           const ang = baseAng + (s * Math.PI * 2) / 10;

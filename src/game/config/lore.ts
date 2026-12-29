@@ -280,6 +280,22 @@ export const LORE_PAGES: LorePage[] = [
     hint: '在母神战触发双古神雷隙交互并通关',
     quote: '“以神弑神确实可行——只是当你把另一位古神的闪电请进血管后，你再也睡不着了。”',
     body: '苍白的雷柱贯穿八目共鸣核心的那一秒，我听见了两种完全不同的哀嚎：一种像整片深海在瞬间蒸发，另一种像亿万根生锈的琴弦同时崩断。母神的梦境裂开了，可我的指尖还在不受控制地迸出蓝白火星。长夜虽尽，雷鸣犹在。'
+  },
+  {
+    id: 'page_27',
+    numeral: 'XXVII',
+    title: '倒插云层的铜针',
+    hint: '踏入第 10 层隐藏终章「雷狱穹顶」',
+    quote: '“当最后一根避雷针把雷引回天空时，云层里的那位盲者终于低下了头。”',
+    body: '古铜柱上的铭文不是教廷刻的，而是第一代守夜人在盲主被钉上云端前留下的暗门。奥古斯特以为它们只是蓄电池，却没看懂针尾的箭头指着苍穹——只要有凡人敢站在雷暴正中央接住它的第一戟，就能把神明自己的雷霆倒灌回它的胸膛。'
+  },
+  {
+    id: 'page_28',
+    numeral: 'XXVIII',
+    title: '双神皆陨后的第一缕暖光',
+    hint: '击败第 10 层真·隐藏 Boss「裂穹盲主·瓦尔戈斯」',
+    quote: '“长夜终结得比任何人想象的都安静，只剩下篝火和猫的呼噜声。”',
+    body: '雷狱穹顶崩塌时没有坠落一块碎石，所有的苍白电浆都在半空冷却成了细碎的金色星烬。黑猫跳上我的肩膀，用温热的鼻尖蹭掉我脸颊上最后一道焦痕。它说，从今天起，既不需要替神明守夜，也不必再害怕天亮——因为我们亲手把黎明抢回来了。'
   }
 ];
 
@@ -295,7 +311,8 @@ export const BOSS_PHASE_LINES: Partial<Record<EnemyId, string>> = {
   boss_mara: '茧壳织梦者·玛拉：“别撕开茧！外面那么冷，留在这里一起做梦不好吗！”',
   boss_august: '铁律观测者·奥古斯特：“你们又一次把希望交给了盲目的火堆……那就让我亲手检验你们的愚勇！”',
   boss_chorus: '无瞳圣歌·八目共鸣体：“艾伦……琳……索菲亚……回梦里来吧，钟声已经停了。”',
-  boss_mother: '尤格之瞳·沉眠母神：“群星已归位——可为何，独缺那最温暖的一眸？”'
+  boss_mother: '尤格之瞳·沉眠母神：“群星已归位——可为何，独缺那最温暖的一眸？”',
+  boss_valgoth: '裂穹盲主·瓦尔戈斯：“凡人，你把避雷针插进云层……却忘了雷鸣本就没有眼睛！”'
 };
 
 export function getBossPhaseLine(bossId: EnemyId, observatorySpared?: boolean | null): string | undefined {
@@ -461,7 +478,7 @@ export function getStageEpitaph(stageNumber: number): string {
 }
 
 export interface EndingInfo {
-  id: 'storm_deicide' | 'cat_rebel' | 'observatory' | 'tide' | 'bonfire';
+  id: 'true_dawn' | 'storm_deicide' | 'cat_rebel' | 'observatory' | 'tide' | 'bonfire';
   title: string;
   quote: string;
   color: string;
@@ -469,6 +486,14 @@ export interface EndingInfo {
 }
 
 export const ENDING_LEDGER: EndingInfo[] = [
+  {
+    id: 'true_dawn',
+    title: '终极真结局 · 破晓真主录（双神皆陨）',
+    quote:
+      '“母神的八目沉入无波之海，盲主的苍白雷戟也在古铜针尖下化作漫天金灰。两尊古神在同一夜陨落——你收回发烫的手，听见远处星烬营地传来真正的鸟鸣。这一次，太阳是自己升起来的。”',
+    color: '#fff0a8',
+    conditionHint: '击败第 9 层母神后踏入第 10 层「雷狱穹顶」，并正面击杀「裂穹盲主·瓦尔戈斯」'
+  },
   {
     id: 'storm_deicide',
     title: '隐藏真结局 · 裂穹弑神录（苍白黎明）',
@@ -512,10 +537,13 @@ export const ENDING_LEDGER: EndingInfo[] = [
 ];
 
 /**
- * R7/V1.4 严格按优先级判定 5 大终幕结局：
- * 1. storm_deicide > 2. cat_rebel > 3. observatory > 4. tide > 5. bonfire
+ * R7/V1.4/V1.6 严格按优先级判定 6 大终幕结局：
+ * 1. true_dawn > 2. storm_deicide > 3. cat_rebel > 4. observatory > 5. tide > 6. bonfire
  */
 export function getEndingEpitaph(hud?: HudSnapshot): EndingInfo {
+  if (hud?.valgothDefeated) {
+    return ENDING_LEDGER[0];
+  }
   const stormCoreIds = new Set(['lightning_rod', 'storm_afterimage', 'bipolar_arc', 'valgoth_brand', 'chain_bolt']);
   const stormCoreCount = (hud?.upgrades ?? []).filter((u) => stormCoreIds.has(u.id) && u.level > 0).length;
   const hasValgothBrand = (hud?.upgrades.find((u) => u.id === 'valgoth_brand')?.level ?? 0) > 0;
@@ -523,14 +551,14 @@ export function getEndingEpitaph(hud?: HudSnapshot): EndingInfo {
     (hud?.activeVow?.id === 'storm' && stormCoreCount >= 2) ||
     (hasValgothBrand && (hud?.valgothStrikeCount ?? 0) >= 1)
   ) {
-    return ENDING_LEDGER[0];
+    return ENDING_LEDGER[1];
   }
   const catBondLv = hud?.upgrades.find((u) => u.id === 'cat_bond')?.level ?? 0;
   const hasCatOverdrive = (hud?.upgrades.find((u) => u.id === 'cat_overdrive')?.level ?? 0) > 0;
   const isOrangeGravity = hud?.catVariant === 'orange_tabby' || hasCatOverdrive;
 
   if (hud?.catResonanceActive || (catBondLv >= 2 && (hud?.catNestInteracted ?? false))) {
-    const base = ENDING_LEDGER[1];
+    const base = ENDING_LEDGER[2];
     return isOrangeGravity
       ? { ...base, quote: `${base.quote.slice(0, -1)}——以及宇宙第一沉重的橘猫引力。”` }
       : base;
@@ -539,10 +567,10 @@ export function getEndingEpitaph(hud?: HudSnapshot): EndingInfo {
     hud?.observatorySpared === true &&
     (hud?.activeVow?.id === 'observatory' || (hud?.techItemCount ?? 0) >= 2 || Boolean(hud?.hasTechSynergy))
   ) {
-    return ENDING_LEDGER[2];
-  }
-  if ((hud?.curseCount ?? 0) >= 2 || (hud?.alignment?.pct ?? 0) >= 75) {
     return ENDING_LEDGER[3];
   }
-  return ENDING_LEDGER[4];
+  if ((hud?.curseCount ?? 0) >= 2 || (hud?.alignment?.pct ?? 0) >= 75) {
+    return ENDING_LEDGER[4];
+  }
+  return ENDING_LEDGER[5];
 }

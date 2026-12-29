@@ -7,6 +7,7 @@ import { getArtPass2ItemIconUri } from '../assets/artPass2Assets';
 import { getArtPass3ItemIconUri } from '../assets/artPass3Assets';
 import { getTechItemIconUri } from '../assets/techV4Assets';
 import { getV15ItemIconUri } from '../assets/v15Assets';
+import { GOTHIC_UI_URIS } from '../assets/gothicUiAssets';
 
 export interface PosterDamageBreakdown {
   weapon: number;
@@ -97,24 +98,6 @@ function loadImg(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-function drawRoundedRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number
-): void {
-  const rad = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + rad, y);
-  ctx.arcTo(x + w, y, x + w, y + h, rad);
-  ctx.arcTo(x + w, y + h, x, y + h, rad);
-  ctx.arcTo(x, y + h, x, y, rad);
-  ctx.arcTo(x, y, x + w, y, rad);
-  ctx.closePath();
-}
-
 export interface PosterInput {
   isVictory: boolean;
   endingTitle: string;
@@ -122,52 +105,134 @@ export interface PosterInput {
   heroName: string;
   timeText: string;
   hud?: HudSnapshot;
+  isValgothSlayer?: boolean;
 }
 
-/** 渲染 720×960 高清战绩海报 PNG 并触发下载，返回 dataURL 便于调试或预览 */
+function drawChamferedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  c: number
+): void {
+  const ch = Math.min(c, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + ch, y);
+  ctx.lineTo(x + w - ch, y);
+  ctx.lineTo(x + w, y + ch);
+  ctx.lineTo(x + w, y + h - ch);
+  ctx.lineTo(x + w - ch, y + h);
+  ctx.lineTo(x + ch, y + h);
+  ctx.lineTo(x, y + h - ch);
+  ctx.lineTo(x, y + ch);
+  ctx.closePath();
+}
+
+/** 简易九宫格绘图：用于海报铺设锻铁铆钉古铜重框 */
+function drawNineSlice(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  slice: number,
+  destX: number,
+  destY: number,
+  destW: number,
+  destH: number,
+  edge: number
+): void {
+  const sw = img.naturalWidth;
+  const sh = img.naturalHeight;
+  const cw = sw - slice * 2;
+  const ch = sh - slice * 2;
+  const dw = destW - edge * 2;
+  const dh = destH - edge * 2;
+  ctx.drawImage(img, 0, 0, slice, slice, destX, destY, edge, edge);
+  ctx.drawImage(img, slice, 0, cw, slice, destX + edge, destY, dw, edge);
+  ctx.drawImage(img, sw - slice, 0, slice, slice, destX + edge + dw, destY, edge, edge);
+  ctx.drawImage(img, 0, slice, slice, ch, destX, destY + edge, edge, dh);
+  ctx.drawImage(img, sw - slice, slice, slice, ch, destX + edge + dw, destY + edge, edge, dh);
+  ctx.drawImage(img, 0, sh - slice, slice, slice, destX, destY + edge + dh, edge, edge);
+  ctx.drawImage(img, slice, sh - slice, cw, slice, destX + edge, destY + edge + dh, dw, edge);
+  ctx.drawImage(img, sw - slice, sh - slice, slice, slice, destX + edge + dw, destY + edge + dh, edge, edge);
+}
+
+/** 渲染 720×960 重器暗黑哥特战绩海报 PNG（教堂玄武岩 + 锻铁角铁重框 + 焦羊皮碑文 + 八芒血蜡御印） */
 export async function generateAndDownloadRunPoster(input: PosterInput): Promise<string> {
   const W = 720;
   const H = 960;
+  const SERIF = '"Songti SC", "STSong", "Source Han Serif SC", "Noto Serif SC", "SimSun", Georgia, serif';
+  const SANS = '"Noto Sans SC", "Microsoft YaHei", sans-serif';
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d')!;
   const hud = input.hud;
 
-  // 背景：暗夜星烬哥特渐变
-  const bg = ctx.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#0d1018');
-  bg.addColorStop(0.45, '#141a26');
-  bg.addColorStop(1, '#0b0e14');
-  ctx.fillStyle = bg;
+  const [stoneImg, frameImg, parchImg, waxImg, divImg] = await Promise.all([
+    loadImg(GOTHIC_UI_URIS.stoneBg),
+    loadImg(GOTHIC_UI_URIS.panelFrame),
+    loadImg(GOTHIC_UI_URIS.parchmentBg),
+    loadImg(GOTHIC_UI_URIS.waxSeal),
+    loadImg(GOTHIC_UI_URIS.divider)
+  ]);
+
+  // 1. 烟熏教堂玄武岩石板平铺背景 + 烛火暗角
+  ctx.fillStyle = '#141112';
+  ctx.fillRect(0, 0, W, H);
+  if (stoneImg) {
+    const pat = ctx.createPattern(stoneImg, 'repeat');
+    if (pat) {
+      ctx.fillStyle = pat;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+  const vig = ctx.createRadialGradient(W / 2, H * 0.42, 120, W / 2, H * 0.5, 620);
+  vig.addColorStop(0, 'rgba(0, 0, 0, 0.08)');
+  vig.addColorStop(1, 'rgba(7, 5, 6, 0.82)');
+  ctx.fillStyle = vig;
   ctx.fillRect(0, 0, W, H);
 
-  // 顶部星晕
-  const glow = ctx.createRadialGradient(W / 2, 130, 10, W / 2, 130, 320);
-  glow.addColorStop(0, input.isVictory ? 'rgba(244, 213, 141, 0.24)' : 'rgba(239, 71, 111, 0.22)');
+  // 顶部星晕（真结局破晓暖金 / 常规胜利烛金 / 阵亡血蜡绯）
+  const isTrueDawn = input.isVictory && input.endingColor.toLowerCase() === '#fff0a8';
+  const glow = ctx.createRadialGradient(W / 2, 130, 10, W / 2, 130, 340);
+  glow.addColorStop(
+    0,
+    isTrueDawn
+      ? 'rgba(255, 236, 168, 0.28)'
+      : input.isVictory
+      ? 'rgba(226, 190, 118, 0.22)'
+      : 'rgba(140, 35, 45, 0.28)'
+  );
   glow.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, W, 420);
 
-  // 双重暗金装饰框
-  ctx.strokeStyle = '#c89e4b';
-  ctx.lineWidth = 3;
-  drawRoundedRect(ctx, 22, 22, W - 44, H - 44, 14);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(200, 158, 75, 0.38)';
-  ctx.lineWidth = 1.5;
-  drawRoundedRect(ctx, 32, 32, W - 64, H - 64, 10);
-  ctx.stroke();
+  // 2. 九宫格锻铁铆钉古铜重型外框
+  if (frameImg) {
+    drawNineSlice(ctx, frameImg, 54, 8, 8, W - 16, H - 16, 40);
+  } else {
+    ctx.strokeStyle = '#8f6e3f';
+    ctx.lineWidth = 4;
+    drawChamferedRect(ctx, 22, 22, W - 44, H - 44, 14);
+    ctx.stroke();
+  }
 
-  // 标题区
+  // 3. 衬线碑文标题区 + 锻铜铁梁分隔符
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#9aa7b8';
-  ctx.font = 'bold 16px "Microsoft YaHei", sans-serif';
+  ctx.fillStyle = '#a69986';
+  ctx.font = `bold 15px ${SERIF}`;
   ctx.fillText('暗 夜 星 烬  ·  E M B E R   S U R V I V O R S', W / 2, 74);
 
   ctx.fillStyle = input.endingColor;
-  ctx.font = 'bold 34px "Microsoft YaHei", sans-serif';
-  ctx.fillText(input.endingTitle, W / 2, 126);
+  ctx.font = `bold 34px ${SERIF}`;
+  ctx.shadowColor = '#090708';
+  ctx.shadowBlur = 10;
+  ctx.fillText(input.endingTitle, W / 2, 124);
+  ctx.shadowBlur = 0;
+
+  if (divImg) {
+    ctx.drawImage(divImg, W / 2 - 200, 134, 400, 20);
+  }
 
   const brTag = (hud as (HudSnapshot & { isBossRush?: boolean; bossRushWave?: number; bossRushTotal?: number }) | undefined);
   const heroLine = brTag?.isBossRush
@@ -175,120 +240,143 @@ export async function generateAndDownloadRunPoster(input: PosterInput): Promise<
     : `${input.heroName}  ·  ${hud?.activeVow?.name ?? '无誓之誓'}  ·  ${
         (hud?.ascensionLevel ?? 0) > 0 ? `星蚀 ${hud!.ascensionLevel} 阶` : '标准星象'
       }`;
-  ctx.fillStyle = '#d6cfc2';
-  ctx.font = '600 18px "Microsoft YaHei", sans-serif';
-  ctx.fillText(heroLine, W / 2, 164);
+  ctx.fillStyle = '#ebe2d0';
+  ctx.font = `600 17px ${SANS}`;
+  ctx.fillText(heroLine, W / 2, 174);
 
-  // 4 宫格核心指标
-  const stats = [
-    { label: '抵达层数', value: `第 ${hud?.stageNumber ?? 1} 层`, color: '#ffe066' },
-    { label: '击杀魔物', value: `${hud?.kills ?? 0}`, color: '#ff8e8e' },
-    { label: '本局耗时', value: input.timeText, color: '#7bf5ff' },
-    { label: '最终等级', value: `LV.${hud?.level ?? 1}`, color: '#b584ff' }
-  ];
-  const cardW = 152;
-  const startX = (W - cardW * 4 - 16 * 3) / 2;
-  stats.forEach((st, idx) => {
-    const cx = startX + idx * (cardW + 16);
-    const cy = 196;
-    ctx.fillStyle = 'rgba(12, 16, 24, 0.85)';
-    ctx.strokeStyle = 'rgba(200, 158, 75, 0.45)';
-    ctx.lineWidth = 1.5;
-    drawRoundedRect(ctx, cx, cy, cardW, 76, 8);
+  // V1.6 【弑雷者】锻铜闪电铭牌
+  const showSlayer = Boolean(input.isValgothSlayer || hud?.valgothDefeated);
+  if (showSlayer) {
+    const bw = 224;
+    const bh = 26;
+    const bx = W / 2 - bw / 2;
+    const by = 184;
+    ctx.fillStyle = 'rgba(42, 34, 24, 0.92)';
+    ctx.strokeStyle = '#e2be76';
+    ctx.lineWidth = 1.6;
+    drawChamferedRect(ctx, bx, by, bw, bh, 7);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#9aa7b8';
-    ctx.font = '500 13px "Microsoft YaHei", sans-serif';
-    ctx.fillText(st.label, cx + cardW / 2, cy + 28);
+    ctx.fillStyle = '#fff0b8';
+    ctx.font = `bold 12px ${SERIF}`;
+    ctx.fillText('⚡ 弑雷者 · VALGOTH SLAYER', W / 2, by + 17);
+  }
+
+  // 4 宫格核心指标（斜切黑曜石槽）
+  const stats = [
+    { label: '抵达层数', value: `第 ${hud?.stageNumber ?? 1} 层`, color: '#e2be76' },
+    { label: '击杀魔物', value: `${hud?.kills ?? 0}`, color: '#d96e75' },
+    { label: '本局耗时', value: input.timeText, color: '#9ac5cc' },
+    { label: '最终等级', value: `LV.${hud?.level ?? 1}`, color: '#c4a6d8' }
+  ];
+  const cardW = 148;
+  const startX = (W - cardW * 4 - 14 * 3) / 2;
+  const cardY = showSlayer ? 222 : 198;
+  stats.forEach((st, idx) => {
+    const cx = startX + idx * (cardW + 14);
+    ctx.fillStyle = 'rgba(18, 14, 14, 0.9)';
+    ctx.strokeStyle = 'rgba(143, 110, 63, 0.72)';
+    ctx.lineWidth = 1.5;
+    drawChamferedRect(ctx, cx, cardY, cardW, 74, 7);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#a69986';
+    ctx.font = `500 13px ${SANS}`;
+    ctx.fillText(st.label, cx + cardW / 2, cardY + 26);
     ctx.fillStyle = st.color;
-    ctx.font = 'bold 22px "Microsoft YaHei", sans-serif';
-    ctx.fillText(st.value, cx + cardW / 2, cy + 58);
+    ctx.font = `bold 22px ${SERIF}`;
+    ctx.fillText(st.value, cx + cardW / 2, cardY + 57);
   });
 
-  // 构筑标签行
-  let cursorY = 304;
+  // 构筑标签行（斜切铜铁铭牌，零圆角）
+  let cursorY = cardY + 90;
   const tags = (hud?.buildTags ?? []).slice(0, 5);
   if (tags.length > 0) {
-    ctx.font = 'bold 14px "Microsoft YaHei", sans-serif';
-    const widths = tags.map((t) => Math.max(76, ctx.measureText(t.label).width + 26));
+    ctx.font = `bold 13px ${SANS}`;
+    const widths = tags.map((t) => Math.max(76, ctx.measureText(t.label).width + 24));
     const totalW = widths.reduce((a, b) => a + b, 0) + (tags.length - 1) * 10;
     let tx = (W - totalW) / 2;
     tags.forEach((t, i) => {
       const tw = widths[i];
-      ctx.fillStyle = 'rgba(20, 26, 38, 0.9)';
+      ctx.fillStyle = 'rgba(26, 21, 18, 0.94)';
       ctx.strokeStyle = t.color;
       ctx.lineWidth = 1.4;
-      drawRoundedRect(ctx, tx, cursorY, tw, 28, 14);
+      drawChamferedRect(ctx, tx, cursorY, tw, 26, 5);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = t.color;
-      ctx.fillText(t.label, tx + tw / 2, cursorY + 19);
+      ctx.fillText(t.label, tx + tw / 2, cursorY + 18);
       tx += tw + 10;
     });
-    cursorY += 50;
+    cursorY += 42;
   }
 
-  // DPS 伤害构成拆解区块
+  // DPS 伤害构成拆解区块（焦烟羊皮卷轴底）
   const bd = extractDamageBreakdown(hud);
-  ctx.fillStyle = 'rgba(12, 16, 24, 0.88)';
-  ctx.strokeStyle = 'rgba(123, 245, 255, 0.35)';
-  ctx.lineWidth = 1.5;
-  drawRoundedRect(ctx, 48, cursorY, W - 96, 242, 10);
+  if (parchImg) {
+    const pPat = ctx.createPattern(parchImg, 'repeat');
+    ctx.fillStyle = pPat ?? 'rgba(36, 28, 23, 0.92)';
+  } else {
+    ctx.fillStyle = 'rgba(36, 28, 23, 0.92)';
+  }
+  drawChamferedRect(ctx, 50, cursorY, W - 100, 238, 9);
   ctx.fill();
+  ctx.strokeStyle = 'rgba(184, 144, 78, 0.65)';
+  ctx.lineWidth = 1.6;
   ctx.stroke();
 
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#ffe066';
-  ctx.font = 'bold 18px "Microsoft YaHei", sans-serif';
-  ctx.fillText('⚔ 伤害构成拆解 (DPS Breakdown)', 68, cursorY + 34);
+  ctx.fillStyle = '#e2be76';
+  ctx.font = `bold 18px ${SERIF}`;
+  ctx.fillText('⚔ 伤害构成拆解 (DPS Breakdown)', 72, cursorY + 34);
 
   if (bd) {
     const total = bd.weapon + bd.storm + bd.fire + bd.tech + bd.cat + bd.other;
     const avgDps = Math.round(total / Math.max(1, hud?.elapsedSeconds ?? 1));
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#c8d6e5';
-    ctx.font = '600 14px "Microsoft YaHei", sans-serif';
-    ctx.fillText(`总伤 ${total.toLocaleString()} · 均伤 ${avgDps.toLocaleString()}/s`, W - 68, cursorY + 34);
+    ctx.fillStyle = '#d8cbb4';
+    ctx.font = `600 13px ${SANS}`;
+    ctx.fillText(`总伤 ${total.toLocaleString()} · 均伤 ${avgDps.toLocaleString()}/s`, W - 72, cursorY + 34);
 
     const sorted = DAMAGE_SOURCE_META.filter((m) => bd[m.key] > 0).sort((a, b) => bd[b.key] - bd[a.key]);
     sorted.slice(0, 6).forEach((m, idx) => {
       const val = bd[m.key];
       const pct = Math.max(1, Math.round((val / total) * 100));
-      const ry = cursorY + 62 + idx * 29;
+      const ry = cursorY + 60 + idx * 28;
       ctx.textAlign = 'left';
       ctx.fillStyle = m.color;
-      ctx.font = 'bold 14px "Microsoft YaHei", sans-serif';
-      ctx.fillText(m.label, 68, ry + 13);
+      ctx.font = `bold 14px ${SANS}`;
+      ctx.fillText(m.label, 72, ry + 13);
 
-      const barX = 132;
-      const barW = 365;
-      ctx.fillStyle = 'rgba(255,255,255,0.08)';
-      drawRoundedRect(ctx, barX, ry, barW, 16, 6);
+      const barX = 136;
+      const barW = 356;
+      ctx.fillStyle = 'rgba(10, 8, 8, 0.68)';
+      drawChamferedRect(ctx, barX, ry, barW, 15, 3);
       ctx.fill();
       ctx.fillStyle = m.color;
-      drawRoundedRect(ctx, barX, ry, Math.max(10, (barW * pct) / 100), 16, 6);
+      drawChamferedRect(ctx, barX, ry, Math.max(10, (barW * pct) / 100), 15, 3);
       ctx.fill();
 
       ctx.textAlign = 'right';
-      ctx.fillStyle = '#e6ecf5';
-      ctx.font = '600 13px "Microsoft YaHei", sans-serif';
-      ctx.fillText(`${pct}% · ${val.toLocaleString()}`, W - 68, ry + 13);
+      ctx.fillStyle = '#ebe2d0';
+      ctx.font = `600 13px ${SANS}`;
+      ctx.fillText(`${pct}% · ${val.toLocaleString()}`, W - 72, ry + 13);
     });
   } else {
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#7c8799';
-    ctx.font = '500 15px "Microsoft YaHei", sans-serif';
-    ctx.fillText('本局无细分伤害记录（旧存档或开局即结束）', W / 2, cursorY + 130);
+    ctx.fillStyle = '#a69986';
+    ctx.font = `500 15px ${SANS}`;
+    ctx.fillText('本局无细分伤害记录（旧存档或开局即结束）', W / 2, cursorY + 128);
   }
-  cursorY += 264;
+  cursorY += 256;
 
-  // 核心圣物图标阵列（最多展示 12 件，异步画入高清透明底 WebP）
+  // 核心圣物图标阵列（最多展示 12 件，黑曜石凹槽）
   const upgrades = (hud?.upgrades ?? []).slice(0, 12);
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#d8a6ff';
-  ctx.font = 'bold 17px "Microsoft YaHei", sans-serif';
-  ctx.fillText(`✦ 核心圣物 (${hud?.upgrades?.length ?? 0} 件)`, 48, cursorY + 18);
-  cursorY += 32;
+  ctx.fillStyle = '#e2be76';
+  ctx.font = `bold 17px ${SERIF}`;
+  ctx.fillText(`✦ 契约圣物 (${hud?.upgrades?.length ?? 0} 件)`, 52, cursorY + 18);
+  cursorY += 30;
 
   const iconImgs = await Promise.all(
     upgrades.map(async (u) => {
@@ -298,17 +386,17 @@ export async function generateAndDownloadRunPoster(input: PosterInput): Promise<
   );
 
   const cols = 6;
-  const cell = 94;
-  const gapX = (W - 96 - cols * cell) / (cols - 1);
+  const cell = 92;
+  const gapX = (W - 104 - cols * cell) / (cols - 1);
   upgrades.forEach((u, idx) => {
     const col = idx % cols;
     const row = Math.floor(idx / cols);
-    const ix = 48 + col * (cell + gapX);
-    const iy = cursorY + row * 94;
-    ctx.fillStyle = 'rgba(18, 24, 34, 0.92)';
-    ctx.strokeStyle = 'rgba(200, 158, 75, 0.42)';
+    const ix = 52 + col * (cell + gapX);
+    const iy = cursorY + row * 92;
+    ctx.fillStyle = 'rgba(18, 14, 14, 0.92)';
+    ctx.strokeStyle = 'rgba(143, 110, 63, 0.6)';
     ctx.lineWidth = 1.4;
-    drawRoundedRect(ctx, ix, iy, cell, 82, 8);
+    drawChamferedRect(ctx, ix, iy, cell, 80, 5);
     ctx.fill();
     ctx.stroke();
 
@@ -316,26 +404,31 @@ export async function generateAndDownloadRunPoster(input: PosterInput): Promise<
     if (img) {
       ctx.drawImage(img, ix + (cell - 48) / 2, iy + 6, 48, 48);
     } else {
-      ctx.fillStyle = '#334155';
+      ctx.fillStyle = '#382f28';
       ctx.beginPath();
       ctx.arc(ix + cell / 2, iy + 30, 18, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = '600 11px "Microsoft YaHei", sans-serif';
-    ctx.fillText(`${u.name.slice(0, 4)} L${u.level}`, ix + cell / 2, iy + 72);
+    ctx.fillStyle = '#ebe2d0';
+    ctx.font = `600 11px ${SANS}`;
+    ctx.fillText(`${u.name.slice(0, 4)} L${u.level}`, ix + cell / 2, iy + 70);
   });
+
+  // 右下角压盖八芒碎星余烬血蜡封印御印
+  if (waxImg) {
+    ctx.drawImage(waxImg, W - 152, H - 156, 94, 94);
+  }
 
   // 底部种子与水印
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#9aa7b8';
-  ctx.font = '600 14px monospace';
+  ctx.fillStyle = '#a69986';
+  ctx.font = `600 13px monospace`;
   const seedText = hud?.runSeed || '--------';
   ctx.fillText(
-    `${brTag?.isBossRush ? 'BOSS RUSH' : `SEED: ${seedText}`}${hud?.isDailyRun ? ' [DAILY]' : ''}   ·   v1.5 铸基・视听・死斗场`,
+    `${brTag?.isBossRush ? 'BOSS RUSH' : `SEED: ${seedText}`}${hud?.isDailyRun ? ' [DAILY]' : ''}   ·   v1.7 沉钟铸铁版`,
     W / 2,
-    H - 54
+    H - 58
   );
 
   const dataUrl = canvas.toDataURL('image/png');

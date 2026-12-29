@@ -108,6 +108,27 @@ import {
   type StormAfterimageInstance
 } from './combatEffects';
 import { V15_ENEMY_ATLAS_URIS } from '../assets/v15Assets';
+import { V16_VALGOTH_URIS } from '../assets/v16Assets';
+import {
+  createValgothArenaState,
+  damageValgothBipolarOrbs,
+  interceptValgothBacklash,
+  renderValgothArenaFloor,
+  renderValgothArenaProps,
+  renderValgothDawnOverlay,
+  resetValgothArena,
+  resetValgothPylonsToIdle,
+  spawnValgothBipolarOrbs,
+  startValgothGridStorm,
+  startValgothTempest,
+  triggerValgothDawnFx,
+  tryTriggerPylonByBossHit,
+  tryTriggerPylonByBossLine,
+  updateValgothArena,
+  VALGOTH_ARENA_HEIGHT,
+  VALGOTH_ARENA_WIDTH,
+  type ValgothArenaHooks
+} from './valgothArena';
 import { updateBossAI } from './bossAI';
 import { updateEnemyAI } from './enemyAI';
 import { drawCachedGlow, drawCachedRingGlow } from './glowCache';
@@ -233,8 +254,14 @@ export class GameEngine {
   /** V1.5 Round3 Boss Rush「星烬死斗场」独立模式状态 */
   private isBossRush = false;
   private bossRushWave = 0;
-  private readonly bossRushTotal = 9;
+  private bossRushTotal = 9;
   private bossRushPendingSpawn = false;
+  /** V1.6 第 10 层「裂穹盲主·瓦尔戈斯」终章独立场地与状态 */
+  private valgothArena = createValgothArenaState();
+  private valgothDefeated = false;
+  private bossRushCanExtend10 = false;
+  private valgothPendingSpawn = false;
+  private s9ChoiceAfterLevelUps = false;
   private activeSaveSlot: SaveSlotId = 'normal';
   private currentLevelChoices: UpgradeOption[] = [];
   // 本局重随计数与 Boss 破防转阶段进度（60% / 30%）
@@ -467,7 +494,7 @@ export class GameEngine {
   /** V1.5 P1-2 本局伤害来源拆解统计 */
   private damageBreakdown: DamageBreakdown = { weapon: 0, storm: 0, fire: 0, tech: 0, cat: 0, other: 0 };
   /** V1.5 P0-4 钻地蠕虫与双生棱镜 4 帧高清图集缓存（含离屏白闪缓冲） */
-  private v15EnemyAtlases: Partial<Record<'burrow_worm' | 'tether_prism', HTMLImageElement>> = {};
+  private v15EnemyAtlases: Partial<Record<'burrow_worm' | 'tether_prism' | 'boss_valgoth', HTMLImageElement>> = {};
   private v15EnemyFlashCanvas: HTMLCanvasElement | null = null;
 
   /** V1.4/V1.5 叠加感电层数（委托 combatEffects.ts） */
@@ -782,7 +809,13 @@ export class GameEngine {
   public enterLobby(): void {
     this.isBossRush = false;
     this.bossRushWave = 0;
+    this.bossRushTotal = 9;
     this.bossRushPendingSpawn = false;
+    this.bossRushCanExtend10 = false;
+    this.valgothDefeated = false;
+    this.valgothPendingSpawn = false;
+    this.s9ChoiceAfterLevelUps = false;
+    resetValgothArena(this.valgothArena, false);
     this.lobbyModalOpen = false;
     this.lobbyPortalCooldown = 0.8;
     this.currentLobbyPrompt = null;
@@ -2037,7 +2070,13 @@ export class GameEngine {
     this.isDailyRun = isDaily;
     this.isBossRush = false;
     this.bossRushWave = 0;
+    this.bossRushTotal = 9;
     this.bossRushPendingSpawn = false;
+    this.bossRushCanExtend10 = false;
+    this.valgothDefeated = false;
+    this.valgothPendingSpawn = false;
+    this.s9ChoiceAfterLevelUps = false;
+    resetValgothArena(this.valgothArena, false);
     this.hitStopUntilMs = 0;
     this.trauma = 0;
     const safeAsc = isDaily ? 0 : Math.max(0, Math.min(this.getUnlockedMaxAscension(), Math.floor(ascensionLevel)));
@@ -2075,7 +2114,13 @@ export class GameEngine {
     this.isDailyRun = false;
     this.isBossRush = false;
     this.bossRushWave = 0;
+    this.bossRushTotal = 9;
     this.bossRushPendingSpawn = false;
+    this.bossRushCanExtend10 = false;
+    this.valgothDefeated = false;
+    this.valgothPendingSpawn = false;
+    this.s9ChoiceAfterLevelUps = false;
+    resetValgothArena(this.valgothArena, false);
     this.hitStopUntilMs = 0;
     this.trauma = 0;
     // V1.3.2 裂隙直入（第 4/7 层）强制标准难度 0 阶，防止跳过前两幕刷星蚀晋阶与征服者徽章
@@ -2114,7 +2159,13 @@ export class GameEngine {
     this.initNewRun(hero, catVariant, 1, chosenVow, null, 0);
     this.isBossRush = true;
     this.bossRushWave = 1;
+    this.bossRushTotal = 9;
     this.bossRushPendingSpawn = false;
+    this.bossRushCanExtend10 = false;
+    this.valgothDefeated = false;
+    this.valgothPendingSpawn = false;
+    this.s9ChoiceAfterLevelUps = false;
+    resetValgothArena(this.valgothArena, false);
     this.vowTier = 2;
     this.damageBreakdown = { weapon: 0, storm: 0, fire: 0, tech: 0, cat: 0, other: 0 };
     this.stormAfterimages = [];
@@ -2134,6 +2185,15 @@ export class GameEngine {
     bossRoom.cleared = false;
     bossRoom.hasPortal = false;
     bossRoom.doors = { up: false, down: false, left: false, right: false };
+    if (wave === 10) {
+      bossRoom.width = VALGOTH_ARENA_WIDTH;
+      bossRoom.height = VALGOTH_ARENA_HEIGHT;
+      bossRoom.obstacles = [];
+      bossRoom.traps = [];
+      resetValgothArena(this.valgothArena, true);
+    } else {
+      resetValgothArena(this.valgothArena, false);
+    }
 
     // 清理上一战残留弹幕、陷阱、雷影、双极电弧与地面掉落
     this.enemies = [];
@@ -2228,10 +2288,220 @@ export class GameEngine {
       this.spawnBossRushWaveBoss();
       return true;
     }
+    if (!this.isBossRush && this.valgothPendingSpawn && this.phase === 'playing' && (this.player.pendingLevelUps ?? 0) <= 0) {
+      this.spawnStage10ValgothBoss();
+      return true;
+    }
     return false;
   }
 
+  /** V1.6 判定主线第 9 层击败母神后是否满足裂穹终章入口条件（与 lore.ts storm_deicide 口径 100% 对齐） */
+  private isStormDeicideEligible(): boolean {
+    const u = this.player.upgrades;
+    const stormCoreCount = (['chain_bolt', 'lightning_rod', 'storm_afterimage', 'bipolar_arc', 'valgoth_brand'] as const)
+      .reduce((acc, id) => acc + ((u[id] ?? 0) > 0 ? 1 : 0), 0);
+    return (this.activeVowId === 'storm' && stormCoreCount >= 2) || ((u.valgoth_brand ?? 0) > 0 && this.valgothStrikeCount >= 1);
+  }
+
+  /** V1.6 主线第 9 层裂穹抉择：false 正常结算雷殛弑神结局；true 踏入第 10 层雷狱穹顶迎战瓦尔戈斯 */
+  public chooseS9StormOption(enterValgoth: boolean): void {
+    if (this.phase !== 's9_storm_choice') return;
+    if (this.isBossRush) {
+      this.chooseBossRushExtend10(enterValgoth);
+      return;
+    }
+    if (!enterValgoth) {
+      this.finishVictory();
+      return;
+    }
+    this.enterStage10Valgoth();
+  }
+
+  /** V1.6 Boss Rush 第 9 战胜后延伸挑战第 10 战瓦尔戈斯（先保底落袋 9 战奖励，第 10 战落败不吞奖励） */
+  public chooseBossRushExtend10(extend: boolean): void {
+    if (this.phase !== 's9_storm_choice' || !this.isBossRush) return;
+    this.bossRushCanExtend10 = false;
+    // 先保底落袋第 9 战 10+45 魂晶与 9 连战通关记录
+    const wave9Bonus = 55;
+    this.metaSave.shards += wave9Bonus;
+    this.metaSave.bossRushClears = (this.metaSave.bossRushClears ?? 0) + 1;
+    const prevBest = this.metaSave.bestBossRushSec ?? 0;
+    const clearSec = Math.max(0.1, Number(this.elapsedSeconds.toFixed(2)));
+    if (prevBest <= 0 || clearSec < prevBest) {
+      this.metaSave.bestBossRushSec = clearSec;
+    }
+    saveMetaData(this.metaSave);
+
+    if (!extend) {
+      this.runEndedCommitted = true;
+      this.spawnFloatingText(this.player.x, this.player.y - 48, `🏆 死斗全通! 💎+${wave9Bonus}`, '#ffe066', 1.4);
+      this.emitHud();
+      this.setPhase('victory');
+      return;
+    }
+
+    this.bossRushTotal = 10;
+    const healAmt = this.applyVowHeal(Math.round(this.player.maxHp * 0.45));
+    this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
+    this.shiftSanity(20, { ignoreCalm: true, quiet: true });
+    this.unlockLorePage('page_27', true);
+    this.spawnFloatingText(this.player.x, this.player.y - 48, `⚡ 延伸死斗第 10 战! +${healAmt} HP / +20 心智`, '#8fe8ff', 1.35);
+    this.enterBossRushWave(10, 1);
+  }
+
+  private enterStage10Valgoth(): void {
+    this.stage = generateStage(10, this.runSeed);
+    const allRooms = Object.values(this.stage.rooms);
+    const bossRoom = allRooms.find((r) => r.type === 'boss') ?? this.stage.rooms[this.stage.currentRoomKey];
+    this.stage.currentRoomKey = bossRoom.key;
+    bossRoom.visited = true;
+    bossRoom.cleared = false;
+    bossRoom.hasPortal = false;
+    bossRoom.doors = { up: false, down: false, left: false, right: false };
+    bossRoom.width = VALGOTH_ARENA_WIDTH;
+    bossRoom.height = VALGOTH_ARENA_HEIGHT;
+    bossRoom.obstacles = [];
+    bossRoom.traps = [];
+    resetValgothArena(this.valgothArena, true);
+
+    this.enemies = [];
+    this.projectiles = [];
+    this.enemyProjectiles = [];
+    this.hazards = [];
+    this.lightnings = [];
+    this.novas = [];
+    this.particles = [];
+    this.pickups = [];
+    this.stormAfterimages = [];
+    this.bipolarArcs = [];
+    this.catPawPrints = [];
+    this.roomCandle = null;
+    this.bossPhaseMap.clear();
+    this.bossFirstControlImmuneUsed = false;
+    this.bossWindowDmg = 0;
+    this.bossWindowTimer = 0;
+    this.resetWave2State();
+    this.resetRailCharge();
+    this.resetRoomCocoon(bossRoom);
+    this.eldritchSystem.clearRoomEffects();
+
+    // 进场强回 100% 血与 100 心智 + 解锁残页 27 + 赠 1 次终战三选一（含 1 次免费重随）
+    this.player.hp = this.player.maxHp;
+    this.player.sanity = 100;
+    this.player.x = 0;
+    this.player.y = bossRoom.height / 2 - 58;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.cat.x = this.player.x - this.player.facing * 26;
+    this.cat.y = this.player.y + 10;
+    this.camX = this.player.x;
+    this.camY = this.player.y;
+    this.roomTransitionGrace = 0.5;
+    this.combatRng = this.forkRng(`combat:stage10:valgoth:${this.runSeed}`);
+    this.roomTimer = 0;
+    this.roomDamaged = false;
+    this.roomObjectiveFailed = false;
+    this.moonSealUsed = false;
+
+    this.unlockLorePage('page_27', true);
+    this.sound.setStageContext(10);
+    this.sound.setScene('boss');
+    this.updateWorldScale();
+
+    this.valgothPendingSpawn = true;
+    this.player.pendingLevelUps = (this.player.pendingLevelUps ?? 0) + 1;
+    this.obsFreeRerolls = Math.max(this.obsFreeRerolls, 1);
+    this.setPhase('playing');
+    this.tryOpenPendingLevelUps();
+    this.emitHud();
+  }
+
+  private spawnStage10ValgothBoss(): void {
+    this.valgothPendingSpawn = false;
+    const room = this.getCurrentRoom();
+    this.populateRoomEnemies(room);
+    this.triggerAlert('⚡ 第 10 层 · 雷狱穹顶：裂穹盲主 · 瓦尔戈斯降临！（引诱雷矛劈击四角避雷柱以反制）');
+    this.emitHud();
+  }
+
+  private getValgothArenaHooks(): ValgothArenaHooks {
+    return {
+      damagePlayer: (amt, sx, sy) => this.damagePlayer(amt, sx, sy),
+      shiftSanity: (delta) => this.shiftSanity(delta),
+      applyBossCounterDamage: (boss, trueDmgRatio, vulnDuration, stunDuration, isBacklashBonus) => {
+        const raw = Math.max(120, Math.round(boss.maxHp * trueDmgRatio));
+        // 转阶段锁血保护：防止逆流雷戟跳过瓦尔戈斯 68% / 35% 破防台词与避雷柱重置
+        let nextHp = Math.max(1, boss.hp - raw);
+        if (boss.configId === 'boss_valgoth') {
+          const stageDone = this.bossPhaseMap.get(boss.uid) ?? 0;
+          const lockRatio = stageDone === 0 ? 0.68 : stageDone === 1 ? 0.35 : 0;
+          if (lockRatio > 0) {
+            const lockHp = Math.ceil(boss.maxHp * lockRatio);
+            if (boss.hp > lockHp && nextHp < lockHp) {
+              nextHp = lockHp;
+            }
+          }
+        }
+        const applied = Math.max(0, boss.hp - nextHp);
+        boss.hp = nextHp;
+        boss.hitFlashTimer = 0.22;
+        boss.shockVulnTimer = Math.max(boss.shockVulnTimer ?? 0, vulnDuration);
+        boss.stunned = true;
+        boss.aiState = 'recover';
+        boss.aiTimer = Math.max(boss.aiTimer ?? 0, stunDuration);
+        this.damageBreakdown.storm += applied;
+        this.player.totalDamageDealt += applied;
+        this.spawnFloatingText(
+          boss.x,
+          boss.y - boss.radius - 18,
+          isBacklashBonus ? `⚡ 盲主逆流 -${applied}` : `⚡ 避雷逆流 -${applied}`,
+          isBacklashBonus ? '#ffe8a3' : '#8fe8ff',
+          1.35
+        );
+      },
+      spawnFloatingText: (x, y, txt, col, sc) => this.spawnFloatingText(x, y, txt, col, sc),
+      spawnParticles: (x, y, col, cnt, spd) => this.spawnParticles(x, y, col, cnt, spd),
+      triggerHitStop: (ms) => { this.hitStopUntilMs = Math.max(this.hitStopUntilMs, performance.now() + ms); },
+      addShake: (dur, inten) => this.addShake(dur, inten),
+      playPylonCharge: () => this.sound.playPylonCharge(),
+      playSkybreakStorm: () => this.sound.playSkybreakStorm()
+    };
+  }
+
   private handleBossRushWaveCleared(): void {
+    if (this.bossRushWave === 10) {
+      // V1.6 死斗场第 10 战击杀瓦尔戈斯：追加 +35 魂晶（总计 170）、解锁徽章与残页 28、记录 10 连战最佳耗时
+      this.metaSave.shards += 35;
+      this.valgothDefeated = true;
+      this.bossRushCanExtend10 = false;
+      this.sound.playTrueDawnBell();
+      triggerValgothDawnFx(this.valgothArena);
+      this.unlockLorePage('page_28', true);
+      this.grantUnlock('valgoth_slayer', '🔓 永久解锁终章徽章【裂穹弑主】：在死斗场击败第 10 层裂穹盲主·瓦尔戈斯');
+      const prevBest10 = this.metaSave.bestBossRush10Sec ?? 0;
+      const clearSec10 = Math.max(0.1, Number(this.elapsedSeconds.toFixed(2)));
+      if (prevBest10 <= 0 || clearSec10 < prevBest10) {
+        this.metaSave.bestBossRush10Sec = clearSec10;
+      }
+      saveMetaData(this.metaSave);
+      this.runEndedCommitted = true;
+      this.spawnFloatingText(this.player.x, this.player.y - 48, '🌅 裂穹全通! 💎+35', '#ffe8a3', 1.45);
+      this.emitHud();
+      this.setPhase('victory');
+      return;
+    }
+
+    // V1.6 死斗场第 9 战胜利且已解锁 valgoth_slayer 或本局持有盲主雷印：弹出第 10 战延伸抉择
+    if (
+      this.bossRushWave === 9 &&
+      (this.hasUnlock('valgoth_slayer') || (this.player.upgrades.valgoth_brand ?? 0) > 0)
+    ) {
+      this.bossRushCanExtend10 = true;
+      this.setPhase('s9_storm_choice');
+      this.emitHud();
+      return;
+    }
+
     const isFinalWave = this.bossRushWave >= this.bossRushTotal;
     // 每胜 1 战 +10 魂晶，全通（第 9 战）额外 +45 魂晶（单局满额 135 魂晶）
     const waveShards = 10 + (isFinalWave ? 45 : 0);
@@ -3133,6 +3403,12 @@ export class GameEngine {
       this.finishAct2Clear();
       return;
     }
+    if (this.s9ChoiceAfterLevelUps) {
+      this.s9ChoiceAfterLevelUps = false;
+      this.setPhase('s9_storm_choice');
+      this.emitHud();
+      return;
+    }
     if (this.victoryAfterLevelUps) {
       this.finishVictory();
       return;
@@ -3169,7 +3445,7 @@ export class GameEngine {
     this.setPhase('playing');
 
     // 还有攒着的升级就继续发；全部发完后若在等待幕间或通关结算，则进入结算
-    const pendingFinale = this.victoryAfterLevelUps || this.act1ClearAfterLevelUps || this.act2ClearAfterLevelUps;
+    const pendingFinale = this.victoryAfterLevelUps || this.s9ChoiceAfterLevelUps || this.act1ClearAfterLevelUps || this.act2ClearAfterLevelUps;
     if ((this.player.pendingLevelUps ?? 0) > 0 && pendingFinale) {
       this.tryOpenPendingLevelUps();
       if (this.phase === 'levelup') {
@@ -3184,6 +3460,12 @@ export class GameEngine {
     }
     if (this.act2ClearAfterLevelUps) {
       this.finishAct2Clear();
+      return;
+    }
+    if (this.s9ChoiceAfterLevelUps) {
+      this.s9ChoiceAfterLevelUps = false;
+      this.setPhase('s9_storm_choice');
+      this.emitHud();
       return;
     }
     if (this.victoryAfterLevelUps) {
@@ -4307,6 +4589,18 @@ export class GameEngine {
     this.updatePlayer(dt);
     this.updateManualShooting(dt);
     this.updateCatCompanion(dt);
+    if (this.valgothArena.active) {
+      const valgothBoss = this.enemies.find((en) => en.configId === 'boss_valgoth' && en.hp > 0) ?? null;
+      updateValgothArena(
+        this.valgothArena,
+        dt,
+        this.player.x,
+        this.player.y,
+        this.player.radius,
+        valgothBoss,
+        this.getValgothArenaHooks()
+      );
+    }
     this.updateProjectiles(dt);
     this.updateEnemyProjectiles(dt);
     this.updateHazards(dt);
@@ -6908,6 +7202,29 @@ export class GameEngine {
         }
       }
 
+      // V1.6 第 10 层双极锚球受击判定
+      if (this.valgothArena.active && this.valgothArena.bipolarPair) {
+        const valgothBoss = this.enemies.find((en) => en.configId === 'boss_valgoth' && en.hp > 0) ?? null;
+        const orbHit = damageValgothBipolarOrbs(
+          this.valgothArena,
+          p.x,
+          p.y,
+          p.radius,
+          p.damage,
+          valgothBoss,
+          this.getValgothArenaHooks()
+        );
+        if (orbHit) {
+          this.sound.playHit();
+          this.spawnParticles(p.x, p.y, '#a7f3ff', 5, 110);
+          if (p.pierceLeft <= 1) {
+            this.projectiles.splice(i, 1);
+            continue;
+          }
+          p.pierceLeft -= 1;
+        }
+      }
+
       // 检测撞墙或撞障碍物（含可破坏木箱受击与破碎掉落）
       let hitWallAxis: 'x' | 'y' | null = null;
       let hitCrate: ObstacleBox | null = null;
@@ -7509,6 +7826,11 @@ export class GameEngine {
           if (Math.hypot(this.player.x - px, this.player.y - py) < h.radius + this.player.radius * 0.45 && this.player.invulnTimer <= 0) {
             this.damagePlayer(h.damage, px, py);
           }
+          // V1.6 贯通雷戟在真正劈落瞬间判定是否擦过 idle 避雷柱触发逆流雷戟（杜绝预警同帧抢跑）
+          if (this.valgothArena.active) {
+            const vBoss = this.enemies.find((en) => en.configId === 'boss_valgoth' && en.hp > 0) ?? null;
+            tryTriggerPylonByBossLine(this.valgothArena, h.x, h.y, x2, y2, vBoss, this.getValgothArenaHooks());
+          }
           this.addShake(0.16, 4.5);
           this.sound.playLightning();
           this.hazards.splice(i, 1);
@@ -7516,16 +7838,25 @@ export class GameEngine {
       } else if (h.kind === 'valgoth_backlash') {
         if (h.timer <= 0 && !h.triggered) {
           h.triggered = true;
-          const d = Math.hypot(this.player.x - h.x, this.player.y - h.y);
-          if (d < h.radius + this.player.radius * 0.45) {
-            // V1.4 荒雷 III 阶高压雷弧路径可将盲主反噬雷转化为 4s +15% 全伤增益
-            if (this.activeVowId === 'storm' && this.vowTier >= 3 && this.stormTrailTimer > 0) {
-              this.valgothBacklashBuffTimer = 4.0;
-              this.spawnFloatingText(this.player.x, this.player.y - 44, '⚡ 汲取余雷 +15%伤害!', '#d8f6ff', 1.15);
-            } else if (this.player.invulnTimer <= 0) {
-              this.damagePlayer(h.damage, h.x, h.y);
-              if (!this.hasSynergy('eclipse_thunder')) {
-                this.shiftSanity(-4);
+          // V1.6 避雷柱劫雷：站立在空闲古铜避雷柱旁可吸收盲主反噬副雷，免除扣血/扣San并向瓦尔戈斯反打 5.2% 真实雷伤
+          const valgothBoss = this.valgothArena.active
+            ? this.enemies.find((en) => en.configId === 'boss_valgoth' && en.hp > 0) ?? null
+            : null;
+          const interceptedByPylon = this.valgothArena.active
+            ? interceptValgothBacklash(this.valgothArena, this.player.x, this.player.y, valgothBoss, this.getValgothArenaHooks())
+            : false;
+          if (!interceptedByPylon) {
+            const d = Math.hypot(this.player.x - h.x, this.player.y - h.y);
+            if (d < h.radius + this.player.radius * 0.45) {
+              // V1.4 荒雷 III 阶高压雷弧路径可将盲主反噬雷转化为 4s +15% 全伤增益
+              if (this.activeVowId === 'storm' && this.vowTier >= 3 && this.stormTrailTimer > 0) {
+                this.valgothBacklashBuffTimer = 4.0;
+                this.spawnFloatingText(this.player.x, this.player.y - 44, '⚡ 汲取余雷 +15%伤害!', '#d8f6ff', 1.15);
+              } else if (this.player.invulnTimer <= 0) {
+                this.damagePlayer(h.damage, h.x, h.y);
+                if (!this.hasSynergy('eclipse_thunder')) {
+                  this.shiftSanity(-4);
+                }
               }
             }
           }
@@ -7539,6 +7870,11 @@ export class GameEngine {
         const d = Math.hypot(this.player.x - h.x, this.player.y - h.y);
         if (d < h.radius + this.player.radius * 0.45 && this.player.invulnTimer <= 0) {
           this.damagePlayer(h.damage);
+        }
+        // V1.6 落雷九宫/盲眼天罚在真正落雷爆炸瞬间判定是否劈中 idle 避雷柱
+        if (this.valgothArena.active && h.kind === 'doom_blast') {
+          const vBoss = this.enemies.find((en) => en.configId === 'boss_valgoth' && en.hp > 0) ?? null;
+          tryTriggerPylonByBossHit(this.valgothArena, h.x, h.y, h.radius, vBoss, this.getValgothArenaHooks());
         }
         this.novas.push({
           x: h.x,
@@ -7882,7 +8218,44 @@ export class GameEngine {
           playNova: () => this.sound.playNova(),
           playShootEnemy: () => this.sound.playShoot('enemy'),
           playLaserBeam: (charging) => this.sound.playLaserBeam(charging),
-          playTideWave: () => this.sound.playTideWave()
+          playTideWave: () => this.sound.playTideWave(),
+          valgoth: this.valgothArena.active
+            ? {
+                onBossJavelinLine: (x1, y1, x2, y2) => {
+                  tryTriggerPylonByBossLine(this.valgothArena, x1, y1, x2, y2, e, this.getValgothArenaHooks());
+                },
+                onBossStrikeAt: (x, y, radius) => {
+                  tryTriggerPylonByBossHit(this.valgothArena, x, y, radius, e, this.getValgothArenaHooks());
+                },
+                spawnBipolarOrbs: (baseAngle) => {
+                  spawnValgothBipolarOrbs(this.valgothArena, e, baseAngle);
+                },
+                startGridStorm: (damage) => {
+                  startValgothGridStorm(this.valgothArena, damage);
+                },
+                startTempest: (activeSec, dmgPerTick) => {
+                  startValgothTempest(this.valgothArena, activeSec, dmgPerTick, this.player.x, this.player.y);
+                },
+                resetCycleCounter: () => {
+                  this.valgothArena.cycleCounterCount = 0;
+                },
+                hasActiveTempest: () => this.valgothArena.tempest !== null,
+                hasActiveBipolarOrbs: () => this.valgothArena.bipolarPair !== null,
+                getNearestIdlePylon: () => {
+                  let best: { x: number; y: number } | null = null;
+                  let bestD = Infinity;
+                  for (const pyObj of this.valgothArena.pylons) {
+                    if (pyObj.state !== 'idle') continue;
+                    const d = Math.hypot(pyObj.x - this.player.x, pyObj.y - this.player.y);
+                    if (d < bestD) {
+                      bestD = d;
+                      best = { x: pyObj.x, y: pyObj.y };
+                    }
+                  }
+                  return best;
+                }
+              }
+            : undefined
         });
         moveX = bossMove.moveX;
         moveY = bossMove.moveY;
@@ -8152,7 +8525,12 @@ export class GameEngine {
     }
     // V1.2 难度重构 D：第 4~9 层 Boss 防瞬秒单次软帽（超出部分按 25% 折算）
     if (enemy.isBoss && this.stage.stageNumber >= 4) {
-      const capRatio = this.stage.stageNumber >= 7 || enemy.configId === 'boss_mother' ? 0.055 : 0.065;
+      const capRatio =
+        enemy.configId === 'boss_valgoth'
+          ? 0.052
+          : this.stage.stageNumber >= 7 || enemy.configId === 'boss_mother'
+          ? 0.055
+          : 0.065;
       const softCap = Math.max(20, Math.round(enemy.maxHp * capRatio));
       if (dmg > softCap) {
         dmg = Math.round(softCap + (dmg - softCap) * 0.25);
@@ -8279,10 +8657,26 @@ export class GameEngine {
       // Boss 破防转阶段：血量首次跌破 60% / 30% 时进入 2.2s 硬直易伤并清近身弹幕 + 爆补给
       const ratio = enemy.hp / enemy.maxHp;
       const stageDone = this.bossPhaseMap.get(enemy.uid) ?? 0;
-      if ((stageDone === 0 && ratio <= 0.6) || (stageDone === 1 && ratio <= 0.3)) {
+      const p2Thresh = enemy.configId === 'boss_valgoth' ? 0.68 : 0.6;
+      const p3Thresh = enemy.configId === 'boss_valgoth' ? 0.35 : 0.3;
+      if ((stageDone === 0 && ratio <= p2Thresh) || (stageDone === 1 && ratio <= p3Thresh)) {
         const nextStage = stageDone + 1;
         this.bossPhaseMap.set(enemy.uid, nextStage);
-        if (enemy.configId === 'boss_sirena' && this.isTideStage()) {
+        if (enemy.configId === 'boss_valgoth' && this.valgothArena.active) {
+          this.valgothArena.bossPhaseTier = (nextStage + 1) as 2 | 3;
+          resetValgothPylonsToIdle(this.valgothArena);
+          this.novas.push({
+            x: enemy.x,
+            y: enemy.y,
+            maxRadius: 240,
+            timer: 0.55,
+            maxTimer: 0.55,
+            color: nextStage === 2 ? '#ffe8a3' : '#8fe8ff'
+          });
+          if (nextStage === 2) {
+            this.triggerAlert('⚡ 瓦尔戈斯撕裂穹顶！「裂穹天雷」即将降临，引诱雷击充能避雷柱以获取庇护！');
+          }
+        } else if (enemy.configId === 'boss_sirena' && this.isTideStage()) {
           this.tidePhase = this.tidePhase === 'high' ? 'ebb' : 'high';
           this.tideTimer = 0;
           this.novas.push({
@@ -8318,7 +8712,7 @@ export class GameEngine {
           }
         }
         enemy.aiState = 'recover';
-        enemy.aiTimer = 2.2;
+        enemy.aiTimer = enemy.configId === 'boss_valgoth' ? (nextStage === 1 ? 1.15 : 1.2) : 2.2;
         enemy.stunned = true;
         this.enemyProjectiles = this.enemyProjectiles.filter(
           (ep) => Math.hypot(ep.x - enemy.x, ep.y - enemy.y) > 150
@@ -8667,9 +9061,10 @@ export class GameEngine {
         return;
       }
       if (this.stage.stageNumber === 9 && !this.endlessMode) {
-        // R7 第 9 层「母神梦核」终幕大结局：发完待选升级后进入终幕结算与四结局判定
+        // V1.6 满足裂穹终章条件时，发完待选升级后弹出第 10 层雷狱穹顶进入抉择
+        const canEnterValgoth = this.isStormDeicideEligible();
         if ((this.player.pendingLevelUps ?? 0) > 0) {
-          this.victoryAfterLevelUps = true;
+          if (canEnterValgoth) { this.s9ChoiceAfterLevelUps = true; } else { this.victoryAfterLevelUps = true; }
           this.tryOpenPendingLevelUps();
           if (this.phase === 'levelup') {
             this.saveCurrentRun();
@@ -8677,6 +9072,21 @@ export class GameEngine {
             return;
           }
         }
+        if (canEnterValgoth) {
+          this.setPhase('s9_storm_choice');
+          this.emitHud();
+          return;
+        }
+        this.finishVictory();
+        return;
+      }
+      if (this.stage.stageNumber === 10 && !this.endlessMode) {
+        // V1.6 击败第 10 层裂穹盲主·瓦尔戈斯：触发白金破晓特效、解锁残页 28 与徽章、结算真结局
+        this.valgothDefeated = true;
+        this.sound.playTrueDawnBell();
+        triggerValgothDawnFx(this.valgothArena);
+        this.unlockLorePage('page_28', true);
+        this.grantUnlock('valgoth_slayer', '🔓 永久解锁终章徽章【裂穹弑主】：击败第 10 层裂穹盲主·瓦尔戈斯达成');
         this.finishVictory();
         return;
       }
@@ -8863,6 +9273,7 @@ export class GameEngine {
       activeVow: { id: this.activeVowId, name: '', color: '', shortDesc: '' },
       alignment: { pct: Math.round(this.eldritchSystem.alignment), tier: 0, name: '', desc: '', color: '' },
       valgothStrikeCount: this.valgothStrikeCount,
+      valgothDefeated: this.valgothDefeated,
       upgrades: UPGRADE_ITEM_IDS.filter((id) => this.player.upgrades[id] > 0).map((id) => ({
         id,
         name: UPGRADE_ITEM_CONFIGS[id].name,
@@ -9633,7 +10044,7 @@ export class GameEngine {
     this.addTrauma(Math.min(0.55, intensity * 0.065));
   }
 
-  /** V1.5 P0-4 异步预加载钻地蠕虫与双生束缚棱镜 512×128 四帧高清图集 */
+  /** V1.5/V1.6 异步预加载双新怪与第 10 层裂穹盲主 4 帧高清图集 */
   private preloadV15EnemyAtlases(): void {
     if (typeof Image === 'undefined') return;
     (['burrow_worm', 'tether_prism'] as const).forEach((id) => {
@@ -9642,12 +10053,16 @@ export class GameEngine {
       img.src = V15_ENEMY_ATLAS_URIS[id];
       this.v15EnemyAtlases[id] = img;
     });
+    const valgothImg = new Image();
+    valgothImg.decoding = 'async';
+    valgothImg.src = V16_VALGOTH_URIS.bossAtlas;
+    this.v15EnemyAtlases.boss_valgoth = valgothImg;
   }
 
-  /** V1.5 P0-4 绘制双新怪 4 帧高清图集（支持受击离屏白闪合成与挤压/倾斜） */
+  /** V1.5/V1.6 绘制 4 帧高清图集（支持受击离屏白闪合成与挤压/倾斜） */
   private drawV15EnemyAtlasFrame(
     ctx: CanvasRenderingContext2D,
-    id: 'burrow_worm' | 'tether_prism',
+    id: 'burrow_worm' | 'tether_prism' | 'boss_valgoth',
     frameIndex: number,
     x: number,
     y: number,
@@ -9674,19 +10089,21 @@ export class GameEngine {
     if (flash && typeof document !== 'undefined') {
       if (!this.v15EnemyFlashCanvas) {
         this.v15EnemyFlashCanvas = document.createElement('canvas');
-        this.v15EnemyFlashCanvas.width = 128;
-        this.v15EnemyFlashCanvas.height = 128;
+      }
+      if (this.v15EnemyFlashCanvas.width !== fw || this.v15EnemyFlashCanvas.height !== fh) {
+        this.v15EnemyFlashCanvas.width = fw;
+        this.v15EnemyFlashCanvas.height = fh;
       }
       const fctx = this.v15EnemyFlashCanvas.getContext('2d');
       if (fctx) {
-        fctx.clearRect(0, 0, 128, 128);
+        fctx.clearRect(0, 0, fw, fh);
         fctx.globalCompositeOperation = 'source-over';
-        fctx.drawImage(img, sx, 0, fw, fh, 0, 0, 128, 128);
+        fctx.drawImage(img, sx, 0, fw, fh, 0, 0, fw, fh);
         fctx.globalCompositeOperation = 'source-in';
         fctx.fillStyle = flashColor;
-        fctx.fillRect(0, 0, 128, 128);
+        fctx.fillRect(0, 0, fw, fh);
         fctx.globalCompositeOperation = 'source-over';
-        ctx.drawImage(this.v15EnemyFlashCanvas, 0, 0, 128, 128, dx, dy, drawSize, drawSize);
+        ctx.drawImage(this.v15EnemyFlashCanvas, 0, 0, fw, fh, dx, dy, drawSize, drawSize);
       } else {
         ctx.drawImage(img, sx, 0, fw, fh, dx, dy, drawSize, drawSize);
       }
@@ -9726,7 +10143,10 @@ export class GameEngine {
         isBossRush: false,
         bossRushWave: 0,
         bossRushTotal: this.bossRushTotal,
-        bossRushBestSec: this.metaSave.bestBossRushSec ?? 0
+        bossRushBestSec: this.metaSave.bestBossRushSec ?? 0,
+        bossRushBest10Sec: this.metaSave.bestBossRush10Sec ?? 0,
+        valgothDefeated: false,
+        bossRushCanExtend10: false
       });
       return;
     }
@@ -9847,6 +10267,9 @@ export class GameEngine {
       bossRushWave: this.isBossRush ? this.bossRushWave : 0,
       bossRushTotal: this.bossRushTotal,
       bossRushBestSec: this.metaSave.bestBossRushSec ?? 0,
+      bossRushBest10Sec: this.metaSave.bestBossRush10Sec ?? 0,
+      valgothDefeated: this.valgothDefeated,
+      bossRushCanExtend10: this.bossRushCanExtend10,
       bannedArchetype: this.bannedArchetype
         ? {
             id: this.bannedArchetype,
@@ -9997,6 +10420,9 @@ export class GameEngine {
     // 3.5 地面伸缩尖刺陷阱与奇遇祭坛/猫窝中心装置
     this.renderRoomTraps(ctx, room);
     this.renderRoomCenterFeature(ctx, room, nowSec);
+    if (this.valgothArena.active) {
+      renderValgothArenaFloor(ctx, this.valgothArena, room.width / 2, room.height / 2, nowSec);
+    }
 
     // 4. 房间内部可碰撞掩体障碍物（石柱、火盆、可破坏木箱）
     this.renderRoomObstacles(ctx, room, wallPal);
@@ -11077,9 +11503,21 @@ export class GameEngine {
       }
 
       const v15AtlasId =
-        enemy.configId === 'burrow_worm' || enemy.configId === 'tether_prism' ? enemy.configId : null;
+        enemy.configId === 'burrow_worm' ||
+        enemy.configId === 'tether_prism' ||
+        enemy.configId === 'boss_valgoth'
+          ? enemy.configId
+          : null;
       const v15FrameIdx = v15AtlasId
-        ? v15AtlasId === 'burrow_worm'
+        ? v15AtlasId === 'boss_valgoth'
+          ? enemy.aiState === 'recover' || enemy.stunned
+            ? 3
+            : enemy.aiState === 'dash' || enemy.aiState === 'laser_fire'
+            ? 2
+            : enemy.aiState === 'windup'
+            ? 1
+            : 0
+          : v15AtlasId === 'burrow_worm'
           ? enemy.aiState === 'recover'
             ? 3
             : enemy.aiState === 'burrow'
@@ -11401,6 +11839,11 @@ export class GameEngine {
         ctx.stroke();
       }
       ctx.restore();
+    }
+
+    // V1.6 第 10 层雷狱穹顶避雷柱、双极锚球、网格雷暴与裂穹天雷
+    if (this.valgothArena.active) {
+      renderValgothArenaProps(ctx, this.valgothArena, nowSec);
     }
 
     // 10.4 守誓举盾（骑士专属技能）：多层圣银符文弧形巨盾 + 鎏金圣徽 + 格挡白金闪击
@@ -12120,6 +12563,11 @@ export class GameEngine {
         }
       }
       ctx.restore();
+    }
+
+    // V1.6 击败瓦尔戈斯后的白金破晓转场遮罩
+    if (this.valgothArena.dawnFxTimer > 0) {
+      renderValgothDawnOverlay(ctx, this.valgothArena, this.viewW, this.viewH);
     }
 
     // 16. 桌面鼠标准星
@@ -14210,21 +14658,57 @@ export class GameEngine {
     knobColor: string,
     ringFill: string
   ): void {
+    void knobColor;
+    void ringFill;
     const cx = stick ? stick.startX : defaultX;
     const cy = stick ? stick.startY : defaultY;
     const s = Math.max(0.75, Math.min(1.35, this.settings.stickScale));
     const baseRadius = (this.viewH <= 520 ? 36 : 42) * s;
     const knobRadius = (this.viewH <= 520 ? 14 : 16) * s;
+    const isMove = label === '移动';
+    const accent = isMove ? '#9ac5cc' : '#e2be76';
+    const coreFill = isMove ? '#314449' : '#5a4326';
 
     ctx.save();
-    ctx.globalAlpha = stick ? Math.min(1, this.settings.stickOpacity + 0.45) : this.settings.stickOpacity;
-    ctx.fillStyle = ringFill;
-    ctx.strokeStyle = knobColor;
-    ctx.lineWidth = 2;
+    ctx.globalAlpha = stick ? Math.min(1, this.settings.stickOpacity + 0.42) : this.settings.stickOpacity;
+
+    // 1. 双环锻铁罗盘座（暗铁内底 + 氧化古铜外圈 + 细内圈）
+    ctx.fillStyle = 'rgba(14, 12, 13, 0.56)';
     ctx.beginPath();
     ctx.arc(cx, cy, baseRadius, 0, Math.PI * 2);
     ctx.fill();
+
+    ctx.strokeStyle = '#2a2320';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, baseRadius, 0, Math.PI * 2);
     ctx.stroke();
+
+    ctx.strokeStyle = stick ? accent : '#8f6e3f';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, baseRadius - 1, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(143, 110, 63, 0.36)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, baseRadius * 0.64, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 2. 8 方位古铜罗盘短刻度
+    for (let i = 0; i < 8; i++) {
+      const ang = (i * Math.PI) / 4;
+      const isCardinal = i % 2 === 0;
+      const rIn = baseRadius - (isCardinal ? 7.5 : 4.5);
+      const rOut = baseRadius - 1.5;
+      ctx.strokeStyle = isCardinal ? '#c9a15a' : 'rgba(143, 110, 63, 0.65)';
+      ctx.lineWidth = isCardinal ? 1.6 : 1;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(ang) * rIn, cy + Math.sin(ang) * rIn);
+      ctx.lineTo(cx + Math.cos(ang) * rOut, cy + Math.sin(ang) * rOut);
+      ctx.stroke();
+    }
 
     let kx = cx;
     let ky = cy;
@@ -14232,23 +14716,38 @@ export class GameEngine {
       const dx = stick.currX - stick.startX;
       const dy = stick.currY - stick.startY;
       const dist = Math.hypot(dx, dy);
-      const clamp = Math.min(dist, baseRadius);
+      const clamp = Math.min(dist, baseRadius - knobRadius * 0.35);
       if (dist > 0) {
         kx = cx + (dx / dist) * clamp;
         ky = cy + (dy / dist) * clamp;
       }
     }
 
-    ctx.fillStyle = knobColor;
+    // 3. 氧化古铜/烛金浮雕摇杆圆钮
+    ctx.fillStyle = '#171312';
+    ctx.beginPath();
+    ctx.arc(kx, ky, knobRadius + 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = coreFill;
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(kx, ky, knobRadius, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(235, 226, 208, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(kx, ky, knobRadius * 0.56, 0, Math.PI * 2);
+    ctx.stroke();
 
     if (!stick) {
-      ctx.font = '700 11px "Noto Sans SC", sans-serif';
-      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 10.5px "Songti SC", "Noto Serif SC", "Noto Sans SC", serif';
+      ctx.fillStyle = '#ebe2d0';
       ctx.textAlign = 'center';
-      ctx.fillText(label, cx, cy + 4);
+      ctx.fillText(label, cx, cy + 3.5);
     }
     ctx.restore();
   }

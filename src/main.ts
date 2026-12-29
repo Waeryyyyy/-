@@ -1,4 +1,5 @@
 import './style.css';
+import { applyGothicUiCssVars } from './game/assets/gothicUiAssets';
 import { GameEngine } from './game/engine/GameEngine';
 import type { HudSnapshot } from './game/types';
 import { UIManager } from './game/ui/UIManager';
@@ -7,6 +8,7 @@ import { UIManager } from './game/ui/UIManager';
  * 游戏入口引导
  */
 function bootstrap(): void {
+  applyGothicUiCssVars();
   const canvas = document.getElementById('game-canvas') as HTMLCanvasElement | null;
   const uiLayer = document.getElementById('ui-layer');
 
