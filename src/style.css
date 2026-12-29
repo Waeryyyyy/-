@@ -1134,16 +1134,19 @@ body {
   pointer-events: none;
 }
 
-/* 肉鸽升级三选一卡片 */
+/* 肉鸽升级三选一卡片（V1.9.2：彻底去除旧 3 列定宽 Grid，改用 Flex 居中使 1/2/3 卡严格对称） */
 .upgrade-list {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  align-items: stretch;
+  width: 100%;
   gap: 14px;
 }
 
 @media (max-width: 720px) {
   .upgrade-list {
-    grid-template-columns: 1fr;
+    flex-direction: column;
   }
 }
 
@@ -2146,7 +2149,8 @@ body {
   }
 
   .upgrade-list {
-    grid-template-columns: repeat(3, 1fr);
+    flex-direction: row;
+    justify-content: center;
     gap: 8px;
   }
 
@@ -3482,8 +3486,8 @@ body {
   min-height: 292px;
   overflow: hidden;
   transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, box-shadow 0.18s ease, background 0.18s ease;
-  animation: cardUnseal 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
-  animation-delay: calc(var(--card-idx, 0) * 55ms);
+  animation: cardUnseal 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--card-idx, 0) * 32ms);
 }
 
 .upgrade-card.is-tarot::before {
@@ -5584,6 +5588,7 @@ body {
   flex-direction: row;
   justify-content: center;
   align-items: stretch;
+  width: 100%;
   gap: 12px;
   margin-top: 2px;
 }
@@ -5988,6 +5993,8 @@ body {
   }
   .upgrade-list {
     flex-direction: row !important;
+    justify-content: center !important;
+    width: 100% !important;
     gap: 7px !important;
     margin-top: 0 !important;
   }

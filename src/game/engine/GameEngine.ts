@@ -73,6 +73,8 @@ import {
   type WebGLMoodProfile
 } from '../render/pixiWebGLStage';
 import { renderCampLobby } from '../render/campRenderer';
+import { CombatDecalManager } from '../render/decalRenderer';
+import { renderExitDoorGuides, renderValgothPylonHint } from '../render/ftueOverlay';
 import { renderEnemyMicroHpBar, renderGroundHazards } from '../render/hazardRenderer';
 import { TechSystem } from './techSystem';
 import { EldritchSystem, setAbyssSpriteProvider } from './eldritchSystem';
@@ -192,6 +194,32 @@ import type {
   UpgradeOption,
   VowId
 } from '../types';
+
+const FTUE_FLAGS_KEY = 'ember_ftue_flags_v1';
+
+interface FtueFlags {
+  sanityTip?: boolean;
+  exitTipRoomShown?: boolean;
+}
+
+function loadFtueFlags(): FtueFlags {
+  try {
+    const raw = window.localStorage.getItem(FTUE_FLAGS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as FtueFlags;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveFtueFlags(flags: FtueFlags): void {
+  try {
+    window.localStorage.setItem(FTUE_FLAGS_KEY, JSON.stringify(flags));
+  } catch {
+    // 忽略隐私模式或存储配额异常
+  }
+}
 
 export interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
@@ -356,6 +384,11 @@ export class GameEngine {
   private lightnings: LightningBoltEffect[] = [];
   private novas: NovaEffect[] = [];
   private catPawPrints: Array<{ x: number; y: number; radius: number; timer: number; maxTimer: number }> = [];
+  private decals = new CombatDecalManager();
+  private footstepDistAcc = 0;
+  private lastFootX = 0;
+  private lastFootY = 0;
+  private ftueFlags: { sanityTip?: boolean; exitTipRoomShown?: boolean } = loadFtueFlags();
   private slashArcs: SlashArcInstance[] = [];
   private pickups: PickupInstance[] = [];
   private particles: ParticleInstance[] = [];
@@ -1732,6 +1765,11 @@ export class GameEngine {
     const next = Math.max(0, Math.min(100, prev + intDelta));
     this.player.sanity = next;
     if (next > 0) this.shatteredPulseTimer = 0;
+    if (this.phase === 'playing' && next < 60 && !this.ftueFlags.sanityTip) {
+      this.ftueFlags.sanityTip = true;
+      saveFtueFlags(this.ftueFlags);
+      this.callbacks.onChestOpened('🐟 心智偏低：按 C 或点击右下角鱼干可喂猫稳神');
+    }
     const nextTier = this.getSanityTier(next);
     if (!opts?.quiet && nextTier !== prevTier) {
       if (nextTier === 'uneasy' && prevTier === 'lucid') {
@@ -2249,6 +2287,8 @@ export class GameEngine {
     this.stormAfterimages = [];
     this.bipolarArcs = [];
     this.catPawPrints = [];
+    this.decals.clear();
+    this.footstepDistAcc = 0;
     this.roomCandle = null;
     this.bossPhaseMap.clear();
     this.bossFirstControlImmuneUsed = false;
@@ -2417,6 +2457,8 @@ export class GameEngine {
     this.stormAfterimages = [];
     this.bipolarArcs = [];
     this.catPawPrints = [];
+    this.decals.clear();
+    this.footstepDistAcc = 0;
     this.roomCandle = null;
     this.bossPhaseMap.clear();
     this.bossFirstControlImmuneUsed = false;
@@ -2843,6 +2885,8 @@ export class GameEngine {
     this.lightnings = [];
     this.novas = [];
     this.catPawPrints = [];
+    this.decals.clear();
+    this.footstepDistAcc = 0;
     this.particles = [];
     this.floatingTexts = [];
 
@@ -3646,6 +3690,8 @@ export class GameEngine {
     this.lightnings = [];
     this.novas = [];
     this.catPawPrints = [];
+    this.decals.clear();
+    this.footstepDistAcc = 0;
     this.pickups = [];
     this.particles = [];
     this.floatingTexts = [];
@@ -4929,6 +4975,26 @@ export class GameEngine {
           maxLife: 0.25
         });
       }
+      if (this.phase === 'playing') {
+        const stepDx = this.player.x - this.lastFootX;
+        const stepDy = this.player.y - this.lastFootY;
+        const stepDist = Math.hypot(stepDx, stepDy);
+        if (stepDist > 120) {
+          this.footstepDistAcc = 0;
+        } else {
+          this.footstepDistAcc += stepDist;
+          if (this.footstepDistAcc >= 36) {
+            this.footstepDistAcc = 0;
+            this.decals.addDecal('footstep', this.player.x, this.player.y + 10, {
+              radius: 5.5,
+              angle: Math.atan2(dy, dx),
+              seed: this.vfxRng.next() * 1000
+            });
+          }
+        }
+        this.lastFootX = this.player.x;
+        this.lastFootY = this.player.y;
+      }
     } else {
       this.player.vx = 0;
       this.player.vy = 0;
@@ -5412,6 +5478,8 @@ export class GameEngine {
 
     // 每进入一个房间重置目标、爪印特效与月印护符状态，并派生本房战斗子 RNG
     this.catPawPrints = [];
+    this.decals.clear();
+    this.footstepDistAcc = 0;
     this.combatRng = this.forkRng(`combat:${this.stage.stageNumber}:${nextRoom.key}`);
     this.roomTimer = 0;
     this.roomDamaged = false;
@@ -7131,6 +7199,13 @@ export class GameEngine {
       timer: isSword ? 0.165 : 0.125,
       maxTimer: isSword ? 0.165 : 0.125
     });
+    if (isSword && this.vfxRng.next() < 0.26) {
+      this.decals.addDecal('slash', this.player.x + Math.cos(baseAngle) * 26, this.player.y + Math.sin(baseAngle) * 26, {
+        radius: 28,
+        angle: baseAngle,
+        seed: this.vfxRng.next() * 1000
+      });
+    }
     // 挥砍刀尖飞溅 2 粒轻盈火星
     if (isSword && this.particles.length < 340) {
       for (let s = 0; s < 2; s++) {
@@ -7746,6 +7821,9 @@ export class GameEngine {
       maxTimer: 0.2,
       segments
     });
+    if (depth === 0) {
+      this.decals.addDecal('lightning', tx, ty, { radius: 32, seed: this.vfxRng.next() * 1000 });
+    }
 
     const struck: EnemyInstance[] = [];
     for (const e of [...this.enemies]) {
@@ -7777,6 +7855,7 @@ export class GameEngine {
       maxTimer: 0.24,
       color: '#ff9e2c'
     });
+    this.decals.addDecal('scorch', x, y, { radius: Math.min(48, radius * 0.65), seed: this.vfxRng.next() * 1000 });
     this.spawnParticles(x, y, '#ff9e2c', 7, 130);
 
     for (const e of [...this.enemies]) {
@@ -7992,6 +8071,7 @@ export class GameEngine {
             }
           }
           this.novas.push({ x: h.x, y: h.y, maxRadius: h.radius, timer: 0.25, maxTimer: 0.25, color: '#d8f6ff' });
+          this.decals.addDecal('lightning', h.x, h.y, { radius: Math.min(46, h.radius * 0.65), seed: this.vfxRng.next() * 1000 });
           this.spawnParticles(h.x, h.y, '#c9f2ff', 12, 160);
           this.sound.playLightning();
           this.hazards.splice(i, 1);
@@ -8014,6 +8094,10 @@ export class GameEngine {
           timer: 0.28,
           maxTimer: 0.28,
           color: h.kind === 'doom_blast' ? '#dc8cff' : '#ff9e2c'
+        });
+        this.decals.addDecal(h.kind === 'doom_blast' ? 'lightning' : 'scorch', h.x, h.y, {
+          radius: Math.min(46, h.radius * 0.65),
+          seed: this.vfxRng.next() * 1000
         });
         this.spawnParticles(h.x, h.y, h.kind === 'doom_blast' ? '#dc8cff' : '#ff9e2c', 12, 160);
         this.addShake(0.14, 4);
@@ -8634,6 +8718,7 @@ export class GameEngine {
             enemy.overloadHits = 0;
             this.sound.playShieldReflect();
             this.novas.push({ x: enemy.x, y: enemy.y, maxRadius: 78, timer: 0.24, maxTimer: 0.24, color: '#7bf5ff' });
+            this.decals.addDecal('frost', enemy.x, enemy.y, { radius: 38, seed: enemy.uid * 4.1 });
             if (Math.hypot(this.player.x - enemy.x, this.player.y - enemy.y) <= 84 && this.player.invulnTimer <= 0) {
               this.damagePlayer(Math.max(8, Math.round(enemy.damage * 0.7)), enemy.x, enemy.y);
             }
@@ -8875,6 +8960,7 @@ export class GameEngine {
       const blastR = 78;
       const blastDmg = 28 + this.stage.stageNumber * 4;
       this.novas.push({ x: enemy.x, y: enemy.y, maxRadius: blastR, timer: 0.26, maxTimer: 0.26, color: '#ff8a3d' });
+      this.decals.addDecal('scorch', enemy.x, enemy.y, { radius: 34, seed: enemy.uid * 5.3 });
       for (const other of [...this.enemies]) {
         if (other.uid === enemy.uid || other.hp <= 0) continue;
         if (Math.hypot(other.x - enemy.x, other.y - enemy.y) <= blastR + other.radius) {
@@ -8884,6 +8970,34 @@ export class GameEngine {
     }
     this.sound.playKill(enemy.isBoss || enemy.isElite);
     const killColor = enemy.isBoss ? '#c77dff' : enemy.isElite ? '#ffd166' : '#ef476f';
+    if (enemy.isBoss) {
+      this.decals.addDecal('boss_seal', enemy.x, enemy.y + 6, {
+        radius: 58,
+        seed: enemy.uid * 3.17,
+        pinned: true
+      });
+    } else {
+      const isBoneEnemy =
+        enemy.configId === 'skeleton' ||
+        enemy.configId === 'silk_skeleton' ||
+        enemy.configId === 'brass_sentinel' ||
+        enemy.configId === 'knight';
+      this.decals.addDecal(isBoneEnemy ? 'bone' : 'ichor', enemy.x, enemy.y + 5, {
+        radius: enemy.isElite ? 28 : 20,
+        seed: enemy.uid * 3.17
+      });
+    }
+    this.decals.addDeathGhost({
+      x: enemy.x,
+      y: enemy.y,
+      radius: enemy.radius,
+      color: killColor,
+      isBoss: enemy.isBoss,
+      isElite: enemy.isElite,
+      dirX: enemy.hitDirX,
+      dirY: enemy.hitDirY,
+      seed: enemy.uid * 2.13
+    });
     if (enemy.isBoss) {
       this.feedback('large', enemy.x, enemy.y, killColor, enemy.hitDirX, enemy.hitDirY);
     } else if (enemy.isElite) {
@@ -9096,6 +9210,7 @@ export class GameEngine {
     // 检查当前房间是否全部清空（若有待刷的第 2 波增援则暂不判清房）
     const room = this.getCurrentRoom();
     if (!room.cleared && this.enemies.length === 0 && !this.hasPendingWave2()) {
+      this.addHitStop(enemy.isBoss ? 0.13 : enemy.isElite ? 0.065 : 0.045);
       this.onRoomCleared(room);
     }
   }
@@ -9935,6 +10050,7 @@ export class GameEngine {
         pawPrints.pop();
       }
     }
+    this.decals.update(dt);
 
     const slashArcs = this.slashArcs;
     for (let i = slashArcs.length - 1; i >= 0; i--) {
@@ -10523,6 +10639,11 @@ export class GameEngine {
       this.renderRoomFloorDecals(ctx, room, wallPal);
     }
 
+    // 1.8 V1.9.2 动态战斗地面残痕（严格位于地板之后、石墙/陷阱/实体/弹幕之前）
+    if (!isCatDen) {
+      this.decals.renderFloorDecals(ctx, this.settings.reduceFlash);
+    }
+
     // 2. 起点房操作指引符文（仅第 1 层显示，避免遮挡第 6 层零号差分机及后续楼层视野；移动端触屏隐藏）
     if (room.type === 'start' && this.stage.stageNumber === 1 && !this.isTouchOrCompactViewport()) {
       const hintText = 'WASD 移动 · 方向键/鼠标 射击 · 空格 猫扑 · Shift/右键 技能 · Q 禁械技';
@@ -10547,6 +10668,14 @@ export class GameEngine {
 
     // 3. 房间石墙与四向大门（立体砖砌、壁灯火把、石拱门与锁门铁栅）
     this.renderRoomWallsAndDoors(ctx, room, wallPal, nowSec);
+    if (
+      room.cleared &&
+      !room.hasPortal &&
+      this.stage.stageNumber === 1 &&
+      (room.type === 'start' || this.player.kills <= 14)
+    ) {
+      renderExitDoorGuides(ctx, room, nowSec, this.settings.reduceFlash);
+    }
 
     // 3.5 地面伸缩尖刺陷阱与奇遇祭坛/猫窝中心装置
     this.renderRoomTraps(ctx, room);
@@ -11975,6 +12104,11 @@ export class GameEngine {
     // V1.6 第 10 层雷狱穹顶避雷柱、双极锚球、网格雷暴与裂穹天雷
     if (this.valgothArena.active) {
       renderValgothArenaProps(ctx, this.valgothArena, nowSec);
+      for (const p of this.valgothArena.pylons) {
+        if (p.state === 'idle') {
+          renderValgothPylonHint(ctx, p.x, p.y, nowSec, this.settings.reduceFlash);
+        }
+      }
     }
 
     // 10.4 守誓举盾（骑士专属技能）：多层圣银符文弧形巨盾 + 鎏金圣徽 + 格挡白金闪击
@@ -12389,6 +12523,9 @@ export class GameEngine {
         this.renderExtraThemeV4Foreground(ctx, room, theme);
       }
     }
+
+    // 13.8 V1.9.2 敌人击杀消散残影（实体之后、飘字与 HUD 之前）
+    this.decals.renderDeathGhosts(ctx, nowSec, this.settings.reduceFlash);
 
     // 14. 伤害飘字
     ctx.font = '900 13px "Press Start 2P", "Noto Sans SC", monospace';
