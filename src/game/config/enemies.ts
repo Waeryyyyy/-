@@ -182,6 +182,19 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     knockbackResist: 0.98,
     isBoss: true
   },
+  boss_valgoth: {
+    id: 'boss_valgoth',
+    name: '裂穹盲主 · 瓦尔戈斯',
+    spriteFrames: ['boss_mother_0', 'boss_mother_1'],
+    baseHp: 29500,
+    speed: 112,
+    damage: 42,
+    radius: 44,
+    scale: 4.2,
+    xpValue: 1800,
+    knockbackResist: 0.99,
+    isBoss: true
+  },
   drowned_acolyte: {
     id: 'drowned_acolyte',
     name: '溺海颂灯僧',
@@ -512,6 +525,23 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
         scale: 4.1,
         radius: 42,
         adds: ['dream_moth', 'prism_eye']
+      }
+    };
+  }
+
+  if (stageNumber === 10) {
+    return {
+      enemyCountMin: 1,
+      enemyCountMax: 1,
+      hpMultiplier: scaleFactor * 1.4,
+      pool: [{ id: 'prism_eye', weight: 1 }],
+      bossConfig: {
+        id: 'boss_valgoth',
+        name: '裂穹盲主 · 瓦尔戈斯',
+        hp: 29500,
+        scale: 4.2,
+        radius: 44,
+        adds: []
       }
     };
   }

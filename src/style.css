@@ -3174,3 +3174,1641 @@ body {
   background: rgba(130, 26, 52, 0.85);
   border: 1px solid rgba(255, 107, 129, 0.7);
 }
+
+/* V1.6 第 10 层「裂穹抉择」弹窗与【弑雷者】荣誉徽章 */
+.hero-ms-badge.is-slayer {
+  border-color: #fff0a8;
+  color: #fff6c8;
+  background: linear-gradient(135deg, rgba(64, 118, 152, 0.45) 0%, rgba(168, 132, 42, 0.45) 100%);
+  box-shadow: 0 0 8px rgba(159, 245, 255, 0.35);
+}
+
+.valgoth-slayer-banner {
+  margin-top: 8px;
+  padding: 7px 12px;
+  border: 1.5px solid #fff0a8;
+  border-radius: 4px;
+  background: linear-gradient(90deg, rgba(56, 126, 168, 0.22) 0%, rgba(255, 240, 168, 0.16) 50%, rgba(56, 126, 168, 0.22) 100%);
+  color: #fff4c2;
+  font-size: 12px;
+  font-weight: 900;
+  text-align: center;
+  letter-spacing: 0.4px;
+  box-shadow: 0 0 12px rgba(159, 245, 255, 0.2);
+}
+
+.storm-choice-panel {
+  max-width: 700px;
+  border-color: #9ff5ff;
+  box-shadow: 0 0 28px rgba(123, 245, 255, 0.22), 0 0 60px rgba(255, 240, 168, 0.12);
+}
+
+.storm-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.storm-choice-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: #121822;
+  border: 2px solid #4c5b6e;
+  border-radius: 6px;
+  justify-content: space-between;
+}
+
+.storm-choice-card.is-dawn {
+  border-color: #79b8d4;
+  background: linear-gradient(180deg, rgba(24, 34, 48, 0.96) 0%, rgba(16, 22, 32, 0.96) 100%);
+}
+
+.storm-choice-card.is-valgoth {
+  border-color: #fff0a8;
+  background: linear-gradient(180deg, rgba(36, 48, 68, 0.96) 0%, rgba(30, 26, 18, 0.96) 100%);
+  box-shadow: inset 0 0 18px rgba(255, 240, 168, 0.08), 0 0 14px rgba(159, 245, 255, 0.18);
+}
+
+.storm-choice-head {
+  font-size: 14px;
+  font-weight: 900;
+  color: #e6f6ff;
+}
+
+.storm-choice-card.is-valgoth .storm-choice-head {
+  color: #fff0a8;
+}
+
+.storm-choice-desc {
+  font-size: 12px;
+  line-height: 1.55;
+  color: #cfd8e3;
+}
+
+.storm-choice-perks {
+  font-size: 11px;
+  line-height: 1.5;
+  color: #9ff5ff;
+  background: rgba(9, 14, 22, 0.72);
+  border: 1px solid rgba(159, 245, 255, 0.22);
+  padding: 6px 8px;
+  border-radius: 4px;
+}
+
+.storm-choice-card.is-valgoth .storm-choice-perks {
+  color: #ffe8a3;
+  border-color: rgba(255, 240, 168, 0.35);
+}
+
+.storm-choice-btn-dawn {
+  border: 0 !important;
+  background: transparent !important;
+  color: #edfaff;
+  white-space: nowrap;
+  font-size: 14px;
+  padding: 10px 26px;
+}
+.storm-choice-btn-dawn::before {
+  background: linear-gradient(180deg, #9ad4ec 0%, #3a6073 100%);
+}
+.storm-choice-btn-dawn::after {
+  background: linear-gradient(180deg, #3c667a 0%, #233c4b 100%);
+}
+
+.storm-choice-btn-valgoth {
+  border: 0 !important;
+  background: transparent !important;
+  color: #1c1508;
+  text-shadow: none;
+  font-weight: 900;
+  white-space: nowrap;
+  font-size: 14px;
+  padding: 10px 24px;
+  filter: drop-shadow(0 4px 0 #070a0e) drop-shadow(0 0 12px rgba(255, 240, 168, 0.3));
+}
+.storm-choice-btn-valgoth::before {
+  background: linear-gradient(180deg, #fff5c4 0%, #b5882a 100%);
+}
+.storm-choice-btn-valgoth::after {
+  background: linear-gradient(180deg, #efd070 0%, #c09130 100%);
+}
+
+@media (max-width: 560px) {
+  .storm-choice-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* =====================================================================
+   V1.6.1 暗黑哥特雕花圣坛 UI 精雕系统
+   锻铜石匣 × 四角矢量菱花 × 塔罗圣物三选一 × 余烬坊集市摊牌 × 古籍书签排版
+   ===================================================================== */
+
+/* 典雅暗金细滚动条 */
+.pixel-panel::-webkit-scrollbar,
+.archive-body::-webkit-scrollbar,
+.workshop-scroll-body::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+.pixel-panel::-webkit-scrollbar-track,
+.archive-body::-webkit-scrollbar-track,
+.workshop-scroll-body::-webkit-scrollbar-track {
+  background: rgba(8, 10, 16, 0.55);
+  border-radius: 4px;
+}
+.pixel-panel::-webkit-scrollbar-thumb,
+.archive-body::-webkit-scrollbar-thumb,
+.workshop-scroll-body::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(214, 173, 98, 0.58) 0%, rgba(128, 96, 48, 0.62) 100%);
+  border-radius: 4px;
+  border: 1px solid rgba(12, 10, 16, 0.6);
+}
+.pixel-panel::-webkit-scrollbar-thumb:hover,
+.archive-body::-webkit-scrollbar-thumb:hover,
+.workshop-scroll-body::-webkit-scrollbar-thumb:hover {
+  background: rgba(235, 198, 120, 0.85);
+}
+
+/* 全局遮罩：柔和暗角聚焦 */
+.modal-overlay {
+  background: radial-gradient(ellipse at 50% 42%, rgba(20, 18, 30, 0.72) 0%, rgba(6, 5, 11, 0.88) 100%);
+  backdrop-filter: blur(4px);
+}
+
+/* 全局雕花黑曜石匣（取代单调方框） */
+.pixel-panel {
+  --p-accent: #c9a15a;
+  --p-accent-soft: rgba(201, 161, 90, 0.24);
+  --p-glow: rgba(224, 176, 86, 0.14);
+  --p-top-tint: rgba(224, 182, 104, 0.085);
+  position: relative;
+  border-radius: 10px;
+  border: 1.5px solid color-mix(in srgb, var(--p-accent) 72%, #1d1914);
+  padding: 26px 28px 24px;
+  gap: 14px;
+  background-color: #13161e;
+  background-image:
+    /* 四角纯矢量古铜镂空菱形角饰（零额外文件，任意 DPI 锐利） */
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M2 18V2h16' fill='none' stroke='%23d8b16a' stroke-width='2' stroke-opacity='0.88'/%3E%3Cpath d='M6 12V6h6' fill='none' stroke='%23d8b16a' stroke-width='1' stroke-opacity='0.55'/%3E%3Cpath d='M6 2l4 4-4 4-4-4z' fill='%23f2cf84' fill-opacity='0.9'/%3E%3Ccircle cx='17' cy='2' r='1.5' fill='%23d8b16a' fill-opacity='0.75'/%3E%3Ccircle cx='2' cy='17' r='1.5' fill='%23d8b16a' fill-opacity='0.75'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cg transform='scale(-1,1) translate(-36,0)'%3E%3Cpath d='M2 18V2h16' fill='none' stroke='%23d8b16a' stroke-width='2' stroke-opacity='0.88'/%3E%3Cpath d='M6 12V6h6' fill='none' stroke='%23d8b16a' stroke-width='1' stroke-opacity='0.55'/%3E%3Cpath d='M6 2l4 4-4 4-4-4z' fill='%23f2cf84' fill-opacity='0.9'/%3E%3Ccircle cx='17' cy='2' r='1.5' fill='%23d8b16a' fill-opacity='0.75'/%3E%3Ccircle cx='2' cy='17' r='1.5' fill='%23d8b16a' fill-opacity='0.75'/%3E%3C/g%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cg transform='scale(1,-1) translate(0,-36)'%3E%3Cpath d='M2 18V2h16' fill='none' stroke='%23d8b16a' stroke-width='2' stroke-opacity='0.88'/%3E%3Cpath d='M6 12V6h6' fill='none' stroke='%23d8b16a' stroke-width='1' stroke-opacity='0.55'/%3E%3Cpath d='M6 2l4 4-4 4-4-4z' fill='%23f2cf84' fill-opacity='0.9'/%3E%3Ccircle cx='17' cy='2' r='1.5' fill='%23d8b16a' fill-opacity='0.75'/%3E%3Ccircle cx='2' cy='17' r='1.5' fill='%23d8b16a' fill-opacity='0.75'/%3E%3C/g%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cg transform='scale(-1,-1) translate(-36,-36)'%3E%3Cpath d='M2 18V2h16' fill='none' stroke='%23d8b16a' stroke-width='2' stroke-opacity='0.88'/%3E%3Cpath d='M6 12V6h6' fill='none' stroke='%23d8b16a' stroke-width='1' stroke-opacity='0.55'/%3E%3Cpath d='M6 2l4 4-4 4-4-4z' fill='%23f2cf84' fill-opacity='0.9'/%3E%3Ccircle cx='17' cy='2' r='1.5' fill='%23d8b16a' fill-opacity='0.75'/%3E%3Ccircle cx='2' cy='17' r='1.5' fill='%23d8b16a' fill-opacity='0.75'/%3E%3C/g%3E%3C/svg%3E"),
+    /* 顶部星辉/烛光微晕 */
+    radial-gradient(ellipse 75% 42% at 50% 0%, var(--p-top-tint) 0%, transparent 72%),
+    /* 细腻蚀刻暗石斜纹肌理 */
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.012) 0 1px, transparent 1px 11px),
+    linear-gradient(180deg, #1b1f29 0%, #12151d 55%, #0e1017 100%);
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, repeat, no-repeat;
+  background-position: top 7px left 7px, top 7px right 7px, bottom 7px left 7px, bottom 7px right 7px, top center, 0 0, 0 0;
+  background-size: 32px 32px, 32px 32px, 32px 32px, 32px 32px, 100% 240px, auto, 100% 100%;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 232, 178, 0.14),
+    inset 0 1px 0 rgba(255, 240, 200, 0.22),
+    inset 0 -20px 36px rgba(0, 0, 0, 0.32),
+    0 2px 0 rgba(0, 0, 0, 0.85),
+    0 22px 60px rgba(0, 0, 0, 0.72),
+    0 8px 28px var(--p-glow);
+}
+
+/* 主题色温变体 */
+.pixel-panel.is-levelup {
+  --p-accent: #e0b965;
+  --p-top-tint: rgba(235, 198, 108, 0.13);
+  --p-glow: rgba(226, 178, 72, 0.18);
+  max-width: 880px;
+}
+.pixel-panel.is-shop {
+  --p-accent: #e69d46;
+  --p-top-tint: rgba(255, 154, 62, 0.14);
+  --p-glow: rgba(235, 134, 42, 0.18);
+  padding: 22px 24px 18px;
+}
+.pixel-panel.is-altar {
+  --p-accent: #b380f2;
+  --p-top-tint: rgba(182, 128, 255, 0.14);
+  --p-glow: rgba(154, 92, 235, 0.2);
+}
+.pixel-panel.is-shrine {
+  --p-accent: #52d9a8;
+  --p-top-tint: rgba(82, 217, 168, 0.13);
+  --p-glow: rgba(46, 196, 146, 0.18);
+}
+.pixel-panel.storm-choice-panel {
+  --p-accent: #9ff5ff;
+  --p-top-tint: rgba(159, 245, 255, 0.14);
+  --p-glow: rgba(123, 245, 255, 0.2);
+}
+
+/* 哥特圣典篇章抬头 + 居中菱形星印渐隐分隔线 */
+.panel-title {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-size: 24px;
+  letter-spacing: 2px;
+  padding-bottom: 2px;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85), 0 1px 0 #09070e;
+}
+.panel-title::after {
+  content: '';
+  display: block;
+  width: min(320px, 78%);
+  height: 11px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='11' viewBox='0 0 320 11'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' x2='1' y1='0' y2='0'%3E%3Cstop offset='0' stop-color='%23d8b16a' stop-opacity='0'/%3E%3Cstop offset='0.44' stop-color='%23d8b16a' stop-opacity='0.82'/%3E%3Cstop offset='0.56' stop-color='%23d8b16a' stop-opacity='0.82'/%3E%3Cstop offset='1' stop-color='%23d8b16a' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cline x1='0' y1='5.5' x2='148' y2='5.5' stroke='url(%23g)' stroke-width='1.2'/%3E%3Cline x1='172' y1='5.5' x2='320' y2='5.5' stroke='url(%23g)' stroke-width='1.2'/%3E%3Cpath d='M160 1.2L165.5 5.5L160 9.8L154.5 5.5Z' fill='%23181b24' stroke='%23f2cf84' stroke-width='1.3'/%3E%3Ccircle cx='160' cy='5.5' r='1.3' fill='%23fff2c2'/%3E%3Ccircle cx='146' cy='5.5' r='1.2' fill='%23d8b16a'/%3E%3Ccircle cx='174' cy='5.5' r='1.2' fill='%23d8b16a'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  opacity: 0.92;
+}
+
+.panel-subtitle {
+  font-size: 13px;
+  color: #c8c0b4;
+  letter-spacing: 0.3px;
+  margin-top: -4px;
+}
+
+/* ==================== 三选一：竖向塔罗圣物卡牌 ==================== */
+@keyframes cardUnseal {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.upgrade-list {
+  gap: 16px;
+  align-items: stretch;
+  margin-top: 4px;
+}
+
+.upgrade-card.is-tarot {
+  --c-accent: #c9a15a;
+  --c-bg-top: #232734;
+  --c-bg-bot: #151822;
+  --c-glow: rgba(230, 188, 106, 0.22);
+  border-radius: 9px;
+  border: 1.5px solid color-mix(in srgb, var(--c-accent) 62%, #23262e);
+  background:
+    radial-gradient(ellipse 90% 42% at 50% 0%, color-mix(in srgb, var(--c-accent) 20%, transparent) 0%, transparent 72%),
+    linear-gradient(180deg, var(--c-bg-top) 0%, var(--c-bg-bot) 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 240, 200, 0.08),
+    inset 0 1px 0 rgba(255, 240, 200, 0.22),
+    0 10px 24px rgba(0, 0, 0, 0.45);
+  padding: 20px 16px 14px;
+  gap: 10px;
+  align-items: center;
+  text-align: center;
+  min-height: 292px;
+  overflow: hidden;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, box-shadow 0.18s ease, background 0.18s ease;
+  animation: cardUnseal 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--card-idx, 0) * 55ms);
+}
+
+.upgrade-card.is-tarot::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 16%;
+  right: 16%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 0%, var(--c-accent) 50%, transparent 100%);
+  opacity: 0.9;
+}
+
+.upgrade-card.is-tarot.is-new {
+  --c-accent: #52d9a8;
+  --c-bg-top: #1a2d2c;
+  --c-bg-bot: #111b1d;
+  --c-glow: rgba(82, 217, 168, 0.25);
+}
+.upgrade-card.is-tarot.is-tech {
+  --c-accent: #58c9e8;
+  --c-bg-top: #162938;
+  --c-bg-bot: #0f1924;
+  --c-glow: rgba(88, 201, 232, 0.26);
+}
+.upgrade-card.is-tarot.is-curse {
+  --c-accent: #d95b70;
+  --c-bg-top: #2c1a22;
+  --c-bg-bot: #191116;
+  --c-glow: rgba(217, 91, 112, 0.26);
+}
+.upgrade-card.is-tarot.is-heal {
+  --c-accent: #eb7a8d;
+  --c-bg-top: #2c1d24;
+  --c-bg-bot: #191217;
+  --c-glow: rgba(235, 122, 141, 0.22);
+}
+
+.upgrade-card.is-tarot:hover {
+  transform: translateY(-6px);
+  border-color: color-mix(in srgb, var(--c-accent) 92%, #fff4d0);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--c-accent) 42%, transparent),
+    inset 0 1px 0 rgba(255, 245, 215, 0.35),
+    0 18px 34px rgba(0, 0, 0, 0.56),
+    0 6px 20px var(--c-glow);
+}
+
+.upgrade-card.is-tarot .upgrade-hotkey {
+  top: 10px;
+  right: 10px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(11, 14, 21, 0.86);
+  border: 1px solid color-mix(in srgb, var(--c-accent) 65%, #303440);
+  color: var(--c-accent);
+  font-size: 11px;
+}
+
+.upgrade-card.is-tarot .upgrade-header {
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.upgrade-card.is-tarot .upgrade-icon-box {
+  width: 68px;
+  height: 68px;
+  border-radius: 12px;
+  border: 1.5px solid color-mix(in srgb, var(--c-accent) 72%, #3a342a);
+  background:
+    radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--c-accent) 26%, #1f2432) 0%, #10131b 78%);
+  box-shadow:
+    inset 0 0 0 3px rgba(10, 12, 18, 0.65),
+    0 6px 16px rgba(0, 0, 0, 0.5);
+  transition: transform 0.16s ease;
+}
+.upgrade-card.is-tarot:hover .upgrade-icon-box {
+  transform: scale(1.06);
+}
+.upgrade-card.is-tarot .upgrade-icon-box canvas {
+  max-width: 48px;
+  max-height: 48px;
+}
+
+.upgrade-head-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.upgrade-card.is-tarot .upgrade-title {
+  font-size: 16px;
+  letter-spacing: 0.4px;
+  color: #fff8e8;
+}
+
+.upgrade-card.is-tarot .upgrade-badge {
+  margin-top: 0;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 10.5px;
+  letter-spacing: 0.3px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.upgrade-card-divider {
+  width: 66%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--c-accent) 55%, transparent) 50%, transparent 100%);
+  flex-shrink: 0;
+}
+
+.upgrade-card.is-tarot .upgrade-desc {
+  font-size: 12.5px;
+  color: #e4ddd0;
+  line-height: 1.55;
+}
+
+.upgrade-effects {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  margin-top: auto;
+}
+
+/* 去除单侧粗色条，改用薄全框浅底徽条 */
+.upgrade-card.is-tarot .upgrade-pro {
+  border: 1px solid rgba(88, 212, 168, 0.35);
+  border-radius: 5px;
+  background: rgba(54, 152, 120, 0.14);
+  color: #a6f2d4;
+  text-align: center;
+  padding: 4px 8px;
+  font-size: 11.5px;
+}
+.upgrade-card.is-tarot .upgrade-con {
+  border: 1px solid rgba(224, 92, 114, 0.38);
+  border-radius: 5px;
+  background: rgba(168, 48, 68, 0.18);
+  color: #ffb4bf;
+  text-align: center;
+  padding: 4px 8px;
+  font-size: 11.5px;
+}
+.upgrade-card.is-tarot .upgrade-lore {
+  width: 100%;
+  font-size: 11px;
+  color: #aea699;
+  border-top: 1px dashed rgba(214, 188, 132, 0.18);
+  padding-top: 6px;
+}
+
+.upgrade-card-foot {
+  width: 100%;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  color: color-mix(in srgb, var(--c-accent) 82%, #d8d0c4);
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  opacity: 0.82;
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+.upgrade-card.is-tarot:hover .upgrade-card-foot {
+  opacity: 1;
+  color: #fff2c6;
+}
+
+.upgrade-util-bar {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(214, 184, 118, 0.25);
+}
+
+/* ==================== 余烬坊商店 & 奇遇事件：集市摊位牌 ==================== */
+.workshop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 2px 2px 6px;
+}
+
+.event-choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 2px;
+}
+
+/* 居中两侧渐隐铜线的章节题签 */
+.workshop-group-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0 2px;
+  padding: 2px 0;
+  background: none;
+  border: 0;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 1.4px;
+  color: #f4c878;
+  text-align: center;
+}
+.workshop-group-header::before,
+.workshop-group-header::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgba(235, 178, 86, 0.55) 100%);
+}
+.workshop-group-header::after {
+  background: linear-gradient(270deg, transparent 0%, rgba(235, 178, 86, 0.55) 100%);
+}
+.workshop-grid .workshop-group-header:first-child {
+  margin-top: 2px;
+}
+
+.workshop-card,
+.event-choice-card {
+  --item-accent: #e69d46;
+  cursor: pointer;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  padding: 11px 14px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--item-accent) 44%, #2c313d);
+  background:
+    linear-gradient(180deg, rgba(31, 35, 46, 0.96) 0%, rgba(19, 22, 30, 0.98) 100%);
+  color: #f2ece0;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 200, 0.09),
+    0 4px 12px rgba(0, 0, 0, 0.34);
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+.is-altar .event-choice-card {
+  --item-accent: #b380f2;
+  background: linear-gradient(180deg, rgba(34, 24, 48, 0.95) 0%, rgba(20, 15, 30, 0.98) 100%);
+}
+.is-shrine .event-choice-card {
+  --item-accent: #52d9a8;
+  background: linear-gradient(180deg, rgba(20, 38, 34, 0.95) 0%, rgba(13, 24, 22, 0.98) 100%);
+}
+
+.workshop-card:hover:not(:disabled),
+.event-choice-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--item-accent) 92%, #fff2c8);
+  background: linear-gradient(180deg, rgba(42, 46, 60, 0.98) 0%, rgba(25, 29, 39, 0.98) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 242, 208, 0.2),
+    0 8px 18px rgba(0, 0, 0, 0.48),
+    0 0 14px color-mix(in srgb, var(--item-accent) 22%, transparent);
+}
+
+.workshop-card:active:not(:disabled),
+.event-choice-card:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.workshop-card.is-disabled,
+.event-choice-card.is-disabled {
+  opacity: 0.46;
+  cursor: not-allowed;
+  filter: saturate(0.55);
+}
+
+.choice-key-seal {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--item-accent);
+  background: rgba(11, 13, 19, 0.9);
+  border: 1.5px solid color-mix(in srgb, var(--item-accent) 60%, #2f3440);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.choice-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.choice-head-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.choice-title {
+  font-size: 14px;
+  font-weight: 900;
+  color: #fff6e4;
+  line-height: 1.3;
+}
+
+.choice-badge {
+  font-size: 10.5px;
+  font-weight: 900;
+  padding: 2px 8px;
+  border-radius: 999px;
+  line-height: 1.3;
+  letter-spacing: 0.2px;
+}
+
+.choice-desc {
+  font-size: 12px;
+  color: #cbc4b6;
+  line-height: 1.48;
+}
+
+.choice-arrow {
+  flex-shrink: 0;
+  font-size: 14px;
+  font-weight: 900;
+  color: color-mix(in srgb, var(--item-accent) 76%, #a8a098);
+  transition: transform 0.14s ease, color 0.14s ease;
+}
+.workshop-card:hover:not(:disabled) .choice-arrow,
+.event-choice-card:hover:not(:disabled) .choice-arrow {
+  transform: translateX(3px);
+  color: #fff0c0;
+}
+
+.workshop-footer {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(230, 178, 92, 0.28);
+}
+
+.workshop-leave-btn {
+  padding: 9px 26px !important;
+  font-size: 13px !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.workshop-leave-key {
+  font-size: 11px;
+  opacity: 0.78;
+}
+
+.workshop-result-banner {
+  border-radius: 7px;
+  border-width: 1px;
+  border-left-width: 1px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 4px 12px rgba(0, 0, 0, 0.28);
+  padding: 9px 14px;
+  text-align: center;
+}
+
+/* ==================== 英雄 / 圣卷 / 誓约 / 战绩 / 结算 统一精雕 ==================== */
+.hero-card {
+  border-radius: 9px;
+  border: 1.5px solid rgba(154, 126, 82, 0.48);
+  background:
+    radial-gradient(ellipse 90% 42% at 50% 0%, rgba(214, 176, 102, 0.09) 0%, transparent 70%),
+    linear-gradient(180deg, #1f2530 0%, #141821 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.08), 0 6px 18px rgba(0, 0, 0, 0.36);
+  transition: transform 0.15s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.hero-card:hover {
+  border-color: rgba(230, 188, 106, 0.8);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.16), 0 12px 24px rgba(0, 0, 0, 0.48);
+}
+.hero-card.selected {
+  border-color: #f0ca76;
+  background:
+    radial-gradient(ellipse 90% 45% at 50% 0%, rgba(240, 202, 118, 0.18) 0%, transparent 70%),
+    linear-gradient(180deg, #28303e 0%, #181d28 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(240, 202, 118, 0.32),
+    0 12px 26px rgba(0, 0, 0, 0.52),
+    0 4px 18px rgba(230, 188, 106, 0.2);
+}
+.hero-preview-box {
+  border-radius: 12px;
+  border: 1.5px solid rgba(188, 152, 92, 0.58);
+  background: radial-gradient(circle at 50% 40%, #2f3b4b 0%, #12161f 80%);
+  box-shadow: inset 0 0 0 3px rgba(9, 11, 16, 0.55), 0 6px 14px rgba(0, 0, 0, 0.42);
+}
+
+/* 古籍书签式 Tab 栏 */
+.archive-tabs {
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(208, 174, 108, 0.24);
+}
+.archive-tab {
+  border-radius: 7px 7px 4px 4px;
+  border: 1px solid rgba(110, 118, 134, 0.42);
+  background: linear-gradient(180deg, #191e27 0%, #12161d 100%);
+  padding: 9px 14px;
+  position: relative;
+}
+.archive-tab.active {
+  background: linear-gradient(180deg, #2c2f3b 0%, #1e212b 100%);
+  border-color: rgba(230, 188, 106, 0.78);
+  color: #ffe399;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.22), 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+
+.lore-section-card {
+  border-radius: 8px;
+  border: 1px solid rgba(168, 138, 84, 0.38);
+  background: linear-gradient(180deg, rgba(24, 28, 36, 0.94) 0%, rgba(16, 19, 26, 0.96) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.06);
+}
+.lore-page-card {
+  border-radius: 8px;
+  padding: 12px 13px;
+  gap: 6px;
+}
+.lore-page-card.unlocked {
+  background: linear-gradient(180deg, rgba(36, 33, 28, 0.95) 0%, rgba(22, 23, 28, 0.96) 100%);
+  border: 1px solid rgba(208, 168, 98, 0.62);
+  box-shadow: inset 0 1px 0 rgba(255, 234, 186, 0.14), 0 4px 12px rgba(0, 0, 0, 0.32);
+}
+.lore-page-card.locked {
+  background: rgba(16, 19, 25, 0.85);
+  border: 1px dashed rgba(120, 114, 136, 0.48);
+}
+
+.codex-card {
+  border-radius: 8px;
+  border: 1px solid rgba(118, 126, 140, 0.42);
+  background: linear-gradient(180deg, #1b212a 0%, #131820 100%);
+}
+.codex-card.is-tech {
+  border-color: rgba(74, 174, 208, 0.55);
+  background: linear-gradient(180deg, #152532 0%, #0f1922 100%);
+}
+.codex-card.is-curse {
+  border-color: rgba(168, 68, 86, 0.55);
+  background: linear-gradient(180deg, #271a20 0%, #171115 100%);
+}
+.codex-filter-btn {
+  border-radius: 999px;
+  border: 1px solid rgba(118, 126, 140, 0.45);
+  padding: 4px 12px;
+}
+.codex-filter-btn.active {
+  background: rgba(214, 174, 98, 0.16);
+  border-color: #d8b16a;
+  color: #ffe399;
+}
+
+.summary-item {
+  border-radius: 7px;
+  border: 1px solid rgba(154, 128, 86, 0.38);
+  background: linear-gradient(180deg, rgba(24, 27, 36, 0.94) 0%, rgba(16, 18, 25, 0.96) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.06);
+  font-size: 13px;
+}
+.summary-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.vow-card {
+  border-radius: 9px;
+  border: 1.5px solid color-mix(in srgb, var(--vow-color, #e6c67c) 54%, #2b2638);
+  background:
+    radial-gradient(ellipse 90% 44% at 50% 0%, color-mix(in srgb, var(--vow-color, #e6c67c) 12%, transparent) 0%, transparent 72%),
+    linear-gradient(180deg, #1d1e2b 0%, #12131c 100%);
+  padding: 13px 15px;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.08), 0 6px 16px rgba(0, 0, 0, 0.38);
+}
+.vow-starsign-banner,
+.asc-picker-wrap {
+  border-radius: 8px;
+  border: 1px solid rgba(208, 174, 108, 0.34);
+  background: linear-gradient(180deg, rgba(22, 22, 34, 0.92) 0%, rgba(14, 15, 24, 0.94) 100%);
+}
+.storm-choice-card {
+  border-radius: 9px;
+  border: 1.5px solid #4c5b6e;
+  padding: 14px 16px;
+}
+.storm-choice-card.is-valgoth {
+  border-color: rgba(255, 240, 168, 0.85);
+}
+
+/* 移动端竖屏（390×844）：塔罗三选一改为紧凑横排，一屏看清 3 项零溢出 */
+@media (max-width: 720px) {
+  .pixel-panel {
+    padding: 16px 12px 14px;
+    background-size: 24px 24px, 24px 24px, 24px 24px, 24px 24px, 100% 180px, auto, 100% 100%;
+    background-position: top 5px left 5px, top 5px right 5px, bottom 5px left 5px, bottom 5px right 5px, top center, 0 0, 0 0;
+  }
+  .panel-title {
+    font-size: 18px;
+    letter-spacing: 0.6px;
+    gap: 6px;
+    text-wrap: balance;
+  }
+  .panel-subtitle {
+    font-size: 12px;
+  }
+  .workshop-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .upgrade-list {
+    gap: 9px;
+  }
+  .upgrade-card.is-tarot {
+    min-height: 0;
+    padding: 10px 12px;
+    gap: 6px;
+    text-align: left;
+    align-items: stretch;
+  }
+  .upgrade-card.is-tarot .upgrade-header {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+  .upgrade-card.is-tarot .upgrade-icon-box {
+    width: 44px;
+    height: 44px;
+    border-radius: 9px;
+  }
+  .upgrade-card.is-tarot .upgrade-icon-box canvas {
+    max-width: 34px;
+    max-height: 34px;
+  }
+  .upgrade-head-meta {
+    align-items: flex-start;
+    gap: 3px;
+  }
+  .upgrade-card.is-tarot .upgrade-title {
+    font-size: 14.5px;
+  }
+  .upgrade-card-divider {
+    width: 100%;
+  }
+  .upgrade-card.is-tarot .upgrade-desc {
+    font-size: 12px;
+    line-height: 1.42;
+  }
+  .upgrade-card.is-tarot .upgrade-pro,
+  .upgrade-card.is-tarot .upgrade-con {
+    text-align: left;
+    padding: 3px 7px;
+    font-size: 11px;
+  }
+  .upgrade-card.is-tarot .upgrade-lore {
+    display: none;
+  }
+  .upgrade-card-foot {
+    display: none;
+  }
+  .choice-key-seal {
+    width: 24px;
+    height: 24px;
+    font-size: 11px;
+  }
+  .workshop-card,
+  .event-choice-card {
+    padding: 9px 11px;
+    gap: 9px;
+  }
+}
+
+/* 短屏横屏：压缩高度确保 3 张塔罗卡一屏显示 */
+@media (max-height: 520px) and (orientation: landscape) {
+  .upgrade-card.is-tarot {
+    min-height: 0;
+    padding: 10px 11px;
+    gap: 5px;
+  }
+  .upgrade-card.is-tarot .upgrade-icon-box {
+    width: 42px;
+    height: 42px;
+  }
+  .upgrade-card-foot {
+    display: none;
+  }
+}
+
+/* 尊重用户减少动画偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .upgrade-card.is-tarot {
+    animation: none;
+  }
+}
+
+/* =====================================================================
+   V1.7「沉钟铸铁 × 烟熏石刻 × 火漆残卷」全站重器暗黑哥特 UI 统一宪法
+   全面覆盖 16+ 面板 / 内陷石槽 / 焦羊皮残卷 / 血蜡封印 / 铁牌按钮 / HUD / 摇杆
+   ===================================================================== */
+
+:root {
+  /* 重器色盘：彻底收束冷蓝灰，回归渊黑铁、烟熏岩、焦羊皮、氧化古铜与血蜡绯 */
+  --bg-dark: #0e0c0d;
+  --bg-abyss: #0b090a;
+  --panel-bg: #191616;
+  --surface-stone: #191616;
+  --surface-iron: #231f1e;
+  --surface-parchment: #261f1a;
+  --panel-border: #8f6e3f;
+  --bronze-dark: #5e4729;
+  --bronze-mid: #8f6e3f;
+  --panel-highlight: #e2be76;
+  --ember-gold: #e2be76;
+  --hp-color: #9e2631;
+  --wax-crimson: #8c232d;
+  --xp-color: #5b8287;
+  --storm-copper: #9ac5cc;
+  --verdant-patina: #4a7c66;
+  --text-main: #ebe2d0;
+  --ink-primary: #ebe2d0;
+  --text-muted: #a69986;
+  --ink-muted: #a69986;
+  --font-serif-title: 'Songti SC', 'STSong', 'Source Han Serif SC', 'Noto Serif SC', 'SimSun', Georgia, serif;
+  --font-body: 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+}
+
+html,
+body {
+  background-color: var(--bg-abyss);
+  color: var(--ink-primary);
+  font-family: var(--font-body);
+}
+
+/* 衬线碑文铭刻标题栈（赋予全站沉重古典仪式感） */
+.panel-title,
+.lobby-title,
+.boss-hp-name,
+.hero-name,
+.upgrade-title,
+.choice-title,
+.vow-card-head,
+.lore-page-head,
+.lore-section-title,
+.storm-choice-head,
+.altar-title {
+  font-family: var(--font-serif-title);
+}
+
+/* 全球暗角遮罩：像在昏暗教堂烛火下俯视一只重铁圣匣 */
+.modal-overlay {
+  background: radial-gradient(ellipse at 50% 42%, rgba(28, 22, 18, 0.72) 0%, rgba(7, 5, 6, 0.91) 100%);
+  backdrop-filter: blur(3px);
+}
+
+/* ==================== 全局主容器：9-slice 锻铁铆钉古铜重框 + 烟熏玄武岩石板 ==================== */
+.pixel-panel,
+.pixel-panel.is-levelup,
+.pixel-panel.is-shop,
+.pixel-panel.is-altar,
+.pixel-panel.is-shrine,
+.pixel-panel.storm-choice-panel {
+  border-radius: 0 !important;
+  border-style: solid !important;
+  border-color: transparent !important;
+  border-width: 15px !important;
+  border-image: var(--g-panel-frame) 54 / 21px / 2px stretch !important;
+  padding: 20px 24px 18px;
+  gap: 12px;
+  background-color: #171415;
+  background-image:
+    radial-gradient(ellipse 80% 42% at 50% 0%, var(--p-top-tint, rgba(226, 190, 118, 0.08)) 0%, transparent 72%),
+    var(--g-stone-bg);
+  background-repeat: no-repeat, repeat;
+  background-position: top center, 0 0;
+  background-size: 100% 210px, 256px 256px;
+  box-shadow:
+    inset 0 0 46px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0 rgba(226, 190, 118, 0.14),
+    0 24px 64px rgba(0, 0, 0, 0.86),
+    0 6px 28px var(--p-glow, rgba(16, 10, 8, 0.5)) !important;
+}
+
+.pixel-panel.is-shop {
+  --p-top-tint: rgba(218, 128, 46, 0.12);
+  --p-glow: rgba(140, 62, 18, 0.25);
+  padding: 18px 22px 16px;
+}
+.pixel-panel.is-altar {
+  --p-top-tint: rgba(132, 82, 178, 0.12);
+  --p-glow: rgba(88, 42, 128, 0.24);
+}
+.pixel-panel.is-shrine {
+  --p-top-tint: rgba(74, 152, 122, 0.11);
+  --p-glow: rgba(42, 104, 82, 0.22);
+}
+.pixel-panel.storm-choice-panel {
+  --p-top-tint: rgba(154, 197, 204, 0.12);
+  --p-glow: rgba(92, 140, 152, 0.24);
+}
+
+/* 标题 + 锻造古铜横向铁梁分隔符（替换旧 SVG 小细线） */
+.panel-title {
+  font-size: 25px;
+  font-weight: 900;
+  letter-spacing: 2.5px;
+  color: var(--ember-gold);
+  gap: 7px;
+  text-shadow: 0 2px 0 #090708, 0 4px 14px rgba(0, 0, 0, 0.88), 0 0 18px rgba(226, 190, 118, 0.18);
+}
+.panel-title::after {
+  width: min(380px, 88%);
+  height: 18px;
+  background-image: var(--g-divider);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  opacity: 0.96;
+}
+.panel-subtitle {
+  font-size: 13px;
+  color: #bfb3a1;
+  text-shadow: 0 1px 2px #000;
+}
+
+/* ==================== 全局新增重器语义组件（供 UIManager 替换全部内联方框） ==================== */
+
+/* 内陷玄武岩石板凹槽（替代 #141a21 / #11161d / #3c4654 硬编码方框） */
+.gothic-inset-slate {
+  position: relative;
+  background-color: #141112;
+  background-image: var(--g-stone-bg);
+  background-size: 220px 220px;
+  border: 1px solid rgba(143, 110, 63, 0.44);
+  box-shadow:
+    inset 0 2px 10px rgba(0, 0, 0, 0.72),
+    inset 0 0 0 1px rgba(10, 8, 9, 0.9),
+    0 1px 0 rgba(226, 190, 118, 0.08);
+  padding: 9px 13px;
+  color: #ddd2be;
+  border-radius: 0;
+}
+
+/* 焦边旧羊皮纸绝笔/结局碑文卷 */
+.gothic-parchment-quote {
+  position: relative;
+  padding: 13px 18px;
+  background-color: #241c17;
+  background-image:
+    radial-gradient(ellipse at 50% 50%, transparent 45%, rgba(9, 6, 5, 0.56) 100%),
+    var(--g-parchment-bg);
+  background-repeat: no-repeat, repeat;
+  background-size: 100% 100%, 240px 240px;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 8px;
+  border-image: var(--g-card-frame) 30 / 10px stretch;
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.48), 0 8px 20px rgba(0, 0, 0, 0.5);
+  color: #efe2c8;
+  font-family: var(--font-serif-title);
+  overflow: visible;
+}
+
+/* 铜铁斜切微标签（零圆角药丸） */
+.gothic-tag-bronze {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #e6c67c;
+  background: #221c18 var(--g-iron-strip) center / cover;
+  border: 1px solid rgba(184, 144, 78, 0.62);
+  border-radius: 0;
+  clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px);
+}
+
+/* 八芒碎星血蜡封印印章（Nano Banana 真图抠图） */
+.gothic-wax-seal {
+  position: absolute;
+  top: -8px;
+  right: -6px;
+  width: 38px;
+  height: 38px;
+  background-image: var(--g-wax-seal);
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.85));
+  z-index: 4;
+}
+.gothic-wax-seal.is-sm {
+  width: 28px;
+  height: 28px;
+  top: -5px;
+  right: -4px;
+}
+.gothic-wax-seal.is-left {
+  right: auto;
+  left: -6px;
+}
+.gothic-wax-seal.is-lg {
+  width: 52px;
+  height: 52px;
+  top: -12px;
+  right: -10px;
+}
+
+/* 英雄选角伴生猫条 */
+.cat-picker-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 9px 14px;
+  background: #1b1716 var(--g-iron-strip) repeat-x center / auto 100%;
+  border: 1px solid rgba(164, 128, 72, 0.52);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.65);
+}
+.cat-choice-btn {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  background: #191615 var(--g-stone-bg) 0 0 / 160px 160px;
+  border: 1px solid rgba(122, 102, 76, 0.55);
+  color: #cfc3ae;
+  font-size: 12.5px;
+  font-weight: 800;
+  border-radius: 0;
+  transition: filter 0.14s ease, border-color 0.14s ease;
+}
+.cat-choice-btn:hover {
+  border-color: var(--ember-gold);
+  filter: brightness(1.12);
+}
+.cat-choice-btn.is-active {
+  background: #2b231b var(--g-parchment-bg) 0 0 / 180px 180px;
+  border-color: var(--ember-gold);
+  color: #ffe9b8;
+  box-shadow: inset 0 0 12px rgba(226, 190, 118, 0.18), 0 0 8px rgba(226, 190, 118, 0.16);
+}
+
+/* 战绩档案存档槽位卡 */
+.save-slot-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px 14px;
+  font-size: 13px;
+  background: #171414 var(--g-stone-bg) 0 0 / 220px 220px;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 7px;
+  border-image: var(--g-card-frame) 30 / 8px stretch;
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.65);
+  color: #e4d8c2;
+}
+.save-slot-card.is-daily {
+  box-shadow: inset 0 0 18px rgba(132, 92, 178, 0.18), inset 0 2px 10px rgba(0, 0, 0, 0.65);
+}
+.save-slot-card.is-empty {
+  opacity: 0.72;
+}
+
+/* 星烬祭坛 4 页签条目（彻底剥离 20+ 处内联硬编码背景边框） */
+.altar-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 13px;
+  background-color: #181414;
+  background-image: var(--g-stone-bg);
+  background-size: 220px 220px;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 7px;
+  border-image: var(--g-card-frame) 30 / 8px stretch;
+  box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.62);
+  color: #e9dec9;
+  transition: filter 0.14s ease;
+}
+.altar-row:hover {
+  filter: brightness(1.08);
+}
+.altar-row.is-forge {
+  background-image: linear-gradient(90deg, rgba(168, 92, 34, 0.12) 0%, transparent 65%), var(--g-stone-bg);
+}
+.altar-row.is-tech {
+  background-image: linear-gradient(90deg, rgba(78, 126, 134, 0.16) 0%, transparent 68%), var(--g-stone-bg);
+}
+.altar-row.is-unlocked {
+  background-image: linear-gradient(90deg, rgba(74, 124, 102, 0.14) 0%, transparent 65%), var(--g-stone-bg);
+}
+.altar-row.is-locked {
+  opacity: 0.78;
+}
+.altar-icon-well {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #100d0d;
+  border: 1px solid rgba(143, 110, 63, 0.62);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.9);
+  border-radius: 2px;
+}
+.altar-milestone-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #9c9182;
+  background: rgba(14, 11, 11, 0.85);
+  border: 1px solid rgba(98, 82, 62, 0.55);
+  border-radius: 0;
+}
+.altar-milestone-pill.is-done {
+  color: #e8cd88;
+  border-color: rgba(212, 174, 96, 0.75);
+  background: rgba(122, 88, 36, 0.24);
+}
+
+/* Toast 浮动提示（锻造暗铁铭牌 + 双金丝线 + 两侧铜钉） */
+.toast-item {
+  position: relative;
+  background: #1b1716 var(--g-iron-strip) repeat-x center / auto 100%;
+  border: 1px solid #a8844c;
+  box-shadow:
+    inset 0 1px 0 rgba(242, 206, 134, 0.35),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.8),
+    0 6px 18px rgba(0, 0, 0, 0.85);
+  color: #f4d892;
+  padding: 7px 22px;
+  font-family: var(--font-serif-title);
+  font-size: 13.5px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 8px 100%, 0 50%);
+}
+
+/* ==================== 全部重器卡片统一换装：9-slice 锻铁古铜细框 + 石板/羊皮纹理 ==================== */
+.upgrade-card.is-tarot {
+  position: relative;
+  border-radius: 0 !important;
+  border-style: solid !important;
+  border-color: transparent !important;
+  border-width: 9px !important;
+  border-image: var(--g-card-frame) 30 / 11px stretch !important;
+  background-color: #211b17;
+  background-image:
+    radial-gradient(ellipse 92% 48% at 50% 0%, color-mix(in srgb, var(--c-accent, #c9a15a) 18%, transparent) 0%, transparent 74%),
+    radial-gradient(ellipse at 50% 50%, transparent 45%, rgba(8, 6, 5, 0.56) 100%),
+    var(--g-parchment-bg);
+  background-repeat: no-repeat, no-repeat, repeat;
+  background-size: 100% 100%, 100% 100%, 240px 240px;
+  box-shadow: inset 0 0 26px rgba(0, 0, 0, 0.58), 0 12px 26px rgba(0, 0, 0, 0.62) !important;
+  overflow: visible;
+  padding: 18px 14px 12px;
+}
+.upgrade-card.is-tarot::before {
+  display: none;
+}
+.upgrade-card.is-tarot.is-tech {
+  background-image:
+    radial-gradient(ellipse 92% 48% at 50% 0%, rgba(122, 178, 188, 0.24) 0%, transparent 72%),
+    var(--g-stone-bg);
+}
+.upgrade-card.is-tarot.is-curse {
+  background-image:
+    radial-gradient(ellipse 92% 48% at 50% 0%, rgba(154, 42, 52, 0.28) 0%, transparent 72%),
+    var(--g-stone-bg);
+}
+.upgrade-card.is-tarot.is-new {
+  background-image:
+    radial-gradient(ellipse 92% 48% at 50% 0%, rgba(88, 146, 118, 0.22) 0%, transparent 72%),
+    var(--g-parchment-bg);
+}
+.upgrade-card.is-tarot:hover {
+  transform: translateY(-5px);
+  filter: brightness(1.1);
+  box-shadow:
+    inset 0 0 20px color-mix(in srgb, var(--c-accent, #e2be76) 24%, transparent),
+    0 18px 34px rgba(0, 0, 0, 0.78) !important;
+}
+.upgrade-card.is-tarot .upgrade-icon-box {
+  border-radius: 2px !important;
+  background: radial-gradient(circle at 50% 42%, #2b231d 0%, #0e0b0b 82%);
+  border: 2px solid #8f6e3f;
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.9), 0 0 0 1px #0c090a;
+}
+.upgrade-card.is-tarot .upgrade-hotkey {
+  border-radius: 0;
+  background: #14100f;
+  border: 1px solid #a8844c;
+  color: #e2be76;
+}
+.upgrade-card.is-tarot .upgrade-badge,
+.choice-badge,
+.codex-filter-btn,
+.build-tag-pill,
+.vow-starsign-pill,
+.hero-ms-badge,
+.fish-count-badge {
+  border-radius: 0 !important;
+  clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% calc(100% - 5px), calc(100% - 5px) 100%, 5px 100%, 0 calc(100% - 5px), 0 5px);
+}
+
+.workshop-card,
+.event-choice-card,
+.hero-card,
+.vow-card,
+.codex-card,
+.lore-page-card,
+.lore-section-card,
+.summary-item,
+.storm-choice-card,
+.dps-panel {
+  border-radius: 0 !important;
+  border-style: solid !important;
+  border-color: transparent !important;
+  border-width: 7px !important;
+  border-image: var(--g-card-frame) 30 / 9px stretch !important;
+  background-color: #191616;
+  background-image: var(--g-stone-bg);
+  background-repeat: repeat;
+  background-size: 220px 220px;
+  box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.56), 0 6px 16px rgba(0, 0, 0, 0.48) !important;
+}
+.hero-card.selected {
+  filter: brightness(1.08);
+  background-color: #241d17 !important;
+  background-image:
+    radial-gradient(ellipse 92% 48% at 50% 0%, rgba(226, 190, 118, 0.2) 0%, transparent 74%),
+    var(--g-parchment-bg) !important;
+  box-shadow: inset 0 0 26px rgba(226, 190, 118, 0.22), 0 10px 26px rgba(0, 0, 0, 0.72) !important;
+}
+.hero-preview-box {
+  border-radius: 2px !important;
+  background: radial-gradient(circle at 50% 42%, #2c241e 0%, #0d0a0a 84%);
+  border: 2px solid #8f6e3f;
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.9), 0 0 0 1px #0a0808;
+}
+.lore-page-card.unlocked,
+.vow-card {
+  background-color: #241d18;
+  background-image:
+    radial-gradient(ellipse at 50% 50%, transparent 45%, rgba(8, 5, 4, 0.5) 100%),
+    var(--g-parchment-bg);
+  background-repeat: no-repeat, repeat;
+  background-size: 100% 100%, 220px 220px;
+}
+.lore-page-card.locked {
+  position: relative;
+  background: #141112 var(--g-stone-bg) 0 0 / 220px 220px;
+  opacity: 0.85;
+  overflow: visible;
+}
+.storm-choice-card {
+  position: relative;
+  overflow: visible;
+}
+.storm-choice-card.is-valgoth {
+  background-image:
+    radial-gradient(ellipse 90% 48% at 50% 0%, rgba(154, 197, 204, 0.16) 0%, transparent 72%),
+    var(--g-parchment-bg);
+}
+.workshop-group-header {
+  font-family: var(--font-serif-title);
+  font-size: 13px;
+  letter-spacing: 2px;
+  color: #e8c780;
+}
+.workshop-group-header::before,
+.workshop-group-header::after {
+  background: linear-gradient(90deg, transparent 0%, rgba(184, 144, 78, 0.68) 100%);
+}
+.workshop-group-header::after {
+  background: linear-gradient(270deg, transparent 0%, rgba(184, 144, 78, 0.68) 100%);
+}
+.choice-key-seal {
+  border-radius: 0 !important;
+  transform: rotate(45deg);
+  width: 24px;
+  height: 24px;
+  border: 1px solid #a8844c;
+  background: #161211 var(--g-iron-strip) center / cover;
+}
+.choice-key-seal::first-letter {
+  display: inline-block;
+}
+/* 塔罗卡血蜡封印移至左上外缘，彻底避开右上角 [1][2][3] 键帽 */
+.upgrade-card.is-tarot .gothic-wax-seal {
+  left: -9px;
+  right: auto;
+  top: -10px;
+}
+
+.workshop-card .choice-key-seal,
+.event-choice-card .choice-key-seal {
+  transform: none;
+  border-radius: 0 !important;
+  clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
+  width: 28px;
+  height: 28px;
+  background: #231c17 var(--g-iron-strip) center / cover;
+  border: 0;
+  box-shadow: inset 0 0 0 1.5px #c9a15a;
+}
+
+.workshop-card:hover:not(:disabled),
+.event-choice-card:hover:not(:disabled) {
+  background-color: #241d18 !important;
+  background-image:
+    linear-gradient(180deg, rgba(226, 178, 92, 0.12) 0%, rgba(16, 12, 10, 0.2) 100%),
+    var(--g-stone-bg) !important;
+  filter: brightness(1.1);
+}
+
+/* ==================== 按钮全面重铸：锻铁包铜铭牌 + 沉重语义变体 ==================== */
+.primary-btn {
+  border-radius: 0 !important;
+  padding: 11px 30px !important;
+  font-family: var(--font-serif-title);
+  letter-spacing: 1.8px;
+  background: #281f17 var(--g-iron-strip) center / cover !important;
+  border: 0 !important;
+  color: #f6e6c4 !important;
+  clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%);
+  box-shadow: inset 0 0 0 2px #9f7a44, inset 0 1px 0 rgba(255, 232, 178, 0.35), 0 4px 12px rgba(0, 0, 0, 0.72) !important;
+  filter: drop-shadow(0 3px 0 #070506);
+}
+.primary-btn::before,
+.primary-btn::after {
+  display: none !important;
+}
+.primary-btn:hover {
+  filter: drop-shadow(0 3px 0 #070506) brightness(1.14);
+}
+.primary-btn.btn-wax-confirm {
+  background: linear-gradient(180deg, #7d232b 0%, #4d141a 100%) !important;
+  box-shadow: inset 0 0 0 2px #c89f58, inset 0 1px 0 rgba(255, 200, 180, 0.25), 0 4px 12px rgba(0, 0, 0, 0.75) !important;
+  color: #fff2dc !important;
+}
+.primary-btn.btn-verdigris {
+  background: linear-gradient(180deg, #355e4c 0%, #1e382d 100%) !important;
+  box-shadow: inset 0 0 0 2px #8f9f74, 0 4px 12px rgba(0, 0, 0, 0.75) !important;
+}
+.primary-btn.btn-iron-daily {
+  background: linear-gradient(180deg, #4b3860 0%, #2b1f38 100%) !important;
+  box-shadow: inset 0 0 0 2px #a48a6b, 0 4px 12px rgba(0, 0, 0, 0.75) !important;
+}
+.primary-btn.btn-rift-purple {
+  background: linear-gradient(180deg, #4a2e5a 0%, #271732 100%) !important;
+  box-shadow: inset 0 0 0 2px #b69468, 0 4px 12px rgba(0, 0, 0, 0.75) !important;
+}
+.primary-btn.btn-obs-brass {
+  background: linear-gradient(180deg, #2d4d58 0%, #192c34 100%) !important;
+  box-shadow: inset 0 0 0 2px #9eb8b8, 0 4px 12px rgba(0, 0, 0, 0.75) !important;
+}
+.primary-btn.storm-choice-btn-dawn {
+  background: linear-gradient(180deg, #2b4a56 0%, #1a2d36 100%) !important;
+  color: #edf5f6 !important;
+  box-shadow: inset 0 0 0 2px #9ac5cc, 0 4px 12px rgba(0, 0, 0, 0.75) !important;
+}
+.primary-btn.storm-choice-btn-valgoth {
+  background: linear-gradient(180deg, #d7b160 0%, #8f6422 100%) !important;
+  color: #161006 !important;
+  text-shadow: none !important;
+  box-shadow: inset 0 0 0 2px #fff2c4, 0 4px 14px rgba(0, 0, 0, 0.78) !important;
+}
+
+.icon-btn,
+.archive-tab {
+  border-radius: 0 !important;
+  background-color: #1c1817 !important;
+  background-image: var(--g-iron-strip) !important;
+  background-repeat: repeat-x !important;
+  background-size: auto 100% !important;
+  border: 1px solid #7d623c !important;
+  color: #e6dac4 !important;
+  box-shadow: inset 0 1px 0 rgba(226, 190, 118, 0.2), 0 3px 8px rgba(0, 0, 0, 0.58) !important;
+}
+.archive-tab.active {
+  background-color: #2b221a !important;
+  background-image: var(--g-parchment-bg) !important;
+  border-color: #e2be76 !important;
+  color: #ffeaad !important;
+}
+.archive-tab::before,
+.icon-btn::before,
+.icon-btn::after {
+  filter: saturate(0.7) brightness(0.92);
+}
+
+/* ==================== 营地 & 局内 HUD 血条 / 经验条 / Boss 血条 / 技能栏 全面重器对齐 ==================== */
+.lobby-title-card {
+  background: #1a1615 var(--g-iron-strip) repeat-x center / auto 100% !important;
+  box-shadow: inset 0 0 0 1.5px #8f6e3f, inset 0 0 0 4px rgba(10, 8, 8, 0.65), 0 6px 16px rgba(0, 0, 0, 0.7) !important;
+}
+.stat-pill {
+  border-radius: 0 !important;
+  background: #191514 var(--g-iron-strip) repeat-x center / auto 100% !important;
+  border: 1px solid rgba(143, 110, 63, 0.68) !important;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.68), 0 2px 6px rgba(0, 0, 0, 0.55) !important;
+  color: #eadec6 !important;
+  clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 5px, 100% calc(100% - 5px), calc(100% - 5px) 100%, 5px 100%, 0 calc(100% - 5px), 0 5px);
+}
+.xp-bar-wrapper,
+.boss-hp-track {
+  border-radius: 0 !important;
+  background: #110e0e var(--g-iron-strip) repeat-x center / auto 100% !important;
+  border: 1.5px solid #8f6e3f !important;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.85), 0 2px 8px rgba(0, 0, 0, 0.7) !important;
+}
+.boss-hp-fill {
+  background: linear-gradient(90deg, #5e151d 0%, #9e2631 65%, #c74742 100%) !important;
+}
+.xp-bar-fill {
+  background: linear-gradient(90deg, #3c5f63 0%, #6f9da0 100%) !important;
+}
+.skill-btn {
+  background: radial-gradient(circle at 50% 42%, #29221d 0%, #110d0d 84%) !important;
+  border-color: #9c7945 !important;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.85), 0 4px 10px rgba(0, 0, 0, 0.72) !important;
+}
+.minimap-box {
+  background: #120f0e !important;
+  border-style: solid !important;
+  border-color: transparent !important;
+  border-width: 6px !important;
+  border-image: var(--g-card-frame) 30 / 7px stretch !important;
+}
+.asc-picker-wrap,
+.vow-starsign-banner,
+.act-vow-bar,
+.item-detail-block {
+  border-radius: 0 !important;
+  background: #161313 var(--g-stone-bg) 0 0 / 220px 220px !important;
+  border: 1px solid rgba(143, 110, 63, 0.45) !important;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.65) !important;
+}
+.workshop-result-banner,
+.valgoth-slayer-banner {
+  border-radius: 0 !important;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.55) !important;
+}
+
+/* 移动端竖屏 390×844：收紧铁框切片宽度保证内容舒展零横向溢出 */
+@media (max-width: 720px) {
+  .pixel-panel,
+  .pixel-panel.is-levelup,
+  .pixel-panel.is-shop,
+  .pixel-panel.is-altar,
+  .pixel-panel.is-shrine,
+  .pixel-panel.storm-choice-panel {
+    border-width: 10px !important;
+    border-image-width: 14px !important;
+    padding: 14px 11px 12px !important;
+  }
+  .upgrade-card.is-tarot,
+  .workshop-card,
+  .event-choice-card,
+  .hero-card,
+  .vow-card,
+  .altar-row,
+  .save-slot-card,
+  .gothic-parchment-quote,
+  .storm-choice-card {
+    border-width: 6px !important;
+    border-image-width: 8px !important;
+  }
+  .gothic-wax-seal {
+    width: 26px;
+    height: 26px;
+    top: -6px;
+    right: -4px;
+  }
+  .upgrade-card.is-tarot .gothic-wax-seal {
+    left: -7px;
+    right: auto;
+    top: -7px;
+    width: 24px;
+    height: 24px;
+  }
+  .gothic-wax-seal.is-lg {
+    width: 36px;
+    height: 36px;
+  }
+  .panel-title {
+    font-size: 18px;
+    letter-spacing: 0.8px;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .pixel-panel,
+  .pixel-panel.is-levelup,
+  .pixel-panel.is-shop,
+  .pixel-panel.is-altar,
+  .pixel-panel.is-shrine,
+  .pixel-panel.storm-choice-panel {
+    border-width: 9px !important;
+    border-image-width: 13px !important;
+    padding: 10px 14px !important;
+  }
+}

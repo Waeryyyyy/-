@@ -83,8 +83,8 @@ const UI_SVG = {
 };
 
 const KEY_HELP_HTML = `
-  <div style="text-align:left; font-size:12px; color:#d6cfc2; background:#141a21; border:2px solid #4f585e; padding:8px 12px; line-height:1.8; margin:10px 0;">
-    <div style="color:#e6bc6a; font-weight:900; margin-bottom:2px;">⌨ 操作</div>
+  <div class="gothic-inset-slate" style="text-align:left; font-size:12px; line-height:1.8; margin:10px 0;">
+    <div style="color:#e2be76; font-weight:900; margin-bottom:2px;">⌨ 操作</div>
     <div><b>WASD</b> 移动 · <b>方向键 / 鼠标</b> 瞄准射击 · <b>E</b> 互动 · <b>C</b> 喂猫鱼干 · <b>Tab</b> 放大地图 · <b>ESC</b> 暂停</div>
     <div><b>Shift / 鼠标右键</b> 英雄主动技 · <b>空格</b> 猫扑（也可点右下角按钮）</div>
     <div style="color:#9e95b5;">升级三选一在清房后统一结算；没探索的房间门口只显示 ?，上锁的门需要钥匙</div>
@@ -220,7 +220,7 @@ export class UIManager {
         <button id="lobby-prompt-btn" class="lobby-prompt-btn" style="display:none;"></button>
         <div class="lobby-cta-row">
           <button class="primary-btn lobby-cta-btn lobby-cta-resume" id="lobby-btn-resume" style="display:none;">${UI_SVG.resume}<span>继续上次冒险</span></button>
-          <button class="primary-btn lobby-cta-btn lobby-cta-resume-daily" id="lobby-btn-resume-daily" style="display:none; background:linear-gradient(180deg, #b48cff 0%, #7b4ce2 100%);">${UI_SVG.resume}<span>继续每日挑战</span></button>
+          <button class="primary-btn lobby-cta-btn lobby-cta-resume-daily btn-iron-daily" id="lobby-btn-resume-daily" style="display:none;">${UI_SVG.resume}<span>继续每日挑战</span></button>
           <button class="primary-btn lobby-cta-btn" id="lobby-btn-enter">${UI_SVG.portal}<span>进入地牢（第1层）</span></button>
           <button class="icon-btn" id="lobby-btn-bossrush" title="星烬死斗场（连战重塑 9 大 Boss，不覆盖主线存档）" style="padding:10px 14px; font-weight:800;">⚔ 星烬死斗</button>
           <button class="icon-btn" id="lobby-btn-daily" title="今日挑战（全球同日同种子地牢）" style="padding:10px 14px; font-weight:800;">✦ 今日种子</button>
@@ -946,7 +946,7 @@ export class UIManager {
         开启新局将只覆盖<b>${slotLabel}</b>槽位，不影响另一槽位存档。
       </div>
       <div style="display:flex; flex-wrap:wrap; gap:10px; justify-content:center;">
-        <button class="primary-btn" id="btn-ov-resume" style="background:linear-gradient(180deg, #06d6a0 0%, #059669 100%);">▶ ${resumeLabel}</button>
+        <button class="primary-btn btn-wax-confirm" id="btn-ov-resume">▶ ${resumeLabel}</button>
         <button class="icon-btn" id="btn-ov-overwrite" style="border-color:#c94a5a; color:#ff9aa6; padding:10px 16px; font-weight:800;">覆盖并开新局</button>
         <button class="icon-btn" id="btn-ov-cancel" style="padding:10px 16px;">取消</button>
       </div>
@@ -997,9 +997,12 @@ export class UIManager {
     const panel = document.createElement('div');
     panel.className = 'pixel-panel vow-picker-panel';
     const metaForBr = this.engine.getMetaSave();
+    const brBest9 = (metaForBr.bestBossRushSec ?? 0) > 0 ? `9战最快 ${this.formatTime(metaForBr.bestBossRushSec!)}` : '';
+    const brBest10 = (metaForBr.bestBossRush10Sec ?? 0) > 0 ? `10战最快 ${this.formatTime(metaForBr.bestBossRush10Sec!)}` : '';
+    const brParts = [brBest9, brBest10].filter(Boolean);
     const brBestText =
-      (metaForBr.bestBossRushSec ?? 0) > 0
-        ? `（最快 ${this.formatTime(metaForBr.bestBossRushSec!)} · 通关 ${metaForBr.bossRushClears ?? 0} 次）`
+      brParts.length > 0
+        ? `（${brParts.join(' · ')} · 通关 ${metaForBr.bossRushClears ?? 0} 次）`
         : '';
     const titleText = isBossRush
       ? '⚔ 星烬死斗场 · 选择死斗誓约'
@@ -1159,7 +1162,7 @@ export class UIManager {
       }
       ${
         act2Cleared
-          ? `<div style="margin:6px 0 14px; padding:8px 12px; background:rgba(20,30,44,0.75); border:1px solid #3f5878; font-size:12px; color:#b9d8f2; display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:wrap;">
+          ? `<div class="gothic-inset-slate" style="margin:6px 0 14px; font-size:12px; color:#9ac5cc; display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:wrap;">
                <span>第 7 层观测站历史状态：</span>
                <label style="cursor:pointer; display:inline-flex; align-items:center; gap:4px;">
                  <input type="radio" name="rift-obs" value="spare" ${defaultSpared ? 'checked' : ''} /> ⚙ 保留重启
@@ -1173,7 +1176,7 @@ export class UIManager {
       <div style="display:flex; flex-wrap:wrap; gap:10px; justify-content:center;">
         ${
           existing
-            ? `<button class="primary-btn" id="btn-rift-resume" style="background:linear-gradient(180deg, #06d6a0 0%, #059669 100%);">▶ 继续普通存档</button>`
+            ? `<button class="primary-btn btn-wax-confirm" id="btn-rift-resume">▶ 继续普通存档</button>`
             : ''
         }
         <button class="icon-btn" id="btn-rift-s4" style="border-color:#c77dff; color:#e0b8ff; padding:10px 15px; font-weight:800;">🌌 第 4 层 · 群星裂隙 (Lv.6)</button>
@@ -1228,7 +1231,22 @@ export class UIManager {
       this.minimapCanvas.height = targetH;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#120f0e';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(143, 110, 63, 0.12)';
+    ctx.lineWidth = 1;
+    for (let gx = 16; gx < w; gx += 16) {
+      ctx.beginPath();
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, h);
+      ctx.stroke();
+    }
+    for (let gy = 16; gy < h; gy += 16) {
+      ctx.beginPath();
+      ctx.moveTo(0, gy);
+      ctx.lineTo(w, gy);
+      ctx.stroke();
+    }
 
     const cur = rooms.find((r) => r.isCurrent) ?? rooms[0];
     if (!cur) return;
@@ -1245,17 +1263,17 @@ export class UIManager {
       const rx = Math.round(centerX + (r.gx - cur.gx) * stepX);
       const ry = Math.round(centerY + (r.gy - cur.gy) * stepY);
 
-      ctx.fillStyle = '#4f585e';
+      ctx.fillStyle = '#7a6242';
       if (r.doors.right) ctx.fillRect(rx + cellW, ry + Math.floor(cellH / 2) - 1, gap, 2);
       if (r.doors.down) ctx.fillRect(rx + Math.floor(cellW / 2) - 1, ry + cellH, 2, gap);
 
-      if (r.isCurrent) ctx.fillStyle = '#3f8a94';
-      else if (r.visited) ctx.fillStyle = '#53626e';
-      else ctx.fillStyle = '#202933';
+      if (r.isCurrent) ctx.fillStyle = '#4a7d78';
+      else if (r.visited) ctx.fillStyle = '#2a2420';
+      else ctx.fillStyle = '#1c1816';
       ctx.fillRect(rx, ry, cellW, cellH);
 
       // 上锁的房间用古铜金描边
-      ctx.strokeStyle = r.isCurrent ? '#ece5d8' : r.locked ? '#b89150' : r.visited ? '#7f8c94' : '#4a545c';
+      ctx.strokeStyle = r.isCurrent ? '#ebe2d0' : r.locked ? '#c9a15a' : r.visited ? '#7a6242' : '#4a3d2d';
       ctx.lineWidth = r.locked ? 1.5 : 1;
       ctx.strokeRect(rx + 0.5, ry + 0.5, cellW - 1, cellH - 1);
 
@@ -1263,12 +1281,12 @@ export class UIManager {
       const revealType = r.visited || !r.hiddenType;
       let dotColor = '';
       if (!revealType) {
-        ctx.fillStyle = '#7d7596';
+        ctx.fillStyle = '#9c9182';
         ctx.font = 'bold 8px sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('?', rx + cellW / 2, ry + cellH / 2 + 0.5);
-      } else if (r.type === 'boss') dotColor = '#ff4769';
+      } else if (r.type === 'boss') dotColor = '#8c232d';
       else if (r.type === 'cursed') dotColor = '#8c3dd9';
       else if (r.type === 'treasure') dotColor = '#ffe066';
       else if (r.type === 'shrine') dotColor = '#44f5ad';
@@ -1310,6 +1328,8 @@ export class UIManager {
       this.renderAct1ClearMenu(latestHud);
     } else if (phase === 'act2_clear') {
       this.renderAct2ClearMenu(latestHud);
+    } else if (phase === 's9_storm_choice') {
+      this.renderS9StormChoiceMenu(latestHud);
     } else if (phase === 'gameover' || phase === 'victory') {
       this.renderEndMenu(phase === 'victory', latestHud);
     }
@@ -1345,8 +1365,8 @@ export class UIManager {
     panel.innerHTML = `
       <div class="panel-title">👥 选择出战英雄与猫猫伙伴</div>
       <div class="hero-grid" id="hero-grid"></div>
-      <div style="display:flex; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap; background:#141a21; border:2px solid #5c5347; padding:8px 14px;">
-        <span style="font-size:13px; font-weight:900; color:#ffe066;">🐾 伙伴花色：</span>
+      <div class="cat-picker-bar">
+        <span style="font-size:13px; font-weight:900; color:#e2be76;">🐾 伙伴花色：</span>
         <div id="cat-picker" style="display:flex; gap:10px; flex-wrap:wrap;"></div>
       </div>
       <button class="primary-btn" id="btn-close-heroes">✓ 确认返回营地</button>
@@ -1354,6 +1374,7 @@ export class UIManager {
 
     const grid = panel.querySelector('#hero-grid')!;
     const meta = this.engine.getMetaSave();
+    const hasValgothSlayer = (meta.unlocks ?? []).includes('valgoth_slayer');
     for (const hero of HERO_CONFIGS) {
       const hid = hero.id as 'knight' | 'ranger' | 'mage';
       const bestAct = meta.heroBestAct?.[hid] ?? 0;
@@ -1363,6 +1384,7 @@ export class UIManager {
       if (bestAct >= 1) badgeParts.push(`<span class="hero-ms-badge is-act">M${bestAct}</span>`);
       if (wins > 0) badgeParts.push(`<span class="hero-ms-badge is-win">👑×${wins}</span>`);
       if (bestAsc > 0) badgeParts.push(`<span class="hero-ms-badge is-asc">🌑${bestAsc}</span>`);
+      if (hasValgothSlayer) badgeParts.push(`<span class="hero-ms-badge is-slayer" title="已击败第 10 层裂穹盲主·瓦尔戈斯">⚡弑雷者</span>`);
       const badgeRow =
         badgeParts.length > 0
           ? `<div class="hero-ms-row">${badgeParts.join('')}</div>`
@@ -1395,10 +1417,7 @@ export class UIManager {
     for (const catOpt of catChoices) {
       const btn = document.createElement('button');
       const active = curCat === catOpt.id;
-      btn.className = 'icon-btn';
-      btn.style.cssText = `display:flex; align-items:center; gap:8px; padding:5px 12px; border-color:${
-        active ? '#c7a258' : '#54595c'
-      }; background:${active ? '#263038' : '#182028'};`;
+      btn.className = `icon-btn cat-choice-btn${active ? ' is-active' : ''}`;
       const iconCanvas = createSpriteIconCanvas(catOpt.sprite, 2);
       iconCanvas.style.cssText = 'width:26px; height:26px; image-rendering:pixelated;';
       btn.appendChild(iconCanvas);
@@ -1453,20 +1472,20 @@ export class UIManager {
       const wrap = document.createElement('div');
       wrap.className = 'lore-scroll';
 
-      // V1.4 可收集的 26 张隐藏主线残页拼图区（按三幕 + 裂穹外典分组）
+      // V1.6 可收集的 28 张隐藏主线残页拼图区（按三幕 + 裂穹外典分组）
       const discoveredPages = new Set(meta.discoveredPages ?? []);
       const allPagesComplete = discoveredPages.size >= LORE_PAGES.length;
       const pagesHeader = document.createElement('div');
       pagesHeader.className = 'lore-section-title';
       pagesHeader.style.cssText = 'color:#ffe066; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;';
-      pagesHeader.innerHTML = `<span style="display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap;"><span>📜 散落的圣卷残页 (${discoveredPages.size}/${LORE_PAGES.length})</span>${allPagesComplete ? '<span class="lore-complete-badge">✦ 残卷已完缮</span>' : ''}</span><span style="font-size:11px; color:#b8a8d9; font-weight:400;">散落于三幕地宫各处，集齐可拼出「苍白星烬」与狸花猫身世的真相</span>`;
+      pagesHeader.innerHTML = `<span style="display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap;"><span>📜 散落的圣卷残页 (${discoveredPages.size}/${LORE_PAGES.length})</span>${allPagesComplete ? '<span class="lore-complete-badge">✦ 残卷已完缮</span>' : ''}</span><span style="font-size:11px; color:#b8a8d9; font-weight:400;">散落于三幕地宫与雷狱穹顶，集齐可拼出「苍白星烬」与破晓黎明的真相</span>`;
       wrap.appendChild(pagesHeader);
 
       const pageActGroups = [
         { label: '第一幕 · 沉钟与裂隙（I ～ XII）', color: '#e6c67c', pages: LORE_PAGES.slice(0, 12) },
         { label: '第二幕 · 潮汐与虫茧（XIII ～ XVII）', color: '#6ce8ff', pages: LORE_PAGES.slice(12, 17) },
         { label: '第三幕 · 九目之外（XVIII ～ XXI）', color: '#d8a6ff', pages: LORE_PAGES.slice(17, 21) },
-        { label: '裂穹外典 · 盲主雷霆（XXII ～ XXVI）', color: '#9ff5ff', pages: LORE_PAGES.slice(21) }
+        { label: '裂穹外典 · 盲主雷霆（XXII ～ XXVIII）', color: '#9ff5ff', pages: LORE_PAGES.slice(21) }
       ];
       for (const actGroup of pageActGroups) {
         const gotCount = actGroup.pages.filter((p) => discoveredPages.has(p.id)).length;
@@ -1490,8 +1509,9 @@ export class UIManager {
             `;
           } else {
             pc.innerHTML = `
-              <div class="lore-page-head" style="color:#9e95b5;">残页 ${page.numeral} · [封蜡未启]</div>
-              <div style="font-size:11px; color:#85789e; font-style:italic;">寻获线索：${page.hint}</div>
+              <span class="gothic-wax-seal" aria-hidden="true"></span>
+              <div class="lore-page-head" style="color:#9c9182;">残页 ${page.numeral} · [封蜡未启]</div>
+              <div style="font-size:11px; color:#8f7e6c; font-style:italic;">寻获线索：${page.hint}</div>
             `;
           }
           pagesGrid.appendChild(pc);
@@ -1703,31 +1723,28 @@ export class UIManager {
       ): string => {
         if (!data) {
           return `
-            <div style="background:#141a21; border:2px solid #3f464d; padding:10px 14px; font-size:13px;">
+            <div class="save-slot-card is-empty${slot === 'daily' ? ' is-daily' : ''}">
               <div style="color:${accent}; font-weight:900; margin-bottom:4px;">${label}</div>
-              <div style="color:#9e95b5;">当前没有进行中的${slot === 'daily' ? '每日挑战' : '普通冒险'}存档。</div>
+              <div style="color:#9c9182;">当前没有进行中的${slot === 'daily' ? '每日挑战' : '普通冒险'}存档。</div>
             </div>
           `;
         }
         const hero = HERO_CONFIGS.find((h) => h.id === data.heroId);
         const btnId = slot === 'daily' ? 'btn-archive-resume-daily' : 'btn-archive-resume-normal';
         return `
-          <div style="background:#141a21; border:2px solid ${accent}; padding:10px 14px; font-size:13px;">
+          <div class="save-slot-card${slot === 'daily' ? ' is-daily' : ''}">
             <div style="color:${accent}; font-weight:900; margin-bottom:6px;">💾 ${label}：第 ${
               data.stage.stageNumber
             } 层 · ${hero?.name.split('·')[0].trim() ?? '冒险者'} · LV.${data.player.level} · ${this.formatTime(
               data.elapsedSeconds
             )}</div>
-            <button class="primary-btn" id="${btnId}" style="background:${
-              slot === 'daily'
-                ? 'linear-gradient(180deg, #b48cff 0%, #7b4ce2 100%)'
-                : 'linear-gradient(180deg, #06d6a0 0%, #059669 100%)'
-            }; padding:8px 18px; font-size:13px;">▶ ${resumeText}</button>
+            <button class="primary-btn ${slot === 'daily' ? 'btn-iron-daily' : 'btn-wax-confirm'}" id="${btnId}" style="padding:8px 18px; font-size:13px;">▶ ${resumeText}</button>
           </div>
         `;
       };
 
       const hasConqueror = (meta.unlocks ?? []).includes('ascension_conqueror') || (meta.maxAscensionCleared ?? 0) >= 5;
+      const hasValgothSlayer = (meta.unlocks ?? []).includes('valgoth_slayer');
       const heroMilestonesHtml = HERO_CONFIGS.map((h) => {
         const hid = h.id as 'knight' | 'ranger' | 'mage';
         const act = meta.heroBestAct?.[hid] ?? 0;
@@ -1737,6 +1754,7 @@ export class UIManager {
           act > 0 ? `第${act}幕` : '未破幕'
         } · 👑${wins} · 🌑${asc}</span></div>`;
       }).join('');
+      const br10BestSec = meta.bestBossRush10Sec ?? 0;
       body.innerHTML = `
         <div class="summary-grid">
           <div class="summary-item"><span>最高到达层数</span><span class="summary-value">第 ${meta.bestStage} 层</span></div>
@@ -1745,13 +1763,20 @@ export class UIManager {
           <div class="summary-item"><span>通关 / 魂晶 / 星蚀</span><span class="summary-value">🏆${meta.victories} · 💎${meta.shards} · 🌑${meta.maxAscensionCleared ?? 0}/5</span></div>
         </div>
         ${
+          hasValgothSlayer
+            ? `<div class="valgoth-slayer-banner">⚡ 终极荣誉徽章已点亮 ·【弑雷者】双神皆陨${
+                br10BestSec > 0 ? `（死斗 10 战最快 ${this.formatTime(br10BestSec)}）` : '（Boss Rush 已常驻解锁第 10 战）'
+              }</div>`
+            : ''
+        }
+        ${
           hasConqueror
             ? '<div style="margin-top:8px; padding:6px 10px; border:1.5px solid #ff4769; background:rgba(255,71,105,0.12); color:#ffb3be; font-size:12px; font-weight:900; text-align:center;">🌑 终极徽章已点亮 · 星蚀征服者（通关星蚀 V）</div>'
             : ''
         }
         <div class="hero-archive-row">${heroMilestonesHtml}</div>
         <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
-          ${renderSlotCard('normal', '普通冒险存档', '#06d6a0', '继续冒险', slots.normal)}
+          ${renderSlotCard('normal', '普通冒险存档', '#7eb896', '继续冒险', slots.normal)}
           ${renderSlotCard('daily', '今日挑战存档', '#c4a1ff', '继续每日', slots.daily)}
         </div>
         <div style="margin-top:12px;">
@@ -1845,7 +1870,7 @@ export class UIManager {
       <div class="panel-subtitle">${subtitleHtml}</div>
       ${
         isTechTab && TEST_UNLOCK_ALL_TECH
-          ? '<div style="margin-bottom:8px; padding:8px 12px; background:rgba(36, 98, 128, 0.28); border:1px solid #5ac8f0; color:#b6f4ff; font-size:12px; font-weight:700;">🧪 测试模式：全部禁械已默认入池解锁，仍可消耗图纸与魂晶测试升级</div>'
+          ? '<div class="gothic-inset-slate" style="margin-bottom:8px; border-color:#4d94a8; color:#b6f4ff; font-size:12px; font-weight:700;">🧪 测试模式：全部禁械已默认入池解锁，仍可消耗图纸与魂晶测试升级</div>'
           : ''
       }
       <div id="altar-list" style="display:flex; flex-direction:column; gap:10px; max-height:52vh; overflow-y:auto; padding-right:4px;"></div>
@@ -1874,9 +1899,7 @@ export class UIManager {
         const canBuy = !isMax && meta.shards >= cost;
 
         const row = document.createElement('div');
-        if (highlightId === `talent:${cfg.id}`) row.className = 'altar-row-flash';
-        row.style.cssText =
-          'display:flex; justify-content:space-between; align-items:center; gap:12px; background:#141a21; border:2px solid #54595c; padding:10px 14px;';
+        row.className = highlightId === `talent:${cfg.id}` ? 'altar-row altar-row-flash' : 'altar-row';
         row.innerHTML = `
           <div>
             <div style="font-size:15px; font-weight:900; color:#ece5d8;">${cfg.name} <span style="color:#e6bc6a; font-size:12px;">Lv.${lv}/${cfg.maxLevel}</span></div>
@@ -1903,21 +1926,13 @@ export class UIManager {
         const isMax = lv >= cfg.maxLevel;
         const cost = getHeroWeaponUpgradeCost(lv);
         const canBuy = !isMax && meta.shards >= cost;
-        const lv2Style =
-          lv >= 2
-            ? 'color:#ffe066; border:1px solid #e6bc6a; background:rgba(230,188,106,0.16);'
-            : 'color:#8591a0; border:1px solid #3c4654; background:rgba(20,26,33,0.7);';
-        const lv4Style =
-          lv >= 4
-            ? 'color:#ffe066; border:1px solid #e6bc6a; background:rgba(230,188,106,0.16);'
-            : 'color:#8591a0; border:1px solid #3c4654; background:rgba(20,26,33,0.7);';
-
         const wepIconUri = getHeroWeaponIconUri(heroId);
         const row = document.createElement('div');
-        if (highlightId === `wep:${heroId}`) row.className = 'altar-row-flash';
-        row.style.cssText = `display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; background:#141a21; border:2px solid ${cfg.color}77; padding:10px 14px;`;
+        row.className = highlightId === `wep:${heroId}` ? 'altar-row is-forge altar-row-flash' : 'altar-row is-forge';
+        row.style.flexWrap = 'wrap';
+        row.style.borderColor = `${cfg.color}77`;
         row.innerHTML = `
-          <div style="width:48px; height:48px; flex-shrink:0; display:flex; align-items:center; justify-content:center; background:#0d1118; border:1.5px solid ${cfg.color}88; border-radius:4px; box-shadow:inset 0 0 10px ${cfg.color}22;">
+          <div class="altar-icon-well" style="border-color:${cfg.color}88;">
             <img src="${wepIconUri}" alt="${cfg.weaponName}" draggable="false" style="width:42px; height:42px; image-rendering:pixelated; object-fit:contain;" />
           </div>
           <div style="flex:1; min-width:190px; display:flex; flex-direction:column; gap:5px;">
@@ -1928,8 +1943,8 @@ export class UIManager {
             </div>
             <div style="font-size:12px; color:#b8c4d0;">${cfg.perLevelDesc}</div>
             <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:2px;">
-              <span style="font-size:11px; font-weight:800; padding:2px 7px; border-radius:3px; ${lv2Style}">${lv >= 2 ? '✦ ' : ''}${cfg.milestoneLv2}</span>
-              <span style="font-size:11px; font-weight:800; padding:2px 7px; border-radius:3px; ${lv4Style}">${lv >= 4 ? '✦ ' : ''}${cfg.milestoneLv4}</span>
+              <span class="altar-milestone-pill${lv >= 2 ? ' is-reached' : ''}">${lv >= 2 ? '✦ ' : ''}${cfg.milestoneLv2}</span>
+              <span class="altar-milestone-pill${lv >= 4 ? ' is-reached' : ''}">${lv >= 4 ? '✦ ' : ''}${cfg.milestoneLv4}</span>
             </div>
           </div>
           <button class="icon-btn" ${canBuy ? '' : 'disabled'} style="min-width:112px; flex-shrink:0; ${
@@ -1961,9 +1976,7 @@ export class UIManager {
           : `📜${cost.blueprints} 💎${cost.shards} ${lv === 0 && !TEST_UNLOCK_ALL_TECH ? '解锁' : '强化'}`;
 
         const row = document.createElement('div');
-        if (highlightId === `tech:${techId}`) row.className = 'altar-row-flash';
-        row.style.cssText =
-          'display:flex; justify-content:space-between; align-items:center; gap:12px; background:#101922; border:2px solid #2f6c8a; padding:10px 12px;';
+        row.className = highlightId === `tech:${techId}` ? 'altar-row is-tech altar-row-flash' : 'altar-row is-tech';
 
         const left = document.createElement('div');
         left.style.cssText = 'display:flex; align-items:center; gap:10px; min-width:0;';
@@ -2027,16 +2040,12 @@ export class UIManager {
           const canBuyOut = !isUnlocked && shardCost > 0 && meta.shards >= shardCost;
 
           const row = document.createElement('div');
-          if (highlightId === `relic:${id}`) row.className = 'altar-row-flash';
-          row.style.cssText = `display:flex; justify-content:space-between; align-items:center; gap:12px; background:${
-            isUnlocked ? '#131d1b' : '#141720'
-          }; border:2px solid ${isUnlocked ? '#2f7a5e' : '#4a4e5c'}; padding:9px 12px;`;
+          row.className = `altar-row ${isUnlocked ? 'is-unlocked' : 'is-locked'}${highlightId === `relic:${id}` ? ' altar-row-flash' : ''}`;
 
           const left = document.createElement('div');
           left.style.cssText = 'display:flex; align-items:center; gap:10px; min-width:0;';
           const iconBox = document.createElement('div');
-          iconBox.style.cssText =
-            'width:48px; height:48px; flex-shrink:0; display:flex; align-items:center; justify-content:center; background:#0d1218; border:1px solid #3f4a56; border-radius:4px; overflow:hidden;';
+          iconBox.className = 'altar-icon-well';
           const iconNode = this.createItemIconNode(cfg.id, cfg.icon, 2);
           iconNode.style.maxWidth = '42px';
           iconNode.style.maxHeight = '42px';
@@ -2106,7 +2115,7 @@ export class UIManager {
     this.modalContainer.innerHTML = '';
 
     const panel = document.createElement('div');
-    panel.className = 'pixel-panel';
+    panel.className = 'pixel-panel is-levelup';
 
     const title = document.createElement('div');
     title.className = 'panel-title';
@@ -2114,7 +2123,7 @@ export class UIManager {
 
     const sub = document.createElement('div');
     sub.className = 'panel-subtitle';
-    sub.textContent = '点击卡片或按数字键 [1] [2] [3] 快速选择';
+    sub.textContent = '点击圣物卡或按数字键 [1] [2] [3] 契约抉择';
 
     const list = document.createElement('div');
     list.className = 'upgrade-list';
@@ -2122,26 +2131,26 @@ export class UIManager {
     choices.forEach((opt, idx) => {
       const card = document.createElement('div');
       const isTech = opt.category === 'tech';
-      card.className = `upgrade-card ${isTech ? 'is-tech' : opt.isCurse ? 'is-curse' : opt.isNew ? 'is-new' : ''}`;
+      const isHeal = opt.kind === 'heal';
+      card.className = `upgrade-card is-tarot ${isTech ? 'is-tech' : isHeal ? 'is-heal' : opt.isCurse ? 'is-curse' : opt.isNew ? 'is-new' : ''}`;
+      card.style.setProperty('--card-idx', String(idx));
 
-      const badgeClass =
-        opt.kind === 'heal'
-          ? 'badge-heal'
-          : isTech
-          ? 'badge-tech'
-          : opt.isCurse
-          ? 'badge-curse'
-          : opt.category === 'tear_mod'
-          ? 'badge-mech'
-          : opt.isNew
-          ? 'badge-new'
-          : 'badge-lv';
-      const badgeText =
-        opt.kind === 'heal'
-          ? '生命恢复'
-          : opt.isNew
-          ? `${opt.categoryLabel} · NEW`
-          : `${opt.categoryLabel} · Lv.${opt.currentLevel} → Lv.${opt.nextLevel}`;
+      const badgeClass = isHeal
+        ? 'badge-heal'
+        : isTech
+        ? 'badge-tech'
+        : opt.isCurse
+        ? 'badge-curse'
+        : opt.category === 'tear_mod'
+        ? 'badge-mech'
+        : opt.isNew
+        ? 'badge-new'
+        : 'badge-lv';
+      const badgeText = isHeal
+        ? '生命恢复'
+        : opt.isNew
+        ? `${opt.categoryLabel} · NEW`
+        : `${opt.categoryLabel} · Lv.${opt.currentLevel} → Lv.${opt.nextLevel}`;
 
       const prosHtml = opt.pros ? `<div class="upgrade-pro">＋ ${opt.pros}</div>` : '';
       const consHtml = opt.cons ? `<div class="upgrade-con">－ 代价：${opt.cons}</div>` : '';
@@ -2151,19 +2160,24 @@ export class UIManager {
       const loreHtml = opt.lore ? `<div class="lore-quote upgrade-lore">${opt.lore}</div>` : '';
 
       card.innerHTML = `
+        ${opt.isNew ? '<span class="gothic-wax-seal" aria-hidden="true"></span>' : ''}
         <span class="upgrade-hotkey">${idx + 1}</span>
         <div class="upgrade-header">
           <div class="upgrade-icon-box"></div>
-          <div>
+          <div class="upgrade-head-meta">
             <div class="upgrade-title">${opt.title}</div>
             <span class="upgrade-badge ${badgeClass}">${badgeText}</span>
           </div>
         </div>
+        <div class="upgrade-card-divider"></div>
         <div class="upgrade-desc">${opt.description}</div>
-        ${synergyHtml}
-        ${prosHtml}
-        ${consHtml}
+        <div class="upgrade-effects">
+          ${synergyHtml}
+          ${prosHtml}
+          ${consHtml}
+        </div>
         ${loreHtml}
+        <div class="upgrade-card-foot">择取此印 [${idx + 1}]</div>
       `;
 
       const iconBox = card.querySelector('.upgrade-icon-box')!;
@@ -2177,12 +2191,12 @@ export class UIManager {
     });
 
     const utilRow = document.createElement('div');
-    utilRow.style.cssText = 'display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:4px;';
+    utilRow.className = 'upgrade-util-bar';
     const rerollCost = this.engine.getLevelUpRerollCost();
     const gold = this.engine.getPlayerGold();
     const rerollBtn = document.createElement('button');
     rerollBtn.className = 'icon-btn';
-    rerollBtn.style.cssText = 'padding:8px 14px; font-size:12px;';
+    rerollBtn.style.cssText = 'padding:8px 16px; font-size:12px;';
     rerollBtn.disabled = gold < rerollCost;
     rerollBtn.textContent = `↻ 重随选项（${rerollCost} 余烬 · 当前 ${gold}）`;
     if (gold < rerollCost) rerollBtn.style.opacity = '0.5';
@@ -2191,7 +2205,7 @@ export class UIManager {
     });
     const skipBtn = document.createElement('button');
     skipBtn.className = 'icon-btn btn-parchment';
-    skipBtn.style.cssText = 'padding:8px 14px; font-size:12px;';
+    skipBtn.style.cssText = 'padding:8px 16px; font-size:12px;';
     skipBtn.textContent = '跳过（+18 生命 / +8 余烬）';
     skipBtn.addEventListener('click', () => {
       this.currentChoices = [];
@@ -2209,6 +2223,8 @@ export class UIManager {
 
   public showRoomEventModal(modal: RoomEventModalData): void {
     const isShop = modal.roomType === 'shop';
+    const isAltar = modal.roomType === 'altar';
+    const isShrine = modal.roomType === 'shrine';
     const prevScrollEl = isShop ? this.modalContainer.querySelector<HTMLElement>('#workshop-scroll-body') : null;
     if (isShop && prevScrollEl) {
       this.workshopScrollTop = prevScrollEl.scrollTop;
@@ -2222,21 +2238,20 @@ export class UIManager {
     this.modalContainer.innerHTML = '';
 
     const panel = document.createElement('div');
-    panel.className = 'pixel-panel';
+    const themeCls = isShop ? 'is-shop' : isAltar ? 'is-altar' : isShrine ? 'is-shrine' : 'is-event';
+    panel.className = `pixel-panel ${themeCls}`;
     panel.style.cssText = isShop
-      ? 'width:min(95vw, 820px); max-width:820px; max-height:92vh; overflow:hidden; padding:16px 20px; display:flex; flex-direction:column; gap:8px;'
-      : 'max-width:640px; max-height:92vh; overflow-y:auto; padding:18px 22px;';
+      ? 'width:min(95vw, 840px); max-width:840px; max-height:92vh; overflow:hidden; display:flex; flex-direction:column; gap:10px;'
+      : 'max-width:650px; max-height:92vh; overflow-y:auto;';
 
     const title = document.createElement('div');
     title.className = 'panel-title';
-    title.style.color =
-      modal.roomType === 'altar' ? '#e0aaff' : isShop ? '#ffb86c' : '#ffe066';
+    title.style.color = isAltar ? '#e0aaff' : isShop ? '#ffc478' : isShrine ? '#7bf5c7' : '#ffe066';
     title.style.flexShrink = '0';
     title.textContent = modal.title;
 
     const sub = document.createElement('div');
     sub.className = 'panel-subtitle';
-    sub.style.marginBottom = '2px';
     sub.style.flexShrink = '0';
     sub.textContent = modal.subtitle;
 
@@ -2247,12 +2262,15 @@ export class UIManager {
     }
 
     const list = document.createElement('div');
-    list.style.cssText = isShop
-      ? 'display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:7px;'
-      : 'display:flex; flex-direction:column; gap:7px;';
+    list.className = isShop ? 'workshop-grid' : 'event-choice-list';
 
+    let leaveOpt: { opt: RoomEventModalData['choices'][number]; idx: number } | null = null;
     let lastGroup = '';
     modal.choices.forEach((opt, idx) => {
+      if (isShop && opt.id === 'leave') {
+        leaveOpt = { opt, idx };
+        return;
+      }
       if (opt.group && opt.group !== lastGroup) {
         lastGroup = opt.group;
         const groupHdr = document.createElement('div');
@@ -2262,20 +2280,21 @@ export class UIManager {
         list.appendChild(groupHdr);
       }
       const card = document.createElement('button');
-      card.className = 'upgrade-card';
+      card.type = 'button';
+      card.className = `${isShop ? 'workshop-card' : 'event-choice-card'} ${opt.disabled ? 'is-disabled' : ''}`;
       card.disabled = Boolean(opt.disabled);
-      const spanFull = isShop && opt.id === 'leave' ? 'grid-column:1 / -1;' : '';
-      card.style.cssText = `${spanFull} text-align:left; padding:8px 12px; opacity:${opt.disabled ? '0.45' : '1'}; cursor:${
-        opt.disabled ? 'not-allowed' : 'pointer'
-      }; border-color:${modal.roomType === 'altar' ? '#8c3dd9' : '#e39a24'};`;
 
+      const badgeTextColor = '#120e18';
       card.innerHTML = `
-        <span class="upgrade-hotkey">${idx + 1}</span>
-        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-          <div class="upgrade-title">${opt.title}</div>
-          <span class="upgrade-badge" style="background:${opt.badgeColor}; color:#110c1e;">${opt.badge}</span>
+        <span class="choice-key-seal">${idx + 1}</span>
+        <div class="choice-main">
+          <div class="choice-head-row">
+            <div class="choice-title">${opt.title}</div>
+            <span class="choice-badge" style="background:${opt.badgeColor}; color:${badgeTextColor};">${opt.badge}</span>
+          </div>
+          <div class="choice-desc">${opt.description}</div>
         </div>
-        <div class="upgrade-desc">${opt.description}</div>
+        <span class="choice-arrow">${opt.disabled ? '—' : '▸'}</span>
       `;
 
       card.addEventListener('click', () => {
@@ -2300,6 +2319,22 @@ export class UIManager {
     if (isShop) {
       scrollBody.appendChild(list);
       panel.appendChild(scrollBody);
+      if (leaveOpt) {
+        const { opt, idx } = leaveOpt as { opt: RoomEventModalData['choices'][number]; idx: number };
+        const footer = document.createElement('div');
+        footer.className = 'workshop-footer';
+        const leaveBtn = document.createElement('button');
+        leaveBtn.type = 'button';
+        leaveBtn.className = 'icon-btn btn-parchment workshop-leave-btn';
+        leaveBtn.innerHTML = `<span>${opt.title}</span><span class="workshop-leave-key">[${idx + 1}]</span>`;
+        leaveBtn.title = opt.description;
+        leaveBtn.addEventListener('click', () => {
+          this.currentEventChoices = [];
+          this.engine.resolveRoomEvent(opt.id);
+        });
+        footer.appendChild(leaveBtn);
+        panel.appendChild(footer);
+      }
     } else {
       panel.appendChild(list);
     }
@@ -2311,8 +2346,7 @@ export class UIManager {
 
   public showToast(message: string): void {
     const el = document.createElement('div');
-    el.style.cssText =
-      'background:rgba(18,24,31,0.95); border:2px solid #b89150; color:#e6bc6a; padding:6px 16px; font-size:13px; font-weight:900; box-shadow:0 4px 0 #080b0f;';
+    el.className = 'toast-item';
     el.textContent = message;
     this.toastContainer.appendChild(el);
     setTimeout(() => {
@@ -2429,10 +2463,10 @@ export class UIManager {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, wrapW, wrapH);
 
-    // 暗沉网格底纹
-    ctx.fillStyle = '#0d1218';
+    // 哥特玄武岩古铜网格底纹
+    ctx.fillStyle = '#120f0e';
     ctx.fillRect(0, 0, wrapW, wrapH);
-    ctx.strokeStyle = 'rgba(130, 148, 170, 0.06)';
+    ctx.strokeStyle = 'rgba(143, 110, 63, 0.12)';
     ctx.lineWidth = 1;
     for (let x = 24; x < wrapW; x += 24) {
       ctx.beginPath();
@@ -2469,8 +2503,8 @@ export class UIManager {
     const offX = Math.round((wrapW - totalW) / 2);
     const offY = Math.round((wrapH - totalH) / 2);
 
-    // 先画走廊连线
-    ctx.fillStyle = '#5f6f7e';
+    // 先画古铜走廊连线
+    ctx.fillStyle = '#7a6242';
     for (const r of rooms) {
       const rx = offX + (r.gx - minX) * (cellW + gapX);
       const ry = offY + (r.gy - minY) * (cellH + gapY);
@@ -2496,15 +2530,15 @@ export class UIManager {
       const ry = offY + (r.gy - minY) * (cellH + gapY);
       const revealType = r.visited || !r.hiddenType;
 
-      ctx.fillStyle = r.isCurrent ? '#2e6f7a' : r.visited ? '#34414f' : '#182029';
+      ctx.fillStyle = r.isCurrent ? '#4a7d78' : r.type === 'boss' && revealType ? '#8c232d' : r.visited ? '#2a2420' : '#1c1816';
       ctx.fillRect(rx, ry, cellW, cellH);
 
-      ctx.strokeStyle = r.isCurrent ? '#ffe9a8' : r.locked ? '#d9a441' : r.visited ? '#8ea0b2' : '#4a545c';
+      ctx.strokeStyle = r.isCurrent ? '#e2be76' : r.locked ? '#c9a15a' : r.visited ? '#7a6242' : '#4a3d2d';
       ctx.lineWidth = r.isCurrent ? 2.5 : r.locked ? 2 : 1.2;
       ctx.strokeRect(rx + 0.5, ry + 0.5, cellW - 1, cellH - 1);
 
       if (r.isCurrent) {
-        ctx.strokeStyle = 'rgba(123, 245, 255, 0.45)';
+        ctx.strokeStyle = 'rgba(226, 190, 118, 0.45)';
         ctx.lineWidth = 2;
         ctx.strokeRect(rx - 2, ry - 2, cellW + 4, cellH + 4);
       }
@@ -2622,7 +2656,7 @@ export class UIManager {
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <span style="font-size:17px; font-weight:900; color:#f4ecdb;">${cfg.name}</span>
             <span class="upgrade-badge" style="background:${arch.color}; color:#110c1e;">${arch.icon} ${arch.name}</span>
-            <span class="upgrade-badge" style="background:#26323d; color:#ffe066; border:1px solid #8c7250;">Lv.${level} / ${cfg.maxLevel}</span>
+            <span class="gothic-tag-bronze">Lv.${level} / ${cfg.maxLevel}</span>
           </div>
           <div style="font-size:12px; color:#c8d2de; margin-top:4px; line-height:1.45;">${cfg.summary}</div>
         </div>
@@ -2932,7 +2966,7 @@ export class UIManager {
         ${tabBtn('audio', '🔊 音频与存档')}
       </div>
       <div class="settings-body">${bodyHtml}</div>
-      <div style="text-align:center; font-size:10px; color:#7c8799; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v1.5 (20261229)</div>
+      <div style="text-align:center; font-size:10px; color:#a69986; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v1.7 (20261229)</div>
     `;
 
     panel.querySelector('#btn-settings-close')!.addEventListener('click', () => this.closeSettingsModal());
@@ -3137,7 +3171,7 @@ export class UIManager {
     panel.innerHTML = `
       <div class="panel-title" style="color:#e6c67c;">🕯️ ${ACT1_FINALE_INFO.title}</div>
       <div class="panel-subtitle" style="color:#d6cfc2;">${ACT1_FINALE_INFO.subtitle}</div>
-      <div style="background:#141a21; border:2px solid #b584ff; padding:12px 15px; display:flex; flex-direction:column; gap:6px;">
+      <div class="gothic-parchment-quote" style="border-color:#9e78b8; display:flex; flex-direction:column; gap:6px;">
         <div style="font-size:12px; font-weight:800; color:#d8a6ff; text-align:center;">—— 盲眼大主教 · 卡尔萨斯绝笔 ——</div>
         <div class="lore-quote" style="text-align:center; font-size:12.5px; line-height:1.65;">${ACT1_FINALE_INFO.quote}</div>
       </div>
@@ -3150,7 +3184,7 @@ export class UIManager {
         <div class="summary-item"><span>群星降临度</span><span class="summary-value" style="color:${alignmentColor};">${alignmentPct}% · ${alignmentName}</span></div>
       </div>
       <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:4px;">
-        <button class="primary-btn" id="btn-act1-rift" style="background:linear-gradient(180deg, #9b5de5 0%, #6d28d9 100%);">🌌 深入第 4 层 · 群星裂隙</button>
+        <button class="primary-btn btn-rift-purple" id="btn-act1-rift">🌌 深入第 4 层 · 群星裂隙</button>
         <button class="icon-btn" id="btn-act1-lobby" style="padding:12px 18px; font-size:14px; border-color:#e6c67c; color:#f4d58d; font-weight:800;">🔥 带回余烬 · 返回营地</button>
       </div>
     `;
@@ -3180,7 +3214,7 @@ export class UIManager {
     panel.innerHTML = `
       <div class="panel-title" style="color:#f6c46d;">🦋 ${ACT2_FINALE_INFO.title}</div>
       <div class="panel-subtitle" style="color:#d6cfc2;">${ACT2_FINALE_INFO.subtitle}</div>
-      <div style="background:#141a21; border:2px solid #e2a856; padding:12px 15px; display:flex; flex-direction:column; gap:6px;">
+      <div class="gothic-parchment-quote" style="border-color:#c9a15a; display:flex; flex-direction:column; gap:6px;">
         <div style="font-size:12px; font-weight:800; color:#f6c46d; text-align:center;">—— 茧壳织梦者 · 玛拉余音 ——</div>
         <div class="lore-quote" style="text-align:center; font-size:12.5px; line-height:1.65;">${ACT2_FINALE_INFO.quote}</div>
       </div>
@@ -3193,7 +3227,7 @@ export class UIManager {
         <div class="summary-item"><span>群星降临度</span><span class="summary-value" style="color:${alignmentColor};">${alignmentPct}% · ${alignmentName}</span></div>
       </div>
       <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:4px;">
-        <button class="primary-btn" id="btn-act2-act3" style="background:linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%);">🔭 深入第三幕 · 逆星观测穹顶</button>
+        <button class="primary-btn btn-obs-brass" id="btn-act2-act3">🔭 深入第三幕 · 逆星观测穹顶</button>
         <button class="icon-btn" id="btn-act2-lobby" style="padding:12px 18px; font-size:14px; border-color:#e6c67c; color:#f4d58d; font-weight:800;">🔥 结算返回营地</button>
       </div>
     `;
@@ -3208,6 +3242,66 @@ export class UIManager {
     this.modalContainer.appendChild(panel);
   }
 
+  /** V1.6 第 9 层击破母神后（或死斗第 9 战后）的裂穹抉择弹窗 */
+  private renderS9StormChoiceMenu(hud?: HudSnapshot): void {
+    this.modalContainer.innerHTML = '';
+    const panel = document.createElement('div');
+    panel.className = 'pixel-panel storm-choice-panel';
+
+    const activeHud = hud ?? this.latestHudSnapshot;
+    const isBossRush = Boolean(activeHud?.isBossRush ?? this.engine.getIsBossRush());
+
+    panel.innerHTML = isBossRush
+      ? `
+        <div class="panel-title" style="color:#9ff5ff;">⚡ 死斗九战已破 · 裂穹双神终局</div>
+        <div class="panel-subtitle" style="color:#d8e6f0;">母神既陨，云隙中的苍白雷戟再次对你低鸣——是否继续踏入第 10 战？</div>
+        <div class="storm-choice-grid">
+          <div class="storm-choice-card is-dawn">
+            <div class="storm-choice-head">🛡 9 战圆满收官</div>
+            <div class="storm-choice-desc">就此稳稳收剑结算，立即领取死斗第 9 战与全通奖励。</div>
+            <div class="storm-choice-perks">• 单局满额 <b>135 魂晶</b><br>• 计入死斗 9 战通关纪录<br>• 绝不污染主线进度</div>
+            <button class="primary-btn storm-choice-btn-dawn" id="btn-s9-choice-stop">9 战圆满收官</button>
+          </div>
+          <div class="storm-choice-card is-valgoth">
+            <span class="gothic-wax-seal" aria-hidden="true"></span>
+            <div class="storm-choice-head">⚡ 开启隐藏第 10 战 · 双神终局</div>
+            <div class="storm-choice-desc">迎战「裂穹盲主 · 瓦尔戈斯」，检验避雷柱导雷反制与终局构筑！</div>
+            <div class="storm-choice-perks">• 先行落盘保底 9 战奖励<br>• 回复 <b>45% 生命 + 20 心智</b> + 1 次终局三选一<br>• 击败额外 <b>+35 魂晶</b>（满额 170）与【弑雷者】</div>
+            <button class="primary-btn storm-choice-btn-valgoth" id="btn-s9-choice-enter">踏入第 10 战 · 正面弑雷</button>
+          </div>
+        </div>
+      `
+      : `
+        <div class="panel-title" style="color:#fff0a8;">⚡ 苍穹裂开 · 裂穹盲主之门</div>
+        <div class="panel-subtitle" style="color:#d8e6f0;">沉眠母神已坠落无波之海，而云端上那道引雷之门正为你敞开……</div>
+        <div class="storm-choice-grid">
+          <div class="storm-choice-card is-dawn">
+            <div class="storm-choice-head">🌅 止步苍白黎明（第 5 结局）</div>
+            <div class="storm-choice-desc">以此刻之身安全落幕，记录【裂穹弑神录 · 苍白黎明】，稳收本局魂晶与星蚀阶数。</div>
+            <div class="storm-choice-perks">• 立即结算第 5 结局 <b>storm_deicide</b><br>• 安全写入主线通关 / 星蚀 / 魂晶<br>• 可随后直接开启无尽模式</div>
+            <button class="primary-btn storm-choice-btn-dawn" id="btn-s9-choice-stop">止步苍白黎明</button>
+          </div>
+          <div class="storm-choice-card is-valgoth">
+            <span class="gothic-wax-seal" aria-hidden="true"></span>
+            <div class="storm-choice-head">⚡ 踏入雷狱穹顶 · 正面弑雷</div>
+            <div class="storm-choice-desc">进入隐藏第 10 层单间终局竞技场，以古铜避雷柱倒灌神雷，亲手终结双神长夜！</div>
+            <div class="storm-choice-perks">• 进场强制 <b>满血 + 满心智</b> + 终局三选一（含重随）<br>• 战败仍保留前 9 层所有已获奖励<br>• 胜利解锁第 6 真结局 <b>true_dawn</b> 与永久徽章【弑雷者】</div>
+            <button class="primary-btn storm-choice-btn-valgoth" id="btn-s9-choice-enter">踏入第 10 层 · 正面弑雷</button>
+          </div>
+        </div>
+      `;
+
+    panel.querySelector('#btn-s9-choice-stop')!.addEventListener('click', () => {
+      if (isBossRush) this.engine.chooseBossRushExtend10(false);
+      else this.engine.chooseS9StormOption(false);
+    });
+    panel.querySelector('#btn-s9-choice-enter')!.addEventListener('click', () => {
+      if (isBossRush) this.engine.chooseBossRushExtend10(true);
+      else this.engine.chooseS9StormOption(true);
+    });
+    this.modalContainer.appendChild(panel);
+  }
+
   private renderEndMenu(isVictory: boolean, hud?: HudSnapshot): void {
     this.modalContainer.innerHTML = '';
     const panel = document.createElement('div');
@@ -3218,8 +3312,12 @@ export class UIManager {
     const isBossRush = Boolean(activeHud?.isBossRush ?? this.engine.getIsBossRush());
     const brWave = activeHud?.bossRushWave ?? 1;
     const brTotal = activeHud?.bossRushTotal ?? 9;
-    const brBest = activeHud?.bossRushBestSec ?? this.engine.getMetaSave().bestBossRushSec ?? 0;
+    const brBest =
+      brTotal >= 10
+        ? activeHud?.bossRushBest10Sec ?? this.engine.getMetaSave().bestBossRush10Sec ?? 0
+        : activeHud?.bossRushBestSec ?? this.engine.getMetaSave().bestBossRushSec ?? 0;
     const meta = this.engine.getMetaSave();
+    const isValgothSlayer = (meta.unlocks ?? []).includes('valgoth_slayer') || Boolean(activeHud?.valgothDefeated);
     const ending = isVictory && !isBossRush ? getEndingEpitaph(activeHud) : null;
     const unlockedSet = new Set(meta.endingsUnlocked ?? activeHud?.endingsUnlocked ?? []);
     const runSeed = activeHud?.runSeed || this.engine.getRunSeed();
@@ -3228,7 +3326,7 @@ export class UIManager {
 
     const endingsLedgerHtml =
       isVictory && !isBossRush
-        ? `<div style="background:#11161d; border:1px solid #3c4654; padding:8px 10px; display:flex; flex-direction:column; gap:4px; font-size:11px;">
+        ? `<div class="gothic-inset-slate" style="padding:8px 10px; display:flex; flex-direction:column; gap:4px; font-size:11px;">
            <div style="font-weight:800; color:#e6c67c;">🌟 终幕结局收集进度 (${unlockedSet.size}/${ENDING_LEDGER.length})</div>
            ${ENDING_LEDGER.map((ed) => {
              const got = unlockedSet.has(ed.id);
@@ -3241,25 +3339,34 @@ export class UIManager {
          </div>`
         : '';
 
+    const isTrueDawnEnd = isVictory && !isBossRush && ending?.id === 'true_dawn';
     const endTitle = isBossRush
       ? isVictory
         ? `⚔ 星烬死斗场 · ${brTotal} 连斩全通`
         : `💀 星烬死斗场 · 止步第 ${brWave}/${brTotal} 战`
+      : isTrueDawnEnd
+      ? '🌅 终极真结局 · 双神皆陨'
       : isVictory
       ? '🌟 母神梦核 · 终幕通关'
       : '💀 力竭倒下 · 探索结束';
 
     panel.innerHTML = `
-      <div class="panel-title" style="color:${isVictory ? '#ffd166' : '#ef476f'}">
+      <div class="panel-title" style="color:${isTrueDawnEnd ? '#fff0a8' : isVictory ? '#ffd166' : '#ef476f'}">
         ${endTitle}
       </div>
+      ${
+        activeHud?.valgothDefeated
+          ? `<div class="valgoth-slayer-banner">⚡ 终极荣誉徽章【弑雷者】已铭刻 · 破晓由你亲手夺回！</div>`
+          : ''
+      }
       ${
         isBossRush
           ? `<div class="panel-subtitle" style="color:#ffd1dc;">用时 <b>${this.formatTime(activeHud?.elapsedSeconds ?? 0)}</b>${
               brBest > 0 ? ` · 历史最快 <b>${this.formatTime(brBest)}</b>` : ''
             } · 已发放魂晶（不污染主线进度）</div>`
           : ending
-          ? `<div style="background:#141a21; border:2px solid ${ending.color}; padding:10px 14px; display:flex; flex-direction:column; gap:4px;">
+          ? `<div class="gothic-parchment-quote" style="position:relative; border-color:${ending.color}; padding:10px 14px; display:flex; flex-direction:column; gap:4px;">
+               ${isTrueDawnEnd ? '<span class="gothic-wax-seal" aria-hidden="true"></span>' : ''}
                <div style="font-size:14px; font-weight:900; color:${ending.color}; text-align:center;">${ending.title}</div>
                <div class="lore-quote" style="text-align:center; font-size:12px;">${ending.quote}</div>
              </div>`
@@ -3277,14 +3384,14 @@ export class UIManager {
       ${
         isBossRush
           ? ''
-          : `<div style="display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; background:#141a21; border:1px solid #4a535e; padding:7px 12px; font-size:12px; color:#b8c0cc;">
+          : `<div class="gothic-inset-slate" style="display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; padding:7px 12px; font-size:12px; color:#b8c0cc;">
                <span>本局种子${dailyTag}：<strong style="color:#e6c67c; letter-spacing:1px;">${runSeed}</strong></span>
                <button class="icon-btn" id="btn-copy-seed" style="padding:3px 9px; font-size:11px;">复制</button>
                <button class="icon-btn" id="btn-replay-seed" style="padding:3px 9px; font-size:11px;">同种子重开</button>
              </div>`
       }
       <div style="display:flex; gap:14px; justify-content:center; flex-wrap:wrap;">
-        ${isVictory && !isBossRush ? `<button class="primary-btn" id="btn-endless" style="background:linear-gradient(180deg, #06d6a0 0%, #059669 100%);">🔥 开启无尽模式（前往第 ${nextEndlessStage} 层+）</button>` : ''}
+        ${isVictory && !isBossRush ? `<button class="primary-btn btn-verdigris" id="btn-endless">🔥 开启无尽模式（前往第 ${nextEndlessStage} 层+）</button>` : ''}
         <button class="icon-btn" id="btn-save-poster" style="padding:12px 16px; font-size:14px; border-color:#7bf5ff; color:#c8f8ff; font-weight:800;">📸 保存战绩海报</button>
         <button class="primary-btn" id="btn-retry">${isBossRush ? '⚔ 再战死斗场' : '↻ 再来一局'}</button>
         <button class="icon-btn" id="btn-menu" style="padding:12px 20px; font-size:15px;">🏕 返回星烬营地</button>
@@ -3329,7 +3436,8 @@ export class UIManager {
           endingColor: isBossRush ? (isVictory ? '#ffd166' : '#ff8e9e') : ending ? ending.color : isVictory ? '#ffd166' : '#ef476f',
           heroName: heroCfg?.name ?? '守夜人',
           timeText: this.formatTime(activeHud?.elapsedSeconds ?? 0),
-          hud: activeHud
+          hud: activeHud,
+          isValgothSlayer
         }).then(() => {
           this.showToast('📸 已生成并导出 720×960 高清战绩海报！');
         });

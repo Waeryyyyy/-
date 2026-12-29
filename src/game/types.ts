@@ -2,7 +2,7 @@
  * 游戏核心数据类型定义（以撒式地牢关卡闯关 + 随机房间 + 狸花猫伙伴版）
  */
 
-export type GamePhase = 'lobby' | 'playing' | 'levelup' | 'event' | 'paused' | 'act1_clear' | 'act2_clear' | 'gameover' | 'victory';
+export type GamePhase = 'lobby' | 'playing' | 'levelup' | 'event' | 'paused' | 'act1_clear' | 'act2_clear' | 's9_storm_choice' | 'gameover' | 'victory';
 
 export type SaveSlotId = 'normal' | 'daily';
 
@@ -130,7 +130,8 @@ export type EnemyId =
   | 'boss_mara'
   | 'boss_august'
   | 'boss_chorus'
-  | 'boss_mother';
+  | 'boss_mother'
+  | 'boss_valgoth';
 
 export type BossEchoId = 'bell_echo' | 'warden_frost';
 
@@ -842,6 +843,10 @@ export interface HudSnapshot {
   bossRushWave?: number;
   bossRushTotal?: number;
   bossRushBestSec?: number;
+  /** V1.6 第 10 层裂穹盲主瓦尔戈斯终章 & 死斗 10 连战扩展 */
+  valgothDefeated?: boolean;
+  bossRushCanExtend10?: boolean;
+  bossRushBest10Sec?: number;
 }
 
 export type DamageSourceKey = 'weapon' | 'storm' | 'fire' | 'tech' | 'cat' | 'other';
@@ -903,6 +908,8 @@ export interface MetaSaveData {
   /** V1.5 Round3 Boss Rush「星烬死斗场」累计全通次数与最佳通关用时（秒） */
   bossRushClears?: number;
   bestBossRushSec?: number;
+  /** V1.6 死斗 10 连斩（双神终局）历史最佳通关用时（秒） */
+  bestBossRush10Sec?: number;
 }
 
 export interface RunSaveData {

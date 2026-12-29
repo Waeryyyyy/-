@@ -149,6 +149,18 @@ const FINAL_BOSS_PATTERN: SeqPattern = {
   filterCutoff: 960
 };
 
+// V1.6 第 10 层隐藏终章「裂穹盲主 · 瓦尔戈斯」：142 BPM 苍白雷霆史诗终局（温暖三角/正弦低通，零刺耳锯齿）
+const VALGOTH_FINALE_PATTERN: SeqPattern = {
+  bpm: 142,
+  melody: [48, 55, 51, 56, 55, 51, 50, 55, 48, 58, 56, 55, 60, 56, 55, 50],
+  bass: [36, 36, 0, 36, 39, 39, 0, 39, 32, 32, 0, 34, 36, 36, 35, 34],
+  kick: [1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 1],
+  leadGain: 0.048,
+  leadDecay: 0.2,
+  bassGain: 0.08,
+  filterCutoff: 1020
+};
+
 interface CachedSound {
   buffers: AudioBuffer[];
   lastVariant: number;
@@ -432,8 +444,9 @@ export class SoundEngine {
     if (this.activeMusicScene === 'dungeon') {
       return ACT_DUNGEON_PATTERNS[this.currentAct];
     }
-    if (this.activeMusicScene === 'boss' && this.currentStageNumber >= 9) {
-      return FINAL_BOSS_PATTERN;
+    if (this.activeMusicScene === 'boss') {
+      if (this.currentStageNumber >= 10) return VALGOTH_FINALE_PATTERN;
+      if (this.currentStageNumber >= 9) return FINAL_BOSS_PATTERN;
     }
     return BGM_PATTERNS[this.activeMusicScene];
   }
@@ -794,6 +807,30 @@ export class SoundEngine {
     this.playPlink(thunderFar, { volume: 0.62, rate: 0.68, cooldownMs: 180 });
     this.playPlink(lightning, { volume: 0.46, rate: 0.76, cooldownMs: 180 });
     this.playToneSweep(140, 42, 0.44, 'sine', 0.24, 180, 'valgoth_boom');
+  }
+
+  // === V1.6 第 10 层「雷狱穹顶」终章专属音效 ===
+
+  /** 古铜避雷柱导雷充能共鸣（铜钟清响 + 升频电弧） */
+  public playPylonCharge(): void {
+    this.playToneSweep(310, 620, 0.32, 'triangle', 0.16, 180, 'pylon_charge');
+    this.playPlink(sparkle, { volume: 0.36, rate: 1.04, bus: 'ui', cooldownMs: 180 });
+  }
+
+  /** 瓦尔戈斯 P2/P3 苍白雷狱风暴蓄能轰鸣 */
+  public playSkybreakStorm(): void {
+    this.duckAmbience(0.65);
+    this.playPlink(thunderFar, { volume: 0.58, rate: 0.6, cooldownMs: 320 });
+    this.playToneSweep(120, 48, 0.62, 'sine', 0.22, 320, 'skybreak_storm');
+  }
+
+  /** 双神皆陨 · 破晓黎明温暖宏大钟鸣 */
+  public playTrueDawnBell(): void {
+    this.duckAmbience(1.4);
+    this.playPlink(victory, { volume: 0.46, rate: 0.94, bus: 'ui', cooldownMs: 400 });
+    this.playToneSweep(261.6, 261.6, 1.2, 'sine', 0.18, 400, 'dawn_c');
+    this.playToneSweep(329.6, 329.6, 1.15, 'triangle', 0.11, 400, 'dawn_e');
+    this.playToneSweep(392.0, 523.2, 1.3, 'sine', 0.12, 400, 'dawn_g');
   }
 
   /** 轻量化温润正弦/三角扫频工具（经 sfxGain -> 温暖化 EQ 总线，杜绝刺耳锯齿） */
