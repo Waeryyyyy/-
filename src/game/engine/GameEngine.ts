@@ -2,14 +2,14 @@ import { drawCatAtlasFrame, preloadCatAtlases } from '../assets/catAtlases';
 import { getHdProjectileImage } from '../assets/artPass1Assets';
 import { getHdCatProjectileImage } from '../assets/artPass2Assets';
 import { getDiffEngineImage, preloadArtPass5Assets } from '../assets/artPass5Assets';
-import { drawEntityAtlasFrame, isEntityAtlasId, preloadEntityAtlases } from '../assets/entityAtlases';
+import { drawEntityAtlasFrame, ensureLateEntityAtlasesLoaded, isEntityAtlasId, preloadEntityAtlases } from '../assets/entityAtlases';
 import { preloadCampV4Assets } from '../assets/campV4Assets';
 import { drawCryptProp, getCryptFloorPattern, getCryptV4Image, getFilteredCanvas, preloadCryptV4Assets } from '../assets/cryptV4Assets';
 import { getDungeonPropV4Image, preloadDungeonPropsV4Assets, type DungeonPropV4Key } from '../assets/dungeonPropsV4Assets';
 import { getShopV4Image, preloadShopV4Assets } from '../assets/shopV4Assets';
 import { getSpecialRoomV4Image, preloadSpecialRoomV4Assets } from '../assets/specialRoomsV4Assets';
-import { getThemeV4FloorPattern, getThemeV4Image, isExtraThemeV4, preloadThemeV4Assets, type ExtraThemeV4Id } from '../assets/themeV4Assets';
-import { getThemeWallV4Image, preloadThemeWallsV4Assets } from '../assets/themeWallsV4Assets';
+import { ensureThemeV4Loaded, getThemeV4FloorPattern, getThemeV4Image, isExtraThemeV4, type ExtraThemeV4Id } from '../assets/themeV4Assets';
+import { ensureThemeWallsV4Loaded, getThemeWallV4Image } from '../assets/themeWallsV4Assets';
 import {
   drawPixelSprite,
   getGroundTileCanvas,
@@ -721,8 +721,6 @@ export class GameEngine {
     this.preloadV15EnemyAtlases();
     preloadCampV4Assets();
     preloadCryptV4Assets();
-    preloadThemeV4Assets();
-    preloadThemeWallsV4Assets();
     preloadArtPass5Assets();
     preloadShopV4Assets();
     preloadSpecialRoomV4Assets();
@@ -736,6 +734,25 @@ export class GameEngine {
     this.bindInputs();
     this.initNewRun(HERO_CONFIGS[0], this.selectedCatVariant);
     this.enterLobby();
+    // V1.9.3 首屏渲染完成后空闲静默预取第 2~9 层主题与中后期 Boss 图集分块
+    this.scheduleLateAssetPrefetch();
+  }
+
+  private scheduleLateAssetPrefetch(): void {
+    const run = () => this.prefetchLateAssetsNow();
+    if (typeof window === 'undefined') return;
+    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback;
+    if (typeof ric === 'function') {
+      ric(run, { timeout: 2000 });
+    } else {
+      window.setTimeout(run, 1200);
+    }
+  }
+
+  private prefetchLateAssetsNow(): void {
+    void ensureThemeV4Loaded();
+    void ensureThemeWallsV4Loaded();
+    void ensureLateEntityAtlasesLoaded();
   }
 
   private applyGraphicsQuality(): void {
@@ -2182,6 +2199,7 @@ export class GameEngine {
     chosenObservatorySpared?: boolean | null,
     ascensionLevel = 0
   ): void {
+    this.prefetchLateAssetsNow();
     this.sound.unlock();
     this.activeSaveSlot = 'normal';
     this.currentLevelChoices = [];
@@ -6783,6 +6801,7 @@ export class GameEngine {
   }
 
   private advanceToNextStage(): void {
+    this.prefetchLateAssetsNow();
     const nextNum = this.stage.stageNumber + 1;
     // 无尽推进实时写入永久最高层数记录
     if (nextNum > this.metaSave.bestStage) {
