@@ -1,9 +1,19 @@
 import type { GameSettings, MetaSaveData, MetaTalentId, RunSaveData, SaveSlotId, UpgradeItemId } from '../types';
 
 const META_STORAGE_KEY = 'ember_survivors_meta_v1';
+const META_BACKUP_KEY = 'ember_survivors_meta_backup_v1';
 const RUN_STORAGE_KEY_NORMAL = 'ember_survivors_run_v1';
 const RUN_STORAGE_KEY_DAILY = 'ember_survivors_run_daily_v1';
 const SETTINGS_STORAGE_KEY = 'ember_survivors_settings_v1';
+
+let metaRecoveredFromBackup = false;
+
+/** 消费一次“主档异常并已从备份槽自动恢复”的状态标志，供 UI 弹 Toast 提示 */
+export function consumeMetaBackupRecovered(): boolean {
+  if (!metaRecoveredFromBackup) return false;
+  metaRecoveredFromBackup = false;
+  return true;
+}
 
 function getRunStorageKey(slot: SaveSlotId = 'normal'): string {
   return slot === 'daily' ? RUN_STORAGE_KEY_DAILY : RUN_STORAGE_KEY_NORMAL;
@@ -117,14 +127,10 @@ export function getDefaultMetaSave(): MetaSaveData {
   };
 }
 
-/**
- * 读取局外永久档案（含容错降级）
- */
-export function loadMetaSave(): MetaSaveData {
+function parseMetaSaveRaw(raw: string): MetaSaveData | null {
   try {
-    const raw = localStorage.getItem(META_STORAGE_KEY);
-    if (!raw) return getDefaultMetaSave();
-    const parsed = JSON.parse(raw) as Partial<MetaSaveData>;
+    const parsed = JSON.parse(raw) as Partial<MetaSaveData> | null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
     const def = getDefaultMetaSave();
     const safeTechLevels: Partial<Record<UpgradeItemId, number>> = {};
     if (parsed.techLevels && typeof parsed.techLevels === 'object') {
@@ -220,12 +226,46 @@ export function loadMetaSave(): MetaSaveData {
       bestBossRush10Sec: Number.isFinite(parsed.bestBossRush10Sec) && parsed.bestBossRush10Sec! > 0 ? parsed.bestBossRush10Sec! : 0
     };
   } catch {
+    return null;
+  }
+}
+
+/**
+ * 读取局外永久档案（含坏档自动回滚备份槽）
+ */
+export function loadMetaSave(): MetaSaveData {
+  try {
+    const raw = localStorage.getItem(META_STORAGE_KEY);
+    if (raw) {
+      const parsed = parseMetaSaveRaw(raw);
+      if (parsed) return parsed;
+      // 主档损坏或非合法 JSON：尝试从轮转备份槽自动恢复
+      const backupRaw = localStorage.getItem(META_BACKUP_KEY);
+      if (backupRaw) {
+        const recovered = parseMetaSaveRaw(backupRaw);
+        if (recovered) {
+          metaRecoveredFromBackup = true;
+          try {
+            localStorage.setItem(META_STORAGE_KEY, backupRaw);
+          } catch {
+            // 忽略写回异常
+          }
+          return recovered;
+        }
+      }
+    }
+    return getDefaultMetaSave();
+  } catch {
     return getDefaultMetaSave();
   }
 }
 
 export function saveMetaData(data: MetaSaveData): void {
   try {
+    const prevRaw = localStorage.getItem(META_STORAGE_KEY);
+    if (prevRaw && prevRaw.trim().length > 0 && parseMetaSaveRaw(prevRaw)) {
+      localStorage.setItem(META_BACKUP_KEY, prevRaw);
+    }
     localStorage.setItem(META_STORAGE_KEY, JSON.stringify(data));
   } catch {
     // 忽略隐私模式或配额异常
@@ -296,8 +336,10 @@ export function clearAllRunSlots(): void {
 export function clearAllSaves(): void {
   try {
     localStorage.removeItem(META_STORAGE_KEY);
+    localStorage.removeItem(META_BACKUP_KEY);
     localStorage.removeItem(RUN_STORAGE_KEY_NORMAL);
     localStorage.removeItem(RUN_STORAGE_KEY_DAILY);
+    metaRecoveredFromBackup = false;
   } catch {
     // 忽略存储异常
   }
@@ -325,7 +367,9 @@ export function getDefaultSettings(): GameSettings {
     skillScale: 1.0,
     haptics: true,
     muted: false,
-    volume: 1.0
+    volume: 1.0,
+    musicVolume: 0.78,
+    sfxVolume: 1.0
   };
 }
 
@@ -368,7 +412,9 @@ export function loadSettings(): GameSettings {
       haptics: typeof p.haptics === 'boolean' ? p.haptics : def.haptics,
       muted: typeof p.muted === 'boolean' ? p.muted : def.muted,
       musicMuted: typeof p.musicMuted === 'boolean' ? p.musicMuted : false,
-      volume: clampNum(p.volume, 0, 1, def.volume)
+      volume: clampNum(p.volume, 0, 1, def.volume),
+      musicVolume: clampNum(p.musicVolume, 0, 1, def.musicVolume ?? 0.78),
+      sfxVolume: clampNum(p.sfxVolume, 0, 1, def.sfxVolume ?? 1.0)
     };
   } catch {
     return def;

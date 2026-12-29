@@ -47,6 +47,19 @@ import {
 
 export type AudioScene = 'lobby' | 'dungeon' | 'boss' | 'paused' | 'cat_den';
 export type ShootSoundStyle = 'sword_wave' | 'ranger_arrow' | 'arcane_tear' | 'enemy';
+export type ExternalBgmKey = 'lobby' | 'dungeon_1' | 'dungeon_2' | 'dungeon_3' | 'boss_s9' | 'boss_s10';
+export type ExternalBgmManifest = Partial<Record<ExternalBgmKey, boolean | string | string[]>>;
+
+const EXTERNAL_BGM_CANDIDATES: Record<ExternalBgmKey, string[]> = {
+  lobby: ['./audio/bgm_lobby.ogg', './audio/bgm_lobby.mp3'],
+  dungeon_1: ['./audio/bgm_act1.ogg', './audio/bgm_act1.mp3'],
+  dungeon_2: ['./audio/bgm_act2.ogg', './audio/bgm_act2.mp3'],
+  dungeon_3: ['./audio/bgm_act3.ogg', './audio/bgm_act3.mp3'],
+  boss_s9: ['./audio/bgm_boss_s9.ogg', './audio/bgm_boss_s9.mp3'],
+  boss_s10: ['./audio/bgm_boss_s10.ogg', './audio/bgm_boss_s10.mp3']
+};
+
+const EXTERNAL_CROSSFADE_SEC = 0.8;
 
 interface SeqPattern {
   bpm: number;
@@ -196,12 +209,48 @@ export class SoundEngine {
   private muted = false;
   private musicMuted = false;
   private volume = 1;
+  private bgmVolume = 0.78;
+  private sfxVolume = 1.0;
   private lastPlayTimes = new Map<string, number>();
+
+  // 外部高品 BGM 加载器状态（仅在显式配置或存在 manifest 时激活，平时 0 次 404）
+  private externalBgmEnabled = false;
+  private externalManifest: ExternalBgmManifest | null = null;
+  private externalManifestLoaded = false;
+  private externalManifestPromise: Promise<ExternalBgmManifest | null> | null = null;
+  private externalBufferCache = new Map<ExternalBgmKey, AudioBuffer | null>();
+  private externalLoadingKeys = new Set<ExternalBgmKey>();
+  private activeExternalKey: ExternalBgmKey | null = null;
+  private activeExternalSource: AudioBufferSourceNode | null = null;
+  private activeExternalGain: GainNode | null = null;
 
   private computeMasterGainValue(): number {
     if (this.muted) return 0;
     const clamped = Math.max(0, Math.min(1, Number.isFinite(this.volume) ? this.volume : 1));
     return clamped * clamped;
+  }
+
+  private computeBgmGainValue(): number {
+    if (this.musicMuted) return 0;
+    const clamped = Math.max(0, Math.min(1, Number.isFinite(this.bgmVolume) ? this.bgmVolume : 0.78));
+    return 0.72 * clamped;
+  }
+
+  private computeSfxGainValue(): number {
+    const clamped = Math.max(0, Math.min(1, Number.isFinite(this.sfxVolume) ? this.sfxVolume : 1));
+    return 0.9 * clamped;
+  }
+
+  private computeUiGainValue(): number {
+    const clamped = Math.max(0, Math.min(1, Number.isFinite(this.sfxVolume) ? this.sfxVolume : 1));
+    return 0.76 * clamped;
+  }
+
+  private computeAmbGainValue(): number {
+    if (this.musicMuted) return 0;
+    const clamped = Math.max(0, Math.min(1, Number.isFinite(this.bgmVolume) ? this.bgmVolume : 0.78));
+    const base = this.activeAmbKind === 'fire' ? 0.085 : this.activeAmbKind === 'wind' ? 0.05 : 0;
+    return base * clamped;
   }
 
   private ensureContext(): AudioContext | null {
@@ -281,14 +330,14 @@ export class SoundEngine {
     reverbInput.connect(convolver).connect(reverbLP).connect(reverbReturn).connect(lowShelf);
 
     const sfx = ctx.createGain();
-    sfx.gain.setValueAtTime(0.9, ctx.currentTime);
+    sfx.gain.setValueAtTime(this.computeSfxGainValue(), ctx.currentTime);
     const sfxSend = ctx.createGain();
     sfxSend.gain.setValueAtTime(0.14, ctx.currentTime);
     sfx.connect(lowShelf);
     sfx.connect(sfxSend).connect(reverbInput);
 
     const ui = ctx.createGain();
-    ui.gain.setValueAtTime(0.76, ctx.currentTime);
+    ui.gain.setValueAtTime(this.computeUiGainValue(), ctx.currentTime);
     const uiSend = ctx.createGain();
     uiSend.gain.setValueAtTime(0.2, ctx.currentTime);
     ui.connect(lowShelf);
@@ -299,7 +348,7 @@ export class SoundEngine {
     bgmFilter.frequency.setValueAtTime(780, ctx.currentTime);
     bgmFilter.Q.setValueAtTime(0.7, ctx.currentTime);
     const bgm = ctx.createGain();
-    bgm.gain.setValueAtTime(this.musicMuted ? 0 : 0.72, ctx.currentTime);
+    bgm.gain.setValueAtTime(this.computeBgmGainValue(), ctx.currentTime);
     const bgmSend = ctx.createGain();
     bgmSend.gain.setValueAtTime(0.32, ctx.currentTime);
     bgmFilter.connect(bgm);
@@ -307,7 +356,7 @@ export class SoundEngine {
     bgm.connect(bgmSend).connect(reverbInput);
 
     const amb = ctx.createGain();
-    amb.gain.setValueAtTime(this.musicMuted ? 0 : 0.08, ctx.currentTime);
+    amb.gain.setValueAtTime(this.computeAmbGainValue(), ctx.currentTime);
     amb.connect(lowShelf);
 
     lowShelf.connect(harshCut).connect(tapeLP).connect(master).connect(compressor).connect(ctx.destination);
@@ -347,7 +396,7 @@ export class SoundEngine {
     sound: Sound,
     opts: { volume?: number; rate?: number; bus?: 'sfx' | 'ui'; cooldownMs?: number; maxVoices?: number } = {}
   ): void {
-    if (this.muted || this.volume <= 0.001) return;
+    if (this.muted || this.volume <= 0.001 || this.sfxVolume <= 0.001) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const dest = opts.bus === 'ui' ? this.uiGain : this.sfxGain;
@@ -428,11 +477,7 @@ export class SoundEngine {
       src.buffer = this.getPlinkBuffer(this.ctx, desired === 'fire' ? fireLoop : windLoop, 0);
       src.loop = true;
       src.connect(this.ambGain);
-      this.ambGain.gain.setTargetAtTime(
-        this.musicMuted ? 0 : desired === 'fire' ? 0.085 : 0.05,
-        this.ctx.currentTime,
-        0.25
-      );
+      this.ambGain.gain.setTargetAtTime(this.computeAmbGainValue(), this.ctx.currentTime, 0.25);
       src.start();
       this.activeAmbSource = src;
     } catch {
@@ -451,12 +496,206 @@ export class SoundEngine {
     return BGM_PATTERNS[this.activeMusicScene];
   }
 
+  private resolveExternalBgmKey(): ExternalBgmKey | null {
+    if (this.activeMusicScene === 'lobby') return 'lobby';
+    if (this.activeMusicScene === 'dungeon') {
+      return this.currentAct === 3 ? 'dungeon_3' : this.currentAct === 2 ? 'dungeon_2' : 'dungeon_1';
+    }
+    if (this.activeMusicScene === 'boss') {
+      if (this.currentStageNumber >= 10) return 'boss_s10';
+      if (this.currentStageNumber >= 9) return 'boss_s9';
+    }
+    return null;
+  }
+
+  private getInlineExternalManifest(): ExternalBgmManifest | null {
+    if (typeof window === 'undefined') return null;
+    const raw = (window as unknown as { __EMBER_BGM_MANIFEST__?: ExternalBgmManifest }).__EMBER_BGM_MANIFEST__;
+    return raw && typeof raw === 'object' ? raw : null;
+  }
+
+  public setExternalBgmManifest(manifest: ExternalBgmManifest | null): void {
+    this.externalManifest = manifest;
+    this.externalManifestLoaded = true;
+    this.externalBgmEnabled = Boolean(manifest);
+    this.syncExternalBgm();
+  }
+
+  public enableExternalBgm(enable = true): void {
+    this.externalBgmEnabled = enable;
+    if (!enable) {
+      this.fadeOutActiveExternalTrack();
+      return;
+    }
+    this.syncExternalBgm();
+  }
+
+  private async ensureExternalManifest(): Promise<ExternalBgmManifest | null> {
+    const inline = this.getInlineExternalManifest();
+    if (inline) {
+      this.externalManifest = inline;
+      this.externalManifestLoaded = true;
+      return inline;
+    }
+    if (!this.externalBgmEnabled) return null;
+    if (this.externalManifestLoaded) return this.externalManifest;
+    if (!this.externalManifestPromise) {
+      this.externalManifestPromise = (async () => {
+        try {
+          const res = await fetch('./audio/manifest.json', { cache: 'no-cache' });
+          if (!res.ok) return null;
+          const ct = res.headers.get('content-type') ?? '';
+          if (!ct.includes('json')) return null;
+          const parsed = (await res.json()) as ExternalBgmManifest;
+          return parsed && typeof parsed === 'object' ? parsed : null;
+        } catch {
+          return null;
+        } finally {
+          this.externalManifestLoaded = true;
+        }
+      })();
+    }
+    this.externalManifest = await this.externalManifestPromise;
+    return this.externalManifest;
+  }
+
+  private fadeOutActiveExternalTrack(): void {
+    const src = this.activeExternalSource;
+    const gain = this.activeExternalGain;
+    this.activeExternalSource = null;
+    this.activeExternalGain = null;
+    this.activeExternalKey = null;
+    if (!src || !gain || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    try {
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(gain.gain.value, now);
+      gain.gain.linearRampToValueAtTime(0.0001, now + EXTERNAL_CROSSFADE_SEC);
+      src.stop(now + EXTERNAL_CROSSFADE_SEC + 0.04);
+    } catch {
+      // 忽略已停止音轨
+    }
+  }
+
+  private playExternalBuffer(key: ExternalBgmKey, buffer: AudioBuffer): void {
+    if (!this.ctx || !this.bgmGain) return;
+    if (this.resolveExternalBgmKey() !== key) return;
+    if (this.activeExternalKey === key && this.activeExternalSource) return;
+
+    this.fadeOutActiveExternalTrack();
+    try {
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      const trackGain = this.ctx.createGain();
+      const targetLevel = this.currentScene === 'paused' ? 0.32 : 1;
+      trackGain.gain.setValueAtTime(0.0001, now);
+      trackGain.gain.linearRampToValueAtTime(targetLevel, now + EXTERNAL_CROSSFADE_SEC);
+      src.connect(trackGain).connect(this.bgmGain);
+      src.start(now);
+      this.activeExternalSource = src;
+      this.activeExternalGain = trackGain;
+      this.activeExternalKey = key;
+    } catch {
+      // 回退合成音序器
+    }
+  }
+
+  private async loadExternalBuffer(key: ExternalBgmKey, manifest: ExternalBgmManifest): Promise<AudioBuffer | null> {
+    if (this.externalBufferCache.has(key)) {
+      return this.externalBufferCache.get(key) ?? null;
+    }
+    if (this.externalLoadingKeys.has(key) || !this.ctx) return null;
+    const entry = manifest[key];
+    if (!entry) {
+      this.externalBufferCache.set(key, null);
+      return null;
+    }
+    const candidates =
+      entry === true
+        ? EXTERNAL_BGM_CANDIDATES[key]
+        : typeof entry === 'string'
+        ? [entry]
+        : Array.isArray(entry)
+        ? entry.filter((u): u is string => typeof u === 'string' && u.length > 0)
+        : [];
+    if (candidates.length === 0) {
+      this.externalBufferCache.set(key, null);
+      return null;
+    }
+    this.externalLoadingKeys.add(key);
+    try {
+      for (const url of candidates) {
+        try {
+          const head = await fetch(url, { method: 'HEAD' });
+          const ct = head.headers.get('content-type') ?? '';
+          if (!head.ok || !ct.toLowerCase().includes('audio')) continue;
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          const arr = await res.arrayBuffer();
+          if (!this.ctx) return null;
+          const decoded = await this.ctx.decodeAudioData(arr);
+          this.externalBufferCache.set(key, decoded);
+          return decoded;
+        } catch {
+          // 尝试下一个候选格式
+        }
+      }
+      this.externalBufferCache.set(key, null);
+      return null;
+    } finally {
+      this.externalLoadingKeys.delete(key);
+    }
+  }
+
+  private syncExternalBgm(): void {
+    if (!this.ctx || !this.bgmGain) return;
+    const key = this.resolveExternalBgmKey();
+    if (!key) {
+      this.fadeOutActiveExternalTrack();
+      return;
+    }
+    if (this.activeExternalKey === key && this.activeExternalGain) {
+      const targetLevel = this.currentScene === 'paused' ? 0.32 : 1;
+      this.activeExternalGain.gain.setTargetAtTime(targetLevel, this.ctx.currentTime, 0.16);
+      return;
+    }
+    const hasInline = Boolean(this.getInlineExternalManifest());
+    if (!hasInline && !this.externalBgmEnabled) return;
+    void this.ensureExternalManifest().then(async (manifest) => {
+      if (!manifest) {
+        this.fadeOutActiveExternalTrack();
+        return;
+      }
+      const buf = await this.loadExternalBuffer(key, manifest);
+      if (buf) {
+        this.playExternalBuffer(key, buf);
+      } else if (this.activeExternalKey !== key) {
+        this.fadeOutActiveExternalTrack();
+      }
+    });
+  }
+
+  private isExternalTrackActive(): boolean {
+    const desired = this.resolveExternalBgmKey();
+    return Boolean(desired && this.activeExternalKey === desired && this.activeExternalSource);
+  }
+
   private startSequencer(): void {
     if (this.seqTimer !== null) return;
     const scheduleNext = () => {
       const pattern = this.getActivePattern();
       const stepMs = (60 / pattern.bpm / 2) * 1000;
-      if (this.ctx && this.ctx.state === 'running' && !this.muted && !this.musicMuted && this.volume > 0.01) {
+      if (
+        this.ctx &&
+        this.ctx.state === 'running' &&
+        !this.muted &&
+        !this.musicMuted &&
+        this.volume > 0.01 &&
+        this.bgmVolume > 0.01 &&
+        !this.isExternalTrackActive()
+      ) {
         this.playBgmStep(this.ctx, pattern, this.seqStep);
         this.seqStep = (this.seqStep + 1) % pattern.melody.length;
       }
@@ -518,6 +757,7 @@ export class SoundEngine {
 
   public setStageContext(stageNumber: number): void {
     const clamped = Math.max(1, Math.floor(stageNumber || 1));
+    const prevStage = this.currentStageNumber;
     this.currentStageNumber = clamped;
     const nextAct: 1 | 2 | 3 = clamped >= 7 ? 3 : clamped >= 4 ? 2 : 1;
     if (nextAct !== this.currentAct) {
@@ -525,6 +765,9 @@ export class SoundEngine {
       if (this.activeMusicScene === 'dungeon' && this.ctx && this.bgmFilter && this.currentScene !== 'paused') {
         this.bgmFilter.frequency.setTargetAtTime(this.getActivePattern().filterCutoff, this.ctx.currentTime, 0.25);
       }
+    }
+    if (prevStage !== clamped) {
+      this.syncExternalBgm();
     }
   }
 
@@ -540,10 +783,16 @@ export class SoundEngine {
       const targetCutoff = scene === 'paused' ? 320 : this.getActivePattern().filterCutoff;
       this.bgmFilter.frequency.setTargetAtTime(targetCutoff, this.ctx.currentTime, 0.22);
     }
+    this.syncExternalBgm();
+  }
+
+  public unlockAudio(): void {
+    this.ensureContext();
+    this.syncExternalBgm();
   }
 
   public unlock(): void {
-    this.ensureContext();
+    this.unlockAudio();
   }
 
   public setMuted(muted: boolean): void {
@@ -560,11 +809,10 @@ export class SoundEngine {
   public setMusicMuted(muted: boolean): void {
     this.musicMuted = muted;
     if (this.ctx && this.bgmGain) {
-      this.bgmGain.gain.setTargetAtTime(muted ? 0 : 0.72, this.ctx.currentTime, 0.06);
+      this.bgmGain.gain.setTargetAtTime(this.computeBgmGainValue(), this.ctx.currentTime, 0.06);
     }
     if (this.ctx && this.ambGain) {
-      const target = muted ? 0 : this.activeAmbKind === 'fire' ? 0.085 : this.activeAmbKind === 'wind' ? 0.05 : 0;
-      this.ambGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.08);
+      this.ambGain.gain.setTargetAtTime(this.computeAmbGainValue(), this.ctx.currentTime, 0.08);
     }
   }
 
@@ -583,13 +831,42 @@ export class SoundEngine {
     return this.volume;
   }
 
+  public setBgmVolume(vol: number): void {
+    this.bgmVolume = Math.max(0, Math.min(1, Number.isFinite(vol) ? vol : 0.78));
+    if (this.ctx && this.bgmGain) {
+      this.bgmGain.gain.setTargetAtTime(this.computeBgmGainValue(), this.ctx.currentTime, 0.04);
+    }
+    if (this.ctx && this.ambGain) {
+      this.ambGain.gain.setTargetAtTime(this.computeAmbGainValue(), this.ctx.currentTime, 0.06);
+    }
+  }
+
+  public getBgmVolume(): number {
+    return this.bgmVolume;
+  }
+
+  public setSfxVolume(vol: number): void {
+    this.sfxVolume = Math.max(0, Math.min(1, Number.isFinite(vol) ? vol : 1));
+    if (this.ctx && this.sfxGain) {
+      this.sfxGain.gain.setTargetAtTime(this.computeSfxGainValue(), this.ctx.currentTime, 0.03);
+    }
+    if (this.ctx && this.uiGain) {
+      this.uiGain.gain.setTargetAtTime(this.computeUiGainValue(), this.ctx.currentTime, 0.03);
+    }
+  }
+
+  public getSfxVolume(): number {
+    return this.sfxVolume;
+  }
+
   public duckAmbience(durationSec = 0.3): void {
     if (!this.ctx || !this.bgmGain || this.musicMuted) return;
     const now = this.ctx.currentTime;
+    const targetBgm = this.computeBgmGainValue();
     this.bgmGain.gain.cancelScheduledValues(now);
     this.bgmGain.gain.setValueAtTime(this.bgmGain.gain.value, now);
-    this.bgmGain.gain.linearRampToValueAtTime(0.24, now + 0.03);
-    this.bgmGain.gain.linearRampToValueAtTime(0.72, now + durationSec);
+    this.bgmGain.gain.linearRampToValueAtTime(targetBgm * 0.33, now + 0.03);
+    this.bgmGain.gain.linearRampToValueAtTime(targetBgm, now + durationSec);
   }
 
   private canPlay(keyName: string, minIntervalMs: number): boolean {

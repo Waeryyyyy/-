@@ -30,6 +30,14 @@ jobs:
       - name: 安装依赖
         run: npm ci
 
+      - name: 运行自动化门禁回归
+        run: |
+          node scripts/audit-v16-valgoth.mjs
+          node scripts/test-v15-mechanics.mjs
+          node scripts/test-v16-mechanics.mjs
+          node scripts/test-v17-gothic-ui.mjs
+          node scripts/check-dungeon-fairness.mjs
+
       - name: 构建生产版本
         run: npm run build
 

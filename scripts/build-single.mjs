@@ -20,7 +20,8 @@ async function buildSingleHtml() {
       'import.meta.env.VITE_UNLOCK_ALL_TECH': JSON.stringify(process.env.VITE_UNLOCK_ALL_TECH ?? 'false')
     },
     loader: {
-      '.css': 'css'
+      '.css': 'css',
+      '.woff2': 'dataurl'
     }
   });
 
