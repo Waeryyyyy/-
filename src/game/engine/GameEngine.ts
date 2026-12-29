@@ -3056,7 +3056,8 @@ export class GameEngine {
       resumedRoom.width,
       resumedRoom.height,
       resumedRoom.cleared,
-      () => this.v2Rng.next()
+      () => this.v2Rng.next(),
+      this.stage.stageNumber
     );
     this.hauntSystem.enterRoom(
       isResumedCombatLike && !resumedRoom.cleared,
@@ -4870,10 +4871,10 @@ export class GameEngine {
 
   private getV2RelicCallbacks(): V2RelicCallbacks {
     return {
-      damageEnemy: (uid, dmg, color, slowSec, label) => {
+      damageEnemy: (uid, dmg, color, slowSec, label, kb) => {
         const enemy = this.enemies.find((e) => e.uid === uid && e.hp > 0);
         if (!enemy) return;
-        this.damageEnemy(enemy, dmg, this.player.x, this.player.y, 95, false, false, false, 'other');
+        this.damageEnemy(enemy, dmg, this.player.x, this.player.y, kb ?? 95, false, false, false, 'other');
         if (slowSec && slowSec > 0 && enemy.hp > 0 && !enemy.isBoss) {
           enemy.slowTimer = Math.max(enemy.slowTimer ?? 0, slowSec);
         }
@@ -5096,7 +5097,9 @@ export class GameEngine {
         this.getHeroConfig().baseDamage * this.getDamageMultiplier(),
         enemyRefs,
         this.enemyProjectiles,
-        this.getV2RelicCallbacks()
+        this.getV2RelicCallbacks(),
+        isCombatActive,
+        () => this.v2Rng.next()
       );
       if (hauntRm.length > 0 || relicRm.length > 0) {
         const merged = Array.from(new Set([...hauntRm, ...relicRm])).sort((a, b) => b - a);
@@ -5811,7 +5814,8 @@ export class GameEngine {
       nextRoom.width,
       nextRoom.height,
       nextRoom.cleared,
-      () => this.v2Rng.next()
+      () => this.v2Rng.next(),
+      this.stage.stageNumber
     );
     this.hauntSystem.enterRoom(
       isNextCombatLike && !nextRoom.cleared,
@@ -7693,7 +7697,7 @@ export class GameEngine {
     }
 
     this.heroRecoil = 1;
-    // V2.0 叠加触发逆鸣丧钟（每第 3 击）与窃火飞蛾（每第 2 击），不替换主攻击
+    // V2.0 叠加触发逆鸣丧钟（每第 3 击）、窃火飞蛾（每第 2 击）、回声铜币主动抛币与 Boss 房活体烛台
     this.v2RelicRuntime.onPlayerFire(
       u,
       this.player.x,
@@ -7701,7 +7705,8 @@ export class GameEngine {
       baseAngle,
       damage,
       () => this.v2Rng.next(),
-      this.getV2RelicCallbacks()
+      this.getV2RelicCallbacks(),
+      this.getCurrentRoom().type === 'boss'
     );
     this.heroAttackAnim = 1;
     this.heroSwingSign *= -1;
@@ -8116,6 +8121,12 @@ export class GameEngine {
             enemy.burnTimer = 3.0;
             enemy.burnDps = Math.max(6, Math.round(p.damage * 0.28 * pyreLv));
           }
+          // V2.0 余烬收割镰：自带轻灼烧，不覆盖更强的柴薪油瓶灼烧
+          const scytheLv = this.player.upgrades.ember_scythe ?? 0;
+          if (scytheLv > 0 && enemy.hp > 0) {
+            enemy.burnTimer = Math.max(enemy.burnTimer ?? 0, 2.0);
+            enemy.burnDps = Math.max(enemy.burnDps ?? 0, Math.max(5, Math.round(p.damage * 0.16 * scytheLv)));
+          }
           // V1.3 烬火之誓：主武器暴击叠加余温
           if (hitIsCrit && !p.fromCat && this.activeVowId === 'ember') {
             this.addEmberHeat(1, enemy.x, enemy.y);
@@ -8463,13 +8474,13 @@ export class GameEngine {
 
     for (const ep of snapshot) {
       if (!this.enemyProjectiles.includes(ep)) continue;
-      // V2.0 磁铁怀表：静止 >0.55s 时圈内敌弹减速 35%
+      // V2.0 磁铁怀表：移动脉冲或危急停步均会减速圈内敌弹（Lv1=40% / Lv2=45% / Lv3=50%）
       const magnetLv = this.player.upgrades.magnet_watch ?? 0;
       const epStep =
         magnetLv > 0 &&
         this.v2RelicRuntime.isSlowFieldActive(magnetLv) &&
         Math.hypot(ep.x - this.player.x, ep.y - this.player.y) <= this.v2RelicRuntime.getSlowFieldRadius(magnetLv)
-          ? dt * 0.65
+          ? dt * this.v2RelicRuntime.getSlowFactor(magnetLv)
           : dt;
       ep.x += ep.vx * epStep;
       ep.y += ep.vy * epStep;
@@ -8938,7 +8949,10 @@ export class GameEngine {
         e.configId !== 'dream_moth' &&
         candleDist < 190 &&
         candleDist < Math.hypot(this.player.x - e.x, this.player.y - e.y);
-      const tauntImg = findTauntAfterimage(e, this.stormAfterimages, 260);
+      // V2.0 折影斗篷假身真正嘲讽 280px 内非首领敌怪（复用雷影仇恨逻辑）
+      const decoyPos = !e.isBoss ? this.v2RelicRuntime.getDecoyTarget() : null;
+      const decoyTaunt = decoyPos && Math.hypot(decoyPos.x - e.x, decoyPos.y - e.y) <= 280 ? decoyPos : null;
+      const tauntImg = decoyTaunt ?? findTauntAfterimage(e, this.stormAfterimages, 260);
       const targetX = tauntImg ? tauntImg.x : targetsCandle && candle ? candle.x : this.player.x;
       const targetY = tauntImg ? tauntImg.y : targetsCandle && candle ? candle.y : this.player.y;
       const dx = targetX - e.x;
@@ -9362,10 +9376,30 @@ export class GameEngine {
       }
     }
 
+    // V2.0 余烬收割镰：对 ≤25% 血量首领附加 +20% 处决伤害
+    if ((this.player.upgrades.ember_scythe ?? 0) > 0 && enemy.isBoss && enemy.maxHp > 0 && enemy.hp / enemy.maxHp <= 0.25) {
+      dmg = Math.round(dmg * 1.2);
+    }
+
     const actualDmg = Math.max(0, Math.min(enemy.hp, dmg));
     enemy.lastHitCritOrSkill = isCrit || source === 'cat' || source === 'tech';
     enemy.lastHitStatusOrEnv = source === 'fire' || source === 'other' || (enemy.burnTimer ?? 0) > 0;
     enemy.hp -= dmg;
+    // V2.0 余烬收割镰：直接斩杀 ≤18% 血量非首领敌人并触发追击收割弧光
+    if (
+      (this.player.upgrades.ember_scythe ?? 0) > 0 &&
+      enemy.hp > 0 &&
+      !enemy.isBoss &&
+      enemy.maxHp > 0 &&
+      enemy.hp / enemy.maxHp <= 0.18
+    ) {
+      const execHp = Math.ceil(enemy.hp);
+      this.player.totalDamageDealt += execHp;
+      this.damageBreakdown.other += execHp;
+      enemy.lastHitStatusOrEnv = true;
+      enemy.hp = 0;
+      this.spawnFloatingText(enemy.x, enemy.y - enemy.radius - 14, '⚰ 斩杀!', '#ffd166', 1.12);
+    }
     enemy.hitFlashTimer = isCrit ? 0.13 : 0.1;
     enemy.hitSquashTimer = isCrit ? 0.16 : 0.13;
     enemy.hitCritFlash = isCrit;

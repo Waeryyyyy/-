@@ -49,7 +49,7 @@ export const HAUNT_DEFS: Record<HauntId, HauntDef> = {
     id: 'haunt_tolling_debt',
     name: '断钟余震',
     color: '#ff4d6d',
-    shortRule: '每 12s 脚下落红环，敌我皆吃重锤'
+    shortRule: '开战4s首敲、此后每7s落红环，敌我皆吃重锤'
   },
   haunt_jealous_gaze: {
     id: 'haunt_jealous_gaze',
@@ -186,9 +186,10 @@ const CANDLE_RELIGHT_SEC = 5.0;
 const CANDLE_SPIT_SEC = 3.6;
 const MOTH_IDLE_TRIGGER = 1.5;
 const MOTH_FUSE_SEC = 1.4;
-const TOLLING_INTERVAL_SEC = 12.0;
+const TOLLING_FIRST_DELAY_SEC = 4.0;
+const TOLLING_INTERVAL_SEC = 7.0;
 const TOLLING_WARN_SEC = 0.9;
-const TOLLING_RADIUS = 55; // 直径 110px
+const TOLLING_RADIUS = 48; // 直径 96px，节奏更紧凑且更易走位躲开
 const GAZE_WARN_SEC = 0.8;
 const GAZE_FLASH_SEC = 0.24;
 
@@ -231,7 +232,7 @@ export class HauntSystem {
   private idleTimer = 0;
   private shadowMoths: ShadowMoth[] = [];
 
-  private tollingCd = TOLLING_INTERVAL_SEC;
+  private tollingCd = TOLLING_FIRST_DELAY_SEC;
   private tollingRings: TollingRing[] = [];
   private tollingImpactFlashes: Array<{ x: number; y: number; radius: number; timer: number; maxTimer: number }> = [];
 
@@ -246,7 +247,7 @@ export class HauntSystem {
     this.hunterCatDashCd = 1.8;
     this.hunterCatAngle = 0;
     this.idleTimer = 0;
-    this.tollingCd = TOLLING_INTERVAL_SEC;
+    this.tollingCd = TOLLING_FIRST_DELAY_SEC;
     this.animTime = 0;
   }
 
@@ -279,7 +280,7 @@ export class HauntSystem {
       this.hunterCatTimer = HUNTER_CAT_MAX_TIMER;
       this.hunterCatDashCd = 1.8;
     } else if (id === 'haunt_tolling_debt') {
-      this.tollingCd = TOLLING_INTERVAL_SEC;
+      this.tollingCd = TOLLING_FIRST_DELAY_SEC;
     }
     return true;
   }
@@ -344,7 +345,7 @@ export class HauntSystem {
 
     this.hunterCatTimer = HUNTER_CAT_MAX_TIMER;
     this.hunterCatDashCd = 1.6;
-    this.tollingCd = TOLLING_INTERVAL_SEC;
+    this.tollingCd = TOLLING_FIRST_DELAY_SEC;
 
     if (this.has('haunt_statue')) {
       const signX = rng() < 0.5 ? -1 : 1;

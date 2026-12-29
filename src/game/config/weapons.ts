@@ -968,10 +968,9 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'tear_mod',
     archetype: 'ember',
     tags: ['ember', 'vanguard'],
-    summary: '【机制】每击杀 3 只怪原地立起燃烧蜡烛挡弹吐火舌，满 8 根引爆全房火雨（敌我皆需走位）！',
-    perLevelDesc: '每级提升火舌与火雨伤害 +25%，并加快火舌频率。',
-    pros: '尸骸变移动挡弹掩体，凑满 8 根引发高伤焚渊火雨',
-    cons: '焚渊火雨会波及未躲开的自身（带 0.45s 预警）',
+    summary: '【机制】每击杀 1 只怪（Boss 房每 8 次射击）原地立起不碎蜡烛挡弹吐火舌，凑满 4 根四烛齐爆焚渊火雨（无自伤）！',
+    perLevelDesc: '每级提升火舌与齐爆伤害 +40%，并加快火舌频率。',
+    pros: '尸骸变持久掩体（挡弹熄灭 2s 重燃），4 根齐爆且不伤自身，Boss 房照常触发',
     lore: '“点亮的不是蜡，是死去怪物还没咽下的最后一口喘息。”'
   },
   fire_moth: {
@@ -995,10 +994,10 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'tear_mod',
     archetype: 'tech',
     tags: ['tech', 'vanguard'],
-    summary: '【机制】原地停驻超过 0.55s，180px 内敌弹减速 35% 悬停；迈步瞬间将其震偏！',
-    perLevelDesc: '每级扩大悬停场半径 +24px 并强化减速效果。',
-    pros: '站定读弹幕时间变慢，迈步起手自带弹幕震偏',
-    lore: '“指针被磁粉卡住的那半秒里，连飞矢都忘了要落向何处。”'
+    summary: '【机制】战斗中每 6s 自动张开 2.2s 时滞磁环（边走位边生效），190px 内敌弹减速 40%；结束瞬间将其震偏！',
+    perLevelDesc: '每级缩短冷却 -1s、扩环 +25px 并加深减速 +5%。',
+    pros: '无需罚站，不冲突荒雷之誓；近弹停步 0.25s 亦可抢先触发',
+    lore: '“指针被磁粉卡住的那两秒里，连飞矢都忘了要落向何处。”'
   },
   echo_coin: {
     id: 'echo_coin',
@@ -1008,9 +1007,9 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'tear_mod',
     archetype: 'blade',
     tags: ['blade', 'arcane'],
-    summary: '【机制】暴击或技能击杀时弹出旋转铜币；打中铜币分裂出 3 发追踪金弹！',
-    perLevelDesc: '每级提升分裂金弹伤害 +25% 并延长铜币停留时间。',
-    pros: '弹幕射中铜币瞬间折射分裂 3 发高伤追踪金弹',
+    summary: '【机制】每 6 次射击自动向准星前方抛出悬浮铜币（暴击/技能击杀另赠）；射中分裂 3 发追踪金弹！',
+    perLevelDesc: '每级缩短抛币间隔（6→5→4）并提升金弹伤害 +25%。',
+    pros: '主动迎面抛币不看脸，Boss 房稳定输出高伤追踪金弹',
     lore: '“听见叮当脆响时，这一发就值回了三枚。”'
   },
   split_cloak: {
@@ -1021,9 +1020,9 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'tear_mod',
     archetype: 'cat',
     tags: ['cat', 'vanguard'],
-    summary: '【机制】释放主动技或猫扑冲刺时，原地留下 2.5s 嘲讽挡弹的残影假身，到期爆星屑。',
-    perLevelDesc: '每级延长假身耐久并提升到期星屑爆破伤害 +30%。',
-    pros: '走位闪避顺便留假身拉怪挡弹，到期反炸周围',
+    summary: '【机制】释放主动技或猫扑冲刺时，原地留下 2.5s 真正嘲讽敌怪并大范围挡弹的假身，到期爆星屑并击退。',
+    perLevelDesc: '每级增加假身挡弹次数 +2 并提升到期爆破伤害 +40%。',
+    pros: '拉怪仇恨聚堆、替挡 5~9 发弹幕，到期反炸周围敌群',
     lore: '“把旧影子脱下来挂在半路，追来的目光总要先扑空一次。”'
   },
   bone_anklet: {
@@ -1060,9 +1059,9 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'tear_mod',
     archetype: 'ember',
     tags: ['ember', 'curse'],
-    summary: '【机制】敌人被灼烧/异常或机关（尖刺、摆锤、古神惩罚）击杀时，爆出追击弧光扑向残血怪！',
-    perLevelDesc: '每级提高收割弧光伤害 +28% 并扩大搜索半径。',
-    pros: '把异常、房型机关与古神惩罚全部串联成连锁收割',
+    summary: '【机制】命中附带轻灼烧，直接斩杀 ≤18% HP 非首领（首领 ≤25% 伤+20%）；斩杀/异常/机关击杀爆出追击弧光！',
+    perLevelDesc: '每级提高收割弧光伤害 +35%、搜索半径 +60px 与灼烧系数。',
+    pros: '单拿即生效，斩杀与机关/异常击杀全部串联成连锁收割',
     lore: '“借刀杀死的魂灵，连灰烬都替你找好了下一个目标。”'
   },
   mime_mask: {
@@ -1073,9 +1072,9 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'tear_mod',
     archetype: 'arcane',
     tags: ['arcane', 'cat'],
-    summary: '【机制】每进入 1 间新战斗房，额外免费触发一次你上一件新获道具的开场/被动效果（如钟环/火蛾/铜币/假身）。',
-    perLevelDesc: 'Lv.2 开场触发翻倍并附带 1.5s 护身微光。',
-    pros: '进房瞬间复刻上一件机制道具，制造意料之外的混搭开场',
+    summary: '【机制】进新战斗房及每 7s 自动复刻 1 次已持机制道具效果；尚未持有其他新件时保底发射 5 发追踪星屑！',
+    perLevelDesc: 'Lv.2 缩短至每 5.5s 且每次双倍复刻。',
+    pros: '全时期零白板，全程高存在感免费混搭触发',
     lore: '“戴上它之后，连你的回忆都学会了替你抢先开第一枪。”'
   }
 };

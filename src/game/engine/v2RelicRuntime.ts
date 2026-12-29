@@ -1,16 +1,21 @@
 /**
- * V2.0 十件跨流派零门槛机制道具运行时与渲染模块（纯净无 DOM、零裸 Math.random()、ctx.save/restore 严格闭合）
- * 包含：
- *   1. inverse_bell  逆鸣丧钟（每第 3 次攻击额外放苍白音浪钟环弹反敌弹）
- *   2. living_candle 活体烛台（每杀 3 只怪立蜡烛挡弹吐火舌，满 8 根 0.45s 预警爆出焚渊火雨）
+ * V2.0 十件跨流派零门槛机制道具运行时与渲染模块（V2.0.1 实测精修版）
+ * 设计铁律：
+ *   - 每一件道具在普通战斗房（5~13 只怪 / 12~25s）与 Boss 房（1 只 Boss）中都必须稳定、高频、直观生效
+ *   - 零裸 Math.random()、零 DOM 依赖、ctx.save()/ctx.restore() 严格成对闭合
+ *   - 零自伤陷阱（击杀奖励绝不反炸玩家）
+ *
+ * 十件机制道具：
+ *   1. inverse_bell  逆鸣丧钟（每第 3 次射击震出音浪钟环，弹反敌弹伤敌）
+ *   2. living_candle 活体烛台（每 1 杀或 Boss 房每 8 射立起不碎蜡烛挡弹吐火舌，满 4 根齐爆焚渊火雨，无自伤）
  *   3. fire_moth     窃火飞蛾（每第 2 次射击放出追吃敌弹膨胀自爆的小火蛾）
- *   4. magnet_watch  磁铁怀表（静止 > 0.55s，180px 内敌弹减速 35%；迈步震偏）
- *   5. echo_coin     回声铜币（暴击/技能击杀弹出铜币，打中分裂 3 发追踪金弹）
- *   6. split_cloak   折影斗篷（主动技/猫扑留 2.5s 嘲讽挡弹假身，到期爆星屑）
+ *   4. magnet_watch  磁铁怀表（自动每 6/5/4s 张开 2.2s 移动减速磁环，或停步 0.25s 近弹即开；结束震偏敌弹，不罚站）
+ *   5. echo_coin     回声铜币（每 6/5/4 次射击自动在准星前方抛币，打中必爆 3 发追踪金弹；暴击/技能击杀额外赠币）
+ *   6. split_cloak   折影斗篷（主动技/猫扑留 2.5s 真正嘲讽敌怪并大范围挡弹假身，到期爆星屑并击退）
  *   7. bone_anklet   骨铃脚环（累计移动 260px 敲响脚下震波击退+微霜减速）
- *   8. mirror_shard  碎镜棱角（子弹撞墙/石柱折射增伤，直接提供等级查询）
- *   9. ember_scythe  余烬收割镰（异常/机关击杀爆出追击弧光）
- *  10. mime_mask     哑剧面具（进新战斗房复刻上一件新获机制道具的免费开场触发）
+ *   8. mirror_shard  碎镜棱角（子弹撞墙/石柱折射并 +25% 伤）
+ *   9. ember_scythe  余烬收割镰（命中附带轻灼烧 + 非 Boss ≤18% HP 斩杀，斩杀/异常/机关击杀爆出追击弧光）
+ *  10. mime_mask     哑剧面具（进战斗房及每 7/5.5s 复刻已持机制道具；无其他新件时保底发射 5 发追踪星屑）
  */
 import type { UpgradeItemId } from '../types';
 
@@ -34,7 +39,7 @@ export interface V2RelicProjRef {
 }
 
 export interface V2RelicCallbacks {
-  damageEnemy: (uid: number, dmg: number, color: string, slowSec?: number, label?: string) => void;
+  damageEnemy: (uid: number, dmg: number, color: string, slowSec?: number, label?: string, kb?: number) => void;
   damagePlayer: (dmg: number, sourceLabel: string) => void;
   spawnPlayerShot: (
     x: number,
@@ -65,6 +70,8 @@ interface BellWave {
 interface CandleEntity {
   x: number;
   y: number;
+  lit: boolean;
+  relightCd: number;
   shootCd: number;
   phase: number;
 }
@@ -73,7 +80,8 @@ interface CandleBoomTelegraph {
   x: number;
   y: number;
   timer: number;
-  dmgMult: number;
+  damage: number;
+  radius: number;
 }
 
 interface FireRainOrb {
@@ -84,7 +92,6 @@ interface FireRainOrb {
   radius: number;
   life: number;
   damageEnemy: number;
-  damagePlayer: number;
 }
 
 interface MothEntity {
@@ -114,6 +121,7 @@ interface CloakDecoy {
   life: number;
   maxLife: number;
   hp: number;
+  maxHp: number;
   dmg: number;
 }
 
@@ -139,17 +147,24 @@ export const V2_MECHANIC_RELIC_IDS: ReadonlySet<UpgradeItemId> = new Set<Upgrade
   'mime_mask'
 ]);
 
-const MAX_CANDLES = 8;
+const MAX_CANDLES = 4;
+const CANDLE_SHOT_INTERVAL_BOSS = 8;
+const CANDLE_RELIGHT_SEC = 2.0;
 const MAX_MOTHS = 12;
 const MAX_COINS = 6;
 const MAX_DECOYS = 3;
+const MAGNET_PULSE_DURATION = 2.2;
+const DECOY_BLOCK_RADIUS = 26;
 
 export class V2RelicRuntime {
   private fireCount = 0;
-  private killCountForCandle = 0;
+  private candleShotAcc = 0;
   private moveDistAcc = 0;
   private idleSec = 0;
-  private wasInSlowField = false;
+  private magnetCooldown = 2.2; // 进战 2.2s 即触发首轮减速磁环，不让玩家干等
+  private magnetPulseTimer = 0;
+  private mimeTimer = 7.0;
+  private mimeCycleIdx = 0;
   private lastPickedMechRelic: UpgradeItemId | null = null;
   private animTime = 0;
 
@@ -165,10 +180,13 @@ export class V2RelicRuntime {
 
   public resetRun(): void {
     this.fireCount = 0;
-    this.killCountForCandle = 0;
+    this.candleShotAcc = 0;
     this.moveDistAcc = 0;
     this.idleSec = 0;
-    this.wasInSlowField = false;
+    this.magnetCooldown = 2.2;
+    this.magnetPulseTimer = 0;
+    this.mimeTimer = 7.0;
+    this.mimeCycleIdx = 0;
     this.lastPickedMechRelic = null;
     this.clearRoom();
   }
@@ -183,9 +201,12 @@ export class V2RelicRuntime {
     this.decoys = [];
     this.scytheArcs = [];
     this.ankletWaves = [];
+    this.candleShotAcc = 0;
     this.moveDistAcc = 0;
     this.idleSec = 0;
-    this.wasInSlowField = false;
+    this.magnetCooldown = 2.2;
+    this.magnetPulseTimer = 0;
+    this.mimeTimer = 7.0;
   }
 
   public recordRelicPicked(id: UpgradeItemId): void {
@@ -212,15 +233,22 @@ export class V2RelicRuntime {
     return lv > 0 ? lv : 0;
   }
 
+  /** 移动脉冲或危急停步均会开启减速磁环（不再罚站冲突荒雷之誓） */
   public isSlowFieldActive(magnetLv: number): boolean {
-    return magnetLv > 0 && this.idleSec >= 0.55;
+    return magnetLv > 0 && this.magnetPulseTimer > 0;
+  }
+
+  /** 返回敌弹速度乘数（Lv1=0.60 / Lv2=0.55 / Lv3=0.50） */
+  public getSlowFactor(magnetLv: number): number {
+    if (magnetLv <= 0 || this.magnetPulseTimer <= 0) return 1;
+    return Math.max(0.45, 0.65 - magnetLv * 0.05);
   }
 
   public getSlowFieldRadius(magnetLv: number): number {
-    return 180 + Math.max(0, magnetLv - 1) * 24;
+    return 190 + Math.max(0, magnetLv - 1) * 25;
   }
 
-  /** 进新战斗房触发「哑剧面具」免费复刻 */
+  /** 进新战斗房触发「哑剧面具」免费开场复刻 */
   public onEnterCombatRoom(
     upgrades: Record<UpgradeItemId, number>,
     px: number,
@@ -231,29 +259,61 @@ export class V2RelicRuntime {
   ): void {
     this.clearRoom();
     const mimeLv = upgrades.mime_mask ?? 0;
-    if (mimeLv <= 0 || !this.lastPickedMechRelic) return;
-    const target = this.lastPickedMechRelic;
-    const triggers = mimeLv >= 2 ? 2 : 1;
+    if (mimeLv <= 0) return;
+    this.mimeTimer = mimeLv >= 2 ? 5.5 : 7.0;
+    this.triggerMimeCast(upgrades, px, py, baseDmg, rng, cb);
+  }
+
+  private triggerMimeCast(
+    upgrades: Record<UpgradeItemId, number>,
+    px: number,
+    py: number,
+    baseDmg: number,
+    rng: () => number,
+    cb: V2RelicCallbacks
+  ): void {
+    const mimeLv = upgrades.mime_mask ?? 0;
+    if (mimeLv <= 0) return;
+    const ownedPool: UpgradeItemId[] = (
+      ['inverse_bell', 'fire_moth', 'echo_coin', 'split_cloak', 'living_candle', 'bone_anklet'] as UpgradeItemId[]
+    ).filter((id) => (upgrades[id] ?? 0) > 0);
+
     cb.playSfx('mime');
-    cb.floatText(px, py - 52, '🎭 哑剧复刻!', '#e6c8ff', 1.12);
+    cb.floatText(px, py - 50, '🎭 哑剧复刻!', '#e6c8ff', 1.08);
+    const triggers = mimeLv >= 2 ? 2 : 1;
+
     for (let t = 0; t < triggers; t++) {
+      if (ownedPool.length === 0) {
+        // 先拿到哑剧面具时绝不做白板：保底射出 5 发追踪星屑
+        const dmg = Math.max(12, Math.round(baseDmg * 0.85));
+        for (let k = 0; k < 5; k++) {
+          const a = (k * Math.PI * 2) / 5 + rng() * 0.4;
+          cb.spawnPlayerShot(px, py, Math.cos(a) * 390, Math.sin(a) * 390, dmg, 6.5, '#e6c8ff', 6.0);
+        }
+        continue;
+      }
+      const target =
+        t === 0 && this.lastPickedMechRelic && ownedPool.includes(this.lastPickedMechRelic)
+          ? this.lastPickedMechRelic
+          : ownedPool[this.mimeCycleIdx++ % ownedPool.length];
       if (target === 'inverse_bell') {
         this.spawnBellWave(px, py, Math.max(1, upgrades.inverse_bell ?? 1), baseDmg, cb);
       } else if (target === 'fire_moth') {
         this.spawnMoth(px, py, rng() * Math.PI * 2, Math.max(1, upgrades.fire_moth ?? 1), rng);
       } else if (target === 'echo_coin') {
-        this.spawnEchoCoin(px + (rng() - 0.5) * 80, py - 40 + (rng() - 0.5) * 40, Math.max(1, upgrades.echo_coin ?? 1), rng);
+        const ang = rng() * Math.PI * 2;
+        this.spawnEchoCoin(px + Math.cos(ang) * 90, py + Math.sin(ang) * 65, Math.max(1, upgrades.echo_coin ?? 1), 0, 0);
       } else if (target === 'split_cloak') {
-        this.spawnDecoy(px + (t === 0 ? -24 : 24), py, Math.max(1, upgrades.split_cloak ?? 1), baseDmg, cb);
+        this.spawnDecoy(px + (t === 0 ? -26 : 26), py, Math.max(1, upgrades.split_cloak ?? 1), baseDmg, cb);
       } else if (target === 'living_candle') {
-        this.candles.push({ x: px + (rng() - 0.5) * 60, y: py + (rng() - 0.5) * 40, shootCd: 0.9, phase: rng() * 6.28 });
-      } else {
-        this.spawnBellWave(px, py, 1, baseDmg * 0.9, cb);
+        this.plantCandle(px + (rng() - 0.5) * 64, py + (rng() - 0.5) * 44, upgrades.living_candle ?? 1, baseDmg, rng, cb);
+      } else if (target === 'bone_anklet') {
+        this.spawnAnkletWave(px, py, Math.max(1, upgrades.bone_anklet ?? 1), baseDmg, [], cb);
       }
     }
   }
 
-  /** 主武器每次射击回调（不替换主攻，仅叠加触发逆鸣丧钟与窃火飞蛾） */
+  /** 主武器每次射击回调（不替换主攻，仅叠加触发逆鸣丧钟 / 窃火飞蛾 / 主动抛币 / Boss 房点烛） */
   public onPlayerFire(
     upgrades: Record<UpgradeItemId, number>,
     px: number,
@@ -261,7 +321,8 @@ export class V2RelicRuntime {
     aimAngle: number,
     baseDmg: number,
     rng: () => number,
-    cb: V2RelicCallbacks
+    cb: V2RelicCallbacks,
+    isBossRoom = false
   ): void {
     this.fireCount += 1;
     const bellLv = upgrades.inverse_bell ?? 0;
@@ -272,6 +333,29 @@ export class V2RelicRuntime {
     if (mothLv > 0 && this.fireCount % 2 === 0) {
       this.spawnMoth(px, py, aimAngle, mothLv, rng);
       cb.playSfx('moth');
+    }
+    const coinLv = upgrades.echo_coin ?? 0;
+    if (coinLv > 0) {
+      const coinEvery = Math.max(4, 7 - coinLv); // Lv1=6, Lv2=5, Lv3=4
+      if (this.fireCount % coinEvery === 0) {
+        // 主动向准星前方 105px 抛出悬浮铜币（轻微侧偏便于跟弹或主动点射）
+        const side = this.fireCount % 2 === 0 ? 1 : -1;
+        const perp = aimAngle + side * 0.16;
+        const cx = px + Math.cos(perp) * 105;
+        const cy = py + Math.sin(perp) * 105;
+        this.spawnEchoCoin(cx, cy, coinLv, Math.cos(aimAngle) * 28, Math.sin(aimAngle) * 28);
+        cb.playSfx('coin');
+      }
+    }
+    const candleLv = upgrades.living_candle ?? 0;
+    if (candleLv > 0 && isBossRoom) {
+      this.candleShotAcc += 1;
+      if (this.candleShotAcc >= CANDLE_SHOT_INTERVAL_BOSS) {
+        this.candleShotAcc = 0;
+        const ox = px + Math.cos(aimAngle) * 56 + (rng() - 0.5) * 24;
+        const oy = py + Math.sin(aimAngle) * 56 + (rng() - 0.5) * 24;
+        this.plantCandle(ox, oy, candleLv, baseDmg, rng, cb);
+      }
     }
   }
 
@@ -289,7 +373,27 @@ export class V2RelicRuntime {
     }
   }
 
-  /** 击杀敌人回调：活体烛台 / 回声铜币 / 余烬收割镰 */
+  private plantCandle(
+    x: number,
+    y: number,
+    candleLv: number,
+    baseDmg: number,
+    rng: () => number,
+    cb: V2RelicCallbacks
+  ): void {
+    this.candles.push({ x, y, lit: true, relightCd: 0, shootCd: 0.75, phase: rng() * Math.PI * 2 });
+    if (this.candles.length >= MAX_CANDLES) {
+      const dmg = Math.max(20, Math.round(baseDmg * (1.45 + (candleLv - 1) * 0.35)));
+      // 4 根蜡烛同时立起引爆预告（无自伤，纯高燃清场！）
+      for (const c of this.candles) {
+        this.candleBooms.push({ x: c.x, y: c.y, timer: 0.45, damage: dmg, radius: 88 });
+      }
+      this.candles = [];
+      cb.floatText(x, y - 30, '🕯 四烛齐爆!', '#ffbe55', 1.24);
+    }
+  }
+
+  /** 击杀敌人回调：活体烛台（1 杀即立）/ 回声铜币（暴击或技能额外赠币）/ 余烬收割镰 */
   public onEnemyKilled(
     upgrades: Record<UpgradeItemId, number>,
     ex: number,
@@ -303,27 +407,17 @@ export class V2RelicRuntime {
   ): void {
     const candleLv = upgrades.living_candle ?? 0;
     if (candleLv > 0) {
-      this.killCountForCandle += 1;
-      if (this.killCountForCandle >= 3) {
-        this.killCountForCandle = 0;
-        this.candles.push({ x: ex, y: ey, shootCd: 1.2, phase: rng() * Math.PI * 2 });
-        if (this.candles.length >= MAX_CANDLES) {
-          this.candles = [];
-          const dmgMult = 1 + (candleLv - 1) * 0.25;
-          this.candleBooms.push({ x: ex, y: ey, timer: 0.45, dmgMult });
-          cb.floatText(ex, ey - 28, '🕯 八烛焚渊预警!', '#ffbe55', 1.2);
-        }
-      }
+      this.plantCandle(ex, ey, candleLv, baseDmg, rng, cb);
     }
 
     const coinLv = upgrades.echo_coin ?? 0;
     if (coinLv > 0 && isCritOrSkill) {
-      this.spawnEchoCoin(ex, ey, coinLv, rng);
+      this.spawnEchoCoin(ex, ey, coinLv, (rng() - 0.5) * 30, (rng() - 0.5) * 30);
     }
 
     const scytheLv = upgrades.ember_scythe ?? 0;
     if (scytheLv > 0 && isStatusOrEnvKill) {
-      const searchR = 260 + (scytheLv - 1) * 60;
+      const searchR = 300 + (scytheLv - 1) * 60;
       let target: V2RelicEnemyRef | null = null;
       let bestHp = Infinity;
       for (const e of enemies) {
@@ -334,7 +428,7 @@ export class V2RelicRuntime {
         }
       }
       if (target) {
-        const dmg = Math.max(18, Math.round(baseDmg * (1.3 + (scytheLv - 1) * 0.28)));
+        const dmg = Math.max(22, Math.round(baseDmg * (1.5 + (scytheLv - 1) * 0.35)));
         this.scytheArcs.push({ x: ex, y: ey, tx: target.x, ty: target.y, life: 0.24, maxLife: 0.24 });
         cb.damageEnemy(target.uid, dmg, '#ffd166', 0, '收割!');
         cb.playSfx('scythe');
@@ -342,7 +436,7 @@ export class V2RelicRuntime {
     }
   }
 
-  /** 检查玩家子弹是否打中「回声铜币」，命中则分裂 3 发追踪金弹 */
+  /** 检查玩家子弹是否打中「回声铜币」，命中则分裂 3 发高伤追踪金弹 */
   public tryHitEchoCoin(
     px: number,
     py: number,
@@ -353,25 +447,26 @@ export class V2RelicRuntime {
     if (this.coins.length === 0) return false;
     for (let i = this.coins.length - 1; i >= 0; i--) {
       const c = this.coins[i];
-      if (Math.hypot(px - c.x, py - c.y) <= 20) {
+      if (Math.hypot(px - c.x, py - c.y) <= 28) {
         this.coins.splice(i, 1);
         cb.playSfx('coin');
-        cb.floatText(c.x, c.y - 16, '叮! 三分金弹', '#ffe066', 1.05);
-        cb.addTrauma(0.1);
+        cb.floatText(c.x, c.y - 16, '叮! 三分金弹', '#ffe066', 1.08);
+        cb.addTrauma(0.11);
         let baseAng = 0;
-        let bestDist = Infinity;
+        let bestScore = Infinity;
         for (const e of enemies) {
           if (e.hp <= 0) continue;
           const d = Math.hypot(e.x - c.x, e.y - c.y);
-          if (d < bestDist) {
-            bestDist = d;
+          const score = e.isBoss ? d * 0.65 : d;
+          if (score < bestScore) {
+            bestScore = score;
             baseAng = Math.atan2(e.y - c.y, e.x - c.x);
           }
         }
-        const splitDmg = Math.max(12, Math.round(projDmg * 0.85 * c.dmgMult));
+        const splitDmg = Math.max(16, Math.round(projDmg * 1.15 * c.dmgMult));
         for (const off of [-0.28, 0, 0.28]) {
           const a = baseAng + off;
-          cb.spawnPlayerShot(c.x, c.y, Math.cos(a) * 490, Math.sin(a) * 490, splitDmg, 7, '#ffe066', 6.5);
+          cb.spawnPlayerShot(c.x, c.y, Math.cos(a) * 520, Math.sin(a) * 520, splitDmg, 7.5, '#ffe066', 7.5);
         }
         return true;
       }
@@ -387,16 +482,36 @@ export class V2RelicRuntime {
       maxRadius: 118 * (1 + (lv - 1) * 0.16),
       life: 0.3,
       maxLife: 0.3,
-      damage: Math.max(12, Math.round(baseDmg * (0.9 + (lv - 1) * 0.25))),
+      damage: Math.max(14, Math.round(baseDmg * (0.95 + (lv - 1) * 0.25))),
       hitUids: new Set()
     });
     cb.playSfx('bell');
   }
 
+  private spawnAnkletWave(
+    px: number,
+    py: number,
+    lv: number,
+    baseDmg: number,
+    enemies: V2RelicEnemyRef[],
+    cb: V2RelicCallbacks
+  ): void {
+    const maxR = 115 + (lv - 1) * 16;
+    this.ankletWaves.push({ x: px, y: py, r: 16, maxR, life: 0.28, maxLife: 0.28 });
+    const dmg = Math.max(14, Math.round(baseDmg * (0.85 + (lv - 1) * 0.25)));
+    for (const e of enemies) {
+      if (e.hp <= 0) continue;
+      if (Math.hypot(e.x - px, e.y - py) <= maxR + e.radius) {
+        cb.damageEnemy(e.uid, dmg, '#8ffaff', 1.4, '骨铃!', 190);
+      }
+    }
+    cb.playSfx('anklet');
+  }
+
   private spawnMoth(px: number, py: number, angle: number, lv: number, rng: () => number): void {
     if (this.moths.length >= MAX_MOTHS) this.moths.shift();
     const ang = angle + (rng() - 0.5) * 0.45;
-    const spd = 200 + (lv - 1) * 28;
+    const spd = 205 + (lv - 1) * 28;
     this.moths.push({
       x: px + Math.cos(ang) * 14,
       y: py + Math.sin(ang) * 14,
@@ -409,31 +524,54 @@ export class V2RelicRuntime {
     });
   }
 
-  private spawnEchoCoin(x: number, y: number, lv: number, rng: () => number): void {
+  private spawnEchoCoin(x: number, y: number, lv: number, vx: number, vy: number): void {
     if (this.coins.length >= MAX_COINS) this.coins.shift();
-    const ang = rng() * Math.PI * 2;
     this.coins.push({
       x,
       y,
-      vx: Math.cos(ang) * 65,
-      vy: Math.sin(ang) * 65,
-      life: 5.5 + (lv - 1) * 1.5,
-      phase: rng() * Math.PI * 2,
+      vx,
+      vy,
+      life: 4.5 + (lv - 1) * 1.2,
+      phase: 0,
       dmgMult: 1 + (lv - 1) * 0.25
     });
   }
 
   private spawnDecoy(px: number, py: number, lv: number, baseDmg: number, cb: V2RelicCallbacks): void {
     if (this.decoys.length >= MAX_DECOYS) this.decoys.shift();
+    const maxHp = 3 + lv * 2;
     this.decoys.push({
       x: px,
       y: py,
       life: 2.5,
       maxLife: 2.5,
-      hp: 2 + lv,
-      dmg: Math.max(18, Math.round(baseDmg * (1.2 + (lv - 1) * 0.3)))
+      hp: maxHp,
+      maxHp,
+      dmg: Math.max(22, Math.round(baseDmg * (1.5 + (lv - 1) * 0.4)))
     });
     cb.playSfx('cloak');
+  }
+
+  private deflectNearbyProjectiles(
+    px: number,
+    py: number,
+    rad: number,
+    enemyProjectiles: V2RelicProjRef[],
+    cb: V2RelicCallbacks
+  ): void {
+    let deflected = false;
+    for (const ep of enemyProjectiles) {
+      if (Math.hypot(ep.x - px, ep.y - py) <= rad) {
+        const outAng = Math.atan2(ep.y - py, ep.x - px);
+        const spd = Math.hypot(ep.vx, ep.vy) || 180;
+        ep.vx = Math.cos(outAng) * spd * 1.15;
+        ep.vy = Math.sin(outAng) * spd * 1.15;
+        deflected = true;
+      }
+    }
+    if (deflected) {
+      cb.floatText(px, py - 34, '⌚ 磁偏!', '#9ff5ff', 0.96);
+    }
   }
 
   /** 每帧更新全部 10 件机制道具实体；返回需要从 enemyProjectiles 删除的索引（降序） */
@@ -444,12 +582,14 @@ export class V2RelicRuntime {
     px: number,
     py: number,
     movedDist: number,
-    playerInvuln: boolean,
+    _playerInvuln: boolean,
     upgrades: Record<UpgradeItemId, number>,
     baseDmg: number,
     enemies: V2RelicEnemyRef[],
     enemyProjectiles: V2RelicProjRef[],
-    cb: V2RelicCallbacks
+    cb: V2RelicCallbacks,
+    isCombatActive = true,
+    rng: () => number = () => 0.5
   ): number[] {
     this.animTime += dt;
     const toRemove = new Set<number>();
@@ -461,44 +601,49 @@ export class V2RelicRuntime {
       const threshold = Math.max(180, 260 - (ankletLv - 1) * 32);
       if (this.moveDistAcc >= threshold) {
         this.moveDistAcc -= threshold;
-        const maxR = 110 + (ankletLv - 1) * 15;
-        this.ankletWaves.push({ x: px, y: py, r: 16, maxR, life: 0.28, maxLife: 0.28 });
-        const dmg = Math.max(14, Math.round(baseDmg * (0.85 + (ankletLv - 1) * 0.25)));
-        for (const e of enemies) {
-          if (e.hp <= 0) continue;
-          if (Math.hypot(e.x - px, e.y - py) <= maxR + e.radius) {
-            cb.damageEnemy(e.uid, dmg, '#8ffaff', 1.4, '骨铃!');
-          }
-        }
-        cb.playSfx('anklet');
+        this.spawnAnkletWave(px, py, ankletLv, baseDmg, enemies, cb);
       }
     }
 
-    // 2. 磁铁怀表：静止减速敌弹，迈步瞬间震偏
+    // 2. 磁铁怀表：自动周期脉冲 + 危急近弹快速开启（不罚站，不冲突荒雷之誓）
     const magnetLv = upgrades.magnet_watch ?? 0;
     if (magnetLv > 0) {
       const isIdle = movedDist < 0.8;
-      if (isIdle) {
-        this.idleSec += dt;
-      } else {
-        if (this.wasInSlowField && enemyProjectiles.length > 0) {
-          const rad = this.getSlowFieldRadius(magnetLv);
-          for (const ep of enemyProjectiles) {
-            if (Math.hypot(ep.x - px, ep.y - py) <= rad) {
-              const outAng = Math.atan2(ep.y - py, ep.x - px);
-              const spd = Math.hypot(ep.vx, ep.vy) || 180;
-              ep.vx = Math.cos(outAng) * spd * 1.1;
-              ep.vy = Math.sin(outAng) * spd * 1.1;
-            }
-          }
-          cb.floatText(px, py - 32, '⌚ 磁偏!', '#9ff5ff', 0.95);
+      if (isIdle) this.idleSec += dt;
+      else this.idleSec = 0;
+
+      if (this.magnetPulseTimer > 0) {
+        this.magnetPulseTimer -= dt;
+        if (this.magnetPulseTimer <= 0) {
+          this.magnetPulseTimer = 0;
+          this.magnetCooldown = Math.max(4.0, 7.0 - magnetLv); // Lv1=6s, Lv2=5s, Lv3=4s
+          this.deflectNearbyProjectiles(px, py, this.getSlowFieldRadius(magnetLv), enemyProjectiles, cb);
         }
-        this.idleSec = 0;
+      } else if (isCombatActive) {
+        this.magnetCooldown -= dt;
+        const nearThreat =
+          this.idleSec >= 0.25 &&
+          enemyProjectiles.some((ep) => Math.hypot(ep.x - px, ep.y - py) <= 140);
+        if (this.magnetCooldown <= 0 || nearThreat) {
+          this.magnetPulseTimer = MAGNET_PULSE_DURATION;
+          this.magnetCooldown = Math.max(4.0, 7.0 - magnetLv);
+          cb.floatText(px, py - 34, '⌚ 时滞磁环!', '#9ff5ff', 0.96);
+          cb.playSfx('anklet');
+        }
       }
-      this.wasInSlowField = this.idleSec >= 0.55;
     }
 
-    // 3. 逆鸣丧钟扩散波：伤敌 + 震停并反甩敌弹
+    // 3. 哑剧面具：战斗中周期性免费复刻（进房首触之外每 7s/5.5s 再触一次）
+    const mimeLv = upgrades.mime_mask ?? 0;
+    if (mimeLv > 0 && isCombatActive && enemies.length > 0) {
+      this.mimeTimer -= dt;
+      if (this.mimeTimer <= 0) {
+        this.mimeTimer = mimeLv >= 2 ? 5.5 : 7.0;
+        this.triggerMimeCast(upgrades, px, py, baseDmg, rng, cb);
+      }
+    }
+
+    // 4. 逆鸣丧钟扩散波：伤敌 + 反甩敌弹
     for (let i = this.bellWaves.length - 1; i >= 0; i--) {
       const bw = this.bellWaves[i];
       bw.life -= dt;
@@ -541,30 +686,39 @@ export class V2RelicRuntime {
       if (bw.life <= 0) this.bellWaves.splice(i, 1);
     }
 
-    // 4. 活体烛台：挡敌弹 + 自动吐火舌；满 8 根引爆带 0.45s 预警
+    // 5. 活体烛台：不碎掩体（挡弹后熄灭 2s 重燃）+ 自动吐火舌 + 四烛齐爆（无自伤）
     const candleLv = upgrades.living_candle ?? 0;
     for (let i = this.candles.length - 1; i >= 0; i--) {
       const c = this.candles[i];
       c.phase += dt * 6;
-      c.shootCd -= dt;
+      if (!c.lit) {
+        c.relightCd -= dt;
+        if (c.relightCd <= 0) {
+          c.lit = true;
+          c.shootCd = 0.65;
+        }
+        continue;
+      }
       let blocked = false;
       for (let pi = 0; pi < enemyProjectiles.length; pi++) {
         if (toRemove.has(pi)) continue;
         const ep = enemyProjectiles[pi];
-        if (Math.hypot(ep.x - c.x, ep.y - c.y) <= ep.radius + 14) {
+        if (Math.hypot(ep.x - c.x, ep.y - c.y) <= ep.radius + 18) {
           toRemove.add(pi);
           blocked = true;
           break;
         }
       }
       if (blocked) {
-        this.candles.splice(i, 1);
+        c.lit = false;
+        c.relightCd = CANDLE_RELIGHT_SEC;
         continue;
       }
+      c.shootCd -= dt;
       if (c.shootCd <= 0 && enemies.length > 0) {
-        c.shootCd = Math.max(1.2, 2.1 - (candleLv - 1) * 0.25);
+        c.shootCd = Math.max(1.0, 1.75 - (candleLv - 1) * 0.25);
         let nearest: V2RelicEnemyRef | null = null;
-        let bd = 290;
+        let bd = 320;
         for (const e of enemies) {
           if (e.hp <= 0) continue;
           const d = Math.hypot(e.x - c.x, e.y - c.y);
@@ -575,7 +729,16 @@ export class V2RelicRuntime {
         }
         if (nearest) {
           const ang = Math.atan2(nearest.y - c.y, nearest.x - c.x);
-          cb.spawnPlayerShot(c.x, c.y, Math.cos(ang) * 380, Math.sin(ang) * 380, Math.max(10, Math.round(baseDmg * 0.55)), 6, '#ff9e42', 0);
+          cb.spawnPlayerShot(
+            c.x,
+            c.y,
+            Math.cos(ang) * 400,
+            Math.sin(ang) * 400,
+            Math.max(12, Math.round(baseDmg * (0.65 + (candleLv - 1) * 0.2))),
+            6.5,
+            '#ff9e42',
+            0
+          );
         }
       }
     }
@@ -586,19 +749,24 @@ export class V2RelicRuntime {
       if (b.timer <= 0) {
         this.candleBooms.splice(i, 1);
         cb.playSfx('boom');
-        cb.addTrauma(0.5);
-        cb.floatText(b.x, b.y - 24, '🔥 八烛焚渊!', '#ff8a3d', 1.3);
-        for (let k = 0; k < 14; k++) {
-          const a = (k * Math.PI * 2) / 14;
+        cb.addTrauma(0.32);
+        // 原地 AoE 爆破 + 3 枚追踪火球（纯伤敌，零自伤！）
+        for (const e of enemies) {
+          if (e.hp <= 0) continue;
+          if (Math.hypot(e.x - b.x, e.y - b.y) <= b.radius + e.radius) {
+            cb.damageEnemy(e.uid, b.damage, '#ff8a3d', 0, '焚渊!', 220);
+          }
+        }
+        for (let k = 0; k < 2; k++) {
+          const a = k * Math.PI + this.animTime;
           this.fireOrbs.push({
             x: b.x,
             y: b.y,
-            vx: Math.cos(a) * 230,
-            vy: Math.sin(a) * 230,
-            radius: 9,
-            life: 2.0,
-            damageEnemy: Math.round(80 * b.dmgMult),
-            damagePlayer: 10
+            vx: Math.cos(a) * 260,
+            vy: Math.sin(a) * 260,
+            radius: 8.5,
+            life: 1.4,
+            damageEnemy: Math.round(b.damage * 0.65)
           });
         }
       }
@@ -622,14 +790,10 @@ export class V2RelicRuntime {
           }
         }
       }
-      if (!hit && !playerInvuln && Math.hypot(px - o.x, py - o.y) <= o.radius + 12) {
-        cb.damagePlayer(o.damagePlayer, '焚渊火雨!');
-        hit = true;
-      }
       if (hit) this.fireOrbs.splice(i, 1);
     }
 
-    // 5. 窃火飞蛾：优先吞敌弹膨胀，再撞爆敌人
+    // 6. 窃火飞蛾：优先吞敌弹膨胀，再撞爆敌人
     for (let i = this.moths.length - 1; i >= 0; i--) {
       const m = this.moths[i];
       m.life -= dt;
@@ -674,7 +838,7 @@ export class V2RelicRuntime {
 
       if (chaseProjIdx >= 0) {
         const ep = enemyProjectiles[chaseProjIdx];
-        if (Math.hypot(ep.x - m.x, ep.y - m.y) <= ep.radius + 13 + m.fed * 1.5) {
+        if (Math.hypot(ep.x - m.x, ep.y - m.y) <= ep.radius + 14 + m.fed * 1.5) {
           toRemove.add(chaseProjIdx);
           m.fed = Math.min(6, m.fed + 1);
           m.life = Math.max(m.life, 3.0);
@@ -690,26 +854,26 @@ export class V2RelicRuntime {
       if (exploded) this.moths.splice(i, 1);
     }
 
-    // 6. 回声铜币物理阻尼与过期
+    // 7. 回声铜币物理阻尼与过期（贴墙自动回弹留在场地内）
     for (let i = this.coins.length - 1; i >= 0; i--) {
       const c = this.coins[i];
-      c.x = Math.max(-hw + 16, Math.min(hw - 16, c.x + c.vx * dt));
-      c.y = Math.max(-hh + 16, Math.min(hh - 16, c.y + c.vy * dt));
-      c.vx *= Math.exp(-4.5 * dt);
-      c.vy *= Math.exp(-4.5 * dt);
+      c.x = Math.max(-hw + 20, Math.min(hw - 20, c.x + c.vx * dt));
+      c.y = Math.max(-hh + 20, Math.min(hh - 20, c.y + c.vy * dt));
+      c.vx *= Math.exp(-5.0 * dt);
+      c.vy *= Math.exp(-5.0 * dt);
       c.phase += dt * 7;
       c.life -= dt;
       if (c.life <= 0) this.coins.splice(i, 1);
     }
 
-    // 7. 折影斗篷假身挡弹与到期爆星屑
+    // 8. 折影斗篷假身大范围挡弹 + 到期爆星屑击退
     for (let i = this.decoys.length - 1; i >= 0; i--) {
       const d = this.decoys[i];
       d.life -= dt;
       for (let pi = 0; pi < enemyProjectiles.length; pi++) {
         if (toRemove.has(pi)) continue;
         const ep = enemyProjectiles[pi];
-        if (Math.hypot(ep.x - d.x, ep.y - d.y) <= ep.radius + 16) {
+        if (Math.hypot(ep.x - d.x, ep.y - d.y) <= ep.radius + DECOY_BLOCK_RADIUS) {
           toRemove.add(pi);
           d.hp -= 1;
           if (d.hp <= 0) break;
@@ -718,15 +882,15 @@ export class V2RelicRuntime {
       if (d.life <= 0 || d.hp <= 0) {
         for (const e of enemies) {
           if (e.hp <= 0) continue;
-          if (Math.hypot(e.x - d.x, e.y - d.y) <= 105 + e.radius) {
-            cb.damageEnemy(e.uid, d.dmg, '#a8e6ff', 0, '星屑!');
+          if (Math.hypot(e.x - d.x, e.y - d.y) <= 120 + e.radius) {
+            cb.damageEnemy(e.uid, d.dmg, '#a8e6ff', 0, '星屑!', 220);
           }
         }
         this.decoys.splice(i, 1);
       }
     }
 
-    // 8. 装饰性余烬弧光与骨铃波纹衰减
+    // 9. 装饰性余烬弧光与骨铃波纹衰减
     for (let i = this.scytheArcs.length - 1; i >= 0; i--) {
       this.scytheArcs[i].life -= dt;
       if (this.scytheArcs[i].life <= 0) this.scytheArcs.splice(i, 1);
@@ -743,16 +907,27 @@ export class V2RelicRuntime {
 
   public renderFloor(ctx: CanvasRenderingContext2D, px: number, py: number, magnetLv: number): void {
     ctx.save();
-    // 磁铁怀表静止减速圈
+    // 磁铁怀表减速磁环
     if (this.isSlowFieldActive(magnetLv)) {
       const rad = this.getSlowFieldRadius(magnetLv);
-      ctx.strokeStyle = 'rgba(130, 235, 255, 0.42)';
-      ctx.fillStyle = 'rgba(90, 200, 255, 0.06)';
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash([6, 6]);
+      ctx.strokeStyle = 'rgba(130, 235, 255, 0.48)';
+      ctx.fillStyle = 'rgba(90, 200, 255, 0.08)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 6]);
       ctx.beginPath();
       ctx.arc(px, py, rad, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // 折影斗篷嘲讽脉冲环
+    for (const d of this.decoys) {
+      const pulse = 0.72 + Math.sin(this.animTime * 9) * 0.25;
+      ctx.strokeStyle = `rgba(140, 224, 255, ${(0.34 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, DECOY_BLOCK_RADIUS + 8, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -774,14 +949,14 @@ export class V2RelicRuntime {
       ctx.arc(bw.x, bw.y, bw.radius, 0, Math.PI * 2);
       ctx.stroke();
     }
-    // 八烛焚渊 0.45s 预警环
+    // 四烛齐爆 0.45s 预警环
     for (const b of this.candleBooms) {
       const p = 1 - Math.max(0, b.timer / 0.45);
-      ctx.fillStyle = `rgba(255, 110, 48, ${0.14 + p * 0.22})`;
-      ctx.strokeStyle = `rgba(255, 200, 100, ${0.7 + p * 0.3})`;
+      ctx.fillStyle = `rgba(255, 130, 52, ${(0.12 + p * 0.24).toFixed(3)})`;
+      ctx.strokeStyle = `rgba(255, 214, 112, ${(0.65 + p * 0.35).toFixed(3)})`;
       ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.arc(b.x, b.y, 40 + p * 75, 0, Math.PI * 2);
+      ctx.arc(b.x, b.y, 26 + p * (b.radius - 26), 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
@@ -790,19 +965,24 @@ export class V2RelicRuntime {
 
   public renderEntities(ctx: CanvasRenderingContext2D): void {
     ctx.save();
-    // 蜡烛
+    // 活体烛台（熄灭期间变灰暗烛芯提示正在重燃）
     for (const c of this.candles) {
-      ctx.fillStyle = '#f2e8cf';
-      ctx.fillRect(c.x - 4, c.y - 12, 8, 16);
-      const flick = Math.sin(c.phase) * 1.6;
-      ctx.fillStyle = '#ff9e2c';
-      ctx.beginPath();
-      ctx.arc(c.x + flick * 0.4, c.y - 15, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fff3b0';
-      ctx.beginPath();
-      ctx.arc(c.x, c.y - 15, 2, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillStyle = c.lit ? '#f2e8cf' : '#7b7470';
+      ctx.fillRect(c.x - 4.5, c.y - 12, 9, 16);
+      if (c.lit) {
+        const flick = Math.sin(c.phase) * 1.6;
+        ctx.fillStyle = '#ff9e2c';
+        ctx.beginPath();
+        ctx.arc(c.x + flick * 0.4, c.y - 15, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff3b0';
+        ctx.beginPath();
+        ctx.arc(c.x, c.y - 15, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#3c3735';
+        ctx.fillRect(c.x - 1, c.y - 15, 2, 3);
+      }
     }
     // 窃火飞蛾
     for (const m of this.moths) {
@@ -818,31 +998,42 @@ export class V2RelicRuntime {
       ctx.arc(m.x, m.y, Math.max(2, sz * 0.4), 0, Math.PI * 2);
       ctx.fill();
     }
-    // 回声铜币
+    // 回声铜币（放大闪光圈，一眼可辨可射）
     for (const c of this.coins) {
-      const rx = Math.max(2.5, Math.abs(Math.cos(c.phase)) * 8.5);
+      const rx = Math.max(3, Math.abs(Math.cos(c.phase)) * 10);
+      ctx.fillStyle = 'rgba(255, 224, 102, 0.22)';
+      ctx.beginPath();
+      ctx.arc(c.x, c.y - 4, 15, 0, Math.PI * 2);
+      ctx.fill();
       ctx.fillStyle = '#ffd166';
-      ctx.strokeStyle = '#fff5c2';
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = '#fff9d6';
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.ellipse(c.x, c.y - 4 + Math.sin(c.phase * 0.7) * 3, rx, 8.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(c.x, c.y - 4 + Math.sin(c.phase * 0.7) * 3, rx, 10, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
-    // 折影斗篷假身
+    // 折影斗篷假身（含耐久点指示）
     for (const d of this.decoys) {
-      const a = Math.max(0.25, d.life / d.maxLife);
-      ctx.fillStyle = `rgba(140, 220, 255, ${a * 0.55})`;
-      ctx.strokeStyle = `rgba(220, 248, 255, ${a * 0.85})`;
-      ctx.lineWidth = 1.6;
+      const a = Math.max(0.32, d.life / d.maxLife);
+      ctx.fillStyle = `rgba(140, 220, 255, ${(a * 0.58).toFixed(3)})`;
+      ctx.strokeStyle = `rgba(220, 248, 255, ${(a * 0.9).toFixed(3)})`;
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(d.x, d.y - 4, 14, 0, Math.PI * 2);
+      ctx.arc(d.x, d.y - 4, 15, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      const pipW = 4;
+      const gap = 2;
+      const totalW = d.maxHp * pipW + (d.maxHp - 1) * gap;
+      for (let k = 0; k < Math.min(d.maxHp, 9); k++) {
+        ctx.fillStyle = k < d.hp ? '#a8f0ff' : 'rgba(255,255,255,0.18)';
+        ctx.fillRect(d.x - totalW / 2 + k * (pipW + gap), d.y - 26, pipW, 3);
+      }
     }
-    // 火雨弹
+    // 焚渊火雨追踪弹
     for (const o of this.fireOrbs) {
-      ctx.fillStyle = 'rgba(255, 96, 36, 0.85)';
+      ctx.fillStyle = 'rgba(255, 96, 36, 0.88)';
       ctx.beginPath();
       ctx.arc(o.x, o.y, o.radius + 2, 0, Math.PI * 2);
       ctx.fill();

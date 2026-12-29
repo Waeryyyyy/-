@@ -117,4 +117,18 @@ check('Boss Rush updateProjectiles 与 updateEnemies 重入守卫完好', () => 
   return 'guards intact';
 });
 
+check('V2.0.1 六件重做道具真实接线（真嘲讽/四烛无自伤/主动抛币/斩杀轻灼烧/移动磁环/零白板面具）', () => {
+  const ge = read('src/game/engine/GameEngine.ts');
+  const rt = read('src/game/engine/v2RelicRuntime.ts');
+  assert(ge.includes('this.v2RelicRuntime.getDecoyTarget()'), 'GameEngine must wire split_cloak decoy taunt');
+  assert(ge.includes('this.v2RelicRuntime.getSlowFactor(magnetLv)'), 'GameEngine must use magnet_watch getSlowFactor');
+  assert(ge.includes("this.getCurrentRoom().type === 'boss'"), 'GameEngine must pass isBossRoom to onPlayerFire');
+  assert(ge.includes('enemy.hp / enemy.maxHp <= 0.18'), 'GameEngine must wire ember_scythe execute');
+  assert(/const MAX_CANDLES = 4;/.test(rt), 'living_candle must erupt at 4 candles');
+  assert(!/damagePlayer:\s*10/.test(rt), 'living_candle must not self-damage player');
+  assert(rt.includes('CANDLE_SHOT_INTERVAL_BOSS'), 'living_candle must work in Boss rooms');
+  assert(rt.includes('ownedPool.length === 0'), 'mime_mask must have non-blank fallback');
+  return 'all 6 fixes wired';
+});
+
 console.log(`\n=== V2.0 稳健进化门禁汇总: ${results.length}/${results.length} PASS ===`);

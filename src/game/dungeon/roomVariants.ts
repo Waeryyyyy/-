@@ -36,7 +36,7 @@ export const COMBAT_VARIANT_DEFS: Record<CombatRoomVariant, VariantDef> = {
     id: 'ember_circle',
     name: '献祭篝火阵',
     color: '#ff9248',
-    shortHint: '站圈充能 8s · 圈内射速+20%'
+    shortHint: '站圈充能 8s · 圈内射速+20%（清房后2x速收尾）'
   },
   prism_gallery: {
     id: 'prism_gallery',
@@ -48,7 +48,7 @@ export const COMBAT_VARIANT_DEFS: Record<CombatRoomVariant, VariantDef> = {
     id: 'timed_cage',
     name: '贪婪铁笼',
     color: '#ffd166',
-    shortHint: '12s 内清房抢鎏金宝箱'
+    shortHint: '限时清房抢鎏金宝箱（S1~4为18s / S5+为22s）'
   }
 };
 
@@ -121,7 +121,8 @@ interface PrismMirror {
 const EMBER_CIRCLE_RADIUS = 115;
 const EMBER_CHARGE_DURATION = 8.0;
 const CAUSEWAY_INTERVAL = 4.2;
-const TIMED_CAGE_DURATION = 12.0;
+const TIMED_CAGE_DURATION_EARLY = 18.0;
+const TIMED_CAGE_DURATION_LATE = 22.0;
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
@@ -141,7 +142,8 @@ export class RoomVariantRuntime {
 
   private mirrors: PrismMirror[] = [];
 
-  private cageTimer = TIMED_CAGE_DURATION;
+  private cageTimer = TIMED_CAGE_DURATION_EARLY;
+  private cageMaxTimer = TIMED_CAGE_DURATION_EARLY;
   private cageRewarded = false;
   private cageExpired = false;
   private cageX = 0;
@@ -154,7 +156,8 @@ export class RoomVariantRuntime {
     roomW: number,
     roomH: number,
     isCleared: boolean,
-    rng: () => number
+    rng: () => number,
+    stageNumber = 1
   ): void {
     this.activeVariant = variant ?? null;
     this.pendulums = [];
@@ -165,7 +168,8 @@ export class RoomVariantRuntime {
     this.emberCharge = isCleared ? EMBER_CHARGE_DURATION : 0;
     this.emberRewarded = isCleared;
     this.mirrors = [];
-    this.cageTimer = isCleared ? 0 : TIMED_CAGE_DURATION;
+    this.cageMaxTimer = stageNumber >= 5 ? TIMED_CAGE_DURATION_LATE : TIMED_CAGE_DURATION_EARLY;
+    this.cageTimer = isCleared ? 0 : this.cageMaxTimer;
     this.cageRewarded = isCleared;
     this.cageExpired = false;
     this.cageX = roomW / 2 - 86;
@@ -291,6 +295,21 @@ export class RoomVariantRuntime {
       this.causewayRespawnCd = Math.max(0, this.causewayRespawnCd - dt);
     }
 
+    // 献祭篝火阵：战斗中正常充能，清房后仍可站圈以 2 倍速收尾，不惩罚清怪快的玩家
+    if (this.activeVariant === 'ember_circle' && !this.emberRewarded) {
+      if (this.isPlayerInEmberCircle(px, py)) {
+        const rate = isCombatActive ? 1.0 : 2.0;
+        this.emberCharge = Math.min(EMBER_CHARGE_DURATION, this.emberCharge + dt * rate);
+        if (this.emberCharge >= EMBER_CHARGE_DURATION) {
+          this.emberRewarded = true;
+          cb.playSfx('reward');
+          cb.floatText(0, -34, '🔥 篝火满充! 奖励降临', '#ff9248');
+          cb.addTrauma(0.22);
+          cb.onBonusReward('ember_circle');
+        }
+      }
+    }
+
     if (!isCombatActive) return;
 
     if (this.activeVariant === 'pendulum') {
@@ -361,17 +380,6 @@ export class RoomVariantRuntime {
             cb.floatText(0, -28, '⚠ 坠入裂隙 -8', '#7aa2f7');
             cb.addTrauma(0.24);
           }
-        }
-      }
-    } else if (this.activeVariant === 'ember_circle' && !this.emberRewarded) {
-      if (this.isPlayerInEmberCircle(px, py)) {
-        this.emberCharge = Math.min(EMBER_CHARGE_DURATION, this.emberCharge + dt);
-        if (this.emberCharge >= EMBER_CHARGE_DURATION) {
-          this.emberRewarded = true;
-          cb.playSfx('reward');
-          cb.floatText(0, -34, '🔥 篝火满充! 奖励降临', '#ff9248');
-          cb.addTrauma(0.22);
-          cb.onBonusReward('ember_circle');
         }
       }
     } else if (this.activeVariant === 'timed_cage' && !this.cageRewarded && !this.cageExpired) {
@@ -527,7 +535,7 @@ export class RoomVariantRuntime {
 
       // 头顶倒计时沙漏条
       if (!this.cageRewarded && !this.cageExpired) {
-        const ratio = clamp(this.cageTimer / TIMED_CAGE_DURATION, 0, 1);
+        const ratio = clamp(this.cageTimer / this.cageMaxTimer, 0, 1);
         ctx.fillStyle = 'rgba(10, 10, 16, 0.8)';
         ctx.fillRect(-24, -28, 48, 7);
         ctx.fillStyle = ratio < 0.3 ? '#ff595e' : '#ffd166';
