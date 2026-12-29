@@ -88,6 +88,19 @@
         50% { opacity: 1; transform: scale(1.06); }
       }
     </style>
+    <script>
+      // 仅在 HTTP/HTTPS 网页版按需加载外部高品 BGM；离线 file:// 单文件自动回退内置合成器（零报错、零膨胀）
+      if (location.protocol === 'http:' || location.protocol === 'https:') {
+        window.__EMBER_BGM_MANIFEST__ = {
+          lobby: './audio/bgm_lobby.mp3',
+          dungeon_1: './audio/bgm_act1.mp3',
+          dungeon_2: './audio/bgm_act2.mp3',
+          dungeon_3: './audio/bgm_act3.mp3',
+          boss_s9: './audio/bgm_boss_s9.mp3',
+          boss_s10: './audio/bgm_boss_s10.mp3'
+        };
+      }
+    </script>
   </head>
   <body>
     <div id="boot-loader" role="status" aria-live="polite">
