@@ -7361,9 +7361,14 @@ export class GameEngine {
     const room = this.getCurrentRoom();
     const halfW = room.width / 2;
     const halfH = room.height / 2;
+    // 防御重入：击杀 Boss（如 Boss Rush 切波）会同步重建 projectiles/enemies 数组并切换房间
+    const projList = this.projectiles;
+    const enemyList = this.enemies;
 
-    for (let i = this.projectiles.length - 1; i >= 0; i--) {
-      const p = this.projectiles[i];
+    for (let i = projList.length - 1; i >= 0; i--) {
+      if (this.projectiles !== projList || this.enemies !== enemyList || this.getCurrentRoom() !== room) return;
+      const p = projList[i];
+      if (!p) continue;
 
       if (p.homingStrength > 0 && this.enemies.length > 0) {
         let best: EnemyInstance | null = null;
@@ -7606,6 +7611,7 @@ export class GameEngine {
               ? 1.1
               : 1;
           this.damageEnemy(enemy, finalDmg * knightBossMult, p.x, p.y, kbForce, hitIsCrit, bypassShield, false, p.fromCat ? 'cat' : 'weapon');
+          if (this.projectiles !== projList || this.enemies !== enemyList || this.getCurrentRoom() !== room) return;
           this.spawnParticles(p.x, p.y, p.trailColor, 4, 90);
           // V1.4 重做遗物：星光棱镜暴击标记 3s 星痕；烬火瓶附加 3s 灼烧
           if (hitIsCrit && (this.player.upgrades.starlight_lens ?? 0) > 0) {
@@ -7731,6 +7737,7 @@ export class GameEngine {
           } else if (p.isCrit && this.hasSynergy('eye_of_storm') && this.combatRng.next() < 0.35) {
             this.triggerChainLightning(enemy.x, enemy.y, p.damage * 0.45 * voltMult, enemy.uid);
           }
+          if (this.projectiles !== projList || this.enemies !== enemyList || this.getCurrentRoom() !== room) return;
 
           // 协同「幻梦追猎」：暴击命中时向附近另一名敌人溅射 1 道星屑追击弹
           if (p.isCrit && !p.fromCat && this.hasSynergy('phantom_eye') && this.projectiles.length < 380) {
@@ -7765,6 +7772,7 @@ export class GameEngine {
 
           if (p.emberLevel > 0) {
             this.triggerEmberExplosion(p.x, p.y, p.damage * (0.38 + p.emberLevel * 0.14), p.emberLevel);
+            if (this.projectiles !== projList || this.enemies !== enemyList || this.getCurrentRoom() !== room) return;
           }
 
           p.pierceLeft -= 1;
@@ -7788,7 +7796,8 @@ export class GameEngine {
               }
             }
 
-            this.projectiles.splice(i, 1);
+            const curIdx = projList.indexOf(p);
+            if (curIdx >= 0) projList.splice(curIdx, 1);
             removed = true;
             break;
           }
@@ -8343,10 +8352,12 @@ export class GameEngine {
     // 无尽挑战规则「狂潮」：魔物移动速度 +15%
     const modifierSpeedMult = this.modifierActive('frenzy') ? 1.15 : 1;
     const nowSecSim = this.elapsedSeconds;
-    const count = this.enemies.length;
+    const enemyList = this.enemies;
+    const count = enemyList.length;
 
     for (let i = 0; i < count; i++) {
-      const e = this.enemies[i];
+      if (this.enemies !== enemyList || this.getCurrentRoom() !== room) return;
+      const e = enemyList[i];
       if (!e || e.hp <= 0) continue;
       if (e.hitFlashTimer > 0) {
         e.hitFlashTimer = Math.max(0, e.hitFlashTimer - dt);
