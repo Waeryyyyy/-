@@ -162,7 +162,7 @@ function bootstrap(): void {
   const normalSave = loadAllRunSlots().normal;
   mountTitleScreen({
     resumeStage: normalSave ? normalSave.stage.stageNumber : null,
-    versionLabel: 'v1.9.4',
+    versionLabel: 'v2.4',
     onUnlockAudio: () => {
       engine.unlockAudio();
     },

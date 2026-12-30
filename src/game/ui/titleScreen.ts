@@ -1,4 +1,5 @@
 import { GOTHIC_UI_URIS } from '../assets/gothicUiAssets';
+import { renderGothicIcon } from './gothicIcons';
 
 export interface TitleScreenOptions {
   /** 存在有效普通冒险存档时显示「继续冒险」按钮及楼层摘要 */
@@ -41,10 +42,10 @@ export function mountTitleScreen(options: TitleScreenOptions): () => void {
 
   const resumeHtml =
     options.resumeStage && options.resumeStage > 0
-      ? `<button type="button" class="primary-btn title-btn btn-verdigris" id="title-btn-resume">✦ 继续冒险（第 ${options.resumeStage} 层）</button>`
+      ? `<button type="button" class="primary-btn title-btn btn-verdigris" id="title-btn-resume">${renderGothicIcon('star', 14)} 继续冒险（第 ${options.resumeStage} 层）</button>`
       : '';
 
-  const versionText = options.versionLabel ?? 'v1.9.4';
+  const versionText = options.versionLabel ?? 'v2.4';
 
   overlay.innerHTML = `
     <canvas class="title-ember-canvas" aria-hidden="true"></canvas>
@@ -62,7 +63,7 @@ export function mountTitleScreen(options: TitleScreenOptions): () => void {
       <div class="title-actions">
         <button type="button" class="primary-btn title-btn btn-wax-confirm title-btn-primary" id="title-btn-enter">踏入星烬营地</button>
         ${resumeHtml}
-        <button type="button" class="primary-btn title-btn title-btn-secondary" id="title-btn-bossrush">⚔ 星烬死斗</button>
+        <button type="button" class="primary-btn title-btn title-btn-secondary" id="title-btn-bossrush">${renderGothicIcon('sword', 14)} 星烬死斗</button>
       </div>
       <div class="title-meta-hint">${typeof window !== 'undefined' && 'ontouchstart' in window ? '轻触任意铭牌以唤醒声景' : '点击任意铭牌以唤醒声景 · 按 Enter 快速启程'}</div>
     </div>

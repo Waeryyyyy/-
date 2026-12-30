@@ -8,6 +8,7 @@ import { drawCryptProp, getCryptFloorPattern, getCryptV4Image, getFilteredCanvas
 import { getDungeonPropV4Image, preloadDungeonPropsV4Assets, type DungeonPropV4Key } from '../assets/dungeonPropsV4Assets';
 import { getShopV4Image, preloadShopV4Assets } from '../assets/shopV4Assets';
 import { getSpecialRoomV4Image, preloadSpecialRoomV4Assets } from '../assets/specialRoomsV4Assets';
+import { getV24PropImage, preloadV24Props } from '../assets/v24PropsAssets';
 import { ensureThemeV4Loaded, getThemeV4FloorPattern, getThemeV4Image, isExtraThemeV4, type ExtraThemeV4Id } from '../assets/themeV4Assets';
 import { ensureThemeWallsV4Loaded, getThemeWallV4Image } from '../assets/themeWallsV4Assets';
 import {
@@ -749,6 +750,7 @@ export class GameEngine {
     preloadArtPass5Assets();
     preloadShopV4Assets();
     preloadSpecialRoomV4Assets();
+    preloadV24Props();
     preloadDungeonPropsV4Assets();
     preloadAbyssV5Assets();
     setAbyssSpriteProvider(getAbyssV5Image);
@@ -4094,7 +4096,7 @@ export class GameEngine {
 
     this.camX = 0;
     this.camY = 0;
-    this.triggerAlert(`🏰 ${this.stage.stageName} — ${getStageEpitaph(this.stage.stageNumber)}`);
+    this.triggerAlert(`${this.stage.stageName} — ${getStageEpitaph(this.stage.stageNumber)}`);
   }
 
   private getCurrentRoom(): RoomData {
@@ -7677,13 +7679,13 @@ export class GameEngine {
       this.rollStageModifier();
       if (this.stageModifier) {
         this.triggerAlert(
-          `🏰 进入 ${this.stage.stageName} — 本层挑战规则【${this.stageModifier.name}】：${this.stageModifier.desc}`
+          `进入 ${this.stage.stageName} — 本层挑战规则【${this.stageModifier.name}】：${this.stageModifier.desc}`
         );
       } else {
-        this.triggerAlert(`🏰 进入 ${this.stage.stageName} — ${getStageEpitaph(this.stage.stageNumber)}${healNote}`);
+        this.triggerAlert(`进入 ${this.stage.stageName} — ${getStageEpitaph(this.stage.stageNumber)}${healNote}`);
       }
     } else {
-      this.triggerAlert(`🏰 进入 ${this.stage.stageName} — ${getStageEpitaph(this.stage.stageNumber)}${healNote}`);
+      this.triggerAlert(`进入 ${this.stage.stageName} — ${getStageEpitaph(this.stage.stageNumber)}${healNote}`);
     }
     this.triggerStageMemory(nextNum);
     this.sayCat(`喵~到达第${nextNum}层!`);
@@ -15951,40 +15953,64 @@ export class GameEngine {
       ctx.ellipse(0, 6, 66 * pulse, 38 * pulse, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = '#241422';
-      ctx.strokeStyle = room.eventUsed ? '#5a4452' : '#ff5c93';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.roundRect(-28, -22, 56, 40, 6);
-      ctx.fill();
-      ctx.stroke();
+      const vaultCageImg = getV24PropImage('vault_cage');
+      if (vaultCageImg) {
+        const drawW = 86;
+        const drawH = Math.round((vaultCageImg.naturalHeight / vaultCageImg.naturalWidth) * drawW);
+        const prevSmooth = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = true;
+        const drawSrc = room.eventUsed
+          ? getFilteredCanvas('vault_cage:used', vaultCageImg, 'grayscale(0.75) brightness(0.65)')
+          : vaultCageImg;
+        ctx.drawImage(drawSrc, Math.round(-drawW / 2), Math.round(24 - drawH), drawW, drawH);
+        ctx.imageSmoothingEnabled = prevSmooth;
 
-      // 铁笼竖栏
-      ctx.strokeStyle = room.eventUsed ? '#6d5866' : '#c9b3c4';
-      ctx.lineWidth = 2;
-      for (const bx of [-16, -5, 5, 16]) {
+        if (!room.eventUsed) {
+          drawCachedGlow(ctx, 0, -34, 34 * pulse, '#ff7ab8', 0.3 * pulse);
+          ctx.font = '900 12px "Noto Sans SC", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.strokeStyle = 'rgba(12, 8, 24, 0.9)';
+          ctx.lineWidth = 3.5;
+          ctx.strokeText('强启渎神宝库', 0, Math.round(14 - drawH));
+          ctx.fillStyle = '#ff99c2';
+          ctx.fillText('强启渎神宝库', 0, Math.round(14 - drawH));
+        }
+      } else {
+        ctx.fillStyle = '#241422';
+        ctx.strokeStyle = room.eventUsed ? '#5a4452' : '#ff5c93';
+        ctx.lineWidth = 2.5;
         ctx.beginPath();
-        ctx.moveTo(bx, -20);
-        ctx.lineTo(bx, 16);
+        ctx.roundRect(-28, -22, 56, 40, 6);
+        ctx.fill();
         ctx.stroke();
-      }
-      if (!room.eventUsed) {
-        ctx.fillStyle = '#ff99c2';
-        ctx.beginPath();
-        ctx.arc(0, -2, 7 + pulse * 2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#fff5fa';
-        ctx.beginPath();
-        ctx.arc(0, -2, 3.5, 0, Math.PI * 2);
-        ctx.fill();
 
-        ctx.font = '900 12px "Noto Sans SC", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.strokeStyle = 'rgba(12, 8, 24, 0.9)';
-        ctx.lineWidth = 3.5;
-        ctx.strokeText('⛓ 走近强启渎神宝库', 0, -34);
-        ctx.fillStyle = '#ff99c2';
-        ctx.fillText('⛓ 走近强启渎神宝库', 0, -34);
+        // 铁笼竖栏
+        ctx.strokeStyle = room.eventUsed ? '#6d5866' : '#c9b3c4';
+        ctx.lineWidth = 2;
+        for (const bx of [-16, -5, 5, 16]) {
+          ctx.beginPath();
+          ctx.moveTo(bx, -20);
+          ctx.lineTo(bx, 16);
+          ctx.stroke();
+        }
+        if (!room.eventUsed) {
+          ctx.fillStyle = '#ff99c2';
+          ctx.beginPath();
+          ctx.arc(0, -2, 7 + pulse * 2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fff5fa';
+          ctx.beginPath();
+          ctx.arc(0, -2, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.font = '900 12px "Noto Sans SC", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.strokeStyle = 'rgba(12, 8, 24, 0.9)';
+          ctx.lineWidth = 3.5;
+          ctx.strokeText('⛓ 走近强启渎神宝库', 0, -34);
+          ctx.fillStyle = '#ff99c2';
+          ctx.fillText('⛓ 走近强启渎神宝库', 0, -34);
+        }
       }
       ctx.restore();
     }
@@ -17464,17 +17490,19 @@ export class GameEngine {
     if (opts.speechText) {
       ctx.save();
       ctx.font = '700 11px "Noto Sans SC", sans-serif';
-      const tw = ctx.measureText(opts.speechText).width + 12;
-      // 向猫背后微微偏移并抬高，避免遮挡主角头顶
+      const tw = ctx.measureText(opts.speechText).width + 14;
+      // 向猫背后微微偏移并抬高，避免遮挡主角头顶（暗黑哥特羊皮细金边配色）
       const bubbleCx = opts.x - opts.facing * 18;
       const bx = bubbleCx - tw / 2;
       const by = opts.y - 46 * scaleRatio;
-      ctx.fillStyle = 'rgba(20, 16, 31, 0.94)';
-      ctx.fillRect(bx, by, tw, 19);
-      ctx.strokeStyle = '#ffe066';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(bx, by, tw, 19);
-      ctx.fillStyle = '#ffe066';
+      ctx.fillStyle = 'rgba(31, 24, 21, 0.94)';
+      ctx.beginPath();
+      ctx.roundRect(bx, by, tw, 19, 3);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(196, 158, 92, 0.85)';
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+      ctx.fillStyle = '#f2e4c4';
       ctx.textAlign = 'center';
       ctx.fillText(opts.speechText, bubbleCx, by + 13.5);
       ctx.restore();

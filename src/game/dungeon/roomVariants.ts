@@ -5,6 +5,8 @@
  * - 零宿主/渲染容器依赖，纯 TypeScript 状态与渲染模块
  */
 
+import { getV24PropImage } from '../assets/v24PropsAssets';
+
 export type CombatRoomVariant =
   | 'pendulum'      // 钟摆回廊：2~3 条横轨摆锤，碰撞击飞并重创怪（玩家亦可借刀杀怪）
   | 'causeway'      // 崩落石桥：清怪期外圈警示砖每隔 4.2s 塌陷成裂隙，掉入扣 8 HP 并弹回桥心安全点
@@ -614,105 +616,152 @@ export class RoomVariantRuntime {
     ctx.save();
 
     if (this.activeVariant === 'pendulum') {
+      const bobImg = getV24PropImage('variant_pendulum_bob');
       for (let i = 0; i < this.pendulums.length; i++) {
         const p = this.pendulums[i];
         ctx.save();
         ctx.translate(p.bobX, p.y);
-        // 摆锤铸铁锤体：11点钟左上暖亮、右下冷暗金属球体渐变
-        const body = ctx.createRadialGradient(
-          -p.bobRadius * 0.35,
-          -p.bobRadius * 0.35,
-          2,
-          0,
-          0,
-          p.bobRadius
-        );
-        body.addColorStop(0, '#7a685b');
-        body.addColorStop(0.55, '#3a3236');
-        body.addColorStop(1, '#1a151b');
-        ctx.fillStyle = body;
-        ctx.beginPath();
-        ctx.arc(0, 0, p.bobRadius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#b8924e';
-        ctx.lineWidth = 2.6;
-        ctx.stroke();
+        if (bobImg) {
+          const sz = Math.round(p.bobRadius * 2.75);
+          ctx.fillStyle = 'rgba(223, 126, 56, 0.2)';
+          ctx.beginPath();
+          ctx.arc(0, 0, p.bobRadius * 1.18, 0, Math.PI * 2);
+          ctx.fill();
+          const prevSmooth = ctx.imageSmoothingEnabled;
+          ctx.imageSmoothingEnabled = true;
+          ctx.drawImage(bobImg, Math.round(-sz / 2), Math.round(-sz / 2), sz, sz);
+          ctx.imageSmoothingEnabled = prevSmooth;
+        } else {
+          // 摆锤铸铁锤体：11点钟左上暖亮、右下冷暗金属球体渐变
+          const body = ctx.createRadialGradient(
+            -p.bobRadius * 0.35,
+            -p.bobRadius * 0.35,
+            2,
+            0,
+            0,
+            p.bobRadius
+          );
+          body.addColorStop(0, '#7a685b');
+          body.addColorStop(0.55, '#3a3236');
+          body.addColorStop(1, '#1a151b');
+          ctx.fillStyle = body;
+          ctx.beginPath();
+          ctx.arc(0, 0, p.bobRadius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#b8924e';
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
 
-        // 灼热纹心与古铜高光
-        ctx.fillStyle = '#df7e38';
-        ctx.beginPath();
-        ctx.arc(0, 0, 6.8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#f2e6ce';
-        ctx.beginPath();
-        ctx.arc(-2.5, -2.5, 2.2, 0, Math.PI * 2);
-        ctx.fill();
+          // 灼热纹心与古铜高光
+          ctx.fillStyle = '#df7e38';
+          ctx.beginPath();
+          ctx.arc(0, 0, 6.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#f2e6ce';
+          ctx.beginPath();
+          ctx.arc(-2.5, -2.5, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       }
     } else if (this.activeVariant === 'prism_gallery') {
+      const mirrorImg = getV24PropImage('variant_prism_mirror');
       for (let i = 0; i < this.mirrors.length; i++) {
         const m = this.mirrors[i];
-        const glow = m.flash > 0 ? 1 : 0.72;
-        ctx.fillStyle = m.flash > 0 ? '#f5ebdc' : `rgba(143, 212, 222, ${glow})`;
-        ctx.fillRect(m.x - 3.5, m.y - m.halfH, 7, m.halfH * 2);
-        ctx.fillStyle = 'rgba(242, 230, 206, 0.55)';
-        ctx.fillRect(m.x - 2, m.y - m.halfH + 4, 2, m.halfH * 2 - 8);
-        ctx.strokeStyle = m.flash > 0 ? '#e6c275' : '#b8924e';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(m.x - 5.5, m.y - m.halfH - 2, 11, m.halfH * 2 + 4);
+        if (mirrorImg) {
+          const drawW = 24;
+          const drawH = m.halfH * 2 + 18;
+          const prevSmooth = ctx.imageSmoothingEnabled;
+          ctx.imageSmoothingEnabled = true;
+          ctx.drawImage(mirrorImg, Math.round(m.x - drawW / 2), Math.round(m.y - drawH / 2), drawW, drawH);
+          ctx.imageSmoothingEnabled = prevSmooth;
+          if (m.flash > 0) {
+            ctx.fillStyle = 'rgba(245, 235, 220, 0.42)';
+            ctx.fillRect(m.x - 5, m.y - m.halfH - 2, 10, m.halfH * 2 + 4);
+            ctx.strokeStyle = '#e6c275';
+            ctx.lineWidth = 1.8;
+            ctx.strokeRect(m.x - 7, m.y - m.halfH - 4, 14, m.halfH * 2 + 8);
+          }
+        } else {
+          const glow = m.flash > 0 ? 1 : 0.72;
+          ctx.fillStyle = m.flash > 0 ? '#f5ebdc' : `rgba(143, 212, 222, ${glow})`;
+          ctx.fillRect(m.x - 3.5, m.y - m.halfH, 7, m.halfH * 2);
+          ctx.fillStyle = 'rgba(242, 230, 206, 0.55)';
+          ctx.fillRect(m.x - 2, m.y - m.halfH + 4, 2, m.halfH * 2 - 8);
+          ctx.strokeStyle = m.flash > 0 ? '#e6c275' : '#b8924e';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(m.x - 5.5, m.y - m.halfH - 2, 11, m.halfH * 2 + 4);
+        }
       }
     } else if (this.activeVariant === 'timed_cage') {
       const cx = this.cageX;
       const cy = this.cageY;
+      const chestImg = getV24PropImage('variant_timed_cage');
       ctx.save();
       ctx.translate(cx, cy);
       if (this.cageExpired) {
         ctx.globalAlpha = 0.44;
       }
 
-      // 鎏金宝箱本体（左上受暖光）
-      const chestGrad = ctx.createLinearGradient(-18, -14, 18, 12);
-      if (this.cageExpired) {
-        chestGrad.addColorStop(0, '#4a4650');
-        chestGrad.addColorStop(1, '#262124');
+      if (chestImg) {
+        const drawW = 54;
+        const drawH = Math.round((chestImg.naturalHeight / chestImg.naturalWidth) * drawW);
+        const prevSmooth = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(chestImg, Math.round(-drawW / 2), Math.round(-drawH / 2 - 2), drawW, drawH);
+        ctx.imageSmoothingEnabled = prevSmooth;
+        if (this.cageRewarded && !this.cageExpired) {
+          ctx.fillStyle = 'rgba(230, 194, 117, 0.24)';
+          ctx.beginPath();
+          ctx.arc(0, -2, 24, 0, Math.PI * 2);
+          ctx.fill();
+        }
       } else {
-        chestGrad.addColorStop(0, this.cageRewarded ? '#e6c275' : '#c99b4a');
-        chestGrad.addColorStop(1, '#5e421e');
-      }
-      ctx.fillStyle = chestGrad;
-      ctx.beginPath();
-      ctx.roundRect(-18, -14, 36, 26, 4);
-      ctx.fill();
-      ctx.strokeStyle = this.cageExpired ? '#5a545e' : '#e6c275';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      // 锁扣与斜向封印锁链
-      ctx.fillStyle = '#1a151b';
-      ctx.fillRect(-4, -3, 8, 8);
-      if (!this.cageRewarded && !this.cageExpired) {
-        ctx.strokeStyle = 'rgba(158, 147, 130, 0.72)';
-        ctx.lineWidth = 1.6;
-        ctx.setLineDash([4, 3]);
+        // 鎏金宝箱本体（左上受暖光）
+        const chestGrad = ctx.createLinearGradient(-18, -14, 18, 12);
+        if (this.cageExpired) {
+          chestGrad.addColorStop(0, '#4a4650');
+          chestGrad.addColorStop(1, '#262124');
+        } else {
+          chestGrad.addColorStop(0, this.cageRewarded ? '#e6c275' : '#c99b4a');
+          chestGrad.addColorStop(1, '#5e421e');
+        }
+        ctx.fillStyle = chestGrad;
         ctx.beginPath();
-        ctx.moveTo(-19, -12);
-        ctx.lineTo(19, 10);
-        ctx.moveTo(19, -12);
-        ctx.lineTo(-19, 10);
+        ctx.roundRect(-18, -14, 36, 26, 4);
+        ctx.fill();
+        ctx.strokeStyle = this.cageExpired ? '#5a545e' : '#e6c275';
+        ctx.lineWidth = 2;
         ctx.stroke();
-        ctx.setLineDash([]);
+
+        // 锁扣与斜向封印锁链
+        ctx.fillStyle = '#1a151b';
+        ctx.fillRect(-4, -3, 8, 8);
+        if (!this.cageRewarded && !this.cageExpired) {
+          ctx.strokeStyle = 'rgba(158, 147, 130, 0.72)';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(-19, -12);
+          ctx.lineTo(19, 10);
+          ctx.moveTo(19, -12);
+          ctx.lineTo(-19, 10);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
       }
 
       // 头顶倒计时沙漏条
       if (!this.cageRewarded && !this.cageExpired) {
         const ratio = clamp(this.cageTimer / this.cageMaxTimer, 0, 1);
+        const barY = chestImg ? -36 : -28;
         ctx.fillStyle = 'rgba(21, 19, 25, 0.86)';
-        ctx.fillRect(-24, -28, 48, 7);
+        ctx.fillRect(-24, barY, 48, 7);
         ctx.fillStyle = ratio < 0.3 ? '#9e2b33' : '#8fd4de';
-        ctx.fillRect(-23, -27, 46 * ratio, 5);
+        ctx.fillRect(-23, barY + 1, 46 * ratio, 5);
         ctx.strokeStyle = '#b8924e';
         ctx.lineWidth = 1;
-        ctx.strokeRect(-24, -28, 48, 7);
+        ctx.strokeRect(-24, barY, 48, 7);
       }
       ctx.restore();
     }
