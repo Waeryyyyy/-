@@ -1,3 +1,4 @@
+import { getCampV23Image, type CampV23Id } from '../assets/campV23Assets';
 import { getCampV4Image, type CampV4Kind } from '../assets/campV4Assets';
 import { drawPixelSprite } from '../assets/pixelSprites';
 import {
@@ -8,6 +9,7 @@ import {
   CAMP_WALKABLE_RECTS,
   CAMP_WORLD_BOUNDS
 } from '../config/campLayout';
+import { drawCachedGlow } from '../engine/glowCache';
 import { renderCampFirstRunPath } from './ftueOverlay';
 import { HERO_CONFIGS } from '../config/weapons';
 import type {
@@ -25,8 +27,7 @@ import type {
 import {
   drawAmbientVignette,
   drawContactShadow,
-  drawEtherealPortalVortex,
-  drawSteppedLightPool
+  drawEtherealPortalVortex
 } from './lighting';
 import { PixiGpuVfxLayer } from './pixiGpuVfx';
 
@@ -43,6 +44,24 @@ function drawCampV4(
   const h = drawH ?? Math.round((img.naturalHeight / img.naturalWidth) * drawW);
   const prevSmooth = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, Math.round(centerX - drawW / 2), Math.round(bottomY - h), Math.round(drawW), Math.round(h));
+  ctx.imageSmoothingEnabled = prevSmooth;
+  return true;
+}
+
+function drawCampV23(
+  ctx: CanvasRenderingContext2D,
+  id: CampV23Id,
+  centerX: number,
+  bottomY: number,
+  drawW: number,
+  drawH?: number
+): boolean {
+  const img = getCampV23Image(id);
+  if (!img) return false;
+  const h = drawH ?? Math.round((img.naturalHeight / img.naturalWidth) * drawW);
+  const prevSmooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = true;
   ctx.drawImage(img, Math.round(centerX - drawW / 2), Math.round(bottomY - h), Math.round(drawW), Math.round(h));
   ctx.imageSmoothingEnabled = prevSmooth;
   return true;
@@ -369,7 +388,7 @@ function drawAbyssBackdrop(ctx: CanvasRenderingContext2D, viewW: number, viewH: 
   ctx.restore();
 }
 
-/** 锻铁立体火盆（带铁架、煤炭与动态像素火舌） */
+/** 锻铁三脚火盆（优先 HD 贴图；兜底圆润哥特弧足、镂空盆肋、平滑双层光晕与飘升火星/暖烟） */
 function drawIronBrazier(
   ctx: CanvasRenderingContext2D,
   camp: CampRenderState,
@@ -383,30 +402,142 @@ function drawIronBrazier(
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
-  drawSteppedLightPool(ctx, 0, 0, 62 * flicker, '232, 138, 48', 0.20 * flicker, {
-    steps: 3,
-    softRimAlpha: 0.05,
-    squashY: 0.85
-  });
-  drawContactShadow(ctx, 0, 10, 16, 7, 0.55);
-  // 铁足与托盘
-  ctx.fillStyle = '#0c090a';
-  ctx.fillRect(-10, -4, 20, 14);
-  ctx.fillStyle = '#38302d';
-  ctx.fillRect(-8, -2, 16, 10);
-  ctx.fillStyle = '#8f6e3f';
-  ctx.fillRect(-10, -5, 20, 3);
-  ctx.fillRect(-7, 7, 14, 2);
-  // 红热炉炭
-  ctx.fillStyle = '#a83c1c';
+
+  // V2.3 双层呼吸平滑暖琥珀地光（严格使用第 6 参数 alpha，零硬边色带）
+  const calmFlicker = 0.92 + Math.sin(nowSec * 3.1 + seed * 1.7) * 0.06 + (flicker - 0.88) * 0.35;
+  ctx.save();
+  ctx.scale(1, 0.78);
+  drawCachedGlow(ctx, 0, 4, 72 * calmFlicker, '#DF7E38', 0.22 * calmFlicker, 0.45);
+  drawCachedGlow(ctx, 0, 2, 34 * calmFlicker, '#FFCE80', 0.34 * calmFlicker, 0.42);
+  ctx.restore();
+
+  drawContactShadow(ctx, 1, 11, 17, 7, 0.56);
+
+  if (!drawCampV23(ctx, 'camp_brazier', 0, 14, 34)) {
+    // 1. 三脚锻铁弧足
+    ctx.strokeStyle = '#120e0f';
+    ctx.lineWidth = 4.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-6, 1);
+    ctx.quadraticCurveTo(-11, 6, -12, 12);
+    ctx.moveTo(6, 1);
+    ctx.quadraticCurveTo(11, 6, 12, 12);
+    ctx.moveTo(0, 3);
+    ctx.lineTo(0, 13);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#4a3d37';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-6, 1);
+    ctx.quadraticCurveTo(-10.5, 6, -11.5, 11.5);
+    ctx.moveTo(6, 1);
+    ctx.quadraticCurveTo(10.5, 6, 11.5, 11.5);
+    ctx.moveTo(0, 3);
+    ctx.lineTo(0, 12.5);
+    ctx.stroke();
+
+    // 2. 铸铁弧腹火盆与镂空肋条
+    ctx.fillStyle = '#0c090a';
+    ctx.beginPath();
+    ctx.moveTo(-13, -4);
+    ctx.quadraticCurveTo(-11, 7, 0, 8.5);
+    ctx.quadraticCurveTo(11, 7, 13, -4);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#2d2522';
+    ctx.beginPath();
+    ctx.moveTo(-11, -4);
+    ctx.quadraticCurveTo(-9.5, 5.2, 0, 6.6);
+    ctx.quadraticCurveTo(9.5, 5.2, 11, -4);
+    ctx.closePath();
+    ctx.fill();
+
+    // 盆腹左侧受光高光与铸铁肋条
+    ctx.strokeStyle = '#57483e';
+    ctx.lineWidth = 1.4;
+    for (const rx of [-6, -2, 2, 6]) {
+      ctx.beginPath();
+      ctx.moveTo(rx * 1.4, -3.5);
+      ctx.quadraticCurveTo(rx * 0.9, 2.5, rx * 0.35, 5.8);
+      ctx.stroke();
+    }
+
+    // 3. 暗金箍环与盆沿
+    ctx.strokeStyle = '#8f6e3f';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(0, -4, 12, 3.6, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#c89d58';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(0, -4.6, 10.5, 2.8, 0, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.stroke();
+
+    // 4. 呼吸红热木炭层
+    ctx.fillStyle = '#52190c';
+    ctx.beginPath();
+    ctx.ellipse(0, -4, 9.6, 2.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const emberPulse = 0.72 + Math.sin(nowSec * 4.5 + seed) * 0.24;
+    ctx.fillStyle = `rgba(222, 86, 28, ${emberPulse.toFixed(3)})`;
+    ctx.beginPath();
+    ctx.ellipse(-2.5, -4, 4.2, 1.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(3, -3.8, 3.2, 1.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = `rgba(255, 206, 122, ${(0.65 * emberPulse).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.ellipse(0, -4.2, 3.2, 1.1, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 5. 多层柔化火焰（底部柔和光芯 + 像素火舌）
+  drawCachedGlow(ctx, 0, -10, 18 * calmFlicker, '#FFCE80', 0.28 * calmFlicker, 0.4);
+  const sw = Math.sin(nowSec * 6.8 + seed * 2.1) * 1.6;
+  ctx.fillStyle = 'rgba(208, 76, 24, 0.85)';
   ctx.beginPath();
-  ctx.ellipse(0, -4, 7, 3, 0, 0, Math.PI * 2);
+  ctx.moveTo(-6, -4);
+  ctx.quadraticCurveTo(-5, -13, sw, -18 - Math.cos(nowSec * 8 + seed) * 2);
+  ctx.quadraticCurveTo(5, -13, 6, -4);
+  ctx.closePath();
   ctx.fill();
-  camp.renderPixelFlame(ctx, 0, -10, 0.42, nowSec, seed, 'fire');
+  camp.renderPixelFlame(ctx, 0, -10, 0.36, nowSec, seed, 'fire');
+
+  // 6. 1 缕极淡暖烟
+  const smokePhase = (nowSec * 0.32 + detRand(seed + 17)) % 1;
+  const smokeX = Math.sin(nowSec * 1.6 + seed) * 4.5 * smokePhase;
+  const smokeY = -18 - smokePhase * 22;
+  ctx.save();
+  ctx.globalAlpha = Math.sin(smokePhase * Math.PI) * 0.14;
+  ctx.fillStyle = '#d4c3b0';
+  ctx.beginPath();
+  ctx.ellipse(smokeX, smokeY, 4 + smokePhase * 5, 2.5 + smokePhase * 2.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 7. 3 粒确定性飘升火星（零 Math.random）
+  for (let i = 0; i < 3; i++) {
+    const rSeed = seed * 13 + i * 29;
+    const p = (nowSec * (0.42 + detRand(rSeed) * 0.22) + detRand(rSeed + 5)) % 1;
+    const sx = (detRand(rSeed + 9) - 0.5) * 12 + Math.sin(nowSec * 3.8 + i * 2.3 + seed) * 3.2;
+    const sy = -9 - p * (22 + detRand(rSeed + 11) * 14);
+    const alpha = Math.sin(p * Math.PI) * 0.85;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = i === 0 ? '#FFE4A0' : i === 1 ? '#FFAE52' : '#DF7E38';
+    ctx.beginPath();
+    ctx.arc(sx, sy, i === 0 ? 1.5 : 1.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   ctx.restore();
 }
 
-/** 立体哥特石柱 / 残破柱头 */
+/** 立体哥特石柱 / 残破柱头（倒角台基、凹槽柱身、铜环箍、碎石屑与 11 点钟暖光右下斜影） */
 function drawGothicPillar(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -416,54 +547,128 @@ function drawGothicPillar(
 ): void {
   ctx.save();
   ctx.translate(x, y);
-  drawContactShadow(ctx, 2, 6, 22, 10, 0.55);
-  // 底座阶石
-  ctx.fillStyle = '#0c090a';
-  ctx.fillRect(-18, -8, 36, 16);
-  ctx.fillStyle = '#3a312c';
-  ctx.fillRect(-16, -6, 32, 12);
-  ctx.fillStyle = '#5c4e43';
-  ctx.fillRect(-15, -6, 30, 3);
-  // 柱身（左右明暗面 + 竖槽凹痕）
   const shaftH = broken ? Math.round(h * 0.62) : h;
+
+  // 11 点钟暖光 → 右下投射斜长影
+  ctx.save();
+  ctx.fillStyle = 'rgba(8, 6, 10, 0.42)';
+  ctx.beginPath();
+  ctx.moveTo(-10, 2);
+  ctx.lineTo(14, -4);
+  ctx.lineTo(14 + Math.round(shaftH * 0.46), Math.round(shaftH * 0.22) + 4);
+  ctx.lineTo(Math.round(shaftH * 0.36) - 6, Math.round(shaftH * 0.22) + 9);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  drawContactShadow(ctx, 2, 6, 23, 10, 0.56);
+
+  // 倒角阶石台基
+  ctx.fillStyle = '#0c090a';
+  ctx.beginPath();
+  ctx.moveTo(-20, -4);
+  ctx.lineTo(-16, -9);
+  ctx.lineTo(16, -9);
+  ctx.lineTo(20, -4);
+  ctx.lineTo(20, 7);
+  ctx.lineTo(-20, 7);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#362d28';
+  ctx.fillRect(-17, -5, 34, 10);
+  ctx.fillStyle = '#5a4c42';
+  ctx.beginPath();
+  ctx.moveTo(-18, -5);
+  ctx.lineTo(-15, -8);
+  ctx.lineTo(15, -8);
+  ctx.lineTo(18, -5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = 'rgba(224, 186, 132, 0.16)';
+  ctx.fillRect(-15, -8, 22, 1.5);
+
+  // 柱身（三面受光 + 凹槽竖棱 + 石纹横缝）
   ctx.fillStyle = '#0b0809';
   ctx.fillRect(-14, -shaftH - 4, 28, shaftH + 2);
   ctx.fillStyle = '#2d2623';
   ctx.fillRect(-12, -shaftH - 2, 24, shaftH);
-  ctx.fillStyle = '#473c35';
-  ctx.fillRect(-12, -shaftH - 2, 9, shaftH);
-  ctx.fillStyle = '#1b1615';
+  // 左侧 11 点钟暖石受光面
+  ctx.fillStyle = '#4f4239';
+  ctx.fillRect(-12, -shaftH - 2, 8, shaftH);
+  ctx.fillStyle = 'rgba(228, 186, 128, 0.14)';
+  ctx.fillRect(-12, -shaftH - 2, 2, shaftH);
+  // 右侧冷暗背光面
+  ctx.fillStyle = '#191414';
   ctx.fillRect(6, -shaftH - 2, 6, shaftH);
-  // 纵向石棱
-  ctx.fillStyle = 'rgba(0,0,0,0.32)';
-  ctx.fillRect(-4, -shaftH, 2, shaftH - 2);
-  ctx.fillRect(2, -shaftH, 2, shaftH - 2);
-  // 顶帽（完整柱头带古铜箍 / 断柱呈现锯齿裂面）
+
+  // 凹槽竖棱
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+  ctx.fillRect(-5, -shaftH + 1, 2, shaftH - 4);
+  ctx.fillRect(0, -shaftH + 1, 2, shaftH - 4);
+  ctx.fillRect(4, -shaftH + 1, 1.5, shaftH - 4);
+  // 石块水平接缝
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+  ctx.fillRect(-12, -Math.round(shaftH * 0.48), 24, 1.5);
+  if (shaftH > 40) {
+    ctx.fillRect(-12, -Math.round(shaftH * 0.78), 24, 1.5);
+  }
+
+  // 古铜抱箍
+  const bandY = -Math.round(shaftH * 0.32);
+  ctx.fillStyle = '#7c5d33';
+  ctx.fillRect(-13, bandY, 26, 3.5);
+  ctx.fillStyle = '#c89d58';
+  ctx.fillRect(-12, bandY, 13, 1.5);
+
+  // 顶帽（完整柱头带古铜饰线 / 断柱呈现锯齿裂面与散落碎石屑）
   if (broken) {
     ctx.fillStyle = '#5a4d43';
     ctx.beginPath();
     ctx.moveTo(-12, -shaftH - 2);
-    ctx.lineTo(-4, -shaftH - 11);
-    ctx.lineTo(3, -shaftH - 5);
-    ctx.lineTo(10, -shaftH - 9);
+    ctx.lineTo(-6, -shaftH - 12);
+    ctx.lineTo(-1, -shaftH - 6);
+    ctx.lineTo(5, -shaftH - 11);
     ctx.lineTo(12, -shaftH - 2);
     ctx.closePath();
     ctx.fill();
+    ctx.fillStyle = '#7a695b';
+    ctx.beginPath();
+    ctx.moveTo(-11, -shaftH - 2);
+    ctx.lineTo(-6, -shaftH - 12);
+    ctx.lineTo(-3, -shaftH - 7);
+    ctx.closePath();
+    ctx.fill();
+
+    // 柱脚碎石屑
+    const chips: ReadonlyArray<[number, number, number, number]> = [
+      [-23, 6, 5, 3],
+      [21, 5, 4, 2.5],
+      [15, 11, 3.5, 2]
+    ];
+    for (const [cx, cy, cw, ch] of chips) {
+      ctx.fillStyle = '#151112';
+      ctx.fillRect(cx - 1, cy - 1, cw + 2, ch + 2);
+      ctx.fillStyle = '#4e4239';
+      ctx.fillRect(cx, cy, cw, ch);
+    }
   } else {
     ctx.fillStyle = '#0c090a';
-    ctx.fillRect(-17, -shaftH - 12, 34, 11);
-    ctx.fillStyle = '#4f4339';
-    ctx.fillRect(-15, -shaftH - 10, 30, 7);
+    ctx.fillRect(-18, -shaftH - 13, 36, 12);
+    ctx.fillStyle = '#4d4137';
+    ctx.fillRect(-16, -shaftH - 11, 32, 8);
+    ctx.fillStyle = '#6e5e50';
+    ctx.fillRect(-16, -shaftH - 11, 18, 3);
     ctx.fillStyle = '#8f6e3f';
-    ctx.fillRect(-15, -shaftH - 3, 30, 2);
-    ctx.fillStyle = 'rgba(230, 198, 134, 0.25)';
-    ctx.fillRect(-15, -shaftH - 10, 28, 2);
+    ctx.fillRect(-16, -shaftH - 3, 32, 2.5);
+    ctx.fillStyle = 'rgba(235, 202, 138, 0.34)';
+    ctx.fillRect(-15, -shaftH - 11, 28, 1.5);
   }
   ctx.restore();
 }
 
 /**
- * 描画四处「待重建」预留叙事设施（现在丰满圣庭故事感，未来热插拔直接点亮！）
+ * 描画四处设施（优先绘制 getCampV23Image HD 贴图；兜底精雕多层暗黑哥特轮廓）
  */
 function drawReservedProp(
   ctx: CanvasRenderingContext2D,
@@ -475,239 +680,486 @@ function drawReservedProp(
 ): void {
   ctx.save();
   ctx.translate(x, y);
-  drawContactShadow(ctx, 2, 12, 34, 13, 0.48);
+  drawContactShadow(ctx, 2, 12, 36, 14, 0.5);
 
   if (kind === 'forge') {
-    // V1.9 正式点亮：东翼「淬烬铁匠铺」红热锻造炉 + 暖橙炉光 + 铁砧锻锤
-    drawSteppedLightPool(ctx, 0, -2, 86 * flicker, '240, 122, 42', 0.28 * flicker, {
-      steps: 4,
-      softRimAlpha: 0.06,
-      squashY: 0.84
-    });
-    // 锻炉烟囱与炉体
-    ctx.fillStyle = '#0c090a';
-    ctx.fillRect(-10, -44, 20, 20);
-    ctx.fillStyle = '#2d2523';
-    ctx.fillRect(-8, -42, 16, 18);
-    ctx.fillStyle = '#0c090a';
-    ctx.fillRect(-26, -26, 52, 38);
-    ctx.fillStyle = '#332926';
-    ctx.fillRect(-24, -24, 48, 34);
-    ctx.fillStyle = '#52423c';
-    ctx.fillRect(-24, -24, 48, 6);
-    ctx.fillStyle = '#8f6e3f';
-    ctx.fillRect(-24, -24, 48, 2);
-    // 拱形炽热炉膛 + 翻涌火舌
-    ctx.fillStyle = '#1d0b08';
-    ctx.beginPath();
-    ctx.arc(0, -4, 13, Math.PI, 0);
-    ctx.lineTo(13, 6);
-    ctx.lineTo(-13, 6);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#d94c1a';
-    ctx.beginPath();
-    ctx.arc(0, 1, 9, Math.PI, 0);
-    ctx.lineTo(9, 6);
-    ctx.lineTo(-9, 6);
-    ctx.closePath();
-    ctx.fill();
-    const sway = Math.sin(nowSec * 10) * 2.2;
-    ctx.fillStyle = '#f5b44c';
-    ctx.beginPath();
-    ctx.moveTo(-6, 5);
-    ctx.quadraticCurveTo(-5, -8, sway, -12 - Math.cos(nowSec * 13) * 2);
-    ctx.quadraticCurveTo(5, -8, 6, 5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#fff0b8';
-    ctx.fillRect(-2, -2, 4, 6);
-    // 烟囱升腾余烬火星
+    const calmFlicker = 0.92 + Math.sin(nowSec * 3.8 + 1.1) * 0.06 + (flicker - 0.88) * 0.3;
+    ctx.save();
+    ctx.scale(1, 0.78);
+    drawCachedGlow(ctx, 0, 2, 98 * calmFlicker, '#DF7E38', 0.28 * calmFlicker, 0.45);
+    drawCachedGlow(ctx, 0, 0, 48 * calmFlicker, '#FFCE80', 0.34 * calmFlicker, 0.42);
+    ctx.restore();
+
+    if (!drawCampV23(ctx, 'camp_forge', 0, 18, 72)) {
+      // 哥特石砌斜坡烟囱与锻炉体
+      ctx.fillStyle = '#0c090a';
+      ctx.beginPath();
+      ctx.moveTo(-12, -52);
+      ctx.lineTo(12, -52);
+      ctx.lineTo(15, -26);
+      ctx.lineTo(-15, -26);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#2d2523';
+      ctx.fillRect(-10, -50, 20, 24);
+      ctx.fillStyle = '#4a3d37';
+      ctx.fillRect(-10, -50, 7, 24);
+      ctx.fillStyle = '#8f6e3f';
+      ctx.fillRect(-13, -52, 26, 3);
+
+      // 拱肩锻炉主基台（阶梯石基 + 铁皮铆钉带）
+      ctx.fillStyle = '#0c090a';
+      ctx.beginPath();
+      ctx.moveTo(-30, 12);
+      ctx.lineTo(-27, -26);
+      ctx.lineTo(27, -26);
+      ctx.lineTo(30, 12);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#2b2321';
+      ctx.beginPath();
+      ctx.moveTo(-27, 10);
+      ctx.lineTo(-24, -24);
+      ctx.lineTo(24, -24);
+      ctx.lineTo(27, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#473934';
+      ctx.fillRect(-24, -24, 16, 34);
+      ctx.strokeStyle = '#8f6e3f';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-25, -24);
+      ctx.lineTo(25, -24);
+      ctx.moveTo(-26, -12);
+      ctx.lineTo(26, -12);
+      ctx.stroke();
+
+      // 尖拱炽热炉膛 + 多层翻涌火舌
+      ctx.fillStyle = '#180907';
+      ctx.beginPath();
+      ctx.moveTo(-14, 8);
+      ctx.lineTo(-14, -4);
+      ctx.quadraticCurveTo(-12, -16, 0, -18);
+      ctx.quadraticCurveTo(12, -16, 14, -4);
+      ctx.lineTo(14, 8);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = '#6f5432';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#c83f15';
+      ctx.beginPath();
+      ctx.moveTo(-10, 7);
+      ctx.quadraticCurveTo(-9, -6, 0, -9);
+      ctx.quadraticCurveTo(9, -6, 10, 7);
+      ctx.closePath();
+      ctx.fill();
+      const sway = Math.sin(nowSec * 8.2) * 2;
+      ctx.fillStyle = '#f2a840';
+      ctx.beginPath();
+      ctx.moveTo(-6, 6);
+      ctx.quadraticCurveTo(-5, -5, sway, -12 - Math.cos(nowSec * 11) * 2);
+      ctx.quadraticCurveTo(5, -5, 6, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fff0b8';
+      ctx.beginPath();
+      ctx.ellipse(sway * 0.4, 2, 2.8, 3.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 铸铁羊角铁砧与斜倚锻锤
+      ctx.fillStyle = '#0d0b0c';
+      ctx.beginPath();
+      ctx.moveTo(15, 13);
+      ctx.lineTo(18, 4);
+      ctx.lineTo(31, 4);
+      ctx.lineTo(34, 13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#5c5552';
+      ctx.beginPath();
+      ctx.moveTo(14, 4);
+      ctx.lineTo(33, 4);
+      ctx.lineTo(38, 1);
+      ctx.lineTo(31, 0);
+      ctx.lineTo(14, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#a89c92';
+      ctx.fillRect(15, 0, 17, 1.8);
+      // 锻锤柄与锤头
+      ctx.strokeStyle = '#6c4d35';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(22, 0);
+      ctx.lineTo(29, -9);
+      ctx.stroke();
+      ctx.fillStyle = '#474240';
+      ctx.fillRect(26, -11, 7, 4);
+    }
+
+    // 烟囱升腾余烬火星（确定性）
     for (let k = 0; k < 3; k++) {
-      const p = (nowSec * 0.7 + k * 0.33) % 1;
+      const p = (nowSec * 0.6 + detRand(k * 19 + 3)) % 1;
       ctx.save();
       ctx.globalAlpha = Math.sin(p * Math.PI) * 0.85;
-      ctx.fillStyle = k === 0 ? '#ffd884' : '#ff7b2b';
-      ctx.fillRect(Math.round(Math.sin(nowSec * 4 + k * 2) * 5), Math.round(-44 - p * 22), 2.5, 2.5);
+      ctx.fillStyle = k === 0 ? '#FFE4A0' : '#DF7E38';
+      ctx.beginPath();
+      ctx.arc(-8 + Math.sin(nowSec * 3.4 + k * 2.1) * 4, -68 - p * 22, 1.4, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
-    // 铁砧与斜置锻锤
-    ctx.fillStyle = '#0d0b0b';
-    ctx.fillRect(14, 3, 20, 10);
-    ctx.fillStyle = '#5c5552';
-    ctx.fillRect(16, 4, 16, 5);
-    ctx.fillStyle = '#998e86';
-    ctx.fillRect(13, 2, 20, 3);
-    drawWorldLabel(ctx, '⚒ 淬烬铁匠铺', 0, -56, '#f4b872', 10.5);
+    drawWorldLabel(ctx, '⚒ 淬烬铁匠铺', 0, -78, '#f4b872', 10.5);
   } else if (kind === 'blueprint') {
-    // 蒙尘青铜制图案桌 + 展开蓝图卷
-    ctx.fillStyle = '#0c090a';
-    ctx.fillRect(-24, -14, 48, 24);
-    ctx.fillStyle = '#3b2b20';
-    ctx.fillRect(-22, -12, 44, 20);
-    ctx.fillStyle = '#5c4433';
-    ctx.fillRect(-22, -12, 44, 4);
-    // 展开的褪色青灰蓝图纸
-    ctx.fillStyle = '#2d454a';
-    ctx.fillRect(-15, -9, 30, 14);
-    ctx.strokeStyle = 'rgba(168, 212, 216, 0.45)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(-12, -6, 12, 8);
-    ctx.beginPath();
-    ctx.arc(8, -2, 4, 0, Math.PI * 2);
-    ctx.stroke();
-    drawWorldLabel(ctx, '禁械蓝图坊 · 待重建', 0, -30, '#8fb8bf', 9.5, true);
-  } else if (kind === 'cat_shrine') {
-    // V1.9 正式点亮：西翼「猫神祈愿龛」双暖桃烛火 + 鎏金小铃 + 祈愿石碗
-    const pulse = 0.8 + Math.sin(nowSec * 3.4) * 0.2;
-    drawSteppedLightPool(ctx, 0, -4, 72 * flicker, '244, 172, 160', 0.24 * pulse, {
-      steps: 4,
-      softRimAlpha: 0.05,
-      squashY: 0.86
-    });
-    ctx.fillStyle = '#0c090a';
-    ctx.fillRect(-20, -24, 40, 36);
-    ctx.fillStyle = '#473c38';
-    ctx.fillRect(-18, -22, 36, 32);
-    ctx.fillStyle = '#a8844c';
-    ctx.fillRect(-18, -22, 36, 2);
-    // 猫耳尖顶石雕（金箔描边）
-    ctx.fillStyle = '#473c38';
-    ctx.beginPath();
-    ctx.moveTo(-15, -22);
-    ctx.lineTo(-10, -34);
-    ctx.lineTo(-3, -22);
-    ctx.moveTo(3, -22);
-    ctx.lineTo(10, -34);
-    ctx.lineTo(15, -22);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(230, 198, 134, 0.55)';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-    // 暖绯内龛 + 发光小金铃
-    ctx.fillStyle = '#24171a';
-    ctx.fillRect(-10, -13, 20, 17);
-    const bellBob = Math.sin(nowSec * 3.2) * 1.6;
-    ctx.fillStyle = '#e8c468';
-    ctx.beginPath();
-    ctx.arc(0, -5 + bellBob, 4.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fff5cf';
-    ctx.fillRect(-1.5, -7 + bellBob, 2, 2);
-    // 两侧点燃的祈愿小烛
-    for (const cx of [-21, 21]) {
-      ctx.fillStyle = '#e8dcc8';
-      ctx.fillRect(cx - 2, -2, 4, 9);
-      ctx.fillStyle = '#ff9c6e';
+    ctx.save();
+    ctx.scale(1, 0.78);
+    drawCachedGlow(ctx, 0, 0, 62, '#5F9DA8', 0.16, 0.48);
+    ctx.restore();
+
+    if (!drawCampV23(ctx, 'camp_blueprint', 0, 18, 68)) {
+      // 锻铁支脚与胡桃木斜案
+      ctx.strokeStyle = '#120e0f';
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(cx, -5 + Math.sin(nowSec * 9 + cx) * 0.8, 3, 0, Math.PI * 2);
+      ctx.moveTo(-22, 10);
+      ctx.lineTo(-18, -8);
+      ctx.moveTo(22, 10);
+      ctx.lineTo(18, -8);
+      ctx.stroke();
+      ctx.strokeStyle = '#5c4b3a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-21, 9);
+      ctx.lineTo(-17.5, -7);
+      ctx.moveTo(21, 9);
+      ctx.lineTo(17.5, -7);
+      ctx.stroke();
+
+      // 案面与铜边包角
+      ctx.fillStyle = '#0c090a';
+      ctx.beginPath();
+      ctx.moveTo(-28, 1);
+      ctx.lineTo(-24, -18);
+      ctx.lineTo(24, -18);
+      ctx.lineTo(28, 1);
+      ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = '#fff2c4';
-      ctx.fillRect(cx - 1, -6, 2, 2);
+      ctx.fillStyle = '#3b2b20';
+      ctx.beginPath();
+      ctx.moveTo(-25, -1);
+      ctx.lineTo(-22, -16);
+      ctx.lineTo(22, -16);
+      ctx.lineTo(25, -1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#8f6e3f';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // 展开的青灰星械蓝图纸与几何刻度
+      ctx.fillStyle = '#253f46';
+      ctx.beginPath();
+      ctx.moveTo(-18, -3);
+      ctx.lineTo(-15, -14);
+      ctx.lineTo(16, -14);
+      ctx.lineTo(18, -3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(154, 218, 224, 0.65)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(6, -8.5, 4.2, 0, Math.PI * 2);
+      ctx.moveTo(-12, -11);
+      ctx.lineTo(-1, -11);
+      ctx.moveTo(-12, -8);
+      ctx.lineTo(-3, -8);
+      ctx.moveTo(-12, -5.5);
+      ctx.lineTo(-5, -5.5);
+      ctx.stroke();
+
+      // 黄铜镇纸
+      ctx.fillStyle = '#c89d58';
+      ctx.fillRect(-19, -14.5, 3, 4);
+      ctx.fillRect(15, -5.5, 3, 4);
     }
-    // 供品鱼干小碟
-    ctx.fillStyle = '#a87d62';
-    ctx.fillRect(-6, 6, 12, 4);
-    ctx.fillStyle = '#d9b574';
-    ctx.fillRect(-4, 5, 8, 2);
-    drawWorldLabel(ctx, '🐾 猫神祈愿龛', 0, -48, '#f5c2c6', 10.5);
+    drawWorldLabel(ctx, '禁械蓝图坊 · 待重建', 0, -62, '#8fb8bf', 9.5, true);
+  } else if (kind === 'cat_shrine') {
+    const pulse = 0.85 + Math.sin(nowSec * 3.1) * 0.15;
+    ctx.save();
+    ctx.scale(1, 0.8);
+    drawCachedGlow(ctx, 0, 0, 82 * pulse, '#F0A898', 0.22 * pulse, 0.46);
+    drawCachedGlow(ctx, 0, -4, 36 * pulse, '#FFE0B2', 0.26 * pulse, 0.42);
+    ctx.restore();
+
+    if (!drawCampV23(ctx, 'camp_cat_shrine', 0, 18, 54)) {
+      // 双层石龛台座
+      ctx.fillStyle = '#0c090a';
+      ctx.fillRect(-25, 4, 50, 10);
+      ctx.fillStyle = '#3c3230';
+      ctx.fillRect(-23, 5, 46, 7);
+      ctx.fillStyle = '#5c4e48';
+      ctx.fillRect(-22, 5, 44, 2);
+
+      // 尖拱猫耳神龛石体
+      ctx.fillStyle = '#0c090a';
+      ctx.beginPath();
+      ctx.moveTo(-21, 5);
+      ctx.lineTo(-21, -24);
+      ctx.lineTo(-14, -40);
+      ctx.lineTo(-6, -28);
+      ctx.lineTo(6, -28);
+      ctx.lineTo(14, -40);
+      ctx.lineTo(21, -24);
+      ctx.lineTo(21, 5);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#403532';
+      ctx.beginPath();
+      ctx.moveTo(-18, 4);
+      ctx.lineTo(-18, -22);
+      ctx.lineTo(-13, -36);
+      ctx.lineTo(-5, -26);
+      ctx.lineTo(5, -26);
+      ctx.lineTo(13, -36);
+      ctx.lineTo(18, -22);
+      ctx.lineTo(18, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(224, 190, 126, 0.6)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // 深绯绒布内龛与鎏金悬铃
+      ctx.fillStyle = '#241418';
+      ctx.beginPath();
+      ctx.moveTo(-11, 3);
+      ctx.lineTo(-11, -12);
+      ctx.quadraticCurveTo(0, -23, 11, -12);
+      ctx.lineTo(11, 3);
+      ctx.closePath();
+      ctx.fill();
+
+      const bellBob = Math.sin(nowSec * 3.0) * 1.4;
+      ctx.strokeStyle = '#c89d58';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, -18);
+      ctx.lineTo(0, -10 + bellBob);
+      ctx.stroke();
+      ctx.fillStyle = '#e8c468';
+      ctx.beginPath();
+      ctx.arc(0, -6 + bellBob, 4.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff5cf';
+      ctx.beginPath();
+      ctx.arc(-1.4, -7.4 + bellBob, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 两侧暖烛（平滑微光）
+      for (const cx of [-25, 25]) {
+        drawCachedGlow(ctx, cx, -6, 16, '#FFBA7A', 0.25 * pulse, 0.4);
+        ctx.fillStyle = '#e8dcc8';
+        ctx.fillRect(cx - 2, -3, 4, 10);
+        ctx.fillStyle = '#ff9c6e';
+        ctx.beginPath();
+        ctx.ellipse(cx, -5 + Math.sin(nowSec * 7 + cx) * 0.6, 2.5, 3.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff5d4';
+        ctx.fillRect(cx - 1, -6, 2, 2);
+      }
+
+      // 供品鱼干石碗
+      ctx.fillStyle = '#6f5348';
+      ctx.beginPath();
+      ctx.ellipse(0, 8, 8, 3.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#d9b574';
+      ctx.beginPath();
+      ctx.ellipse(0, 7, 4.8, 1.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    drawWorldLabel(ctx, '🐾 猫神祈愿龛', 0, -80, '#f5c2c6', 10.5);
   } else {
-    // 废墟残卷木架（覆旧帆布）
-    ctx.fillStyle = '#0c090a';
-    ctx.fillRect(-20, -28, 40, 38);
-    ctx.fillStyle = '#3a291f';
-    ctx.fillRect(-18, -26, 36, 34);
-    ctx.fillStyle = '#201815';
-    ctx.fillRect(-14, -21, 28, 8);
-    ctx.fillRect(-14, -9, 28, 8);
-    // 零散羊皮卷轴
-    ctx.fillStyle = '#bfa988';
-    ctx.fillRect(-11, -18, 8, 3);
-    ctx.fillRect(2, -6, 9, 3);
-    // 覆角旧白麻布
-    ctx.fillStyle = 'rgba(176, 164, 146, 0.55)';
-    ctx.beginPath();
-    ctx.moveTo(-18, -26);
-    ctx.lineTo(4, -26);
-    ctx.lineTo(-6, -12);
-    ctx.lineTo(-18, -8);
-    ctx.closePath();
-    ctx.fill();
-    drawWorldLabel(ctx, '残卷阅览阁 · 待重建', 0, -42, '#bfb09a', 9.5, true);
+    ctx.save();
+    ctx.scale(1, 0.8);
+    drawCachedGlow(ctx, 0, -2, 58, '#C8A064', 0.14, 0.46);
+    ctx.restore();
+
+    if (!drawCampV23(ctx, 'camp_library', 0, 18, 52)) {
+      // 哥特尖顶橡木书阁（石 plinth + 双层卷轴格 + 雕花顶冠 + 旧亚麻防尘巾）
+      ctx.fillStyle = '#0c090a';
+      ctx.beginPath();
+      ctx.moveTo(-22, 11);
+      ctx.lineTo(-22, -29);
+      ctx.lineTo(0, -37);
+      ctx.lineTo(22, -29);
+      ctx.lineTo(22, 11);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#36261d';
+      ctx.beginPath();
+      ctx.moveTo(-19, 9);
+      ctx.lineTo(-19, -27);
+      ctx.lineTo(0, -34);
+      ctx.lineTo(19, -27);
+      ctx.lineTo(19, 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#8f6e3f';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // 深陷书格
+      ctx.fillStyle = '#1b1412';
+      ctx.fillRect(-15, -22, 30, 9);
+      ctx.fillRect(-15, -10, 30, 9);
+      ctx.fillRect(-15, 2, 30, 5);
+
+      // 羊皮卷轴与火漆残册
+      const scrolls: ReadonlyArray<[number, number, string]> = [
+        [-12, -18, '#c8b28e'],
+        [-3, -19, '#9e3a3f'],
+        [4, -18, '#b8a07a'],
+        [-11, -6, '#b8a07a'],
+        [1, -7, '#4c656e'],
+        [8, -6, '#c8b28e']
+      ];
+      for (const [sx, sy, sc] of scrolls) {
+        ctx.fillStyle = sc;
+        ctx.fillRect(sx, sy, 6.5, 4);
+      }
+
+      // 披挂在书架左上角的旧麻布
+      ctx.fillStyle = 'rgba(182, 170, 152, 0.56)';
+      ctx.beginPath();
+      ctx.moveTo(-20, -28);
+      ctx.lineTo(2, -33);
+      ctx.lineTo(-4, -16);
+      ctx.lineTo(-19, -11);
+      ctx.closePath();
+      ctx.fill();
+    }
+    drawWorldLabel(ctx, '残卷阅览阁 · 待重建', 0, -78, '#bfb09a', 9.5, true);
   }
   ctx.restore();
 }
 
-/** 实体「星烬死斗石碑」（南翼西侧，走近按 [E] 直开十连战誓约） */
+/** 实体「星烬死斗石碑」（优先 HD 贴图；兜底多层黑曜石刃碑 + 暗紫绯红平滑脉动光晕） */
 function drawBossRushMonolith(ctx: CanvasRenderingContext2D, x: number, y: number, nowSec: number, flicker: number): void {
   ctx.save();
   ctx.translate(x, y);
-  const pulse = 0.72 + Math.sin(nowSec * 3.1) * 0.28;
-  drawSteppedLightPool(ctx, 0, 2, 82 * flicker, '172, 108, 224', 0.22 * pulse, {
-    steps: 4,
-    softRimAlpha: 0.05,
-    squashY: 0.82
-  });
-  drawContactShadow(ctx, 2, 14, 34, 13, 0.6);
+  const pulse = 0.78 + Math.sin(nowSec * 2.8) * 0.22;
+  const calmFlicker = 0.94 + (flicker - 0.88) * 0.25;
 
-  // 碎裂黑曜石基台
-  ctx.fillStyle = '#0a0709';
-  ctx.beginPath();
-  ctx.ellipse(0, 8, 30, 12, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#2d2433';
-  ctx.beginPath();
-  ctx.ellipse(0, 5, 26, 10, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 尖碑本体（略斜古拙断刃轮廓）
-  ctx.fillStyle = '#0b080d';
-  ctx.beginPath();
-  ctx.moveTo(-16, 4);
-  ctx.lineTo(-13, -44);
-  ctx.lineTo(-3, -62);
-  ctx.lineTo(11, -46);
-  ctx.lineTo(15, 4);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#261e2b';
-  ctx.beginPath();
-  ctx.moveTo(-13, 2);
-  ctx.lineTo(-10, -42);
-  ctx.lineTo(-2, -57);
-  ctx.lineTo(9, -44);
-  ctx.lineTo(12, 2);
-  ctx.closePath();
-  ctx.fill();
-  // 侧面微亮刃缘与发光裂纹符印
-  ctx.fillStyle = '#473652';
-  ctx.beginPath();
-  ctx.moveTo(-13, 2);
-  ctx.lineTo(-10, -42);
-  ctx.lineTo(-2, -57);
-  ctx.lineTo(-2, 2);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = `rgba(206, 152, 255, ${0.65 * pulse})`;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(-1, -46);
-  ctx.lineTo(-1, -10);
-  ctx.moveTo(-8, -32);
-  ctx.lineTo(6, -32);
-  ctx.stroke();
-
-  // 顶部斜插断剑残骸
+  // 平滑暗紫绯红脉动底晕（零硬边色带）
   ctx.save();
-  ctx.translate(4, -52);
-  ctx.rotate(0.28);
-  ctx.fillStyle = '#8f6e3f';
-  ctx.fillRect(-7, -2, 14, 3);
-  ctx.fillStyle = '#3b2f2a';
-  ctx.fillRect(-1.5, -11, 3, 9);
+  ctx.scale(1, 0.78);
+  drawCachedGlow(ctx, 0, 4, 96 * calmFlicker, '#AC6CE0', 0.24 * pulse, 0.45);
+  drawCachedGlow(ctx, 0, 2, 48 * calmFlicker, '#C9404A', 0.2 * pulse, 0.42);
   ctx.restore();
 
-  drawWorldLabel(ctx, '⚔ 星烬死斗石碑', 0, -76, '#d9bdff', 11);
+  drawContactShadow(ctx, 2, 14, 34, 13, 0.62);
+
+  if (!drawCampV23(ctx, 'camp_monolith', 0, 18, 50)) {
+    // 阶梯碎裂黑曜石基台
+    ctx.fillStyle = '#0a0709';
+    ctx.beginPath();
+    ctx.ellipse(0, 9, 32, 12.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#2a2130';
+    ctx.beginPath();
+    ctx.ellipse(0, 6, 27, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(176, 132, 224, 0.42)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // 尖碑本体（三棱削面 + 倒角肩台 + 裂纹符印）
+    ctx.fillStyle = '#0b080d';
+    ctx.beginPath();
+    ctx.moveTo(-18, 5);
+    ctx.lineTo(-15, -42);
+    ctx.lineTo(-8, -56);
+    ctx.lineTo(-1, -67);
+    ctx.lineTo(9, -54);
+    ctx.lineTo(14, -40);
+    ctx.lineTo(17, 5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#251d2b';
+    ctx.beginPath();
+    ctx.moveTo(-15, 3);
+    ctx.lineTo(-12, -41);
+    ctx.lineTo(-6, -53);
+    ctx.lineTo(-1, -62);
+    ctx.lineTo(7, -51);
+    ctx.lineTo(11, -39);
+    ctx.lineTo(14, 3);
+    ctx.closePath();
+    ctx.fill();
+
+    // 左侧受光棱面
+    ctx.fillStyle = '#473652';
+    ctx.beginPath();
+    ctx.moveTo(-15, 3);
+    ctx.lineTo(-12, -41);
+    ctx.lineTo(-6, -53);
+    ctx.lineTo(-1, -62);
+    ctx.lineTo(-1, 3);
+    ctx.closePath();
+    ctx.fill();
+
+    // 束碑古铜箍带
+    ctx.fillStyle = '#7c5d33';
+    ctx.fillRect(-14, -14, 28, 3.5);
+    ctx.fillRect(-12, -38, 24, 3);
+    ctx.fillStyle = '#c89d58';
+    ctx.fillRect(-13, -14, 13, 1.5);
+    ctx.fillRect(-11, -38, 11, 1.5);
+
+    // 发光裂纹十字符印
+    ctx.strokeStyle = `rgba(218, 152, 255, ${(0.72 * pulse).toFixed(3)})`;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-1, -48);
+    ctx.lineTo(-1, -10);
+    ctx.moveTo(-9, -32);
+    ctx.lineTo(7, -32);
+    ctx.stroke();
+
+    // 顶部斜插断剑残骸
+    ctx.save();
+    ctx.translate(4, -52);
+    ctx.rotate(0.28);
+    ctx.fillStyle = '#8f6e3f';
+    ctx.fillRect(-7, -2, 14, 3);
+    ctx.fillStyle = '#4c4448';
+    ctx.fillRect(-1.5, -13, 3, 11);
+    ctx.restore();
+  }
+
+  // 上浮微光紫屑（确定性）
+  for (let i = 0; i < 4; i++) {
+    const p = (nowSec * (0.34 + i * 0.08) + detRand(i * 41 + 7)) % 1;
+    const sx = (detRand(i * 17 + 3) - 0.5) * 32 + Math.sin(nowSec * 2.4 + i) * 4;
+    const sy = -8 - p * 54;
+    ctx.save();
+    ctx.globalAlpha = Math.sin(p * Math.PI) * 0.72;
+    ctx.fillStyle = i % 2 === 0 ? '#D9BDFF' : '#FF7898';
+    ctx.beginPath();
+    ctx.arc(sx, sy, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  drawWorldLabel(ctx, '⚔ 星烬死斗石碑', 0, -86, '#d9bdff', 11);
   ctx.restore();
 }
 
@@ -1076,10 +1528,8 @@ export function renderCampLobby(camp: CampRenderState): void {
   if (camp.hasSavedRun()) {
     drawContactShadow(ctx, portalResume.x, portalResume.y + 18, 42, 16, 0.52);
     if (drawCampV4(ctx, 'camp_sundial', portalResume.x, portalResume.y + 38, 86)) {
-      drawSteppedLightPool(ctx, portalResume.x, portalResume.y - 2, 42 * flicker, '112, 224, 212', 0.2 * flicker, {
-        steps: 3,
-        softRimAlpha: 0.05
-      });
+      const sundialCalm = 0.92 + Math.sin(nowSec * 2.8) * 0.08;
+      drawCachedGlow(ctx, portalResume.x, portalResume.y - 2, 48 * sundialCalm, '#70E0D4', 0.24 * sundialCalm, 0.46);
     }
     drawWorldLabel(ctx, '时空回溯 · 继续战局', portalResume.x, portalResume.y - 54, '#8de8dc', 10.5);
   } else {
@@ -1103,10 +1553,8 @@ export function renderCampLobby(camp: CampRenderState): void {
   drawContactShadow(ctx, archive.x, archive.y + 24, 48, 14, 0.55);
   const crystalBob = Math.sin(nowSec * 3.8) * 2.5;
   if (drawCampV4(ctx, 'camp_desk', archive.x, archive.y + 40, 102)) {
-    drawSteppedLightPool(ctx, archive.x + 20, archive.y - 16 + crystalBob, 28 * flicker, '143, 230, 232', 0.18 * flicker, {
-      steps: 3,
-      softRimAlpha: 0.04
-    });
+    const crystalCalm = 0.9 + Math.sin(nowSec * 3.2) * 0.1;
+    drawCachedGlow(ctx, archive.x + 22, archive.y - 22 + crystalBob, 34 * crystalCalm, '#8FE6E8', 0.22 * crystalCalm, 0.44);
     ctx.fillStyle = '#92eef0';
     ctx.beginPath();
     ctx.moveTo(archive.x + 22, archive.y - 30 + crystalBob);
@@ -1119,6 +1567,12 @@ export function renderCampLobby(camp: CampRenderState): void {
   drawWorldLabel(ctx, '冒险日志与圣卷存档', archive.x, archive.y - 68, '#f0deb8', 11);
 
   const catNest = CAMP_SPOTS.cat_nest;
+  const nestPulse = 0.92 + Math.sin(nowSec * 2.4) * 0.08;
+  ctx.save();
+  ctx.scale(1, 0.78);
+  drawCachedGlow(ctx, catNest.x, (catNest.y + 4) / 0.78, 76 * nestPulse, '#E8A45E', 0.2 * nestPulse, 0.46);
+  drawCachedGlow(ctx, catNest.x, (catNest.y + 2) / 0.78, 36 * nestPulse, '#FFE0B2', 0.18 * nestPulse, 0.42);
+  ctx.restore();
   renderCatNestProp(ctx, catNest.x, catNest.y + 2);
   const idleCatVariant: CatVariant = camp.selectedCatVariant === 'classic_tabby' ? 'orange_tabby' : 'classic_tabby';
   camp.renderCatEntity(ctx, {
@@ -1141,14 +1595,16 @@ export function renderCampLobby(camp: CampRenderState): void {
   // —— 东翼：星烬祭坛与工坊预留区 ——
   const altar = CAMP_SPOTS.altar;
   const shardBob = Math.sin(nowSec * 3.4) * 3.2;
-  drawSteppedLightPool(ctx, altar.x, altar.y, 92 * flicker, '222, 180, 102', 0.24 * flicker, {
-    steps: 4,
-    softRimAlpha: 0.06,
-    squashY: 0.84
-  });
+  const altarPulse = 0.92 + Math.sin(nowSec * 2.6) * 0.08;
+  ctx.save();
+  ctx.scale(1, 0.82);
+  drawCachedGlow(ctx, altar.x, altar.y / 0.82, 112 * altarPulse, '#DEB466', 0.24 * altarPulse, 0.46);
+  drawCachedGlow(ctx, altar.x, (altar.y - 12) / 0.82, 58 * altarPulse, '#8FE6E8', 0.2 * altarPulse, 0.44);
+  ctx.restore();
   drawContactShadow(ctx, altar.x, altar.y + 26, 56, 18, 0.56);
   if (drawCampV4(ctx, 'camp_altar', altar.x, altar.y + 38, 114)) {
     const coreY = altar.y - 24 + shardBob;
+    drawCachedGlow(ctx, altar.x, coreY, 26 * altarPulse, '#8FE6E8', 0.26 * altarPulse, 0.4);
     ctx.strokeStyle = 'rgba(230, 188, 106, 0.72)';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
@@ -1168,14 +1624,16 @@ export function renderCampLobby(camp: CampRenderState): void {
   drawReservedProp(ctx, 'forge', CAMP_SPOTS.reserved_forge.x, CAMP_SPOTS.reserved_forge.y, nowSec, flicker);
   drawReservedProp(ctx, 'blueprint', CAMP_SPOTS.reserved_blueprint.x, CAMP_SPOTS.reserved_blueprint.y, nowSec, flicker);
 
-  // —— 中央：八角锻铁大营火 ——
+  // —— 中央：八角锻铁大营火（平滑多层暖珀光海）——
   const fx = CAMP_CAMPFIRE.x;
   const fy = CAMP_CAMPFIRE.y;
-  drawSteppedLightPool(ctx, fx, fy, 235 * flicker, '232, 138, 52', 0.34 * flicker, {
-    steps: 4,
-    softRimAlpha: 0.08,
-    squashY: 0.82
-  });
+  const campCalm = 0.93 + Math.sin(nowSec * 3.0) * 0.05 + (flicker - 0.88) * 0.28;
+  ctx.save();
+  ctx.scale(1, 0.8);
+  drawCachedGlow(ctx, fx, fy / 0.8, 250 * campCalm, '#DF7E38', 0.26 * campCalm, 0.46);
+  drawCachedGlow(ctx, fx, fy / 0.8, 138 * campCalm, '#F2A84B', 0.28 * campCalm, 0.44);
+  drawCachedGlow(ctx, fx, (fy - 4) / 0.8, 68 * campCalm, '#FFE4A0', 0.3 * campCalm, 0.4);
+  ctx.restore();
   // 八角石砌地炉基座
   ctx.fillStyle = '#0c090a';
   ctx.beginPath();
@@ -1224,11 +1682,42 @@ export function renderCampLobby(camp: CampRenderState): void {
 
     const isActive = camp.selectedHeroId === seat.heroId;
     if (isActive) {
-      ctx.strokeStyle = '#e6c67c';
-      ctx.lineWidth = 2;
+      // V2.3 圣所石印底座（十字星纹 + 古铜外环 + 柔微底晕）
+      const sealPulse = 0.85 + Math.sin(nowSec * 2.2) * 0.15;
+      ctx.save();
+      ctx.translate(seat.x, seat.y + 16);
+      drawCachedGlow(ctx, 0, 0, 28, '#D9B26A', 0.18 * sealPulse, 0.48);
+      ctx.strokeStyle = '#8f6e3f';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.ellipse(seat.x, seat.y + 16, 22, 10.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, 24, 11.2, 0, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.strokeStyle = `rgba(230, 198, 124, ${(0.78 * sealPulse).toFixed(3)})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 20.5, 9.4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // 十字星纹刻痕
+      ctx.strokeStyle = `rgba(242, 214, 148, ${(0.55 * sealPulse).toFixed(3)})`;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-17, 0);
+      ctx.lineTo(17, 0);
+      ctx.moveTo(0, -7.8);
+      ctx.lineTo(0, 7.8);
+      ctx.moveTo(-8, -3.8);
+      ctx.lineTo(8, 3.8);
+      ctx.moveTo(-8, 3.8);
+      ctx.lineTo(8, -3.8);
+      ctx.stroke();
+      // 4 枚古铜铆钉刻度点
+      ctx.fillStyle = '#e6c67c';
+      for (const [rx, ry] of [[-24, 0], [24, 0], [0, -11.2], [0, 11.2]]) {
+        ctx.beginPath();
+        ctx.arc(rx, ry, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
       drawWorldLabel(ctx, `${seat.name}（出战中）`, seat.x, seat.y - 26, '#f0d080', 10.5);
     } else {
       camp.renderHeroEntity(ctx, {
@@ -1303,7 +1792,7 @@ export function renderCampLobby(camp: CampRenderState): void {
     );
   }
 
-  // L5: 贴地交互微光石印（自动读取单一事实源 CAMP_SPOTS）
+  // L5: 贴地交互微光石印（改用离屏 drawCachedGlow，消除热路径 createRadialGradient）
   if (camp.currentLobbyPrompt) {
     const def = CAMP_SPOTS[camp.currentLobbyPrompt.spotId];
     if (def) {
@@ -1315,17 +1804,10 @@ export function renderCampLobby(camp: CampRenderState): void {
 
       ctx.save();
       ctx.translate(def.ringX, def.ringY);
-      const poolGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, rx * 1.25);
-      poolGrad.addColorStop(0, accent);
-      poolGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.save();
       ctx.scale(1, ry / Math.max(1, rx));
-      ctx.globalAlpha = (def.isPortal ? 0.26 : 0.2) * pulse;
       ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = poolGrad;
-      ctx.beginPath();
-      ctx.arc(0, 0, rx * 1.25, 0, Math.PI * 2);
-      ctx.fill();
+      drawCachedGlow(ctx, 0, 0, rx * 1.25, accent, (def.isPortal ? 0.26 : 0.2) * pulse, 0.46);
       ctx.restore();
 
       ctx.strokeStyle = accent;
