@@ -833,7 +833,7 @@ function drawReservedProp(
       ctx.fill();
       ctx.restore();
     }
-    drawWorldLabel(ctx, '⚒ 淬烬铁匠铺', 0, -78, '#f4b872', 10.5);
+    drawWorldLabel(ctx, '淬烬铁匠铺', 0, -78, '#f4b872', 10.5);
   } else if (kind === 'blueprint') {
     ctx.save();
     ctx.scale(1, 0.78);
@@ -1003,7 +1003,7 @@ function drawReservedProp(
       ctx.ellipse(0, 7, 4.8, 1.6, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    drawWorldLabel(ctx, '🐾 猫神祈愿龛', 0, -80, '#f5c2c6', 10.5);
+    drawWorldLabel(ctx, '猫神祈愿龛', 0, -80, '#f5c2c6', 10.5);
   } else {
     ctx.save();
     ctx.scale(1, 0.8);
@@ -1179,7 +1179,7 @@ function drawBossRushMonolith(ctx: CanvasRenderingContext2D, x: number, y: numbe
     ctx.restore();
   }
 
-  drawWorldLabel(ctx, '⚔ 星烬死斗石碑', 0, -86, '#d9bdff', 11);
+  drawWorldLabel(ctx, '星烬死斗石碑', 0, -86, '#d9bdff', 11);
   ctx.restore();
 }
 

@@ -4096,7 +4096,7 @@ export class GameEngine {
 
     this.camX = 0;
     this.camY = 0;
-    this.triggerAlert(`🏰 ${this.stage.stageName} — ${getStageEpitaph(this.stage.stageNumber)}`);
+    this.triggerAlert(`${this.stage.stageName} — ${getStageEpitaph(this.stage.stageNumber)}`);
   }
 
   private getCurrentRoom(): RoomData {
@@ -7679,13 +7679,13 @@ export class GameEngine {
       this.rollStageModifier();
       if (this.stageModifier) {
         this.triggerAlert(
-          `🏰 进入 ${this.stage.stageName} — 本层挑战规则【${this.stageModifier.name}】：${this.stageModifier.desc}`
+          `进入 ${this.stage.stageName} — 本层挑战规则【${this.stageModifier.name}】：${this.stageModifier.desc}`
         );
       } else {
-        this.triggerAlert(`🏰 进入 ${this.stage.stageName} — ${getStageEpitaph(this.stage.stageNumber)}${healNote}`);
+        this.triggerAlert(`进入 ${this.stage.stageName} — ${getStageEpitaph(this.stage.stageNumber)}${healNote}`);
       }
     } else {
-      this.triggerAlert(`🏰 进入 ${this.stage.stageName} — ${getStageEpitaph(this.stage.stageNumber)}${healNote}`);
+      this.triggerAlert(`进入 ${this.stage.stageName} — ${getStageEpitaph(this.stage.stageNumber)}${healNote}`);
     }
     this.triggerStageMemory(nextNum);
     this.sayCat(`喵~到达第${nextNum}层!`);
@@ -17490,17 +17490,19 @@ export class GameEngine {
     if (opts.speechText) {
       ctx.save();
       ctx.font = '700 11px "Noto Sans SC", sans-serif';
-      const tw = ctx.measureText(opts.speechText).width + 12;
-      // 向猫背后微微偏移并抬高，避免遮挡主角头顶
+      const tw = ctx.measureText(opts.speechText).width + 14;
+      // 向猫背后微微偏移并抬高，避免遮挡主角头顶（暗黑哥特羊皮细金边配色）
       const bubbleCx = opts.x - opts.facing * 18;
       const bx = bubbleCx - tw / 2;
       const by = opts.y - 46 * scaleRatio;
-      ctx.fillStyle = 'rgba(20, 16, 31, 0.94)';
-      ctx.fillRect(bx, by, tw, 19);
-      ctx.strokeStyle = '#ffe066';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(bx, by, tw, 19);
-      ctx.fillStyle = '#ffe066';
+      ctx.fillStyle = 'rgba(31, 24, 21, 0.94)';
+      ctx.beginPath();
+      ctx.roundRect(bx, by, tw, 19, 3);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(196, 158, 92, 0.85)';
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+      ctx.fillStyle = '#f2e4c4';
       ctx.textAlign = 'center';
       ctx.fillText(opts.speechText, bubbleCx, by + 13.5);
       ctx.restore();

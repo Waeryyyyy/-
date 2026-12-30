@@ -712,8 +712,12 @@ export class UIManager {
         const ascTag = (s.ascensionLevel ?? 0) > 0 ? ` · 🌑${s.ascensionLevel}` : '';
         const tierR = s.activeVow.tier === 3 ? ' III' : s.activeVow.tier === 2 ? ' II' : '';
         const brPrefix = s.isBossRush ? `⚔ 死斗 ${s.bossRushWave ?? 1}/${s.bossRushTotal ?? 9} · ` : '';
+        const vowRaw = `${brPrefix}${s.activeVow.name}${tierR}${s.isBossRush ? '' : ascTag}`;
         this.vowBadgeEl.style.display = 'inline-flex';
-        this.vowBadgeEl.textContent = `${brPrefix}${s.activeVow.name}${tierR}${s.isBossRush ? '' : ascTag}`;
+        if (this.vowBadgeEl.dataset.raw !== vowRaw) {
+          this.vowBadgeEl.dataset.raw = vowRaw;
+          this.vowBadgeEl.innerHTML = replaceCommonEmojisWithSvg(vowRaw, 12);
+        }
         this.vowBadgeEl.title = `${s.activeVow.name}${tierR}：${s.activeVow.shortDesc}${
           (s.ascensionLevel ?? 0) > 0 ? ` | 当前难度：${getAscensionConfig(s.ascensionLevel!).name}` : ''
         }`;
@@ -722,8 +726,12 @@ export class UIManager {
         this.vowBadgeEl.style.display = 'none';
       }
       if (s.bannedArchetype) {
+        const banRaw = `🚫 禁:${s.bannedArchetype.name}`;
         this.banBadgeEl.style.display = 'inline-flex';
-        this.banBadgeEl.textContent = `🚫 禁:${s.bannedArchetype.name}`;
+        if (this.banBadgeEl.dataset.raw !== banRaw) {
+          this.banBadgeEl.dataset.raw = banRaw;
+          this.banBadgeEl.innerHTML = replaceCommonEmojisWithSvg(banRaw, 12);
+        }
         this.banBadgeEl.title = `今日星象禁用流派：本局三选一池排除【${s.bannedArchetype.name}】主归属道具`;
         this.banBadgeEl.style.setProperty('--badge-color', s.bannedArchetype.color);
       } else {
@@ -732,37 +740,51 @@ export class UIManager {
       if (s.tideState) {
         const rem = Math.max(1, Math.ceil(s.tideState.duration - s.tideState.timer));
         this.tideBadgeEl.style.display = 'inline-flex';
+        let tideRaw = '';
         if (s.tideState.phase === 'high') {
-          this.tideBadgeEl.textContent = `🌊 涨潮 ${rem}s`;
+          tideRaw = `🌊 涨潮 ${rem}s`;
           this.tideBadgeEl.title = '涨潮相位：玩家移速 -12%，敌方弹速 +18%';
           this.tideBadgeEl.style.setProperty('--badge-color', '#38bdf8');
         } else if (s.tideState.phase === 'rising') {
-          this.tideBadgeEl.textContent = `⚠ 涨潮将至 ${rem}s`;
+          tideRaw = `⚠ 涨潮将至 ${rem}s`;
           this.tideBadgeEl.title = '潮水预警：即将进入涨潮相位，注意走位';
           this.tideBadgeEl.style.setProperty('--badge-color', '#facc15');
         } else {
-          this.tideBadgeEl.textContent = `✦ 落潮 ${rem}s`;
+          tideRaw = `✦ 落潮 ${rem}s`;
           this.tideBadgeEl.title = '落潮相位：玩家移速 +8%，科技强度 +18%';
           this.tideBadgeEl.style.setProperty('--badge-color', '#5eead4');
         }
+        if (this.tideBadgeEl.dataset.raw !== tideRaw) {
+          this.tideBadgeEl.dataset.raw = tideRaw;
+          this.tideBadgeEl.innerHTML = replaceCommonEmojisWithSvg(tideRaw, 12);
+        }
       } else if (s.cocoonState) {
         this.tideBadgeEl.style.display = 'inline-flex';
+        let cocRaw = '';
         if (s.cocoonState.sealed) {
-          this.tideBadgeEl.textContent = `🕸 茧膜封门 ${Math.ceil(s.cocoonState.hp)}/${s.cocoonState.maxHp}`;
+          cocRaw = `🕸 茧膜封门 ${Math.ceil(s.cocoonState.hp)}/${s.cocoonState.maxHp}`;
           this.tideBadgeEl.title = '活体岩壁已封门：靠近出口攻击或按 E 撕开琥珀茧膜';
           this.tideBadgeEl.style.setProperty('--badge-color', '#f59e0b');
         } else {
           const rem = Math.max(1, Math.ceil(s.cocoonState.timer));
-          this.tideBadgeEl.textContent = `⏳ 活体封门 ${rem}s`;
+          cocRaw = `⏳ 活体封门 ${rem}s`;
           this.tideBadgeEl.title = '沉眠之茧活体岩壁正在愈合：倒计时归零前清房可免封门';
           this.tideBadgeEl.style.setProperty('--badge-color', '#fbbf24');
+        }
+        if (this.tideBadgeEl.dataset.raw !== cocRaw) {
+          this.tideBadgeEl.dataset.raw = cocRaw;
+          this.tideBadgeEl.innerHTML = replaceCommonEmojisWithSvg(cocRaw, 12);
         }
       } else {
         this.tideBadgeEl.style.display = 'none';
       }
       if (s.combatVariantBadge) {
+        const varRaw = `⛨ ${s.combatVariantBadge.name} · ${s.combatVariantBadge.status}`;
         this.variantBadgeEl.style.display = 'inline-flex';
-        this.variantBadgeEl.textContent = `⛨ ${s.combatVariantBadge.name} · ${s.combatVariantBadge.status}`;
+        if (this.variantBadgeEl.dataset.raw !== varRaw) {
+          this.variantBadgeEl.dataset.raw = varRaw;
+          this.variantBadgeEl.innerHTML = replaceCommonEmojisWithSvg(varRaw, 12);
+        }
         this.variantBadgeEl.title = `房型机关【${s.combatVariantBadge.name}】：${s.combatVariantBadge.status}`;
         this.variantBadgeEl.style.setProperty('--badge-color', s.combatVariantBadge.color);
       } else {
@@ -770,13 +792,16 @@ export class UIManager {
       }
       if (s.hauntBadges && s.hauntBadges.length > 0) {
         this.hauntBadgesEl.style.display = 'inline-flex';
-        this.hauntBadgesEl.innerHTML = s.hauntBadges
-          .map((h) => {
-            const cls = `vow-micro-badge is-haunt${h.urgent ? ' is-urgent' : ''}${h.suppressed ? ' is-suppressed' : ''}`;
-            const label = h.suppressed ? `⛓ ${h.name}(压制)` : `⛓ ${h.name}${h.timerText ? ` ${h.timerText}` : ''}`;
-            return `<span class="${cls}" style="--badge-color:${h.color};" title="古神纠缠：${h.name}（圣泉净化/跨幕首领/高心智鱼干可驱散或压制）">${label}</span>`;
-          })
-          .join('');
+        this.hauntBadgesEl.innerHTML = replaceCommonEmojisWithSvg(
+          s.hauntBadges
+            .map((h) => {
+              const cls = `vow-micro-badge is-haunt${h.urgent ? ' is-urgent' : ''}${h.suppressed ? ' is-suppressed' : ''}`;
+              const label = h.suppressed ? `⛓ ${h.name}(压制)` : `⛓ ${h.name}${h.timerText ? ` ${h.timerText}` : ''}`;
+              return `<span class="${cls}" style="--badge-color:${h.color};" title="古神纠缠：${h.name}（圣泉净化/跨幕首领/高心智鱼干可驱散或压制）">${label}</span>`;
+            })
+            .join(''),
+          11
+        );
       } else {
         this.hauntBadgesEl.style.display = 'none';
         this.hauntBadgesEl.innerHTML = '';
@@ -1085,7 +1110,8 @@ export class UIManager {
         : maxAsc === 0
           ? '<span style="color:#a69986;">（首通第 9 层后解锁星蚀 I~V）</span>'
           : '';
-      wrap.innerHTML = `
+      wrap.innerHTML = replaceCommonEmojisWithSvg(
+        `
         <div class="asc-picker-head">
           <span style="font-size:12px; font-weight:900; color:#e6c67c;">🌑 星蚀难度阶梯：</span>
           <div class="asc-chip-row">${btns}</div>
@@ -1094,7 +1120,9 @@ export class UIManager {
           <b>${curCfg.name}</b>：${curCfg.shortDesc}${shardBonusPct > 0 ? ` · <span style="color:#ffe066;">魂晶 +${shardBonusPct}%</span>` : ''}
           ${lockHint}
         </div>
-      `;
+      `,
+        12
+      );
       wrap.querySelectorAll<HTMLButtonElement>('[data-asc]').forEach((b) => {
         b.addEventListener('click', () => {
           if (isRiftJump) return;
@@ -1108,8 +1136,9 @@ export class UIManager {
       });
     };
 
-    panel.innerHTML = `
-      <div class="panel-title" style="color:#f4c67a;">${titleText}</div>
+    panel.innerHTML = replaceCommonEmojisWithSvg(
+      `
+      <div class="panel-title" style="color:#f4c67a;"><span>${titleText}</span></div>
       ${
         banMeta
           ? `<div class="vow-starsign-banner" style="border-color:${banMeta.color}66;">
@@ -1125,7 +1154,9 @@ export class UIManager {
         <span style="font-size:11px; color:#a69986;">点击任意誓约立即出征（每日挑战由今日种子固定派发）</span>
         <button class="icon-btn" id="btn-vow-cancel" style="padding:8px 16px;">取消返回</button>
       </div>
-    `;
+    `,
+      14
+    );
     renderAscSelector();
 
     const close = () => {
@@ -1141,7 +1172,8 @@ export class UIManager {
       card.type = 'button';
       card.className = 'vow-card';
       card.style.setProperty('--vow-color', cfg.color);
-      card.innerHTML = `
+      card.innerHTML = replaceCommonEmojisWithSvg(
+        `
         <div class="vow-card-head">
           <span class="vow-card-icon">${cfg.icon}</span>
           <span class="vow-card-name" style="color:${cfg.color};">${cfg.name}</span>
@@ -1150,7 +1182,9 @@ export class UIManager {
         ${cfg.vowRuleDesc ? `<div style="font-size:11px; color:#ffb3be; margin-top:4px;">⚖ 戒律：${cfg.vowRuleDesc}</div>` : ''}
         ${cfg.tier2Desc ? `<div style="font-size:11px; color:#8ef8ff; margin-top:3px;">✦ Ⅱ阶：${cfg.tier2Desc}</div>` : ''}
         <div class="vow-card-quote">${cfg.quote}</div>
-      `;
+      `,
+        15
+      );
       card.addEventListener('click', () => {
         close();
         if (isBossRush) {
@@ -3028,9 +3062,10 @@ export class UIManager {
       `;
     }
 
-    panel.innerHTML = `
+    panel.innerHTML = replaceCommonEmojisWithSvg(
+      `
       <div class="settings-head">
-        <div class="panel-title" style="text-align:left; font-size:17px;">⚙ 游戏设置</div>
+        <div class="panel-title" style="text-align:left; font-size:17px;"><span>⚙ 游戏设置</span></div>
         <div style="display:flex; gap:6px;">
           <button class="icon-btn" id="btn-settings-reset" title="恢复全部默认设置">↺ 默认</button>
           <button class="primary-btn" id="btn-settings-close" style="padding:5px 14px; font-size:13px;">✓ 完成</button>
@@ -3042,8 +3077,10 @@ export class UIManager {
         ${tabBtn('audio', '🔊 音频与存档')}
       </div>
       <div class="settings-body">${bodyHtml}</div>
-      <div style="text-align:center; font-size:10px; color:#a69986; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v1.9.4 (20261229)</div>
-    `;
+      <div style="text-align:center; font-size:10px; color:#a69986; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v2.4 (20261230)</div>
+    `,
+      14
+    );
 
     panel.querySelector('#btn-settings-close')!.addEventListener('click', () => this.closeSettingsModal());
     panel.querySelector('#btn-settings-reset')!.addEventListener('click', () => {
