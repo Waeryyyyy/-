@@ -43,9 +43,10 @@ const LATE_R8_IDS = new Set<string>([
 ]);
 
 const V15_IDS = new Set<string>(['burrow_worm', 'tether_prism']);
+const V22_HD_IDS = new Set<string>(['slime', 'bat', 'skeleton', 'knight', 'boss_bell']);
 
 export function getEnemyBatch(enemyId: string, hasV22Override = false): SpriteBatchId {
-  if (hasV22Override) return 'v22_hd';
+  if (hasV22Override || V22_HD_IDS.has(enemyId)) return 'v22_hd';
   if (enemyId === 'boss_valgoth') return 'v16';
   if (V15_IDS.has(enemyId)) return 'v15';
   if (LATE_R8_IDS.has(enemyId)) return 'late_r8';
