@@ -80,14 +80,15 @@ function getSanctuaryBasaltTile(): HTMLCanvasElement {
   off.width = size;
   off.height = size;
   const octx = off.getContext('2d')!;
-  octx.fillStyle = '#141112';
+  octx.fillStyle = '#231d1b';
   octx.fillRect(0, 0, size, size);
 
   const rows = 6;
   const cols = 4;
   const bh = size / rows;
   const bw = size / cols;
-  const shades = ['#251f1e', '#2b2422', '#201b1b', '#2e2623', '#1d1919', '#27211f'];
+  // V2.3b 提亮至温润暮色暖砂玄武岩（托出深铁描边建筑，久看不累）
+  const shades = ['#443a35', '#4c413b', '#3d3430', '#52463f', '#38302c', '#483d37'];
 
   for (let r = 0; r < rows; r++) {
     const offsetX = r % 2 === 0 ? 0 : bw / 2;
@@ -96,24 +97,24 @@ function getSanctuaryBasaltTile(): HTMLCanvasElement {
       const by = r * bh;
       const seed = r * 31 + (c + 2) * 17;
       const base = shades[Math.floor(detRand(seed) * shades.length)];
-      // 主石板（留 2px 深缝）
+      // 主石板（留 2px 暖褐深缝）
       octx.fillStyle = base;
       octx.fillRect(bx + 1, by + 1, bw - 2, bh - 2);
-      // 顶沿微弱风化亮边 + 底沿厚重暗边
-      octx.fillStyle = 'rgba(210, 186, 152, 0.065)';
+      // 顶沿风化受光亮边 + 底沿柔和暗边
+      octx.fillStyle = 'rgba(232, 208, 174, 0.13)';
       octx.fillRect(bx + 2, by + 1, bw - 4, 2);
-      octx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+      octx.fillStyle = 'rgba(18, 13, 12, 0.22)';
       octx.fillRect(bx + 1, by + bh - 3, bw - 2, 2);
       // 细微石纹肌理点与风化微斑
       for (let k = 0; k < 5; k++) {
         const px = bx + 3 + detRand(seed + k * 7) * (bw - 6);
         const py = by + 3 + detRand(seed + k * 13) * (bh - 6);
-        octx.fillStyle = k % 2 === 0 ? 'rgba(0,0,0,0.22)' : 'rgba(186,158,120,0.05)';
+        octx.fillStyle = k % 2 === 0 ? 'rgba(16,12,11,0.12)' : 'rgba(220,194,154,0.09)';
         octx.fillRect(Math.round(px), Math.round(py), 2 + Math.floor(detRand(seed + k) * 3), 2);
       }
       // 偶发石缝暗苔点
       if (detRand(seed + 99) > 0.72) {
-        octx.fillStyle = 'rgba(72, 82, 56, 0.24)';
+        octx.fillStyle = 'rgba(88, 102, 70, 0.28)';
         octx.fillRect(Math.round(bx + 1 + detRand(seed + 11) * 10), by + 1, 5, 2);
       }
     }
@@ -318,9 +319,9 @@ function drawAbyssBackdrop(ctx: CanvasRenderingContext2D, viewW: number, viewH: 
     viewH * 0.58,
     Math.max(viewW, viewH) * 0.85
   );
-  skyGrad.addColorStop(0, '#1e161b');
-  skyGrad.addColorStop(0.45, '#120e11');
-  skyGrad.addColorStop(1, '#080607');
+  skyGrad.addColorStop(0, '#352831');
+  skyGrad.addColorStop(0.45, '#211a1f');
+  skyGrad.addColorStop(1, '#141013');
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, viewW, viewH);
 
@@ -336,10 +337,10 @@ function drawAbyssBackdrop(ctx: CanvasRenderingContext2D, viewW: number, viewH: 
     ctx.fillRect(Math.round(sx), Math.round(sy), sz, sz);
   }
 
-  // 远景哥特废墟尖塔剪影（极低对比，拉出“悬崖古修道院”景深）
+  // 远景哥特废墟尖塔剪影（柔和暮雾景深）
   ctx.save();
   const spireParallax = -camX * 0.14;
-  ctx.fillStyle = '#0e0a0d';
+  ctx.fillStyle = '#1c151a';
   const baseLineY = viewH * 0.78 - camY * 0.06;
   ctx.beginPath();
   ctx.moveTo(0, viewH);
@@ -377,12 +378,12 @@ function drawAbyssBackdrop(ctx: CanvasRenderingContext2D, viewW: number, viewH: 
     ctx.fillRect(Math.round(tx - 1.5), Math.round(baseLineY - h * 0.46), 3, 7);
   }
 
-  // 底部缓慢翻涌的深渊雾霭（淡暗灰褐 + 微弱余烬熏红）
+  // 底部缓慢翻涌的暮色雾霭（温润暗棕褐 + 柔和余烬暖红）
   const mistDrift = Math.sin(nowSec * 0.28) * 32;
   const mistGrad = ctx.createLinearGradient(0, viewH * 0.62, 0, viewH);
-  mistGrad.addColorStop(0, 'rgba(18, 12, 13, 0)');
-  mistGrad.addColorStop(0.55, 'rgba(34, 22, 20, 0.28)');
-  mistGrad.addColorStop(1, 'rgba(56, 26, 18, 0.46)');
+  mistGrad.addColorStop(0, 'rgba(30, 22, 22, 0)');
+  mistGrad.addColorStop(0.55, 'rgba(54, 36, 32, 0.28)');
+  mistGrad.addColorStop(1, 'rgba(86, 46, 30, 0.36)');
   ctx.fillStyle = mistGrad;
   ctx.fillRect(-40 + mistDrift, viewH * 0.62, viewW + 80, viewH * 0.38);
   ctx.restore();
@@ -407,8 +408,8 @@ function drawIronBrazier(
   const calmFlicker = 0.92 + Math.sin(nowSec * 3.1 + seed * 1.7) * 0.06 + (flicker - 0.88) * 0.35;
   ctx.save();
   ctx.scale(1, 0.78);
-  drawCachedGlow(ctx, 0, 4, 72 * calmFlicker, '#DF7E38', 0.22 * calmFlicker, 0.45);
-  drawCachedGlow(ctx, 0, 2, 34 * calmFlicker, '#FFCE80', 0.34 * calmFlicker, 0.42);
+  drawCachedGlow(ctx, 0, 4, 88 * calmFlicker, '#DF7E38', 0.28 * calmFlicker, 0.46);
+  drawCachedGlow(ctx, 0, 2, 42 * calmFlicker, '#FFCE80', 0.36 * calmFlicker, 0.42);
   ctx.restore();
 
   drawContactShadow(ctx, 1, 11, 17, 7, 0.56);
@@ -817,7 +818,7 @@ function drawReservedProp(
   } else if (kind === 'blueprint') {
     ctx.save();
     ctx.scale(1, 0.78);
-    drawCachedGlow(ctx, 0, 0, 62, '#5F9DA8', 0.16, 0.48);
+    drawCachedGlow(ctx, 0, 0, 74, '#7CB6C2', 0.22, 0.48);
     ctx.restore();
 
     if (!drawCampV23(ctx, 'camp_blueprint', 0, 18, 68)) {
@@ -987,7 +988,7 @@ function drawReservedProp(
   } else {
     ctx.save();
     ctx.scale(1, 0.8);
-    drawCachedGlow(ctx, 0, -2, 58, '#C8A064', 0.14, 0.46);
+    drawCachedGlow(ctx, 0, -2, 72, '#D8B074', 0.22, 0.46);
     ctx.restore();
 
     if (!drawCampV23(ctx, 'camp_library', 0, 18, 52)) {
@@ -1194,38 +1195,48 @@ export function renderCampLobby(camp: CampRenderState): void {
   const cliffDepth = 56;
   for (const rect of CAMP_WALKABLE_RECTS) {
     // 外阴影晕染
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.56)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
     ctx.fillRect(rect.x - 10, rect.y + 8, rect.w + 20, rect.h + cliffDepth + 14);
     // 三层峭壁断层立面
-    ctx.fillStyle = '#1d1716';
+    ctx.fillStyle = '#312824';
     ctx.fillRect(rect.x - 3, rect.y + rect.h - 4, rect.w + 6, cliffDepth * 0.45);
-    ctx.fillStyle = '#130f10';
+    ctx.fillStyle = '#231c1a';
     ctx.fillRect(rect.x - 1, rect.y + rect.h + cliffDepth * 0.42, rect.w + 2, cliffDepth * 0.58);
     // 峭壁纵向石隙纹
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.fillStyle = 'rgba(18, 12, 11, 0.38)';
     for (let cx = rect.x + 28; cx < rect.x + rect.w - 20; cx += 54) {
       ctx.fillRect(cx, rect.y + rect.h, 3, cliffDepth * 0.85);
-      ctx.fillStyle = 'rgba(130, 96, 62, 0.12)';
+      ctx.fillStyle = 'rgba(180, 140, 96, 0.18)';
       ctx.fillRect(cx + 3, rect.y + rect.h, 2, cliffDepth * 0.4);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.fillStyle = 'rgba(18, 12, 11, 0.38)';
     }
   }
 
-  // L2: 铺设烟熏玄武岩五翼地面
+  // L2: 铺设温润暮色暖玄武岩五翼地面
   for (const rect of CAMP_WALKABLE_RECTS) {
-    ctx.fillStyle = basaltPattern ?? '#231d1c';
+    ctx.fillStyle = basaltPattern ?? '#403632';
     ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
     // 石台外沿微亮倒角（强化十字八角轮廓层次）
-    ctx.strokeStyle = 'rgba(143, 110, 63, 0.42)';
+    ctx.strokeStyle = 'rgba(186, 148, 92, 0.48)';
     ctx.lineWidth = 2;
     ctx.strokeRect(rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2);
   }
   // 内部拼接缝以柔和阴影晕盖，确保五翼一体无缝
-  ctx.fillStyle = basaltPattern ?? '#231d1c';
+  ctx.fillStyle = basaltPattern ?? '#403632';
   ctx.fillRect(-320, -280, 640, 50);
   ctx.fillRect(-420, -200, 50, 400);
   ctx.fillRect(370, -200, 50, 400);
   ctx.fillRect(-370, 230, 740, 50);
+
+  // L2.0 五翼柔和暮光环境补光（复用 drawCachedGlow，让四翼与 6 件新建筑清澈舒朗）
+  ctx.save();
+  ctx.scale(1, 0.78);
+  drawCachedGlow(ctx, 0, -20 / 0.78, 360, '#C9A47C', 0.14, 0.52);
+  drawCachedGlow(ctx, -580, 0, 250, '#D4B086', 0.16, 0.52);
+  drawCachedGlow(ctx, 580, 0, 250, '#C4B496', 0.15, 0.52);
+  drawCachedGlow(ctx, 0, 360 / 0.78, 290, '#B89B84', 0.15, 0.52);
+  drawCachedGlow(ctx, 0, -350 / 0.78, 270, '#9FBCC8', 0.12, 0.52);
+  ctx.restore();
 
   // L2.1 中央圣火圆坛：八角古铜星象拼花环
   ctx.save();
@@ -1250,62 +1261,62 @@ export function renderCampLobby(camp: CampRenderState): void {
   ctx.restore();
 
   // L2.2 西翼暖木藏书与猫庐地毯
-  ctx.fillStyle = 'rgba(66, 42, 28, 0.36)';
+  ctx.fillStyle = 'rgba(96, 64, 44, 0.42)';
   ctx.fillRect(-750, -172, 336, 344);
-  ctx.strokeStyle = 'rgba(164, 122, 72, 0.34)';
+  ctx.strokeStyle = 'rgba(196, 150, 92, 0.42)';
   ctx.lineWidth = 2;
   ctx.strokeRect(-744, -166, 324, 332);
 
   // L2.3 东翼星烬祭坛同心炼金圆阵
   ctx.save();
   ctx.translate(565, -4);
-  ctx.fillStyle = 'rgba(20, 15, 14, 0.42)';
+  ctx.fillStyle = 'rgba(42, 32, 28, 0.36)';
   ctx.beginPath();
   ctx.ellipse(0, 0, 110, 78, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(202, 162, 92, 0.36)';
+  ctx.strokeStyle = 'rgba(222, 180, 108, 0.46)';
   ctx.lineWidth = 1.8;
   ctx.beginPath();
   ctx.ellipse(0, 0, 102, 72, 0, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(116, 178, 184, 0.24)';
+  ctx.strokeStyle = 'rgba(136, 200, 206, 0.32)';
   ctx.beginPath();
   ctx.ellipse(0, 0, 76, 52, 0, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
 
   // L2.4 南翼演武场独立夯土沙石校场
-  ctx.fillStyle = 'rgba(84, 62, 42, 0.42)';
+  ctx.fillStyle = 'rgba(116, 88, 60, 0.48)';
   ctx.fillRect(42, 282, 294, 210);
-  ctx.strokeStyle = 'rgba(138, 104, 62, 0.5)';
+  ctx.strokeStyle = 'rgba(176, 136, 84, 0.56)';
   ctx.lineWidth = 2;
   ctx.strokeRect(42, 282, 294, 210);
   // 地面枯草与断箭碎屑
   for (let i = 0; i < 12; i++) {
     const gx = 62 + detRand(i * 19.3) * 254;
     const gy = 298 + detRand(i * 23.7) * 176;
-    ctx.fillStyle = i % 3 === 0 ? '#8c6e46' : '#4f3a29';
+    ctx.fillStyle = i % 3 === 0 ? '#a88758' : '#6c5139';
     ctx.fillRect(Math.round(gx), Math.round(gy), 8, 2);
   }
 
   // L2.5 北翼三阶宽阔审判长阶高台（y: -270..-240）
   for (let s = 0; s < 3; s++) {
     const sy = -246 - s * 10;
-    ctx.fillStyle = s === 2 ? '#362d29' : s === 1 ? '#2b2421' : '#221c1a';
+    ctx.fillStyle = s === 2 ? '#544740' : s === 1 ? '#463b35' : '#39302c';
     ctx.fillRect(-130, sy - 10, 260, 10);
-    ctx.fillStyle = 'rgba(218, 184, 126, 0.16)';
+    ctx.fillStyle = 'rgba(232, 198, 138, 0.24)';
     ctx.fillRect(-130, sy - 10, 260, 2);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    ctx.fillStyle = 'rgba(16, 12, 11, 0.34)';
     ctx.fillRect(-130, sy - 2, 260, 2);
   }
 
   // 绯红古铜金边御毯（自北翼主门直贯中央与南翼，带暗金流苏收边与炉坛衔接）
   const drawCarpetStrip = (x: number, y: number, w: number, h: number, fringeBottom = false, fringeTop = false) => {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
     ctx.fillRect(x - 2, y, w + 4, h);
-    ctx.fillStyle = '#4c141c';
+    ctx.fillStyle = '#5d1923';
     ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = '#6b1d27';
+    ctx.fillStyle = '#80232f';
     ctx.fillRect(x + 9, y, w - 18, h);
     ctx.fillStyle = '#c4964c';
     ctx.fillRect(x + 5, y, 2.5, h);
@@ -1348,11 +1359,11 @@ export function renderCampLobby(camp: CampRenderState): void {
   drawCarpetStrip(-68, 2, 136, 266, true, false);
   // 东西长廊实织暗绯金边横毯（彻底去除悬浮半透明红框感）
   const drawCrossCarpet = (x: number, y: number, w: number, h: number) => {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
     ctx.fillRect(x, y - 2, w, h + 4);
-    ctx.fillStyle = '#47151c';
+    ctx.fillStyle = '#571b23';
     ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = '#621d26';
+    ctx.fillStyle = '#75222d';
     ctx.fillRect(x, y + 7, w, h - 14);
     ctx.fillStyle = '#b48a46';
     ctx.fillRect(x, y + 4, w, 2);
@@ -1373,13 +1384,13 @@ export function renderCampLobby(camp: CampRenderState): void {
   drawCrossCarpet(216, -24, 240, 48);
 
   // L3: 北翼宏伟教堂石墙 + 三扇彩绘高窗斜投苍金光束
-  ctx.fillStyle = '#181414';
+  ctx.fillStyle = '#2d2523';
   ctx.fillRect(-338, -568, 676, 62);
-  ctx.fillStyle = '#2b2422';
+  ctx.fillStyle = '#4a3f3a';
   ctx.fillRect(-338, -562, 676, 48);
-  ctx.fillStyle = '#8f6e3f';
+  ctx.fillStyle = '#b0894e';
   ctx.fillRect(-338, -514, 676, 3);
-  ctx.fillStyle = 'rgba(226, 190, 118, 0.14)';
+  ctx.fillStyle = 'rgba(238, 206, 138, 0.22)';
   ctx.fillRect(-338, -562, 676, 4);
 
   // 三扇尖拱彩绘玫瑰窗 + 斜射柔和光柱（低透明 additive 梯形）
@@ -1387,7 +1398,7 @@ export function renderCampLobby(camp: CampRenderState): void {
     const ww = wx === 0 ? 52 : 34;
     const wh = wx === 0 ? 44 : 34;
     const wy = -524;
-    ctx.fillStyle = wx === 0 ? 'rgba(116, 212, 226, 0.28)' : 'rgba(226, 178, 102, 0.2)';
+    ctx.fillStyle = wx === 0 ? 'rgba(136, 224, 236, 0.36)' : 'rgba(236, 194, 118, 0.28)';
     ctx.beginPath();
     ctx.moveTo(wx - ww / 2, wy);
     ctx.lineTo(wx - ww / 2, wy - wh * 0.55);
@@ -1404,13 +1415,13 @@ export function renderCampLobby(camp: CampRenderState): void {
     ctx.globalCompositeOperation = 'lighter';
     const rayGrad = ctx.createLinearGradient(wx, wy, wx + 32, wy + 290);
     if (wx === 0) {
-      rayGrad.addColorStop(0, 'rgba(126, 224, 236, 0.22)');
-      rayGrad.addColorStop(0.5, 'rgba(126, 224, 236, 0.08)');
-      rayGrad.addColorStop(1, 'rgba(126, 224, 236, 0)');
+      rayGrad.addColorStop(0, 'rgba(146, 232, 242, 0.28)');
+      rayGrad.addColorStop(0.5, 'rgba(146, 232, 242, 0.11)');
+      rayGrad.addColorStop(1, 'rgba(146, 232, 242, 0)');
     } else {
-      rayGrad.addColorStop(0, 'rgba(232, 190, 116, 0.14)');
-      rayGrad.addColorStop(0.5, 'rgba(232, 190, 116, 0.05)');
-      rayGrad.addColorStop(1, 'rgba(232, 190, 116, 0)');
+      rayGrad.addColorStop(0, 'rgba(240, 200, 128, 0.20)');
+      rayGrad.addColorStop(0.5, 'rgba(240, 200, 128, 0.08)');
+      rayGrad.addColorStop(1, 'rgba(240, 200, 128, 0)');
     }
     ctx.fillStyle = rayGrad;
     ctx.beginPath();
@@ -1630,9 +1641,9 @@ export function renderCampLobby(camp: CampRenderState): void {
   const campCalm = 0.93 + Math.sin(nowSec * 3.0) * 0.05 + (flicker - 0.88) * 0.28;
   ctx.save();
   ctx.scale(1, 0.8);
-  drawCachedGlow(ctx, fx, fy / 0.8, 250 * campCalm, '#DF7E38', 0.26 * campCalm, 0.46);
-  drawCachedGlow(ctx, fx, fy / 0.8, 138 * campCalm, '#F2A84B', 0.28 * campCalm, 0.44);
-  drawCachedGlow(ctx, fx, (fy - 4) / 0.8, 68 * campCalm, '#FFE4A0', 0.3 * campCalm, 0.4);
+  drawCachedGlow(ctx, fx, fy / 0.8, 310 * campCalm, '#DF7E38', 0.28 * campCalm, 0.48);
+  drawCachedGlow(ctx, fx, fy / 0.8, 165 * campCalm, '#F2A84B', 0.26 * campCalm, 0.44);
+  drawCachedGlow(ctx, fx, (fy - 4) / 0.8, 76 * campCalm, '#FFE4A0', 0.28 * campCalm, 0.4);
   ctx.restore();
   // 八角石砌地炉基座
   ctx.fillStyle = '#0c090a';
@@ -1905,9 +1916,9 @@ export function renderCampLobby(camp: CampRenderState): void {
 
   ctx.restore();
 
-  // 屏幕空间氛围暗角
+  // 屏幕空间轻柔暖褐氛围暗角（不再压暗四翼建筑，久看舒适）
   if (!camp.skipVignette) {
-    drawAmbientVignette(ctx, camp.viewW, camp.viewH, '8, 5, 6', 0.42);
+    drawAmbientVignette(ctx, camp.viewW, camp.viewH, '24, 17, 16', 0.16);
   }
 
   // 鼠标准星
