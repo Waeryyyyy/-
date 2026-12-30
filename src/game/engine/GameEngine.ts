@@ -76,6 +76,12 @@ import { renderCampLobby } from '../render/campRenderer';
 import { CombatDecalManager } from '../render/decalRenderer';
 import { renderExitDoorGuides, renderValgothPylonHint } from '../render/ftueOverlay';
 import { renderEnemyMicroHpBar, renderGroundHazards } from '../render/hazardRenderer';
+import {
+  drawGroundedShadow,
+  getEnemyBatch,
+  getHitSquashScale,
+  HIT_FLASH_WARM_HEX
+} from '../render/spriteGrade';
 import { TechSystem } from './techSystem';
 import { EldritchSystem, setAbyssSpriteProvider } from './eldritchSystem';
 import { getAbyssV5Image, preloadAbyssV5Assets } from '../assets/abyssV5Assets';
@@ -12661,18 +12667,24 @@ export class GameEngine {
         ctx.restore();
       }
 
-      ctx.fillStyle = 'rgba(10, 8, 18, 0.5)';
-      ctx.beginPath();
-      ctx.ellipse(
-        enemy.x,
-        enemy.y + enemy.radius * 0.92,
-        enemy.radius * 0.85,
-        enemy.radius * 0.36,
-        0,
-        0,
-        Math.PI * 2
-      );
-      ctx.fill();
+      const isFloatingEnemy =
+        enemy.configId === 'bat' ||
+        enemy.configId === 'prism_eye' ||
+        enemy.configId === 'dream_moth' ||
+        enemy.configId === 'boss_eye' ||
+        enemy.configId === 'boss_chorus' ||
+        enemy.configId === 'tether_prism';
+      const hoverBobHint = isFloatingEnemy || enemy.configId === 'tide_choirist' || enemy.isBoss
+        ? Math.sin(animPhase * 1.5) * 4
+        : 0;
+      // V2.2 双层椭圆接地接触阴影
+      drawGroundedShadow(ctx, enemy.x, enemy.y + enemy.radius * 0.92, enemy.radius, {
+        floating: isFloatingEnemy,
+        hoverOffset: hoverBobHint,
+        boss: enemy.isBoss
+      });
+      // 保留批次标记用于统一色温分级管线
+      void getEnemyBatch(enemy.configId);
 
       if (enemy.isBoss) {
         ctx.strokeStyle = 'rgba(220, 140, 255, 0.65)';
@@ -12711,20 +12723,20 @@ export class GameEngine {
         bobY = -Math.abs(Math.sin(animPhase * 1.3)) * 2.5;
       }
 
-      // 受击瞬间物理挤压拉伸 + 高频微颤（让每一次命中都具备实体重量感）
+      // 受击瞬间物理挤压拉伸 + 高频微颤（V2.2 接入 getHitSquashScale 与 HIT_FLASH_WARM_HEX）
       if (enemy.hitSquashTimer && enemy.hitSquashTimer > 0) {
-        const k = Math.min(1, enemy.hitSquashTimer / 0.14);
-        const elastic = Math.sin(k * Math.PI * 0.85);
-        const amp = enemy.hitCritFlash ? 0.22 : 0.16;
+        const gradeSquash = getHitSquashScale(enemy.hitSquashTimer, 0.14);
         const horizHit = Math.abs(enemy.hitDirX ?? 1) >= Math.abs(enemy.hitDirY ?? 0);
+        const ampScale = enemy.hitCritFlash ? 1.25 : 1;
         if (horizHit) {
-          squashX *= 1 - elastic * amp;
-          squashY *= 1 + elastic * amp * 0.9;
+          squashX *= 1 - (gradeSquash.sx - 1) * ampScale;
+          squashY *= 1 + (1 - gradeSquash.sy) * ampScale;
         } else {
-          squashX *= 1 + elastic * amp * 0.9;
-          squashY *= 1 - elastic * amp;
+          squashX *= 1 + (gradeSquash.sx - 1) * ampScale;
+          squashY *= 1 - (1 - gradeSquash.sy) * ampScale;
         }
-        tilt += (enemy.hitDirX ?? 0) * elastic * 0.14;
+        const k = Math.min(1, enemy.hitSquashTimer / 0.14);
+        tilt += (enemy.hitDirX ?? 0) * Math.sin(k * Math.PI * 0.85) * 0.14;
       }
       if (enemy.hitFlashTimer > 0.035) {
         const vib = Math.sin(nowSec * 140 + enemy.uid * 3.1) * (enemy.hitCritFlash ? 2.4 : 1.6);
@@ -12786,7 +12798,7 @@ export class GameEngine {
             : '#8d7a6e'
           : enemy.hitCritFlash
           ? '#fff1a8'
-          : '#ffffff'
+          : HIT_FLASH_WARM_HEX
         : this.settings.reduceFlash
         ? '#b8906e'
         : '#ffcf9e';
@@ -15886,9 +15898,54 @@ export class GameEngine {
       }
       ctx.restore();
     } else if (room.type === 'vault') {
-      // V2.0 渎神宝库：暗铁紫焰囚笼祭台
+      // V2.2 渎神宝库：暗紫红裂纹地脉 + 祭坛凹痕 + 烛影渐晕 + 暗铁紫焰囚笼祭台
       const pulse = 0.8 + Math.sin(nowSec * 3.0) * 0.2;
       ctx.save();
+
+      // 低亮度烛影渐晕底氛围（复用离屏 drawCachedGlow，零热路径 createRadialGradient 开销）
+      ctx.save();
+      ctx.scale(1, 0.68);
+      drawCachedGlow(ctx, 0, 6, 172, room.eventUsed ? '#5a2e44' : '#b062e0', room.eventUsed ? 0.14 : 0.2 * pulse);
+      drawCachedGlow(ctx, 0, 8, 128, '#9e2b33', room.eventUsed ? 0.1 : 0.18);
+      ctx.restore();
+
+      // 确定性紫红裂纹地脉（零 Math.random）
+      const leyLines: ReadonlyArray<ReadonlyArray<[number, number]>> = [
+        [[-38, 10], [-74, 24], [-108, 18], [-138, 36]],
+        [[38, 10], [72, 26], [102, 16], [134, 34]],
+        [[-22, 24], [-46, 56], [-62, 88]],
+        [[22, 24], [48, 54], [70, 82]],
+        [[-16, -24], [-34, -52], [-58, -72]],
+        [[18, -24], [38, -50], [64, -68]]
+      ];
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = room.eventUsed ? 'rgba(110, 62, 84, 0.25)' : 'rgba(158, 43, 51, 0.35)';
+      ctx.lineWidth = 3.2;
+      for (const pts of leyLines) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = room.eventUsed ? 'rgba(122, 88, 134, 0.18)' : `rgba(176, 98, 224, ${(0.25 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 1.25;
+      for (const pts of leyLines) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.stroke();
+      }
+
+      // 中心祭坛凹痕（双层暗石台座）
+      ctx.fillStyle = 'rgba(12, 8, 16, 0.58)';
+      ctx.beginPath();
+      ctx.ellipse(0, 8, 54, 28, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = room.eventUsed ? 'rgba(92, 68, 86, 0.45)' : 'rgba(176, 98, 224, 0.42)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
       ctx.fillStyle = room.eventUsed ? 'rgba(90, 46, 68, 0.16)' : `rgba(255, 92, 147, ${0.22 * pulse})`;
       ctx.beginPath();
       ctx.ellipse(0, 6, 66 * pulse, 38 * pulse, 0, 0, Math.PI * 2);

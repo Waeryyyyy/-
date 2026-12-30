@@ -6245,3 +6245,98 @@ body {
     max-width: 92vw !important;
   }
 }
+
+/* ==================== V2.2 美术精雕与全管线对齐样式 ==================== */
+.gothic-svg-icon {
+  display: inline-block;
+  vertical-align: -0.18em;
+  flex-shrink: 0;
+  color: currentColor;
+}
+
+@keyframes gildSheenSweep {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.42;
+  }
+  42% {
+    transform: translateX(160%) skewX(-22deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(160%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+.slot-box.is-gilded,
+.upgrade-card.is-gilded {
+  position: relative;
+  overflow: hidden;
+  border-color: #b8924e !important;
+  box-shadow:
+    inset 0 0 0 1px #e6c275,
+    inset 0 0 14px rgba(230, 194, 117, 0.22),
+    0 0 14px rgba(184, 146, 78, 0.26) !important;
+}
+
+.slot-box.is-gilded::after,
+.upgrade-card.is-gilded::after {
+  content: '';
+  position: absolute;
+  inset: -12% -35%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgba(230, 194, 117, 0) 0%,
+    rgba(242, 230, 206, 0.36) 48%,
+    rgba(230, 194, 117, 0) 100%
+  );
+  animation: gildSheenSweep 4.8s ease-in-out infinite;
+}
+
+.gild-crown-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 4px;
+  border-radius: 3px;
+  background: rgba(21, 19, 25, 0.88);
+  border: 1px solid #b8924e;
+  color: #e6c275;
+  box-shadow: 0 2px 6px rgba(12, 9, 16, 0.6);
+  pointer-events: none;
+}
+
+.minimap-canvas-frame {
+  position: relative;
+  border: 1px solid #262124;
+  box-shadow:
+    inset 0 0 0 1px rgba(184, 146, 78, 0.48),
+    0 4px 12px rgba(12, 9, 16, 0.62);
+  background: #120f16;
+}
+
+.bigmap-parchment-wrap {
+  position: relative;
+  border: 2px solid #262124;
+  box-shadow:
+    inset 0 0 0 1px rgba(230, 194, 117, 0.44),
+    0 12px 32px rgba(12, 9, 16, 0.78);
+  background: #151319;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slot-box.is-gilded::after,
+  .upgrade-card.is-gilded::after {
+    animation: none;
+    opacity: 0;
+  }
+}

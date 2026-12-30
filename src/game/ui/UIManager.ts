@@ -6,6 +6,9 @@ import { getHeroWeaponIconUri } from '../assets/artPass1Assets';
 import { getArtPass2ItemIconUri } from '../assets/artPass2Assets';
 import { getArtPass3ItemIconUri } from '../assets/artPass3Assets';
 import { getV15ItemIconUri } from '../assets/v15Assets';
+import { getV22ItemIconUri } from '../assets/v22RelicIcons';
+import { renderGothicIcon, replaceCommonEmojisWithSvg } from './gothicIcons';
+import { renderGothicMinimap, type MinimapRoomEntry } from './minimapRenderer';
 import { generateAndDownloadRunPoster, renderDamageBreakdownHtml } from './dpsPoster';
 import {
   ARCHETYPE_META,
@@ -280,20 +283,20 @@ export class UIManager {
         </div>
         <div class="hud-right">
           <div class="stat-pill alignment-pill" id="hud-alignment" title="群星归位 · 克苏鲁降临度">
-            <span class="alignment-eye-slot" id="hud-alignment-eye">👁</span>
+            <span class="alignment-eye-slot" id="hud-alignment-eye">${renderGothicIcon('alignment', 13)}</span>
             <span id="hud-alignment-text">微澜 0%</span>
           </div>
-          <div class="stat-pill">❤️ <span id="hud-hp">100/100</span></div>
-          <div class="stat-pill">💀 <span id="hud-kills">0</span></div>
-          <div class="stat-pill" id="hud-gold" style="display:none; border-color:#8c7250; color:#e6c67c;" title="余烬（在余烬坊交易、回收与淬烬锻打）">🕯 <span id="hud-gold-num">0</span></div>
-          <div class="stat-pill fish-pill" id="hud-fish" style="display:none;" title="炙星鱼干（按 C 喂猫：+45 心智 & 3s 澄明定心）">🐟 <span id="hud-fish-num">0</span></div>
+          <div class="stat-pill">${renderGothicIcon('heart', 13)} <span id="hud-hp">100/100</span></div>
+          <div class="stat-pill">${renderGothicIcon('skull', 13)} <span id="hud-kills">0</span></div>
+          <div class="stat-pill" id="hud-gold" style="display:none; border-color:#8c7250; color:#e6c67c;" title="余烬（在余烬坊交易、回收与淬烬锻打）">${renderGothicIcon('ember', 13)} <span id="hud-gold-num">0</span></div>
+          <div class="stat-pill fish-pill" id="hud-fish" style="display:none;" title="炙星鱼干（按 C 喂猫：+45 心智 & 3s 澄明定心）">${renderGothicIcon('fish', 13)} <span id="hud-fish-num">0</span></div>
           <div class="stat-pill sanity-pill" id="hud-sanity" data-tier="lucid" title="心智 100%（澄明）">
-            <span class="sanity-icon">🧠</span>
+            <span class="sanity-icon">${renderGothicIcon('sanity', 13)}</span>
             <span class="sanity-text" id="hud-sanity-text">100%</span>
             <span class="sanity-micro-bar"><span class="sanity-micro-fill" id="hud-sanity-fill" style="width:100%"></span></span>
           </div>
-          <div class="stat-pill" id="hud-keys" style="display:none; border-color:#8c7250; color:#e6c67c;">🔑 <span id="hud-keys-num">0</span></div>
-          <div class="stat-pill" id="hud-pending" style="display:none; border-color:#5f8c83; color:#8cc4b9;" title="清理完当前房间后统一结算">✨ <span class="btn-text">待升级 </span><span id="hud-pending-num">0</span></div>
+          <div class="stat-pill" id="hud-keys" style="display:none; border-color:#8c7250; color:#e6c67c;">${renderGothicIcon('key', 13)} <span id="hud-keys-num">0</span></div>
+          <div class="stat-pill" id="hud-pending" style="display:none; border-color:#5f8c83; color:#8cc4b9;" title="清理完当前房间后统一结算">${renderGothicIcon('star', 13)} <span class="btn-text">待升级 </span><span id="hud-pending-num">0</span></div>
           <button class="icon-btn" id="btn-save" title="立即保存战局进度">${UI_SVG.save}<span class="btn-text">存档</span></button>
           <button class="icon-btn" id="btn-settings" title="设置（缩放 / 摇杆 / 音量）">${UI_SVG.settings}</button>
           <button class="icon-btn" id="btn-fullscreen" title="全屏游玩">${UI_SVG.fullscreen}</button>
@@ -327,7 +330,7 @@ export class UIManager {
         <span class="skill-cd-text"></span>
       </button>
       <button class="skill-btn is-fish-skill" id="btn-fish-skill" title="喂猫吃炙星鱼干（C）：+45 心智 & 3s 澄明定心">
-        <span class="skill-face">🐟</span>
+        <span class="skill-face">${renderGothicIcon('fish', 16)}</span>
         <span class="skill-label">喂猫</span>
         <span class="skill-key">C</span>
         <span class="fish-count-badge" id="btn-fish-count">0</span>
@@ -871,8 +874,8 @@ export class UIManager {
         box.appendChild(this.createItemIconNode(item.id, item.icon, 2));
         if (item.gilded) {
           const star = document.createElement('span');
-          star.className = 'slot-gild-star';
-          star.textContent = '✦';
+          star.className = 'slot-gild-star gild-crown-badge';
+          star.innerHTML = renderGothicIcon('gild', 10);
           box.appendChild(star);
         }
         box.addEventListener('click', (e) => {
@@ -885,9 +888,10 @@ export class UIManager {
     }
   }
 
-  /** 创建道具图标节点：优先使用 96×96 高清透明底 WebP（保留点阵 Canvas 兜底） */
+  /** 创建道具图标节点：优先使用 V2.2 / 96×96 高清透明底 WebP（保留点阵 Canvas 兜底） */
   private createItemIconNode(itemId: string | undefined | null, fallbackSprite: SpriteId, scale: number): HTMLElement {
     const hdUri =
+      getV22ItemIconUri(itemId) ??
       getV15ItemIconUri(itemId) ??
       getTechItemIconUri(itemId) ??
       getArtPass2ItemIconUri(itemId) ??
@@ -1263,6 +1267,29 @@ export class UIManager {
     this.modalContainer.appendChild(panel);
   }
 
+  private toMinimapEntries(rooms: MinimapRoomInfo[]): MinimapRoomEntry[] {
+    return rooms.map((r) => {
+      const neighbors: Array<{ gx: number; gy: number }> = [];
+      if (r.doors.right) neighbors.push({ gx: r.gx + 1, gy: r.gy });
+      if (r.doors.down) neighbors.push({ gx: r.gx, gy: r.gy + 1 });
+      if (r.doors.left) neighbors.push({ gx: r.gx - 1, gy: r.gy });
+      if (r.doors.up) neighbors.push({ gx: r.gx, gy: r.gy - 1 });
+      return {
+        key: `${r.gx},${r.gy}`,
+        gx: r.gx,
+        gy: r.gy,
+        type: r.type,
+        visited: r.visited,
+        revealed: true,
+        hiddenType: Boolean(r.hiddenType),
+        cleared: r.cleared,
+        isCurrent: r.isCurrent,
+        hasPortal: r.type === 'boss' && r.cleared,
+        neighbors
+      };
+    });
+  }
+
   private drawMinimap(rooms: MinimapRoomInfo[]): void {
     const ctx = this.minimapCtx;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1275,76 +1302,13 @@ export class UIManager {
       this.minimapCanvas.height = targetH;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#120f0e';
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = 'rgba(143, 110, 63, 0.12)';
-    ctx.lineWidth = 1;
-    for (let gx = 16; gx < w; gx += 16) {
-      ctx.beginPath();
-      ctx.moveTo(gx, 0);
-      ctx.lineTo(gx, h);
-      ctx.stroke();
-    }
-    for (let gy = 16; gy < h; gy += 16) {
-      ctx.beginPath();
-      ctx.moveTo(0, gy);
-      ctx.lineTo(w, gy);
-      ctx.stroke();
-    }
-
-    const cur = rooms.find((r) => r.isCurrent) ?? rooms[0];
-    if (!cur) return;
-
-    const cellW = 16;
-    const cellH = 11;
-    const gap = 3;
-    const stepX = cellW + gap;
-    const stepY = cellH + gap;
-    const centerX = w / 2 - cellW / 2;
-    const centerY = h / 2 - cellH / 2;
-
-    for (const r of rooms) {
-      const rx = Math.round(centerX + (r.gx - cur.gx) * stepX);
-      const ry = Math.round(centerY + (r.gy - cur.gy) * stepY);
-
-      ctx.fillStyle = '#7a6242';
-      if (r.doors.right) ctx.fillRect(rx + cellW, ry + Math.floor(cellH / 2) - 1, gap, 2);
-      if (r.doors.down) ctx.fillRect(rx + Math.floor(cellW / 2) - 1, ry + cellH, 2, gap);
-
-      if (r.isCurrent) ctx.fillStyle = '#4a7d78';
-      else if (r.visited) ctx.fillStyle = '#2a2420';
-      else ctx.fillStyle = '#1c1816';
-      ctx.fillRect(rx, ry, cellW, cellH);
-
-      // 上锁的房间用古铜金描边
-      ctx.strokeStyle = r.isCurrent ? '#ebe2d0' : r.locked ? '#c9a15a' : r.visited ? '#7a6242' : '#4a3d2d';
-      ctx.lineWidth = r.locked ? 1.5 : 1;
-      ctx.strokeRect(rx + 0.5, ry + 0.5, cellW - 1, cellH - 1);
-
-      // 路线取舍：没去过且不属于「一看就知道」的房间不显示房型标记
-      const revealType = r.visited || !r.hiddenType;
-      let dotColor = '';
-      if (!revealType) {
-        ctx.fillStyle = '#9c9182';
-        ctx.font = 'bold 8px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('?', rx + cellW / 2, ry + cellH / 2 + 0.5);
-      } else if (r.type === 'boss') dotColor = '#8c232d';
-      else if (r.type === 'cursed') dotColor = '#8c3dd9';
-      else if (r.type === 'vault') dotColor = '#ff5c93';
-      else if (r.type === 'treasure') dotColor = '#ffe066';
-      else if (r.type === 'shrine') dotColor = '#44f5ad';
-      else if (r.type === 'altar') dotColor = '#c77dff';
-      else if (r.type === 'cat_den') dotColor = '#ff94ad';
-      else if (r.type === 'shop') dotColor = '#7bf5ff';
-      else if (r.type === 'secret') dotColor = '#dc8cff';
-
-      if (dotColor) {
-        ctx.fillStyle = dotColor;
-        ctx.fillRect(rx + Math.floor(cellW / 2) - 2, ry + Math.floor(cellH / 2) - 2, 4, 4);
-      }
-    }
+    renderGothicMinimap(ctx, {
+      rooms: this.toMinimapEntries(rooms),
+      width: w,
+      height: h,
+      expanded: false,
+      nowSec: performance.now() * 0.001
+    });
   }
 
   public showPhaseModal(phase: GamePhase, latestHud?: HudSnapshot): void {
@@ -2282,7 +2246,7 @@ export class UIManager {
 
     const title = document.createElement('div');
     title.className = 'panel-title';
-    title.textContent = '✨ 升级突破 · 改造你的弹幕';
+    title.innerHTML = `${renderGothicIcon('star', 18)} 升级突破 · 改造你的弹幕`;
 
     const sub = document.createElement('div');
     sub.className = 'panel-subtitle';
@@ -2365,7 +2329,7 @@ export class UIManager {
     rerollBtn.className = 'icon-btn';
     rerollBtn.style.cssText = 'padding:8px 16px; font-size:12px;';
     rerollBtn.disabled = gold < rerollCost;
-    rerollBtn.textContent = `↻ 重随选项（${rerollCost} 余烬 · 当前 ${gold}）`;
+    rerollBtn.innerHTML = `${renderGothicIcon('recycle', 13)} 重随选项（${rerollCost} 余烬 · 当前 ${gold}）`;
     if (gold < rerollCost) rerollBtn.style.opacity = '0.5';
     rerollBtn.addEventListener('click', () => {
       this.engine.rerollLevelUpChoices();
@@ -2616,8 +2580,8 @@ export class UIManager {
     panel.innerHTML = `
       <div class="big-map-head">
         <div class="big-map-title-wrap">
-          <div class="panel-title big-map-title">🗺 ${stageLabel} · 全图勘探</div>
-          <div style="font-size:11.5px; color:#a8b3c2; margin-top:2px;">已踏足 ${visitedCount} 间（当前可见 ${rooms.length} 间）· 按 <b>Tab / Esc</b> 或点空白关闭</div>
+          <div class="panel-title big-map-title">${renderGothicIcon('compass', 18)} ${stageLabel} · 全图勘探</div>
+          <div style="font-size:11.5px; color:#9e9382; margin-top:2px;">已踏足 ${visitedCount} 间（当前可见 ${rooms.length} 间）· 按 <b>Tab / Esc</b> 或点空白关闭</div>
         </div>
         <button class="icon-btn" id="btn-big-map-close" style="padding:6px 12px; font-size:12px; flex-shrink:0; white-space:nowrap;">✕ 关闭</button>
       </div>
@@ -2625,17 +2589,17 @@ export class UIManager {
         <canvas id="big-map-canvas" width="520" height="320"></canvas>
       </div>
       <div class="big-map-legend">
-        <span><i style="background:#3f8a94; border-color:#ece5d8;"></i>当前</span>
-        <span><i style="background:#ff4769;"></i>首领</span>
-        <span><i style="background:#ffe066;"></i>宝箱</span>
-        <span><i style="background:#ffb86c;"></i>余烬坊</span>
-        <span><i style="background:#c77dff;"></i>祭坛</span>
-        <span><i style="background:#8c3dd9;"></i>渎神</span>
-        <span><i style="background:#ff5c93;"></i>宝库</span>
-        <span><i style="background:#ff94ad;"></i>猫窝</span>
-        <span><i style="background:#44f5ad;"></i>神龛</span>
-        <span><i style="background:#dc8cff;"></i>暗室</span>
-        <span><i style="background:#202933; border-color:#b89150;"></i>上锁</span>
+        <span><i style="background:#e6c275; border-color:#ddd0b8;"></i>当前</span>
+        <span><i style="background:#c9404a;"></i>首领</span>
+        <span><i style="background:#e6c275;"></i>宝箱</span>
+        <span><i style="background:#df7e38;"></i>余烬坊</span>
+        <span><i style="background:#8fd4de;"></i>祭坛</span>
+        <span><i style="background:#9e2b33;"></i>渎神</span>
+        <span><i style="background:#c86bff;"></i>宝库</span>
+        <span><i style="background:#f0b37e;"></i>猫窝</span>
+        <span><i style="background:#4a9e7e;"></i>神龛</span>
+        <span><i style="background:#b4a5d6;"></i>暗室</span>
+        <span><i style="background:#262124; border-color:#b8924e;"></i>上锁</span>
       </div>
     `;
     panel.querySelector('#btn-big-map-close')!.addEventListener('click', () => this.closeBigMapModal());
@@ -2657,116 +2621,14 @@ export class UIManager {
     canvas.height = Math.round(wrapH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, wrapW, wrapH);
-
-    // 哥特玄武岩古铜网格底纹
-    ctx.fillStyle = '#120f0e';
-    ctx.fillRect(0, 0, wrapW, wrapH);
-    ctx.strokeStyle = 'rgba(143, 110, 63, 0.12)';
-    ctx.lineWidth = 1;
-    for (let x = 24; x < wrapW; x += 24) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, wrapH);
-      ctx.stroke();
-    }
-    for (let y = 24; y < wrapH; y += 24) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(wrapW, y);
-      ctx.stroke();
-    }
-
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    for (const r of rooms) {
-      if (r.gx < minX) minX = r.gx;
-      if (r.gx > maxX) maxX = r.gx;
-      if (r.gy < minY) minY = r.gy;
-      if (r.gy > maxY) maxY = r.gy;
-    }
-    const cols = Math.max(1, maxX - minX + 1);
-    const rows = Math.max(1, maxY - minY + 1);
-    const pad = 28;
-    const stepX = Math.min(78, Math.floor((wrapW - pad * 2) / cols));
-    const stepY = Math.min(58, Math.floor((wrapH - pad * 2) / rows));
-    const step = Math.min(stepX, Math.round(stepY * 1.28));
-    const cellW = Math.max(32, Math.round(step * 0.78));
-    const cellH = Math.max(24, Math.round(cellW * 0.72));
-    const gapX = Math.max(8, Math.round(cellW * 0.28));
-    const gapY = Math.max(8, Math.round(cellH * 0.34));
-    const totalW = cols * cellW + (cols - 1) * gapX;
-    const totalH = rows * cellH + (rows - 1) * gapY;
-    const offX = Math.round((wrapW - totalW) / 2);
-    const offY = Math.round((wrapH - totalH) / 2);
-
-    // 先画古铜走廊连线
-    ctx.fillStyle = '#7a6242';
-    for (const r of rooms) {
-      const rx = offX + (r.gx - minX) * (cellW + gapX);
-      const ry = offY + (r.gy - minY) * (cellH + gapY);
-      if (r.doors.right) ctx.fillRect(rx + cellW, ry + Math.round(cellH / 2) - 3, gapX, 6);
-      if (r.doors.down) ctx.fillRect(rx + Math.round(cellW / 2) - 3, ry + cellH, 6, gapY);
-    }
-
-    const iconMap: Record<RoomType, { glyph: string; color: string }> = {
-      start: { glyph: '⚑', color: '#8cc4b9' },
-      combat: { glyph: '', color: '#9aa5b5' },
-      boss: { glyph: '☠', color: '#ff5c7c' },
-      treasure: { glyph: '📦', color: '#ffe066' },
-      shrine: { glyph: '🍖', color: '#44f5ad' },
-      altar: { glyph: '🕯', color: '#c77dff' },
-      cat_den: { glyph: '🐾', color: '#ff94ad' },
-      shop: { glyph: '🔥', color: '#ffb86c' },
-      secret: { glyph: '👁', color: '#dc8cff' },
-      cursed: { glyph: '⚠', color: '#a855f7' },
-      vault: { glyph: '⛓', color: '#ff5c93' }
-    };
-
-    for (const r of rooms) {
-      const rx = offX + (r.gx - minX) * (cellW + gapX);
-      const ry = offY + (r.gy - minY) * (cellH + gapY);
-      const revealType = r.visited || !r.hiddenType;
-
-      ctx.fillStyle = r.isCurrent ? '#4a7d78' : r.type === 'boss' && revealType ? '#8c232d' : r.visited ? '#2a2420' : '#1c1816';
-      ctx.fillRect(rx, ry, cellW, cellH);
-
-      ctx.strokeStyle = r.isCurrent ? '#e2be76' : r.locked ? '#c9a15a' : r.visited ? '#7a6242' : '#4a3d2d';
-      ctx.lineWidth = r.isCurrent ? 2.5 : r.locked ? 2 : 1.2;
-      ctx.strokeRect(rx + 0.5, ry + 0.5, cellW - 1, cellH - 1);
-
-      if (r.isCurrent) {
-        ctx.strokeStyle = 'rgba(226, 190, 118, 0.45)';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(rx - 2, ry - 2, cellW + 4, cellH + 4);
-      }
-
-      const cx = rx + cellW / 2;
-      const cy = ry + cellH / 2 + 1;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-
-      if (!revealType) {
-        ctx.fillStyle = '#8b80a8';
-        ctx.font = `900 ${Math.round(cellH * 0.56)}px sans-serif`;
-        ctx.fillText('?', cx, cy);
-      } else {
-        const meta = iconMap[r.type] ?? { glyph: '', color: '#d8cbb4' };
-        if (meta.glyph) {
-          ctx.font = `${Math.round(cellH * 0.5)}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
-          ctx.fillStyle = meta.color;
-          ctx.fillText(meta.glyph, cx, cy);
-        } else if (r.cleared) {
-          ctx.fillStyle = 'rgba(68, 245, 173, 0.65)';
-          ctx.font = `900 ${Math.round(cellH * 0.42)}px sans-serif`;
-          ctx.fillText('✓', cx, cy);
-        }
-      }
-
-      if (r.locked && !r.visited) {
-        ctx.font = `${Math.max(10, Math.round(cellH * 0.34))}px sans-serif`;
-        ctx.fillStyle = '#ffe066';
-        ctx.fillText('🔒', rx + cellW - 8, ry + 8);
-      }
-    }
+    renderGothicMinimap(ctx, {
+      rooms: this.toMinimapEntries(rooms),
+      width: wrapW,
+      height: wrapH,
+      expanded: true,
+      nowSec: performance.now() * 0.001,
+      titleText: '星盘勘探图'
+    });
   }
 
   // === 已拥有道具/圣物点击详注浮卡 ===
@@ -2843,18 +2705,18 @@ export class UIManager {
     this.modalContainer.appendChild(backdrop);
 
     const panel = document.createElement('div');
-    panel.className = 'pixel-panel item-detail-panel';
-    panel.style.borderColor = isTech ? '#5ce1ff' : arch.color;
+    panel.className = `pixel-panel item-detail-panel${gilded ? ' is-gilded' : ''}`;
+    panel.style.borderColor = gilded ? '#e6c275' : isTech ? '#5ce1ff' : arch.color;
     panel.addEventListener('click', (e) => e.stopPropagation());
 
     panel.innerHTML = `
       <div class="item-detail-head">
-        <div class="item-detail-icon ${isTech ? 'is-tech-slot' : ''}" id="item-detail-icon-slot"></div>
+        <div class="item-detail-icon ${isTech ? 'is-tech-slot' : ''}${gilded ? ' is-gilded' : ''}" id="item-detail-icon-slot"></div>
         <div style="flex:1; min-width:0;">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <span style="font-size:17px; font-weight:900; color:#f4ecdb;">${cfg.name}</span>
-            <span class="upgrade-badge" style="background:${arch.color}; color:#110c1e;">${arch.icon} ${arch.name}</span>
-            <span class="gothic-tag-bronze" style="${gilded ? 'border-color:#ffd166;color:#ffe066;' : ''}">${gilded ? '✦ 镀金唯一 · ×1.35' : level > 0 ? '唯一遗物' : '图鉴未获'}</span>
+            <span class="upgrade-badge" style="background:${arch.color}; color:#110c1e;">${replaceCommonEmojisWithSvg(arch.icon, 11)} ${arch.name}</span>
+            <span class="gothic-tag-bronze" style="${gilded ? 'border-color:#ffd166;color:#ffe066;' : ''}">${gilded ? `${renderGothicIcon('gild', 11)} 镀金唯一 · ×1.35` : level > 0 ? '唯一遗物' : '图鉴未获'}</span>
           </div>
           <div style="font-size:12px; color:#d8cbb4; margin-top:4px; line-height:1.45;">${cfg.summary}</div>
         </div>
@@ -2889,23 +2751,23 @@ export class UIManager {
     const ownedHtml =
       ownedUpgrades.length > 0
         ? `<div class="pause-relics-wrap">
-            <div class="pause-relics-title">🎒 当前持有圣物（${ownedUpgrades.length} 件 · 点击查看详注）</div>
+            <div class="pause-relics-title">${renderGothicIcon('crown', 13)} 当前持有圣物（${ownedUpgrades.length} 件 · 点击查看详注）</div>
             <div class="pause-relics-strip" id="pause-relics-strip"></div>
           </div>`
         : '';
 
     panel.innerHTML = `
-      <div class="panel-title">⏸ 游戏已暂停</div>
+      <div class="panel-title">游戏已暂停</div>
       <div class="panel-subtitle">当前地牢与房间进度已自动存档，你可以随时保存或返回星烬营地</div>
       ${ownedHtml}
       ${KEY_HELP_HTML}
       <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
-        <button class="primary-btn" id="btn-resume">▶ 继续冒险</button>
-        <button class="icon-btn" id="btn-pause-map" style="padding:10px 16px; font-size:14px;">🗺 全图</button>
-        <button class="icon-btn" id="btn-pause-codex" style="padding:10px 16px; font-size:14px;">📖 圣物图鉴</button>
-        <button class="icon-btn btn-arcane" id="btn-pause-settings" style="padding:10px 16px; font-size:14px;">⚙ 设置</button>
-        <button class="icon-btn btn-verdant" id="btn-pause-save" style="padding:10px 16px; font-size:14px;">💾 立即存档</button>
-        <button class="icon-btn" id="btn-restart" style="padding:10px 16px; font-size:14px;">🏕 保存回营地</button>
+        <button class="primary-btn" id="btn-resume">继续冒险</button>
+        <button class="icon-btn" id="btn-pause-map" style="padding:10px 16px; font-size:14px;">${renderGothicIcon('compass', 14)} 全图</button>
+        <button class="icon-btn" id="btn-pause-codex" style="padding:10px 16px; font-size:14px;">${renderGothicIcon('star', 14)} 圣物图鉴</button>
+        <button class="icon-btn btn-arcane" id="btn-pause-settings" style="padding:10px 16px; font-size:14px;">设置</button>
+        <button class="icon-btn btn-verdant" id="btn-pause-save" style="padding:10px 16px; font-size:14px;">立即存档</button>
+        <button class="icon-btn" id="btn-restart" style="padding:10px 16px; font-size:14px;">${renderGothicIcon('ember', 14)} 保存回营地</button>
       </div>
     `;
 
@@ -2916,8 +2778,15 @@ export class UIManager {
         box.type = 'button';
         box.className = 'slot-box is-clickable';
         if (getTechItemIconUri(item.id)) box.classList.add('is-tech-slot');
-        box.title = `${item.name} Lv.${item.level}（点击查看详情）`;
+        if (item.gilded) box.classList.add('is-gilded');
+        box.title = `${item.name}${item.gilded ? ' [镀金 ×1.35]' : ''}（唯一遗物，点击查看详情）`;
         box.appendChild(this.createItemIconNode(item.id, item.icon, 2));
+        if (item.gilded) {
+          const crown = document.createElement('span');
+          crown.className = 'slot-gild-star gild-crown-badge';
+          crown.innerHTML = renderGothicIcon('gild', 10);
+          box.appendChild(crown);
+        }
         const lv = document.createElement('span');
         lv.className = 'slot-level';
         lv.textContent = `${item.level}`;
