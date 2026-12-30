@@ -2858,10 +2858,10 @@ body {
 .big-map-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: 5px 9px;
   justify-content: center;
   margin-top: 10px;
-  font-size: 11px;
+  font-size: 10.5px;
   color: #ddd0ba;
 }
 
@@ -6204,14 +6204,39 @@ body {
     font-size: 11px !important;
   }
 
-  /* V1.9.4 修复：横屏小地图与技能石印不被上方无媒体查询覆盖（避让左上层数标签与右摇杆） */
+  /* V1.9.4 / V2.6 修复：横屏小地图与技能石印不被上方无媒体查询覆盖（彻底消除小地图压字与右栏挤压） */
   .minimap-canvas {
     width: 66px !important;
     height: 46px !important;
   }
+  .hud-stats-row {
+    gap: 6px !important;
+    align-items: flex-start !important;
+  }
+  .hud-left {
+    flex-shrink: 0 !important;
+  }
   .hud-center {
-    padding-left: 74px;
-    padding-right: 4px;
+    padding-left: 2px !important;
+    padding-right: 4px !important;
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+    align-items: flex-start !important;
+  }
+  .wave-text {
+    max-width: 100% !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  .vow-star-row {
+    justify-content: flex-start !important;
+  }
+  .hud-right {
+    flex-wrap: wrap !important;
+    justify-content: flex-end !important;
+    max-width: 58vw !important;
+    gap: 3px !important;
   }
   .skill-bar {
     right: calc(max(122px, calc(env(safe-area-inset-right) + 118px)) + var(--skill-offset-x, 0px)) !important;

@@ -13723,16 +13723,13 @@ export class GameEngine {
             : '#fcd34d';
           ctx.font = 'bold 12px "Noto Sans SC", monospace';
           ctx.textAlign = 'center';
-          ctx.shadowColor = 'rgba(0,0,0,0.85)';
-          ctx.shadowBlur = 4;
-          ctx.fillText(
-            this.observatoryEventDone
-              ? this.observatorySpared ? '⚙ 赫耳墨斯 · 已重启' : '🔥 逆星中枢 · 已拆解'
-              : '⚙ 零号差分机 · 走近抉择',
-            cx,
-            cy - 48
-          );
-          ctx.shadowBlur = 0;
+          const diffLabel = this.observatoryEventDone
+            ? this.observatorySpared ? '赫耳墨斯 · 已重启' : '逆星中枢 · 已拆解'
+            : '零号差分机 · 走近抉择';
+          ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+          ctx.lineWidth = 3;
+          ctx.strokeText(diffLabel, cx, cy - 48);
+          ctx.fillText(diffLabel, cx, cy - 48);
         }
         if (this.cocoonSealed) {
           const sealPulse = 0.65 + Math.sin(nowSec * 6.5) * 0.25;

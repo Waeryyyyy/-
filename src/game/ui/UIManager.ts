@@ -87,14 +87,17 @@ const UI_SVG = {
   skill: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>'
 };
 
-const KEY_HELP_HTML = `
+const KEY_HELP_HTML = replaceCommonEmojisWithSvg(
+  `
   <div class="gothic-inset-slate" style="text-align:left; font-size:12px; line-height:1.8; margin:10px 0;">
     <div style="color:#e2be76; font-weight:900; margin-bottom:2px;">⌨ 操作</div>
     <div><b>WASD</b> 移动 · <b>方向键 / 鼠标</b> 瞄准射击 · <b>E</b> 互动 · <b>C</b> 喂猫鱼干 · <b>Tab</b> 放大地图 · <b>ESC</b> 暂停</div>
     <div><b>Shift / 鼠标右键</b> 英雄主动技 · <b>空格</b> 猫扑（也可点右下角按钮）</div>
-    <div style="color:#9e95b5;">升级三选一在清房后统一结算；没探索的房间门口只显示 ?，上锁的门需要钥匙</div>
+    <div style="color:#9e95b5;">升级三选一在清房后统一结算；未探索门口浮现星芒罗盘纹章，上锁门需钥匙开启</div>
   </div>
-`;
+`,
+  13
+);
 
 /**
  * UI 管理器：负责营地大厅快捷 HUD、互动提示、祭坛/档案/角色弹窗、地牢小地图与结算界面
@@ -1454,7 +1457,7 @@ export class UIManager {
                 <div style="font-size:14px; font-weight:900; color:#f4d492;">${HERO_WEAPON_LABELS[hid]} <span class="gothic-tag-bronze" style="margin-left:6px;">Lv.${lv} / ${cfg.maxLevel}</span></div>
                 <div style="font-size:11.5px; color:#c8baa2; margin-top:3px;">${cfg.perLevelDesc} · Lv.2 ${cfg.milestoneLv2} · Lv.4 ${cfg.milestoneLv4}</div>
               </div>
-              <button type="button" class="primary-btn ${canBuy ? 'btn-wax-confirm' : ''}" data-forge-upgrade="${hid}" ${canBuy ? '' : 'disabled'} style="font-size:12px; padding:7px 14px; white-space:nowrap;">${isMax ? '已达满阶' : `淬炼 (💎 ${cost})`}</button>
+              <button type="button" class="primary-btn ${canBuy ? 'btn-wax-confirm' : ''}" data-forge-upgrade="${hid}" ${canBuy ? '' : 'disabled'} style="font-size:12px; padding:7px 14px; white-space:nowrap;">${isMax ? '已达满阶' : `淬炼 (${renderGothicIcon('gild', 12)} ${cost})`}</button>
             </div>
             <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
               <span style="font-size:11px; color:#a69986;">${lv < 1 ? '🔒 淬炼至 Lv.1 解锁铭刻：' : '出征铭刻（免费切换）：'}</span>
@@ -1464,14 +1467,17 @@ export class UIManager {
       })
       .join('');
 
-    panel.innerHTML = `
+    panel.innerHTML = replaceCommonEmojisWithSvg(
+      `
       <span class="gothic-wax-seal is-sm" aria-hidden="true"></span>
-      <div class="panel-title" style="color:#f4b872;">⚒ 淬烬铁匠铺</div>
+      <div class="panel-title" style="color:#f4b872;"><span>⚒ 淬烬铁匠铺</span></div>
       <div class="panel-subtitle">当前魂晶 💎 <b style="color:#e6c67c;">${meta.shards}</b> · 淬炼等级永久保留，Lv.1+ 可免费切换铭刻词条</div>
       <div style="display:flex; flex-direction:column; gap:10px; max-height:60vh; overflow:auto; padding-right:2px;">${rowsHtml}</div>
       <div style="display:flex; justify-content:center; margin-top:4px;">
         <button type="button" class="icon-btn" id="btn-forge-close" style="padding:7px 18px;">返回营地</button>
-      </div>`;
+      </div>`,
+      14
+    );
 
     panel.querySelectorAll<HTMLButtonElement>('[data-forge-upgrade]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1557,15 +1563,18 @@ export class UIManager {
     const curHeroId = this.engine.getSelectedHeroId();
     const curCat = this.engine.getSelectedCatVariant();
 
-    panel.innerHTML = `
-      <div class="panel-title">👥 选择出战英雄与猫猫伙伴</div>
+    panel.innerHTML = replaceCommonEmojisWithSvg(
+      `
+      <div class="panel-title"><span>👥 选择出战英雄与猫猫伙伴</span></div>
       <div class="hero-grid" id="hero-grid"></div>
       <div class="cat-picker-bar">
         <span style="font-size:13px; font-weight:900; color:#e2be76;">🐾 伙伴花色：</span>
         <div id="cat-picker" style="display:flex; gap:10px; flex-wrap:wrap;"></div>
       </div>
       <button class="primary-btn" id="btn-close-heroes">✓ 确认返回营地</button>
-    `;
+    `,
+      16
+    );
 
     const grid = panel.querySelector('#hero-grid')!;
     const meta = this.engine.getMetaSave();
@@ -1640,8 +1649,9 @@ export class UIManager {
     const discoveredSet = new Set(meta.discoveredItems ?? []);
     const unlockSet = new Set(meta.unlocks ?? []);
 
-    panel.innerHTML = `
-      <div class="panel-title" style="color:#7bf5ff;">📜 暗夜圣卷 · 编年史与存档</div>
+    panel.innerHTML = replaceCommonEmojisWithSvg(
+      `
+      <div class="panel-title" style="color:#7bf5ff;"><span>📜 暗夜圣卷 · 编年史与存档</span></div>
       <div class="archive-tabs">
         <button class="archive-tab ${this.archiveTab === 'lore' ? 'active' : ''}" data-tab="lore">🕯️ 世界编年史</button>
         <button class="archive-tab ${this.archiveTab === 'codex' ? 'active' : ''}" data-tab="codex">📖 圣物图鉴 (${discoveredSet.size}/${UPGRADE_ITEM_IDS.length})</button>
@@ -1651,7 +1661,9 @@ export class UIManager {
       <div style="display:flex; justify-content:flex-end;">
         <button class="primary-btn" id="btn-close-archive">${this.archiveReturnToPause ? '← 返回暂停' : '← 返回营地'}</button>
       </div>
-    `;
+    `,
+      15
+    );
 
     panel.querySelectorAll<HTMLButtonElement>('.archive-tab').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1673,7 +1685,10 @@ export class UIManager {
       const pagesHeader = document.createElement('div');
       pagesHeader.className = 'lore-section-title';
       pagesHeader.style.cssText = 'color:#ffe066; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;';
-      pagesHeader.innerHTML = `<span style="display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap;"><span>📜 散落的圣卷残页 (${discoveredPages.size}/${LORE_PAGES.length})</span>${allPagesComplete ? '<span class="lore-complete-badge">✦ 残卷已完缮</span>' : ''}</span><span style="font-size:11px; color:#b8a8d9; font-weight:400;">散落于三幕地宫与雷狱穹顶，集齐可拼出「苍白星烬」与破晓黎明的真相</span>`;
+      pagesHeader.innerHTML = replaceCommonEmojisWithSvg(
+        `<span style="display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap;"><span>📜 散落的圣卷残页 (${discoveredPages.size}/${LORE_PAGES.length})</span>${allPagesComplete ? '<span class="lore-complete-badge">✦ 残卷已完缮</span>' : ''}</span><span style="font-size:11px; color:#b8a8d9; font-weight:400;">散落于三幕地宫与雷狱穹顶，集齐可拼出「苍白星烬」与破晓黎明的真相</span>`,
+        13
+      );
       wrap.appendChild(pagesHeader);
 
       const pageActGroups = [
@@ -1955,7 +1970,7 @@ export class UIManager {
           <div class="summary-item"><span>最高到达层数</span><span class="summary-value">第 ${meta.bestStage} 层</span></div>
           <div class="summary-item"><span>最佳存活时间</span><span class="summary-value">${this.formatTime(meta.bestTimeSeconds)}</span></div>
           <div class="summary-item"><span>累计击杀魔物</span><span class="summary-value">${meta.totalKills}</span></div>
-          <div class="summary-item"><span>通关 / 魂晶 / 星蚀</span><span class="summary-value">🏆${meta.victories} · 💎${meta.shards} · 🌑${meta.maxAscensionCleared ?? 0}/5</span></div>
+          <div class="summary-item"><span>通关 / 魂晶 / 星蚀</span><span class="summary-value">${replaceCommonEmojisWithSvg(`🏆${meta.victories} · 💎${meta.shards} · 🌑${meta.maxAscensionCleared ?? 0}/5`, 13)}</span></div>
         </div>
         ${
           hasValgothSlayer
@@ -2054,8 +2069,9 @@ export class UIManager {
       ? `达成对应里程碑可免费解锁高阶遗物，部分遗物亦支持消耗【星烬魂晶】提前买断入池。当前拥有：<strong style="color:#e6bc6a; white-space:nowrap;">💎 ${meta.shards}</strong>`
       : `每次冒险结束都会获得【星烬魂晶】，用于永久提升基础战力与狸花猫亲密度。当前拥有：<strong style="color:#e6bc6a; white-space:nowrap;">💎 ${meta.shards}</strong>`;
 
-    panel.innerHTML = `
-      <div class="panel-title" style="color:${titleColor};">${titleText}</div>
+    panel.innerHTML = replaceCommonEmojisWithSvg(
+      `
+      <div class="panel-title" style="color:${titleColor};"><span>${titleText}</span></div>
       <div class="archive-tabs" style="margin-bottom:8px;">
         <button class="archive-tab ${this.altarTab === 'talents' ? 'active' : ''}" data-altar-tab="talents">🔮 星烬强化</button>
         <button class="archive-tab ${isTechTab ? 'active' : ''}" data-altar-tab="tech">⚙ 禁械工坊</button>
@@ -2072,7 +2088,9 @@ export class UIManager {
       <div style="display:flex; justify-content:flex-end; margin-top:8px;">
         <button class="primary-btn" id="btn-back-menu">← 返回营地</button>
       </div>
-    `;
+    `,
+      14
+    );
 
     panel.querySelectorAll<HTMLButtonElement>('[data-altar-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2102,7 +2120,7 @@ export class UIManager {
           </div>
           <button class="icon-btn" ${canBuy ? '' : 'disabled'} style="min-width:110px; ${
           canBuy ? 'border-color:#b89150; color:#e6bc6a;' : 'opacity:0.45; cursor:not-allowed;'
-        }">${isMax ? '已满级' : `💎 ${cost} 升级`}</button>
+        }">${isMax ? '已满级' : `${renderGothicIcon('gild', 12)} ${cost} 升级`}</button>
         `;
 
         const buyBtn = row.querySelector('button')!;
@@ -2144,7 +2162,7 @@ export class UIManager {
           </div>
           <button class="icon-btn" ${canBuy ? '' : 'disabled'} style="min-width:112px; flex-shrink:0; ${
           canBuy ? 'border-color:#b89150; color:#e6bc6a;' : 'opacity:0.45; cursor:not-allowed;'
-        }">${isMax ? '已满级' : `💎 ${cost} 淬炼`}</button>
+        }">${isMax ? '已满级' : `${renderGothicIcon('gild', 12)} ${cost} 淬炼`}</button>
         `;
 
         const buyBtn = row.querySelector('button')!;
@@ -2196,7 +2214,7 @@ export class UIManager {
         buyBtn.style.cssText = `min-width:132px; flex-shrink:0; ${
           canBuy ? 'border-color:#5ecdf5; color:#9ef6ff;' : 'opacity:0.45; cursor:not-allowed;'
         }`;
-        buyBtn.textContent = actionLabel;
+        buyBtn.innerHTML = replaceCommonEmojisWithSvg(actionLabel, 12);
         buyBtn.addEventListener('click', () => {
           if (this.engine.upgradeTechMeta(techId)) {
             this.showToast(`⚙ ${itemCfg.name} 强化至 Lv.${lv + 1}`);
@@ -2276,7 +2294,7 @@ export class UIManager {
             btn.style.cssText = `min-width:96px; white-space:nowrap; ${
               canBuyOut ? 'border-color:#e6bc6a; color:#ffe066;' : 'opacity:0.45; cursor:not-allowed;'
             }`;
-            btn.textContent = `💎 ${shardCost} 买断`;
+            btn.innerHTML = replaceCommonEmojisWithSvg(`💎 ${shardCost} 买断`, 12);
             btn.addEventListener('click', () => {
               if (this.engine.buyRelicUnlock(id)) {
                 this.showToast(`🔓 已提前解锁圣物【${cfg.name}】，此后将进入局内遗物池！`);
@@ -2648,7 +2666,7 @@ export class UIManager {
     panel.innerHTML = `
       <div class="big-map-head">
         <div class="big-map-title-wrap">
-          <div class="panel-title big-map-title">${renderGothicIcon('compass', 18)} ${stageLabel} · 全图勘探</div>
+          <div class="panel-title big-map-title"><span>${renderGothicIcon('compass', 18)} ${stageLabel} · 全图勘探</span></div>
           <div style="font-size:11.5px; color:#9e9382; margin-top:2px;">已踏足 ${visitedCount} 间（当前可见 ${rooms.length} 间）· 按 <b>Tab / Esc</b> 或点空白关闭</div>
         </div>
         <button class="icon-btn" id="btn-big-map-close" style="padding:6px 12px; font-size:12px; flex-shrink:0; white-space:nowrap;">✕ 关闭</button>
@@ -2826,7 +2844,7 @@ export class UIManager {
 
     panel.innerHTML = `
       <div class="panel-title">游戏已暂停</div>
-      <div class="panel-subtitle">当前地牢与房间进度已自动存档，你可以随时保存或返回星烬营地</div>
+      <div class="panel-subtitle">进度已自动存档，可随时保存或返回营地</div>
       ${ownedHtml}
       ${KEY_HELP_HTML}
       <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
@@ -3533,7 +3551,7 @@ export class UIManager {
         <div class="summary-item"><span>${isBossRush ? '死斗进度' : '到达层数'}</span><span class="summary-value">${isBossRush ? `第 ${brWave}/${brTotal} 战` : `第 ${activeHud?.stageNumber ?? 1} 层`}</span></div>
         <div class="summary-item"><span>最终等级</span><span class="summary-value">LV.${activeHud?.level ?? 1}</span></div>
         <div class="summary-item"><span>击杀魔物</span><span class="summary-value">${activeHud?.kills ?? 0}</span></div>
-        <div class="summary-item"><span>当前魂晶</span><span class="summary-value">💎 ${meta.shards}</span></div>
+        <div class="summary-item"><span>当前魂晶</span><span class="summary-value">${renderGothicIcon('gild', 13)} ${meta.shards}</span></div>
       </div>
       ${
         isBossRush

@@ -526,15 +526,13 @@ export function drawCombatDoorSeal(
   ctx.lineWidth = 1.2;
   ctx.stroke();
 
-  ctx.globalCompositeOperation = 'lighter';
-  const sealGlow = ctx.createRadialGradient(0, 0, 1, 0, 0, 11 * pulse);
-  sealGlow.addColorStop(0, `rgba(255, 92, 122, ${(0.52 * pulse).toFixed(3)})`);
-  sealGlow.addColorStop(1, 'rgba(255, 58, 92, 0)');
-  ctx.fillStyle = sealGlow;
-  ctx.beginPath();
-  ctx.arc(0, 0, 11 * pulse, 0, Math.PI * 2);
-  ctx.fill();
+  drawSteppedLightPool(ctx, 0, 0, 11 * pulse, '255, 82, 114', 0.56 * pulse, {
+    drawCore: true,
+    coreRatio: 0.25,
+    blendMode: 'lighter'
+  });
 
+  ctx.globalCompositeOperation = 'lighter';
   ctx.fillStyle = '#ff4769';
   ctx.beginPath();
   ctx.moveTo(0, -4.4);
@@ -573,19 +571,11 @@ export function drawDoorWayfinderEmblem(
   ctx.translate(cx, cy + bob);
 
   if (mode === 'unexplored') {
-    // 1. 门洞内柔和银蓝微雾（暗示前方未知空间，而非生硬问号）
-    ctx.save();
-    ctx.globalCompositeOperation = 'screen';
+    // 1. 门洞内柔和银蓝微雾（复用离屏光晕印章，零每帧渐变分配）
     const drift = Math.sin(nowSec * 1.4 + phase) * 4;
-    const fog = ctx.createRadialGradient(drift * 0.5, 0, 1, 0, 0, 18);
-    fog.addColorStop(0, `rgba(162, 198, 238, ${(0.22 * pulse).toFixed(3)})`);
-    fog.addColorStop(0.55, `rgba(116, 152, 198, ${(0.09 * pulse).toFixed(3)})`);
-    fog.addColorStop(1, 'rgba(116, 152, 198, 0)');
-    ctx.fillStyle = fog;
-    ctx.beginPath();
-    ctx.arc(0, 0, 18, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    drawSteppedLightPool(ctx, drift * 0.5, 0, 18, '154, 192, 232', 0.28 * pulse, {
+      blendMode: 'screen'
+    });
 
     // 2. 极细双层菱形星图框
     ctx.strokeStyle = `rgba(184, 212, 244, ${(0.34 * pulse).toFixed(3)})`;
@@ -724,29 +714,21 @@ export function drawEtherealPortalVortex(
 
   ctx.translate(x, y);
 
-  // 3. 多层缓慢呼吸的星云气旋瓣（柔和径向梯度叠加，无生硬线条边界）
-  ctx.globalCompositeOperation = 'lighter';
+  // 3. 多层缓慢呼吸的星云气旋瓣（复用离屏光晕印章，零热路径渐变分配）
+  const squashY = ry / Math.max(1, rx);
   for (let i = 0; i < 3; i++) {
     const ang = nowSec * (0.55 + i * 0.22) * (i % 2 === 0 ? 1 : -1) + i * 2.1;
     const ox = Math.cos(ang) * rx * 0.22;
     const oy = Math.sin(ang) * ry * 0.22;
     const lobeR = Math.max(rx, ry) * (0.68 - i * 0.12) * pulse;
     const isAccent = i === 1;
-    const lr = isAccent ? ar : pr;
-    const lg = isAccent ? ag : pg;
-    const lb = isAccent ? ab : pb;
-    const grad = ctx.createRadialGradient(ox, oy, 0, ox, oy, lobeR);
-    grad.addColorStop(0, `rgba(${lr}, ${lg}, ${lb}, ${(0.26 - i * 0.04).toFixed(3)})`);
-    grad.addColorStop(0.55, `rgba(${lr}, ${lg}, ${lb}, ${(0.09 - i * 0.015).toFixed(3)})`);
-    grad.addColorStop(1, `rgba(${lr}, ${lg}, ${lb}, 0)`);
-    ctx.save();
-    ctx.scale(1, ry / Math.max(1, rx));
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(ox, oy * (rx / Math.max(1, ry)), lobeR, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    const rgbStr = isAccent ? `${ar}, ${ag}, ${ab}` : `${pr}, ${pg}, ${pb}`;
+    drawSteppedLightPool(ctx, ox, oy, lobeR, rgbStr, 0.34 - i * 0.05, {
+      squashY,
+      blendMode: 'lighter'
+    });
   }
+  ctx.globalCompositeOperation = 'lighter';
 
   // 4. 极细渐隐的能量流丝（1.0~1.3px，带首尾透明过渡，取代生硬的 3px 加载圈）
   const drawWispArc = (
@@ -780,16 +762,13 @@ export function drawEtherealPortalVortex(
   drawWispArc(rx * 0.82, ry * 0.82, nowSec * 1.15 + Math.PI, Math.PI * 0.85, ar, ag, ab, 0.3, 1.1);
   drawWispArc(rx * 0.52, ry * 0.52, -nowSec * 1.65, Math.PI * 1.05, 255, 244, 224, 0.34, 1.0);
 
-  // 5. 柔和星核微光
-  const coreR = Math.min(rx, ry) * 0.42 * pulse;
-  const coreGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, coreR);
-  coreGrad.addColorStop(0, 'rgba(255, 252, 242, 0.62)');
-  coreGrad.addColorStop(0.42, `rgba(${pr}, ${pg}, ${pb}, 0.24)`);
-  coreGrad.addColorStop(1, `rgba(${pr}, ${pg}, ${pb}, 0)`);
-  ctx.fillStyle = coreGrad;
-  ctx.beginPath();
-  ctx.arc(0, 0, coreR, 0, Math.PI * 2);
-  ctx.fill();
+  // 5. 柔和星核微光（离屏印章）
+  const coreR = Math.min(rx, ry) * 0.48 * pulse;
+  drawSteppedLightPool(ctx, 0, 0, coreR, `${pr}, ${pg}, ${pb}`, 0.56, {
+    drawCore: true,
+    coreRatio: 0.32,
+    blendMode: 'lighter'
+  });
 
   // 6. 缓慢升腾并平滑淡入淡出的星尘微粒
   const moteCount = options.moteCount ?? 8;
