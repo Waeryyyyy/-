@@ -1,5 +1,6 @@
 import { getCampV23Image, type CampV23Id } from '../assets/campV23Assets';
 import { getCampV4Image, type CampV4Kind } from '../assets/campV4Assets';
+import { getV24PropImage, type V24PropId } from '../assets/v24PropsAssets';
 import { drawPixelSprite } from '../assets/pixelSprites';
 import {
   CAMP_CAMPFIRE,
@@ -58,6 +59,24 @@ function drawCampV23(
   drawH?: number
 ): boolean {
   const img = getCampV23Image(id);
+  if (!img) return false;
+  const h = drawH ?? Math.round((img.naturalHeight / img.naturalWidth) * drawW);
+  const prevSmooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(img, Math.round(centerX - drawW / 2), Math.round(bottomY - h), Math.round(drawW), Math.round(h));
+  ctx.imageSmoothingEnabled = prevSmooth;
+  return true;
+}
+
+function drawCampV24(
+  ctx: CanvasRenderingContext2D,
+  id: V24PropId,
+  centerX: number,
+  bottomY: number,
+  drawW: number,
+  drawH?: number
+): boolean {
+  const img = getV24PropImage(id);
   if (!img) return false;
   const h = drawH ?? Math.round((img.naturalHeight / img.naturalWidth) * drawW);
   const prevSmooth = ctx.imageSmoothingEnabled;
@@ -1483,58 +1502,116 @@ export function renderCampLobby(camp: CampRenderState): void {
     drawWorldLabel(ctx, '地牢传送门（走入开战）', portalNew.x, portalNew.y - 98, '#f0cb78', 11.5);
   }
 
-  // 左翼：裂隙之门
+  // 左翼：裂隙之门（V2.4 黑曜石符文尖拱贴图 + 程序化兜底）
   const portalRift = CAMP_SPOTS.portal_rift;
   const riftUnlocked = Boolean(camp.metaSave.act1Cleared);
-  ctx.save();
-  ctx.translate(portalRift.x, portalRift.y);
-  drawContactShadow(ctx, 0, 22, 46, 15, 0.52);
-  ctx.fillStyle = '#0c090a';
-  ctx.beginPath();
-  ctx.moveTo(-40, 20);
-  ctx.lineTo(-40, -18);
-  ctx.quadraticCurveTo(0, -68, 40, -18);
-  ctx.lineTo(40, 20);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = riftUnlocked ? '#3a224d' : '#262126';
-  ctx.beginPath();
-  ctx.moveTo(-34, 18);
-  ctx.lineTo(-34, -15);
-  ctx.quadraticCurveTo(0, -58, 34, -15);
-  ctx.lineTo(34, 18);
-  ctx.closePath();
-  ctx.fill();
-  if (riftUnlocked) {
-    drawEtherealPortalVortex(ctx, 0, -10, 24, 26, '196, 128, 255', '230, 188, 106', nowSec, {
-      groundSpillOffsetY: 28,
-      groundSpillRadius: 56,
-      moteCount: 7
-    });
-  } else {
-    // 锻铁封锁十字链
-    ctx.strokeStyle = '#6c5a46';
-    ctx.lineWidth = 3;
+  drawContactShadow(ctx, portalRift.x, portalRift.y + 26, 48, 16, 0.56);
+  const hasRiftImg = Boolean(getV24PropImage('camp_rift_gate'));
+  if (hasRiftImg) {
+    // 门洞背后铺柔和暗影底，贴合微斜透视内腔（绝不溢出石柱外侧）
+    ctx.save();
+    ctx.translate(portalRift.x, portalRift.y);
+    ctx.fillStyle = riftUnlocked ? 'rgba(42, 22, 58, 0.8)' : 'rgba(18, 14, 22, 0.78)';
     ctx.beginPath();
-    ctx.moveTo(-26, -24);
-    ctx.lineTo(26, 12);
-    ctx.moveTo(26, -24);
-    ctx.lineTo(-26, 12);
-    ctx.stroke();
-    ctx.fillStyle = '#8f6e3f';
-    ctx.fillRect(-7, -11, 14, 12);
+    ctx.moveTo(-24, 22);
+    ctx.lineTo(-24, -20);
+    ctx.quadraticCurveTo(-5, -54, 15, -20);
+    ctx.lineTo(15, 22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    if (riftUnlocked) {
+      drawEtherealPortalVortex(ctx, portalRift.x - 4, portalRift.y - 10, 18, 25, '196, 128, 255', '230, 188, 106', nowSec, {
+        groundSpillOffsetY: 38,
+        groundSpillRadius: 62,
+        moteCount: 8
+      });
+    }
+    drawCampV24(ctx, 'camp_rift_gate', portalRift.x, portalRift.y + 38, 92);
+    if (!riftUnlocked) {
+      // 锻铁封锁十字链与古铜封印扣（精准收于石柱内壁之间）
+      ctx.save();
+      ctx.translate(portalRift.x - 5, portalRift.y - 6);
+      ctx.strokeStyle = 'rgba(20, 14, 12, 0.7)';
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.moveTo(-16, -15);
+      ctx.lineTo(16, 14);
+      ctx.moveTo(16, -15);
+      ctx.lineTo(-16, 14);
+      ctx.stroke();
+      ctx.strokeStyle = '#7e684e';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-16, -15);
+      ctx.lineTo(16, 14);
+      ctx.moveTo(16, -15);
+      ctx.lineTo(-16, 14);
+      ctx.stroke();
+      ctx.fillStyle = '#33241c';
+      ctx.strokeStyle = '#b8924e';
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(-5, -6, 10, 11);
+      ctx.strokeRect(-5, -6, 10, 11);
+      ctx.restore();
+    }
+    drawWorldLabel(
+      ctx,
+      riftUnlocked ? (camp.metaSave.act2Cleared ? '裂隙之门 · 第 4/7 层' : '裂隙之门 · 第 4 层') : '裂隙之门（封印中）',
+      portalRift.x,
+      portalRift.y - 96,
+      riftUnlocked ? '#d8b4ff' : '#a99cad',
+      10.5
+    );
+  } else {
+    ctx.save();
+    ctx.translate(portalRift.x, portalRift.y);
+    ctx.fillStyle = '#0c090a';
+    ctx.beginPath();
+    ctx.moveTo(-40, 20);
+    ctx.lineTo(-40, -18);
+    ctx.quadraticCurveTo(0, -68, 40, -18);
+    ctx.lineTo(40, 20);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = riftUnlocked ? '#3a224d' : '#262126';
+    ctx.beginPath();
+    ctx.moveTo(-34, 18);
+    ctx.lineTo(-34, -15);
+    ctx.quadraticCurveTo(0, -58, 34, -15);
+    ctx.lineTo(34, 18);
+    ctx.closePath();
+    ctx.fill();
+    if (riftUnlocked) {
+      drawEtherealPortalVortex(ctx, 0, -10, 24, 26, '196, 128, 255', '230, 188, 106', nowSec, {
+        groundSpillOffsetY: 28,
+        groundSpillRadius: 56,
+        moteCount: 7
+      });
+    } else {
+      ctx.strokeStyle = '#6c5a46';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-26, -24);
+      ctx.lineTo(26, 12);
+      ctx.moveTo(26, -24);
+      ctx.lineTo(-26, 12);
+      ctx.stroke();
+      ctx.fillStyle = '#8f6e3f';
+      ctx.fillRect(-7, -11, 14, 12);
+    }
+    ctx.restore();
+    drawWorldLabel(
+      ctx,
+      riftUnlocked ? (camp.metaSave.act2Cleared ? '裂隙之门 · 第 4/7 层' : '裂隙之门 · 第 4 层') : '裂隙之门（封印中）',
+      portalRift.x,
+      portalRift.y - 68,
+      riftUnlocked ? '#d8b4ff' : '#9c90a0',
+      10.5
+    );
   }
-  ctx.restore();
-  drawWorldLabel(
-    ctx,
-    riftUnlocked ? (camp.metaSave.act2Cleared ? '裂隙之门 · 第 4/7 层' : '裂隙之门 · 第 4 层') : '裂隙之门（封印中）',
-    portalRift.x,
-    portalRift.y - 68,
-    riftUnlocked ? '#d8b4ff' : '#9c90a0',
-    10.5
-  );
 
-  // 右翼：时空回溯裂隙（有存档时亮起青铜日晷）
+  // 右翼：时空回溯裂隙（有存档时亮起青铜日晷；无存档时展示 V2.4 八角古石日晷空座）
   const portalResume = CAMP_SPOTS.portal_resume;
   if (camp.hasSavedRun()) {
     drawContactShadow(ctx, portalResume.x, portalResume.y + 18, 42, 16, 0.52);
@@ -1544,17 +1621,22 @@ export function renderCampLobby(camp: CampRenderState): void {
     }
     drawWorldLabel(ctx, '时空回溯 · 继续战局', portalResume.x, portalResume.y - 54, '#8de8dc', 10.5);
   } else {
-    ctx.save();
-    ctx.translate(portalResume.x, portalResume.y);
-    ctx.fillStyle = 'rgba(20, 16, 16, 0.65)';
-    ctx.beginPath();
-    ctx.ellipse(0, 14, 34, 12, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(143, 110, 63, 0.35)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    ctx.restore();
-    drawWorldLabel(ctx, '回溯台（无战局存档）', portalResume.x, portalResume.y - 22, '#8b7d6e', 9.5, true);
+    drawContactShadow(ctx, portalResume.x, portalResume.y + 18, 42, 15, 0.46);
+    if (drawCampV24(ctx, 'camp_sundial_base', portalResume.x, portalResume.y + 30, 86)) {
+      drawWorldLabel(ctx, '回溯台（无战局存档）', portalResume.x, portalResume.y - 34, '#a69684', 9.5, true);
+    } else {
+      ctx.save();
+      ctx.translate(portalResume.x, portalResume.y);
+      ctx.fillStyle = 'rgba(20, 16, 16, 0.65)';
+      ctx.beginPath();
+      ctx.ellipse(0, 14, 34, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(143, 110, 63, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+      drawWorldLabel(ctx, '回溯台（无战局存档）', portalResume.x, portalResume.y - 22, '#8b7d6e', 9.5, true);
+    }
   }
 
   // —— 西翼：藏书与猫庐 ——
