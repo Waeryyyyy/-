@@ -150,7 +150,11 @@ export class UIManager {
   private timerEl!: HTMLElement;
   private waveEl!: HTMLElement;
   private killsEl!: HTMLElement;
+  private hpPillEl!: HTMLElement;
+  private hpFillEl!: HTMLElement;
   private hpTextEl!: HTMLElement;
+  private entryVeilEl!: HTMLElement;
+  private lastPhase: GamePhase = 'lobby';
   private slotsEl!: HTMLElement;
   private slotsToggleBtn!: HTMLButtonElement;
   private slotsCountEl!: HTMLElement;
@@ -286,16 +290,19 @@ export class UIManager {
             <span class="alignment-eye-slot" id="hud-alignment-eye">${renderGothicIcon('alignment', 13)}</span>
             <span id="hud-alignment-text">微澜 0%</span>
           </div>
-          <div class="stat-pill">${renderGothicIcon('heart', 13)} <span id="hud-hp">100/100</span></div>
-          <div class="stat-pill">${renderGothicIcon('skull', 13)} <span id="hud-kills">0</span></div>
-          <div class="stat-pill" id="hud-gold" style="display:none; border-color:#8c7250; color:#e6c67c;" title="余烬（在余烬坊交易、回收与淬烬锻打）">${renderGothicIcon('ember', 13)} <span id="hud-gold-num">0</span></div>
-          <div class="stat-pill fish-pill" id="hud-fish" style="display:none;" title="炙星鱼干（按 C 喂猫：+45 心智 & 3s 澄明定心）">${renderGothicIcon('fish', 13)} <span id="hud-fish-num">0</span></div>
+          <div class="stat-pill hp-pill" id="hud-hp-pill" data-tier="high" title="当前生命值">
+            <span class="hp-pill-fill" id="hud-hp-fill" style="width:100%"></span>
+            <span class="hp-pill-inner">${renderGothicIcon('heart', 14)} <span id="hud-hp">100/100</span></span>
+          </div>
+          <div class="stat-pill is-secondary">${renderGothicIcon('skull', 12)} <span id="hud-kills">0</span></div>
+          <div class="stat-pill is-secondary" id="hud-gold" style="display:none; border-color:#8c7250; color:#e6c67c;" title="余烬（在余烬坊交易、回收与淬烬锻打）">${renderGothicIcon('ember', 12)} <span id="hud-gold-num">0</span></div>
+          <div class="stat-pill fish-pill is-secondary" id="hud-fish" style="display:none;" title="炙星鱼干（按 C 喂猫：+45 心智 & 3s 澄明定心）">${renderGothicIcon('fish', 12)} <span id="hud-fish-num">0</span></div>
           <div class="stat-pill sanity-pill" id="hud-sanity" data-tier="lucid" title="心智 100%（澄明）">
             <span class="sanity-icon">${renderGothicIcon('sanity', 13)}</span>
             <span class="sanity-text" id="hud-sanity-text">100%</span>
             <span class="sanity-micro-bar"><span class="sanity-micro-fill" id="hud-sanity-fill" style="width:100%"></span></span>
           </div>
-          <div class="stat-pill" id="hud-keys" style="display:none; border-color:#8c7250; color:#e6c67c;">${renderGothicIcon('key', 13)} <span id="hud-keys-num">0</span></div>
+          <div class="stat-pill is-secondary" id="hud-keys" style="display:none; border-color:#8c7250; color:#e6c67c;">${renderGothicIcon('key', 12)} <span id="hud-keys-num">0</span></div>
           <div class="stat-pill" id="hud-pending" style="display:none; border-color:#5f8c83; color:#8cc4b9;" title="清理完当前房间后统一结算">${renderGothicIcon('star', 13)} <span class="btn-text">待升级 </span><span id="hud-pending-num">0</span></div>
           <button class="icon-btn" id="btn-save" title="立即保存战局进度">${UI_SVG.save}<span class="btn-text">存档</span></button>
           <button class="icon-btn" id="btn-settings" title="设置（缩放 / 摇杆 / 音量）">${UI_SVG.settings}</button>
@@ -351,6 +358,12 @@ export class UIManager {
       </button>
     `;
 
+    this.entryVeilEl = document.createElement('div');
+    this.entryVeilEl.id = 'dungeon-entry-veil';
+    this.entryVeilEl.className = 'dungeon-entry-veil';
+    this.entryVeilEl.setAttribute('aria-hidden', 'true');
+
+    this.root.appendChild(this.entryVeilEl);
     this.root.appendChild(this.lobbyHudContainer);
     this.root.appendChild(this.hudContainer);
     this.root.appendChild(this.alertEl);
@@ -369,6 +382,8 @@ export class UIManager {
     this.timerEl = this.hudContainer.querySelector('#hud-timer')!;
     this.waveEl = this.hudContainer.querySelector('#hud-wave')!;
     this.killsEl = this.hudContainer.querySelector('#hud-kills')!;
+    this.hpPillEl = this.hudContainer.querySelector('#hud-hp-pill')!;
+    this.hpFillEl = this.hudContainer.querySelector('#hud-hp-fill')!;
     this.hpTextEl = this.hudContainer.querySelector('#hud-hp')!;
     this.slotsEl = this.hudContainer.querySelector('#hud-slots')!;
     this.slotsToggleBtn = this.hudContainer.querySelector('#btn-slots-toggle')!;
@@ -657,6 +672,12 @@ export class UIManager {
       echoBadges ? ` · [${echoBadges}]` : ''
     }${modifierBadge}`;
     this.hpTextEl.textContent = `${s.hp}/${s.maxHp}`;
+    const hpPct = s.maxHp > 0 ? Math.max(0, Math.min(100, (s.hp / s.maxHp) * 100)) : 0;
+    this.hpFillEl.style.width = `${hpPct.toFixed(1)}%`;
+    const hpTier = hpPct <= 30 ? 'low' : hpPct <= 60 ? 'mid' : 'high';
+    if (this.hpPillEl.dataset.tier !== hpTier) {
+      this.hpPillEl.dataset.tier = hpTier;
+    }
     this.killsEl.textContent = `${s.kills}`;
 
     // 局内余烬 / 炙星鱼干 / 心智 / 钥匙 / 待结算升级
@@ -1345,9 +1366,22 @@ export class UIManager {
     });
   }
 
+  public playDungeonEntryTransition(): void {
+    if (!this.entryVeilEl) return;
+    this.entryVeilEl.classList.remove('is-playing');
+    // 强制重排以重启 CSS 过渡动画（零 JS 帧循环负担）
+    void this.entryVeilEl.offsetWidth;
+    this.entryVeilEl.classList.add('is-playing');
+  }
+
   public showPhaseModal(phase: GamePhase, latestHud?: HudSnapshot): void {
+    const prevPhase = this.lastPhase;
+    this.lastPhase = phase;
     if (this.settingsOpen || this.bigMapOpen || this.itemDetailOpen) return;
     if (phase === 'playing') {
+      if (prevPhase === 'lobby') {
+        this.playDungeonEntryTransition();
+      }
       this.activeLobbyModal = null;
       this.modalContainer.classList.remove('is-preview');
       this.modalContainer.style.display = 'none';

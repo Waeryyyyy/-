@@ -6340,3 +6340,112 @@ body {
     opacity: 0;
   }
 }
+
+/* ==================== V2.5 信息层级与离营入渊过渡 ==================== */
+.hud-right .stat-pill.hp-pill {
+  position: relative;
+  overflow: hidden;
+  min-width: 108px;
+  min-height: 29px;
+  padding: 3px 12px;
+  font-size: 13.5px;
+  font-weight: 900;
+  letter-spacing: 0.35px;
+  border: 1.5px solid rgba(196, 98, 92, 0.88) !important;
+  background: rgba(24, 14, 16, 0.94) !important;
+  color: #fff3eb !important;
+  box-shadow: inset 0 1px 6px rgba(0, 0, 0, 0.8), 0 0 10px rgba(158, 43, 51, 0.32) !important;
+  justify-content: center;
+}
+
+.hp-pill-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, rgba(114, 24, 34, 0.92) 0%, rgba(168, 46, 54, 0.9) 70%, rgba(204, 72, 68, 0.85) 100%);
+  transition: width 0.16s ease-out;
+  pointer-events: none;
+}
+
+.hp-pill[data-tier='mid'] {
+  border-color: rgba(214, 132, 68, 0.92) !important;
+}
+
+.hp-pill[data-tier='low'] {
+  border-color: #f05a5a !important;
+  animation: hpLowPulse 1.15s ease-in-out infinite;
+}
+
+@keyframes hpLowPulse {
+  0%, 100% {
+    box-shadow: inset 0 1px 6px rgba(0, 0, 0, 0.8), 0 0 8px rgba(220, 56, 56, 0.45);
+  }
+  50% {
+    box-shadow: inset 0 1px 6px rgba(0, 0, 0, 0.8), 0 0 16px rgba(240, 82, 82, 0.85);
+  }
+}
+
+.hp-pill-inner {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92);
+}
+
+.hud-right .stat-pill.is-secondary {
+  min-height: 23px;
+  padding: 2px 7px;
+  font-size: 11px;
+  opacity: 0.86;
+}
+
+@media (max-width: 720px) {
+  .hud-right .stat-pill.hp-pill {
+    min-width: 82px;
+    min-height: 25px;
+    padding: 2px 8px;
+    font-size: 12px;
+  }
+  .hud-right .stat-pill.is-secondary {
+    min-height: 21px;
+    padding: 1px 5px;
+    font-size: 10.5px;
+  }
+}
+
+.dungeon-entry-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 18;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 48%, rgba(28, 56, 68, 0.42) 0%, rgba(12, 16, 22, 0.94) 72%, #090b10 100%);
+}
+
+.dungeon-entry-veil.is-playing {
+  animation: dungeonEntryVeilFade 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes dungeonEntryVeilFade {
+  0% {
+    opacity: 0.94;
+    background: radial-gradient(circle at 50% 50%, rgba(92, 54, 30, 0.48) 0%, rgba(16, 11, 10, 0.96) 72%, #090708 100%);
+  }
+  32% {
+    opacity: 0.86;
+    background: radial-gradient(circle at 50% 48%, rgba(28, 58, 70, 0.42) 0%, rgba(10, 15, 22, 0.95) 70%, #070a0f 100%);
+  }
+  100% {
+    opacity: 0;
+    background: radial-gradient(circle at 50% 48%, rgba(22, 46, 58, 0.08) 0%, rgba(8, 12, 18, 0) 76%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hp-pill[data-tier='low'],
+  .dungeon-entry-veil.is-playing {
+    animation: none !important;
+    opacity: 0 !important;
+  }
+}

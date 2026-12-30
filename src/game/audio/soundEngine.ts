@@ -209,7 +209,7 @@ export class SoundEngine {
 
   private soundCache = new WeakMap<Sound, CachedSound>();
   private activeAmbKind: 'fire' | 'wind' | null = null;
-  private activeAmbSource: AudioBufferSourceNode | null = null;
+  private activeAmbSource: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
 
   private seqTimer: number | null = null;
   private seqStep = 0;
@@ -484,6 +484,7 @@ export class SoundEngine {
 
   /**
    * 同步场景环境底噪循环（营地：真实柴火噼啪 fireLoop；地牢/Boss：石窟微风 windLoop）
+   * 切换时执行 ~0.6s 交叉淡化，营造「离开安全营火、步入冷冽地牢」的听觉过渡
    */
   private syncAmbientLoop(): void {
     if (!this.ctx || !this.ambGain) return;
@@ -497,24 +498,41 @@ export class SoundEngine {
     if (desired === this.activeAmbKind) return;
     this.activeAmbKind = desired;
 
-    if (this.activeAmbSource) {
+    const now = this.ctx.currentTime;
+    const prev = this.activeAmbSource;
+    this.activeAmbSource = null;
+    if (prev) {
       try {
-        this.activeAmbSource.stop();
+        prev.gain.gain.cancelScheduledValues(now);
+        prev.gain.gain.setValueAtTime(Math.max(0.0001, prev.gain.gain.value), now);
+        prev.gain.gain.linearRampToValueAtTime(0.0001, now + 0.65);
+        prev.src.stop(now + 0.72);
+        prev.src.onended = () => {
+          try {
+            prev.src.disconnect();
+            prev.gain.disconnect();
+          } catch {
+            // 忽略断开异常
+          }
+        };
       } catch {
         // 忽略已停止节点
       }
-      this.activeAmbSource = null;
     }
     if (!desired) return;
 
     try {
       const src = this.ctx.createBufferSource();
+      const voiceGain = this.ctx.createGain();
+      voiceGain.gain.setValueAtTime(0.0001, now);
       src.buffer = this.getPlinkBuffer(this.ctx, desired === 'fire' ? fireLoop : windLoop, 0);
       src.loop = true;
-      src.connect(this.ambGain);
-      this.ambGain.gain.setTargetAtTime(this.computeAmbGainValue(), this.ctx.currentTime, 0.25);
-      src.start();
-      this.activeAmbSource = src;
+      src.connect(voiceGain);
+      voiceGain.connect(this.ambGain);
+      this.ambGain.gain.setTargetAtTime(this.computeAmbGainValue(), now, 0.25);
+      voiceGain.gain.linearRampToValueAtTime(1.0, now + 0.55);
+      src.start(now);
+      this.activeAmbSource = { src, gain: voiceGain };
     } catch {
       // 忽略底噪启动异常
     }

@@ -14479,7 +14479,7 @@ export class GameEngine {
             ? Math.min(room.width * 0.42, room.height * 0.56, 310)
             : Math.min(room.width * 0.54, 420);
           const sealH = sealW * aspect;
-          bctx.globalAlpha = room.type === 'boss' ? 0.96 : 0.90;
+          bctx.globalAlpha = room.type === 'boss' ? 0.68 : 0.48;
           bctx.drawImage(sealImg, Math.round(-sealW / 2), Math.round(-sealH / 2), Math.round(sealW), Math.round(sealH));
           bctx.globalAlpha = 1;
         }
@@ -14740,7 +14740,7 @@ export class GameEngine {
             ? Math.min(room.width * 0.42, room.height * 0.56, 310)
             : Math.min(room.width * 0.54, 420);
           const sealH = sealW * aspect;
-          bctx.globalAlpha = room.type === 'boss' ? 0.96 : 0.88;
+          bctx.globalAlpha = room.type === 'boss' ? 0.68 : 0.48;
           bctx.drawImage(sealImg, Math.round(-sealW / 2), Math.round(-sealH / 2), Math.round(sealW), Math.round(sealH));
           bctx.globalAlpha = 1;
         } else {
@@ -17494,7 +17494,7 @@ export class GameEngine {
       // 向猫背后微微偏移并抬高，避免遮挡主角头顶（暗黑哥特羊皮细金边配色）
       const bubbleCx = opts.x - opts.facing * 18;
       const bx = bubbleCx - tw / 2;
-      const by = opts.y - 46 * scaleRatio;
+      const by = opts.y - 54 * scaleRatio;
       ctx.fillStyle = 'rgba(31, 24, 21, 0.94)';
       ctx.beginPath();
       ctx.roundRect(bx, by, tw, 19, 3);
