@@ -532,7 +532,7 @@ export class GameEngine {
   private shopRecycleStage = 0;
   private shopRecycleCount = 0;
   private catDenFishStage = 0;
-  private lastWorkshopResult?: { text: string; tone: 'win' | 'warn' | 'fail' | 'info' };
+  private lastWorkshopResult?: { text: string; tone: 'win' | 'warn' | 'fail' | 'info' | 'gild' };
   // V1.3 灶火护符清房计数、断印金铃跨房冷却、Boss 1s 窗口 DPS 阻尼与上锁宝箱提示节流
   private hearthRoomCounter = 0;
   private catBellRoomCooldown = 0;
@@ -7470,9 +7470,9 @@ export class GameEngine {
         this.shopGildStage = stageNum;
         this.shopGildCount = gildUsed + 1;
         this.gildedRelicIds.add(targetId);
-        this.sound.playLevelUp();
+        this.sound.playGildForge();
         const msg = `✦ 镀金淬炼成功：【${UPGRADE_ITEM_CONFIGS[targetId].name}】核心效果 ×1.35 并镶金边！`;
-        this.lastWorkshopResult = { text: msg, tone: 'win' };
+        this.lastWorkshopResult = { text: msg, tone: 'gild' };
         this.callbacks.onChestOpened(msg);
       }
       return true;
@@ -10214,6 +10214,22 @@ export class GameEngine {
     this.roomCandle = null;
     this.eldritchSystem.clearRoomEffects();
     this.shiftAlignmentAndNotify(room.type === 'boss' ? 12 : 5);
+    // V2.7 清房微反馈：轻震与开放门拱开启光粒同步
+    if (room.type !== 'boss') {
+      this.addShake(0.16, 4.2);
+      const halfW = room.width / 2;
+      const halfH = room.height / 2;
+      const openDoors: Array<[number, number]> = [];
+      if (room.doors.up) openDoors.push([0, -halfH + 14]);
+      if (room.doors.down) openDoors.push([0, halfH - 14]);
+      if (room.doors.left) openDoors.push([-halfW + 14, 0]);
+      if (room.doors.right) openDoors.push([halfW - 14, 0]);
+      for (let i = 0; i < openDoors.length; i++) {
+        const [dx, dy] = openDoors[i];
+        this.spawnParticles(dx, dy, '#e6c275', 8, 96);
+        this.spawnParticles(dx, dy, '#8fd4de', 4, 72);
+      }
+    }
     // V2.0 机关房限时夺宝结算（贪婪铁笼）
     this.roomVariants.onRoomCleared(this.getVariantCallbacks());
     // V2.1 鎏金抓钩：清房自动吸回全房余烬；不熄灶火：每座未毁火盆爆经验或微疗火星
@@ -11047,6 +11063,15 @@ export class GameEngine {
     const levelRng = this.forkRng(
       `levelup:${this.player.level}:${this.levelRerollCount}:${++this.rngCounters.levelup}`
     );
+    const ownedRelicCount = UPGRADE_ITEM_IDS.reduce(
+      (acc, id) => acc + ((this.player.upgrades[id] ?? 0) > 0 ? 1 : 0),
+      0
+    );
+    const isFirstCombatDraft =
+      (this.metaSave.runsPlayed ?? 0) === 0 &&
+      (this.metaSave.victories ?? 0) === 0 &&
+      this.player.level <= 2 &&
+      ownedRelicCount === 0;
     return generateDirectedUpgradeOptions(
       {
         upgrades: this.player.upgrades,
@@ -11060,6 +11085,7 @@ export class GameEngine {
         maxHp: this.player.maxHp,
         playerLevel: this.player.level,
         isReroll,
+        isFirstCombatDraft,
         isItemUnlocked: (id) => this.isItemUnlocked(id)
       },
       levelRng

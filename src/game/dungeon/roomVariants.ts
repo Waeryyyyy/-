@@ -38,7 +38,7 @@ export const COMBAT_VARIANT_DEFS: Record<CombatRoomVariant, VariantDef> = {
     id: 'ember_circle',
     name: '献祭篝火阵',
     color: '#ff9248',
-    shortHint: '站圈充能 8s · 圈内射速+20%（清房后2x速收尾）'
+    shortHint: '站圈充能 · 射速+20%'
   },
   prism_gallery: {
     id: 'prism_gallery',
@@ -50,7 +50,7 @@ export const COMBAT_VARIANT_DEFS: Record<CombatRoomVariant, VariantDef> = {
     id: 'timed_cage',
     name: '贪婪铁笼',
     color: '#ffd166',
-    shortHint: '限时清房抢鎏金宝箱（S1~4为18s / S5+为22s）'
+    shortHint: '限时清房夺宝箱'
   }
 };
 

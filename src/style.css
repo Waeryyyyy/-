@@ -883,18 +883,18 @@ body {
 .hero-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 14px;
+  gap: 12px;
 }
 
 .hero-card {
   cursor: pointer;
   background: #1d2630;
   border: 3px solid #635443;
-  padding: 16px;
+  padding: 11px 14px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   transition: transform 0.1s, border-color 0.15s, background 0.15s;
 }
 
@@ -910,8 +910,9 @@ body {
 }
 
 .hero-preview-box {
-  width: 78px;
-  height: 78px;
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
   background: radial-gradient(circle, #29211d 0%, #141112 100%);
   border: 2px solid #7d684a;
   display: flex;
@@ -1859,18 +1860,22 @@ body {
   .hero-card {
     padding: 10px 12px;
     display: grid;
-    grid-template-columns: 56px 1fr;
+    grid-template-columns: 64px 1fr;
     grid-template-rows: auto auto auto;
     column-gap: 10px;
-    row-gap: 3px;
+    row-gap: 5px;
     align-items: center;
     text-align: left;
   }
 
   .hero-preview-box {
     grid-row: 1 / 4;
-    width: 56px;
-    height: 56px;
+    width: 64px;
+    height: 64px;
+  }
+
+  .hero-sprite-pip {
+    display: none;
   }
 
   .hero-preview-box canvas {
@@ -1882,14 +1887,36 @@ body {
     font-size: 14px;
   }
 
+  .hero-ms-row {
+    justify-content: flex-start;
+  }
+
   .hero-weapon-tag {
     justify-self: start;
     font-size: 10px;
   }
 
+  .hero-skill-tag,
+  .hero-desc,
+  .hero-lore-quote {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+    text-align: left;
+  }
+
+  .hero-skill-tag {
+    font-size: 10.5px;
+  }
+
   .hero-desc {
     text-align: left;
     font-size: 11px;
+    line-height: 1.45;
+  }
+
+  .hero-lore-quote {
+    font-size: 10.5px;
+    line-height: 1.4;
   }
 
   .upgrade-card {
@@ -2266,8 +2293,8 @@ body {
   }
 
   .hero-preview-box {
-    width: 48px;
-    height: 48px;
+    width: 58px;
+    height: 58px;
   }
 
   .hero-preview-box canvas {
@@ -3011,6 +3038,52 @@ body {
   border-color: #67d8f7;
   background: rgba(14, 34, 46, 0.94);
   color: #bcefff;
+}
+
+.workshop-result-banner.is-gild {
+  position: relative;
+  overflow: hidden;
+  border-color: #f3c86b;
+  background: linear-gradient(90deg, rgba(56, 38, 12, 0.96) 0%, rgba(84, 58, 18, 0.96) 50%, rgba(46, 30, 10, 0.96) 100%);
+  color: #fff0b8;
+  box-shadow: 0 0 18px rgba(243, 200, 107, 0.34), inset 0 0 12px rgba(255, 224, 130, 0.16);
+  animation: workshop-banner-pop 0.42s ease-out, workshop-gild-flash 0.95s ease-out;
+}
+
+.workshop-result-banner.is-gild::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 22%, rgba(255, 232, 148, 0.45) 48%, transparent 74%);
+  transform: translateX(-120%);
+  animation: workshop-gild-sweep 0.9s ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes workshop-gild-flash {
+  0% {
+    filter: brightness(1.75) saturate(1.25);
+  }
+  100% {
+    filter: brightness(1) saturate(1);
+  }
+}
+
+@keyframes workshop-gild-sweep {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(120%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workshop-result-banner.is-gild,
+  .workshop-result-banner.is-gild::after,
+  .skill-btn.is-fish-skill.is-urgent {
+    animation: none !important;
+  }
 }
 
 @keyframes workshop-banner-pop {
@@ -3957,10 +4030,37 @@ body {
     0 4px 18px rgba(230, 188, 106, 0.2);
 }
 .hero-preview-box {
-  border-radius: 12px;
-  border: 1.5px solid rgba(188, 152, 92, 0.58);
-  background: radial-gradient(circle at 50% 40%, #2f3b4b 0%, #12161f 80%);
-  box-shadow: inset 0 0 0 3px rgba(9, 11, 16, 0.55), 0 6px 14px rgba(0, 0, 0, 0.42);
+  position: relative;
+  border-radius: 10px;
+  border: 1.5px solid rgba(188, 152, 92, 0.62);
+  background: radial-gradient(circle at 50% 40%, #241f29 0%, #151319 82%);
+  box-shadow: inset 0 0 0 2px rgba(9, 11, 16, 0.62), 0 6px 14px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+.hero-portrait-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: 50% 38%;
+  image-rendering: auto;
+}
+.hero-card.selected .hero-preview-box {
+  border-color: #f0ca76;
+  box-shadow: inset 0 0 0 2px rgba(240, 202, 118, 0.25), 0 0 14px rgba(240, 202, 118, 0.22), 0 6px 14px rgba(0, 0, 0, 0.48);
+}
+.hero-sprite-pip {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 28px !important;
+  height: 28px !important;
+  background: rgba(21, 19, 25, 0.78);
+  border: 1px solid rgba(188, 152, 92, 0.6);
+  border-radius: 6px;
+  padding: 1px;
+  image-rendering: pixelated;
+  pointer-events: none;
 }
 
 /* 古籍书签式 Tab 栏 */
@@ -6242,7 +6342,7 @@ body {
     right: calc(max(122px, calc(env(safe-area-inset-right) + 118px)) + var(--skill-offset-x, 0px)) !important;
     bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--skill-offset-y, 0px)) !important;
     flex-direction: row !important;
-    gap: 7px !important;
+    gap: 10px !important;
   }
   .skill-btn {
     width: 46px !important;
@@ -6259,7 +6359,7 @@ body {
     right: calc(max(12px, env(safe-area-inset-right)) + var(--skill-offset-x, 0px)) !important;
     bottom: calc(max(178px, calc(env(safe-area-inset-bottom) + 172px)) + var(--skill-offset-y, 0px)) !important;
     flex-direction: column-reverse !important;
-    gap: 8px !important;
+    gap: 10px !important;
   }
   .skill-btn {
     width: 48px !important;

@@ -32,6 +32,8 @@ export interface DraftContext {
   maxHp: number;
   playerLevel: number;
   isReroll: boolean;
+  /** V2.7 新玩家首局首房（首次三选一）强机制池钩子 */
+  isFirstCombatDraft?: boolean;
   isItemUnlocked: (id: UpgradeItemId) => boolean;
 }
 
@@ -216,11 +218,21 @@ export function generateDirectedUpgradeOptions(ctx: DraftContext, rng: DraftRngL
     picked.push(opt);
   };
 
+  // 槽位 1（灵活倾向槽）：首局首战钩子强制 3 槽全走强机制池，确保前 60s 体验玩法质变
+  const firstHookPool = ctx.isFirstCombatDraft
+    ? allOptions.filter(
+        (o) => o.category === 'tear_mod' || o.category === 'tech' || o.category === 'companion'
+      )
+    : [];
+  const draftPool = firstHookPool.length >= 3 ? firstHookPool : allOptions;
+
   // 槽位 1（灵活倾向槽）：残血 <=55% 优先保命；否则 70% 权重倾向、30% 完全全池盲抽
-  if (hpRatio <= 0.55) {
+  if (ctx.isFirstCombatDraft && draftPool === firstHookPool) {
+    take(pickWeightedOption(draftPool, usedIds, (o) => calcWeight(o), rng));
+  } else if (hpRatio <= 0.55) {
     take(
       pickWeightedOption(
-        allOptions.filter((o) => o.itemId && DEFENSIVE_RESCUE_IDS.has(o.itemId)),
+        draftPool.filter((o) => o.itemId && DEFENSIVE_RESCUE_IDS.has(o.itemId)),
         usedIds,
         (o) => calcWeight(o),
         rng
@@ -229,39 +241,39 @@ export function generateDirectedUpgradeOptions(ctx: DraftContext, rng: DraftRngL
   } else if (vowBoosts.length > 0 && rng.next() < 0.7) {
     take(
       pickWeightedOption(
-        allOptions,
+        draftPool,
         usedIds,
         (o) => calcWeight(o),
         rng
       )
     );
   } else {
-    take(pickWeightedOption(allOptions, usedIds, (o) => calcWeight(o, true), rng));
+    take(pickWeightedOption(draftPool, usedIds, (o) => calcWeight(o, true), rng));
   }
   if (picked.length < 1) {
-    take(pickWeightedOption(allOptions, usedIds, (o) => calcWeight(o), rng));
+    take(pickWeightedOption(draftPool, usedIds, (o) => calcWeight(o), rng));
   }
 
   // 槽位 2（共鸣/机制槽）：优先协同临门组件，否则全池未拥有机制卡
-  const synergyPool = allOptions.filter(
+  const synergyPool = draftPool.filter(
     (o) => !usedIds.has(o.id) && (o.synergyHint?.state === 'ready' || o.synergyHint?.state === 'missing')
   );
   if (synergyPool.length > 0 && rng.next() < 0.72) {
     take(pickWeightedOption(synergyPool, usedIds, (o) => calcWeight(o), rng));
   } else {
-    take(pickWeightedOption(allOptions, usedIds, (o) => calcWeight(o, true), rng));
+    take(pickWeightedOption(draftPool, usedIds, (o) => calcWeight(o, true), rng));
   }
 
   // 槽位 3（野生狂想盲盒槽）：全程完全无视誓约加权！
-  const wildPool = allOptions.filter(
+  const wildPool = draftPool.filter(
     (o) =>
       !usedIds.has(o.id) &&
       (o.category === 'tear_mod' || o.category === 'tech' || o.category === 'companion' || o.category === 'curse')
   );
-  take(pickWeightedOption(wildPool.length > 0 ? wildPool : allOptions, usedIds, (o) => calcWeight(o, true), rng));
+  take(pickWeightedOption(wildPool.length > 0 ? wildPool : draftPool, usedIds, (o) => calcWeight(o, true), rng));
 
   while (picked.length < 3) {
-    const next = pickWeightedOption(allOptions, usedIds, (o) => calcWeight(o, true), rng);
+    const next = pickWeightedOption(draftPool, usedIds, (o) => calcWeight(o, true), rng);
     if (!next) break;
     take(next);
   }

@@ -221,7 +221,7 @@ export interface RoomEventChoice {
 
 export interface RoomEventResultBanner {
   text: string;
-  tone: 'win' | 'warn' | 'fail' | 'info';
+  tone: 'win' | 'warn' | 'fail' | 'info' | 'gild';
 }
 
 export interface RoomEventModalData {

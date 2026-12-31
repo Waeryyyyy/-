@@ -7,6 +7,7 @@ import { getArtPass2ItemIconUri } from '../assets/artPass2Assets';
 import { getArtPass3ItemIconUri } from '../assets/artPass3Assets';
 import { getV15ItemIconUri } from '../assets/v15Assets';
 import { getV22ItemIconUri } from '../assets/v22RelicIcons';
+import { getHeroPortraitUri } from '../assets/heroPortraitsV27Assets';
 import { renderGothicIcon, replaceCommonEmojisWithSvg } from './gothicIcons';
 import { renderGothicMinimap, type MinimapRoomEntry } from './minimapRenderer';
 import { generateAndDownloadRunPoster, renderDamageBreakdownHtml } from './dpsPoster';
@@ -855,7 +856,7 @@ export class UIManager {
       s.skill?.maxCooldown
     }|${Math.ceil((s.catSkill?.cooldown ?? 0) * 10)}|${s.catSkill?.maxCooldown}|${techActive ? 1 : 0}|${Math.ceil(
       (s.techSkill?.cooldown ?? 0) * 10
-    )}|${s.techSkill?.maxCooldown ?? 8}|f${fishCount}|${sanTier}|${calmActive ? 1 : 0}`;
+    )}|${s.techSkill?.maxCooldown ?? 8}|f${fishCount}|${sanTier}|${sanVal < 60 ? 1 : 0}|${calmActive ? 1 : 0}`;
     if (skillSig !== this.lastSkillSig) {
       this.lastSkillSig = skillSig;
       if (techActive) {
@@ -870,7 +871,7 @@ export class UIManager {
       if (fishBadge) fishBadge.textContent = `${fishCount}`;
       this.fishSkillBtn.classList.toggle('is-ready', fishCount > 0);
       this.fishSkillBtn.classList.toggle('is-empty', fishCount <= 0);
-      this.fishSkillBtn.classList.toggle('is-urgent', fishCount > 0 && (sanTier === 'frayed' || sanTier === 'shattered'));
+      this.fishSkillBtn.classList.toggle('is-urgent', fishCount > 0 && sanVal < 60);
       this.fishSkillBtn.title =
         fishCount > 0
           ? `喂猫吃炙星鱼干（C · 余 ${fishCount} 条）：+45 心智 & 3s 澄明定心`
@@ -1526,14 +1527,17 @@ export class UIManager {
         </button>`;
     }).join('');
 
-    panel.innerHTML = `
+    panel.innerHTML = replaceCommonEmojisWithSvg(
+      `
       <span class="gothic-wax-seal is-sm" aria-hidden="true"></span>
-      <div class="panel-title" style="color:#f5c2c6;">🐾 猫神祈愿龛</div>
+      <div class="panel-title" style="color:#f5c2c6;"><span>🐾 猫神祈愿龛</span></div>
       <div class="panel-subtitle">每日香火免费 · 选定一项轻盈赐福随行下一次地牢出征</div>
       <div style="display:flex; flex-direction:column; gap:9px;">${cardsHtml}</div>
       <div style="display:flex; justify-content:center; margin-top:6px;">
         <button type="button" class="icon-btn" id="btn-cat-shrine-close" style="padding:7px 18px;">返回营地</button>
-      </div>`;
+      </div>`,
+      16
+    );
 
     panel.querySelectorAll<HTMLButtonElement>('[data-blessing-id]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1559,6 +1563,7 @@ export class UIManager {
     this.modalContainer.innerHTML = '';
     const panel = document.createElement('div');
     panel.className = 'pixel-panel';
+    panel.style.cssText = 'gap: 10px; padding: 14px 20px; max-height: 94vh; overflow-y: auto;';
 
     const curHeroId = this.engine.getSelectedHeroId();
     const curCat = this.engine.getSelectedCatVariant();
@@ -1605,7 +1610,21 @@ export class UIManager {
         <div class="hero-desc">${hero.description}</div>
         ${hero.lore ? `<div class="lore-quote hero-lore-quote">“${hero.lore}”</div>` : ''}
       `;
-      card.querySelector('.hero-preview-box')!.appendChild(createSpriteIconCanvas(hero.spriteFrames[0], 3));
+      const previewBox = card.querySelector('.hero-preview-box')!;
+      const portraitUri = getHeroPortraitUri(hero.id);
+      if (portraitUri) {
+        const img = document.createElement('img');
+        img.className = 'hero-portrait-img';
+        img.src = portraitUri;
+        img.alt = hero.name;
+        img.decoding = 'async';
+        previewBox.appendChild(img);
+        const pip = createSpriteIconCanvas(hero.spriteFrames[0], 2);
+        pip.className = 'hero-sprite-pip';
+        previewBox.appendChild(pip);
+      } else {
+        previewBox.appendChild(createSpriteIconCanvas(hero.spriteFrames[0], 3));
+      }
       card.addEventListener('click', () => {
         this.engine.selectLobbyHero(hero.id);
         this.renderHeroPickerModal();
@@ -3340,8 +3359,9 @@ export class UIManager {
     const alignmentName = activeHud?.alignment?.name ?? '星沉静夜';
     const alignmentColor = activeHud?.alignment?.color ?? '#9fd4ff';
 
-    panel.innerHTML = `
-      <div class="panel-title" style="color:#e6c67c;">🕯️ ${ACT1_FINALE_INFO.title}</div>
+    panel.innerHTML = replaceCommonEmojisWithSvg(
+      `
+      <div class="panel-title" style="color:#e6c67c;"><span>🕯️ ${ACT1_FINALE_INFO.title}</span></div>
       <div class="panel-subtitle" style="color:#d6cfc2;">${ACT1_FINALE_INFO.subtitle}</div>
       <div class="gothic-parchment-quote" style="border-color:#9e78b8; display:flex; flex-direction:column; gap:6px;">
         <div style="font-size:12px; font-weight:800; color:#d8a6ff; text-align:center;">—— 盲眼大主教 · 卡尔萨斯绝笔 ——</div>
@@ -3359,7 +3379,9 @@ export class UIManager {
         <button class="primary-btn btn-rift-purple" id="btn-act1-rift">🌌 深入第 4 层 · 群星裂隙</button>
         <button class="icon-btn" id="btn-act1-lobby" style="padding:12px 18px; font-size:14px; border-color:#e6c67c; color:#f4d58d; font-weight:800;">🔥 带回余烬 · 返回营地</button>
       </div>
-    `;
+    `,
+      16
+    );
 
     this.bindActVowReforge(panel, (nextHud) => this.renderAct1ClearMenu(nextHud));
     panel.querySelector('#btn-act1-rift')!.addEventListener('click', () => {
@@ -3383,8 +3405,9 @@ export class UIManager {
     const alignmentName = activeHud?.alignment?.name ?? '星沉静夜';
     const alignmentColor = activeHud?.alignment?.color ?? '#9fd4ff';
 
-    panel.innerHTML = `
-      <div class="panel-title" style="color:#f6c46d;">🦋 ${ACT2_FINALE_INFO.title}</div>
+    panel.innerHTML = replaceCommonEmojisWithSvg(
+      `
+      <div class="panel-title" style="color:#f6c46d;"><span>🦋 ${ACT2_FINALE_INFO.title}</span></div>
       <div class="panel-subtitle" style="color:#d6cfc2;">${ACT2_FINALE_INFO.subtitle}</div>
       <div class="gothic-parchment-quote" style="border-color:#c9a15a; display:flex; flex-direction:column; gap:6px;">
         <div style="font-size:12px; font-weight:800; color:#f6c46d; text-align:center;">—— 茧壳织梦者 · 玛拉余音 ——</div>
@@ -3402,7 +3425,9 @@ export class UIManager {
         <button class="primary-btn btn-obs-brass" id="btn-act2-act3">🔭 深入第三幕 · 逆星观测穹顶</button>
         <button class="icon-btn" id="btn-act2-lobby" style="padding:12px 18px; font-size:14px; border-color:#e6c67c; color:#f4d58d; font-weight:800;">🔥 结算返回营地</button>
       </div>
-    `;
+    `,
+      16
+    );
 
     this.bindActVowReforge(panel, (nextHud) => this.renderAct2ClearMenu(nextHud));
     panel.querySelector('#btn-act2-act3')!.addEventListener('click', () => {
@@ -3423,9 +3448,10 @@ export class UIManager {
     const activeHud = hud ?? this.latestHudSnapshot;
     const isBossRush = Boolean(activeHud?.isBossRush ?? this.engine.getIsBossRush());
 
-    panel.innerHTML = isBossRush
-      ? `
-        <div class="panel-title" style="color:#9ff5ff;">⚡ 死斗九战已破 · 裂穹双神终局</div>
+    panel.innerHTML = replaceCommonEmojisWithSvg(
+      isBossRush
+        ? `
+        <div class="panel-title" style="color:#9ff5ff;"><span>⚡ 死斗九战已破 · 裂穹双神终局</span></div>
         <div class="panel-subtitle" style="color:#d8e6f0;">母神既陨，云隙中的苍白雷戟再次对你低鸣——是否继续踏入第 10 战？</div>
         <div class="storm-choice-grid">
           <div class="storm-choice-card is-dawn">
@@ -3443,8 +3469,8 @@ export class UIManager {
           </div>
         </div>
       `
-      : `
-        <div class="panel-title" style="color:#fff0a8;">⚡ 苍穹裂开 · 裂穹盲主之门</div>
+        : `
+        <div class="panel-title" style="color:#fff0a8;"><span>⚡ 苍穹裂开 · 裂穹盲主之门</span></div>
         <div class="panel-subtitle" style="color:#d8e6f0;">沉眠母神已坠落无波之海，而云端上那道引雷之门正为你敞开……</div>
         <div class="storm-choice-grid">
           <div class="storm-choice-card is-dawn">
@@ -3461,7 +3487,9 @@ export class UIManager {
             <button class="primary-btn storm-choice-btn-valgoth" id="btn-s9-choice-enter">踏入第 10 层 · 正面弑雷</button>
           </div>
         </div>
-      `;
+      `,
+      16
+    );
 
     panel.querySelector('#btn-s9-choice-stop')!.addEventListener('click', () => {
       if (isBossRush) this.engine.chooseBossRushExtend10(false);
