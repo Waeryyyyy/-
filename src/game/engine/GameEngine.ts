@@ -247,6 +247,8 @@ export interface EngineCallbacks {
   onRequestStartRift?: () => void;
   /** 营地南翼死斗石碑发起星烬死斗场前回调 */
   onOpenBossRush?: () => void;
+  /** V2.9 Boss 战「起—转—合」非阻塞仪式感回调 */
+  onBossRitual?: (event: { kind: 'intro' | 'phase2' | 'kill'; name: string; subtitle?: string }) => void;
 }
 
 interface LobbyDummy {
@@ -298,6 +300,8 @@ export class GameEngine {
   private traumaTime = 0;
   private hitStopUntilMs = 0;
   private lastMicroHitStopMs = 0;
+  /** V2.9 Boss 击杀慢镜计时（真实秒数，期间模拟时间按 0.35x 衰减） */
+  private bossKillSlowmoTimer = 0;
   private camPunchX = 0;
   private camPunchY = 0;
   private hitZoom = 0;
@@ -891,7 +895,12 @@ export class GameEngine {
         if (this.techSkillBuffer > 0) this.techSkillBuffer = Math.max(0, this.techSkillBuffer - dt);
         this.consumeBufferedSkills();
         if (now >= this.hitStopUntilMs) {
-          this.update(dt);
+          let simDt = dt;
+          if (this.bossKillSlowmoTimer > 0) {
+            this.bossKillSlowmoTimer = Math.max(0, this.bossKillSlowmoTimer - dt);
+            simDt = dt * 0.35;
+          }
+          this.update(simDt);
         }
       }
       this.render();
@@ -6278,6 +6287,21 @@ export class GameEngine {
         this.triggerAlert(`☠ 本层首领「${b.name}」挡住了去路！`);
         this.sayCat('喵!!大Boss!');
       }
+      const bossSubtitleMap: Record<string, string> = {
+        boss_bell: '“退下……别吵醒沉眠的钟声。”',
+        boss_warden: hasBell ? '“莫尔斯的钟断了么……让我试试你的誓言！”' : '寒霜巨盾已立 · 守墓统领降临',
+        boss_reaper: hasBell && hasFrost ? '“莫尔斯与维克托的回响……都来了么？”' : '“第九只眼，连你的金铃也扔了吗？”',
+        boss_eye: '“……回来吧，我最小的那只眼……”',
+        boss_sirena: '“嘘，别怕，潮水会把所有钟声都吞没。”',
+        boss_mara: '“外面那么冷，让我替你们缝一床不会醒来的梦。”',
+        boss_valgoth: '裂穹盲主降临 · 借古铜避雷柱倒灌神雷'
+      };
+      this.sound.playBossBreak();
+      this.callbacks.onBossRitual?.({
+        kind: 'intro',
+        name: b.name,
+        subtitle: bossSubtitleMap[b.id] ?? `第 ${this.stage.stageNumber} 层守关首领`
+      });
       return;
     }
 
@@ -9906,6 +9930,12 @@ export class GameEngine {
           if (phaseLine) {
             this.triggerAlert(phaseLine);
           }
+          this.addHitStop(0.14);
+          this.callbacks.onBossRitual?.({
+            kind: 'phase2',
+            name: ENEMY_CONFIGS[enemy.configId]?.name ?? '首领',
+            subtitle: phaseLine ?? '深渊躁动 · 第二阶段觉醒'
+          });
         }
         enemy.aiState = 'recover';
         enemy.aiTimer = enemy.configId === 'boss_valgoth' ? (nextStage === 1 ? 1.15 : 1.2) : 2.2;
@@ -10198,6 +10228,16 @@ export class GameEngine {
       }
     } else {
       this.spawnPickup('xp_small', enemy.x, enemy.y, enemy.xpValue);
+    }
+
+    // V2.9 Boss 战「合」：击杀慢镜 0.42s + 微顿帧 + 暗金爆闪残影（无论是否有残余小怪均触发）
+    if (enemy.isBoss) {
+      this.bossKillSlowmoTimer = 0.42;
+      this.addHitStop(0.22);
+      this.callbacks.onBossRitual?.({
+        kind: 'kill',
+        name: ENEMY_CONFIGS[enemy.configId]?.name ?? '首领'
+      });
     }
 
     // 检查当前房间是否全部清空（若有待刷的第 2 波增援则暂不判清房）

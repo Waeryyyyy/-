@@ -9,6 +9,7 @@ import { getV15ItemIconUri } from '../assets/v15Assets';
 import { getV22ItemIconUri } from '../assets/v22RelicIcons';
 import { getHeroPortraitUri } from '../assets/heroPortraitsV27Assets';
 import { V28_ASSET_URIS } from '../assets/v28Assets';
+import { V29_ASSET_URIS } from '../assets/v29Assets';
 import { renderGothicIcon, replaceCommonEmojisWithSvg } from './gothicIcons';
 import { renderGothicMinimap, type MinimapRoomEntry } from './minimapRenderer';
 import { generateAndDownloadRunPoster, renderDamageBreakdownHtml } from './dpsPoster';
@@ -1531,8 +1532,13 @@ export class UIManager {
     panel.innerHTML = replaceCommonEmojisWithSvg(
       `
       <span class="gothic-wax-seal is-sm" aria-hidden="true"></span>
-      <div class="panel-title" style="color:#f5c2c6;"><span>🐾 猫神祈愿龛</span></div>
-      <div class="panel-subtitle">每日香火免费 · 选定一项轻盈赐福随行下一次地牢出征</div>
+      <div class="workshop-header-row" style="margin-bottom:4px;">
+        <div class="workshop-merchant-portrait" style="border-color:#e6c275;"><img src="${V29_ASSET_URIS.catShrine}" alt="猫神圣像" decoding="async" /></div>
+        <div class="workshop-header-text">
+          <div class="panel-title" style="color:#f5c2c6;"><span>🐾 猫神祈愿龛</span></div>
+          <div class="panel-subtitle">每日香火免费 · 选定一项轻盈赐福随行下一次地牢出征</div>
+        </div>
+      </div>
       <div style="display:flex; flex-direction:column; gap:9px;">${cardsHtml}</div>
       <div style="display:flex; justify-content:center; margin-top:6px;">
         <button type="button" class="icon-btn" id="btn-cat-shrine-close" style="padding:7px 18px;">返回营地</button>
@@ -2396,7 +2402,8 @@ export class UIManager {
         : '';
       const loreHtml = opt.lore ? `<div class="lore-quote upgrade-lore">${opt.lore}</div>` : '';
 
-      card.innerHTML = `
+      card.innerHTML = replaceCommonEmojisWithSvg(
+        `
         ${opt.isNew ? '<span class="gothic-wax-seal" aria-hidden="true"></span>' : ''}
         <span class="upgrade-hotkey">${idx + 1}</span>
         <div class="upgrade-header">
@@ -2415,7 +2422,9 @@ export class UIManager {
         </div>
         ${loreHtml}
         <div class="upgrade-card-foot">择取此印 [${idx + 1}]</div>
-      `;
+      `,
+        13
+      );
 
       const iconBox = card.querySelector('.upgrade-icon-box')!;
       iconBox.appendChild(this.createItemIconNode(opt.itemId, opt.icon, 3));
@@ -2486,12 +2495,12 @@ export class UIManager {
     title.className = 'panel-title';
     title.style.color = isAltar ? '#e0aaff' : isShop ? '#ffc478' : isShrine ? '#7bf5c7' : isVault ? '#ff5c93' : '#ffe066';
     title.style.flexShrink = '0';
-    title.textContent = modal.title;
+    title.innerHTML = `<span>${replaceCommonEmojisWithSvg(modal.title, 16)}</span>`;
 
     const sub = document.createElement('div');
     sub.className = 'panel-subtitle';
     sub.style.flexShrink = '0';
-    sub.textContent = modal.subtitle;
+    sub.innerHTML = replaceCommonEmojisWithSvg(modal.subtitle, 13);
 
     const scrollBody = isShop ? document.createElement('div') : panel;
     if (isShop) {
@@ -2523,7 +2532,8 @@ export class UIManager {
       card.disabled = Boolean(opt.disabled);
 
       const badgeTextColor = '#120e18';
-      card.innerHTML = `
+      card.innerHTML = replaceCommonEmojisWithSvg(
+        `
         <span class="choice-key-seal">${idx + 1}</span>
         <div class="choice-main">
           <div class="choice-head-row">
@@ -2533,7 +2543,9 @@ export class UIManager {
           <div class="choice-desc">${opt.description}</div>
         </div>
         <span class="choice-arrow">${opt.disabled ? '—' : '▸'}</span>
-      `;
+      `,
+        13
+      );
 
       card.addEventListener('click', () => {
         if (opt.disabled) return;
@@ -2546,14 +2558,24 @@ export class UIManager {
       list.appendChild(card);
     });
 
-    if (isShop) {
+    const headerPortraitUri = isShop
+      ? V28_ASSET_URIS.catMerchant
+      : isAltar
+      ? V29_ASSET_URIS.altarPriest
+      : modal.roomType === 'cat_den'
+      ? V29_ASSET_URIS.catShrine
+      : '';
+    const headerPortraitAlt = isShop ? '余烬坊流浪猫商' : isAltar ? '亵渎祭坛黑袍神官' : '幻梦猫窝圣猫';
+    if (headerPortraitUri) {
       const headerRow = document.createElement('div');
       headerRow.className = 'workshop-header-row';
       const portraitWrap = document.createElement('div');
       portraitWrap.className = 'workshop-merchant-portrait';
+      if (isAltar) portraitWrap.style.borderColor = '#b48ce2';
+      else if (modal.roomType === 'cat_den') portraitWrap.style.borderColor = '#e6c275';
       const mImg = document.createElement('img');
-      mImg.src = V28_ASSET_URIS.catMerchant;
-      mImg.alt = '余烬坊流浪猫商';
+      mImg.src = headerPortraitUri;
+      mImg.alt = headerPortraitAlt;
       mImg.decoding = 'async';
       portraitWrap.appendChild(mImg);
       const textWrap = document.createElement('div');
@@ -2598,6 +2620,45 @@ export class UIManager {
     this.modalContainer.appendChild(panel);
     if (isShop && savedShopScroll > 0) {
       scrollBody.scrollTop = savedShopScroll;
+    }
+  }
+
+  /** V2.9 Boss 战「起—转—合」非阻塞式暗黑哥特仪式演出（复用单个浮层容器，零挡操作） */
+  public showBossRitual(ev: { kind: 'intro' | 'phase2' | 'kill'; name: string; subtitle?: string }): void {
+    let layer = document.getElementById('boss-ritual-layer');
+    if (!layer) {
+      layer = document.createElement('div');
+      layer.id = 'boss-ritual-layer';
+      layer.className = 'boss-ritual-layer';
+      document.body.appendChild(layer);
+    }
+    layer.innerHTML = '';
+    if (ev.kind === 'intro') {
+      const vig = document.createElement('div');
+      vig.className = 'boss-edge-vignette';
+      const plaque = document.createElement('div');
+      plaque.className = 'boss-ritual-plaque';
+      plaque.innerHTML = `
+        <div class="boss-ritual-line"></div>
+        <div class="boss-ritual-diamond"></div>
+        <div class="boss-ritual-name">${ev.name}</div>
+        ${ev.subtitle ? `<div class="boss-ritual-sub">${ev.subtitle}</div>` : ''}
+        <div class="boss-ritual-line"></div>
+      `;
+      layer.appendChild(vig);
+      layer.appendChild(plaque);
+    } else if (ev.kind === 'phase2') {
+      const vig = document.createElement('div');
+      vig.className = 'boss-edge-vignette';
+      const strip = document.createElement('div');
+      strip.className = 'boss-phase-strip';
+      strip.textContent = ev.subtitle ? `${ev.name} · ${ev.subtitle}` : `${ev.name} · 第二阶段`;
+      layer.appendChild(vig);
+      layer.appendChild(strip);
+    } else {
+      const flash = document.createElement('div');
+      flash.className = 'boss-kill-flash';
+      layer.appendChild(flash);
     }
   }
 
@@ -3168,7 +3229,7 @@ export class UIManager {
         ${tabBtn('audio', '🔊 音频与存档')}
       </div>
       <div class="settings-body">${bodyHtml}</div>
-      <div style="text-align:center; font-size:10px; color:#a69986; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v2.8 (20261231)</div>
+      <div style="text-align:center; font-size:10px; color:#a69986; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v2.9 (20270101)</div>
     `,
       14
     );

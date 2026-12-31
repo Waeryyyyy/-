@@ -45,7 +45,7 @@ export function mountTitleScreen(options: TitleScreenOptions): () => void {
       ? `<button type="button" class="primary-btn title-btn btn-verdigris" id="title-btn-resume">${renderGothicIcon('star', 14)} 继续冒险（第 ${options.resumeStage} 层）</button>`
       : '';
 
-  const versionText = options.versionLabel ?? 'v2.8';
+  const versionText = options.versionLabel ?? 'v2.9';
 
   overlay.innerHTML = `
     <canvas class="title-ember-canvas" aria-hidden="true"></canvas>
