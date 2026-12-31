@@ -477,12 +477,13 @@ export class RoomVariantRuntime {
           ctx.lineWidth = 1.8;
           ctx.strokeRect(x + 1, y + 1, t.w - 2, t.h - 2);
         } else {
-          // 深渊裂隙暗蓝渐晕
-          const abyss = ctx.createRadialGradient(t.x, t.y, 6, t.x, t.y, Math.max(t.w, t.h) * 0.68);
-          abyss.addColorStop(0, '#121015');
-          abyss.addColorStop(1, 'rgba(30, 38, 56, 0.94)');
-          ctx.fillStyle = abyss;
+          // 深渊裂隙多层暗蓝阶梯凹陷（V2.9 零每帧 createRadialGradient，纯 Canvas 同心层）
+          ctx.fillStyle = 'rgba(26, 34, 52, 0.94)';
           ctx.fillRect(x, y, t.w, t.h);
+          ctx.fillStyle = 'rgba(18, 20, 32, 0.88)';
+          ctx.fillRect(x + 9, y + 7, t.w - 18, t.h - 14);
+          ctx.fillStyle = '#121015';
+          ctx.fillRect(x + 19, y + 15, t.w - 38, t.h - 30);
 
           // 不规则碎石飞边
           ctx.fillStyle = '#3a3842';
@@ -503,13 +504,18 @@ export class RoomVariantRuntime {
       const ratio = clamp(this.emberCharge / EMBER_CHARGE_DURATION, 0, 1);
       const rOuter = EMBER_CIRCLE_RADIUS;
       const rInner = rOuter * 0.78;
-      const grad = ctx.createRadialGradient(0, 0, 12, 0, 0, rOuter);
-      grad.addColorStop(0, this.emberRewarded ? 'rgba(230, 194, 117, 0.22)' : 'rgba(223, 126, 56, 0.18)');
-      grad.addColorStop(0.7, 'rgba(158, 43, 51, 0.08)');
-      grad.addColorStop(1, 'rgba(21, 19, 25, 0)');
-      ctx.fillStyle = grad;
+      // V2.9 三层同心暖晕替代每帧 createRadialGradient
+      ctx.fillStyle = 'rgba(158, 43, 51, 0.08)';
       ctx.beginPath();
       ctx.arc(0, 0, rOuter, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = this.emberRewarded ? 'rgba(230, 194, 117, 0.14)' : 'rgba(223, 126, 56, 0.11)';
+      ctx.beginPath();
+      ctx.arc(0, 0, rInner, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = this.emberRewarded ? 'rgba(230, 194, 117, 0.18)' : 'rgba(223, 126, 56, 0.14)';
+      ctx.beginPath();
+      ctx.arc(0, 0, rOuter * 0.42, 0, Math.PI * 2);
       ctx.fill();
 
       // 暗刻双环哥特符文阵
@@ -632,21 +638,18 @@ export class RoomVariantRuntime {
           ctx.drawImage(bobImg, Math.round(-sz / 2), Math.round(-sz / 2), sz, sz);
           ctx.imageSmoothingEnabled = prevSmooth;
         } else {
-          // 摆锤铸铁锤体：11点钟左上暖亮、右下冷暗金属球体渐变
-          const body = ctx.createRadialGradient(
-            -p.bobRadius * 0.35,
-            -p.bobRadius * 0.35,
-            2,
-            0,
-            0,
-            p.bobRadius
-          );
-          body.addColorStop(0, '#7a685b');
-          body.addColorStop(0.55, '#3a3236');
-          body.addColorStop(1, '#1a151b');
-          ctx.fillStyle = body;
+          // 摆锤铸铁锤体：V2.9 分层偏心高光球体（零每帧 createRadialGradient）
+          ctx.fillStyle = '#241e22';
           ctx.beginPath();
           ctx.arc(0, 0, p.bobRadius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#3f3539';
+          ctx.beginPath();
+          ctx.arc(-p.bobRadius * 0.16, -p.bobRadius * 0.16, p.bobRadius * 0.72, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(122, 104, 91, 0.55)';
+          ctx.beginPath();
+          ctx.arc(-p.bobRadius * 0.34, -p.bobRadius * 0.34, p.bobRadius * 0.34, 0, Math.PI * 2);
           ctx.fill();
           ctx.strokeStyle = '#b8924e';
           ctx.lineWidth = 2.6;

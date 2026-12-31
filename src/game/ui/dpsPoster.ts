@@ -519,7 +519,7 @@ export async function generateAndDownloadRunPoster(input: PosterInput): Promise<
   ctx.font = `600 13px monospace`;
   const seedText = hud?.runSeed || '--------';
   ctx.fillText(
-    `${brTag?.isBossRush ? 'BOSS RUSH' : `SEED: ${seedText}`}${hud?.isDailyRun ? ' [DAILY]' : ''}   ·   v2.8 暗夜星烬`,
+    `${brTag?.isBossRush ? 'BOSS RUSH' : `SEED: ${seedText}`}${hud?.isDailyRun ? ' [DAILY]' : ''}   ·   v2.9 暗夜星烬`,
     W / 2,
     H - 58
   );

@@ -4053,6 +4053,149 @@ body {
   }
 }
 
+/* V2.9 Boss 战「起—转—合」非阻塞式暗黑哥特演出层（零挡弹幕/绝不锁操作） */
+.boss-ritual-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 42;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.boss-ritual-plaque {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 22%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 16px 24px;
+  background: linear-gradient(
+    90deg,
+    transparent 4%,
+    rgba(16, 12, 18, 0.72) 22%,
+    rgba(16, 12, 18, 0.86) 50%,
+    rgba(16, 12, 18, 0.72) 78%,
+    transparent 96%
+  );
+  animation: boss-plaque-life 2.2s ease-in-out forwards;
+}
+
+.boss-ritual-line {
+  width: min(76vw, 560px);
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, #b8924e 30%, #e6c275 50%, #b8924e 70%, transparent 100%);
+  transform-origin: center;
+  animation: boss-line-spread 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.boss-ritual-diamond {
+  width: 7px;
+  height: 7px;
+  background: #e6c275;
+  transform: rotate(45deg);
+  margin: -1px 0 1px;
+  box-shadow: 0 0 8px rgba(230, 194, 117, 0.65);
+}
+
+.boss-ritual-name {
+  font-family: var(--font-serif, "Songti SC", "STSong", Georgia, serif);
+  font-size: clamp(22px, 3.6vw, 32px);
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  color: #ddd0b8;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.92), 0 0 2px #1a151b;
+  text-align: center;
+}
+
+.boss-ritual-sub {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #d6b26f;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+  text-align: center;
+  max-width: min(82vw, 540px);
+}
+
+.boss-edge-vignette {
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 38px 18px rgba(158, 43, 51, 0.62);
+  opacity: 0;
+  animation: boss-edge-pulse 1.15s ease-out forwards;
+}
+
+.boss-phase-strip {
+  position: absolute;
+  left: 50%;
+  top: 19%;
+  transform: translateX(-50%);
+  padding: 5px 18px;
+  white-space: nowrap;
+  max-width: 90vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #f3c8b2;
+  background: linear-gradient(90deg, transparent 0%, rgba(44, 14, 20, 0.84) 18%, rgba(44, 14, 20, 0.84) 82%, transparent 100%);
+  border-top: 1px solid rgba(184, 146, 78, 0.55);
+  border-bottom: 1px solid rgba(184, 146, 78, 0.55);
+  animation: boss-phase-strip-life 1.5s ease-in-out forwards;
+}
+
+.boss-kill-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 48%, rgba(255, 224, 138, 0.42) 0%, rgba(184, 146, 78, 0.22) 48%, rgba(21, 19, 25, 0) 85%);
+  animation: boss-kill-flash-anim 0.55s ease-out forwards;
+}
+
+@keyframes boss-line-spread {
+  0% { transform: scaleX(0.08); opacity: 0; }
+  100% { transform: scaleX(1); opacity: 1; }
+}
+
+@keyframes boss-plaque-life {
+  0% { opacity: 0; transform: translateY(-6px); }
+  16% { opacity: 1; transform: translateY(0); }
+  80% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-4px); }
+}
+
+@keyframes boss-edge-pulse {
+  0% { opacity: 0; }
+  25% { opacity: 0.92; }
+  100% { opacity: 0; }
+}
+
+@keyframes boss-phase-strip-life {
+  0% { opacity: 0; transform: translate(-50%, -4px); }
+  15% { opacity: 1; transform: translate(-50%, 0); }
+  80% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, -3px); }
+}
+
+@keyframes boss-kill-flash-anim {
+  0% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boss-ritual-plaque,
+  .boss-ritual-line,
+  .boss-edge-vignette,
+  .boss-phase-strip,
+  .boss-kill-flash {
+    animation-duration: 0.01s !important;
+  }
+}
+
 .workshop-leave-btn {
   padding: 9px 26px !important;
   font-size: 13px !important;

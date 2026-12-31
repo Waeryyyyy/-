@@ -151,6 +151,9 @@ function bootstrap(): void {
     },
     onRequestStartRift: () => {
       uiManager?.requestStartRiftWithOverwriteCheck();
+    },
+    onBossRitual: (ev) => {
+      uiManager?.showBossRitual(ev);
     }
   });
 
@@ -162,7 +165,7 @@ function bootstrap(): void {
   const normalSave = loadAllRunSlots().normal;
   mountTitleScreen({
     resumeStage: normalSave ? normalSave.stage.stageNumber : null,
-    versionLabel: 'v2.8',
+    versionLabel: 'v2.9',
     onUnlockAudio: () => {
       engine.unlockAudio();
     },
