@@ -3983,6 +3983,76 @@ body {
   border-top: 1px dashed rgba(230, 178, 92, 0.28);
 }
 
+/* V2.8 余烬坊猫商抬头栏（左暗黑哥特油画猫商肖像，右标题与库存台词） */
+.workshop-header-row {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 12px 8px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(46, 26, 22, 0.72) 0%, rgba(24, 20, 22, 0.35) 100%);
+  border: 1px solid rgba(196, 152, 82, 0.38);
+}
+
+.workshop-merchant-portrait {
+  flex-shrink: 0;
+  width: 78px;
+  height: 78px;
+  border-radius: 9px;
+  border: 2px solid #d4a456;
+  background: #151319;
+  box-shadow: inset 0 0 0 1px rgba(26, 21, 27, 0.9), 0 4px 12px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.workshop-merchant-portrait img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: 50% 36%;
+}
+
+.workshop-header-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+}
+
+.workshop-header-text .panel-title {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.workshop-header-text .panel-subtitle {
+  text-align: left;
+  line-height: 1.45;
+}
+
+.end-crest-badge {
+  width: 60px;
+  height: 60px;
+  object-fit: contain;
+  margin: -6px auto -2px;
+  display: block;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.55));
+}
+
+@media (max-width: 720px) {
+  .workshop-header-row {
+    gap: 10px;
+    padding: 5px 8px;
+  }
+  .workshop-merchant-portrait {
+    width: 60px;
+    height: 60px;
+  }
+}
+
 .workshop-leave-btn {
   padding: 9px 26px !important;
   font-size: 13px !important;

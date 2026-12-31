@@ -1,4 +1,4 @@
-import { GOTHIC_UI_URIS } from '../assets/gothicUiAssets';
+import { V28_ASSET_URIS } from '../assets/v28Assets';
 import { renderGothicIcon } from './gothicIcons';
 
 export interface TitleScreenOptions {
@@ -45,7 +45,7 @@ export function mountTitleScreen(options: TitleScreenOptions): () => void {
       ? `<button type="button" class="primary-btn title-btn btn-verdigris" id="title-btn-resume">${renderGothicIcon('star', 14)} 继续冒险（第 ${options.resumeStage} 层）</button>`
       : '';
 
-  const versionText = options.versionLabel ?? 'v2.4';
+  const versionText = options.versionLabel ?? 'v2.8';
 
   overlay.innerHTML = `
     <canvas class="title-ember-canvas" aria-hidden="true"></canvas>
@@ -53,7 +53,7 @@ export function mountTitleScreen(options: TitleScreenOptions): () => void {
     <div class="title-inner">
       <div class="title-crest-wrap" aria-hidden="true">
         <div class="title-crest-halo"></div>
-        <img class="title-crest-seal" src="${GOTHIC_UI_URIS.waxSeal}" alt="" draggable="false" />
+        <img class="title-crest-seal" src="${V28_ASSET_URIS.crestSeal}" alt="" draggable="false" />
       </div>
       <div class="title-eyebrow">CHRONICLES OF THE ASHEN RELIQUARY</div>
       <h1 class="title-main-heading">暗夜星烬</h1>
