@@ -866,12 +866,13 @@ export class HauntSystem {
       ctx.translate(st.x, st.y);
 
       if (!st.frozen) {
-        const rage = ctx.createRadialGradient(0, 0, 6, 0, 0, 30);
-        rage.addColorStop(0, 'rgba(255, 64, 96, 0.4)');
-        rage.addColorStop(1, 'rgba(255, 32, 64, 0)');
-        ctx.fillStyle = rage;
+        ctx.fillStyle = 'rgba(255, 48, 80, 0.12)';
         ctx.beginPath();
         ctx.arc(0, 0, 30, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 64, 96, 0.22)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 19, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -908,12 +909,13 @@ export class HauntSystem {
       const flicker = Math.sin(c.phase) * 1.4;
 
       if (c.lit) {
-        const halo = ctx.createRadialGradient(c.x, c.y - 8, 4, c.x, c.y - 8, 30);
-        halo.addColorStop(0, 'rgba(255, 168, 92, 0.36)');
-        halo.addColorStop(1, 'rgba(255, 92, 42, 0)');
-        ctx.fillStyle = halo;
+        ctx.fillStyle = 'rgba(255, 118, 56, 0.12)';
         ctx.beginPath();
         ctx.arc(c.x, c.y - 8, 30, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 168, 92, 0.22)';
+        ctx.beginPath();
+        ctx.arc(c.x, c.y - 8, 17, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -941,16 +943,20 @@ export class HauntSystem {
       }
     }
 
-    // 4. 熔岩球
+    // 4. 熔岩球（V2.8 三层同心柔光，零 DOM / 零每帧 Gradient）
     for (let i = 0; i < this.lavaOrbs.length; i++) {
       const orb = this.lavaOrbs[i];
-      const grad = ctx.createRadialGradient(orb.x, orb.y, 1, orb.x, orb.y, orb.radius + 5);
-      grad.addColorStop(0, '#fff3bf');
-      grad.addColorStop(0.5, '#ff6b35');
-      grad.addColorStop(1, 'rgba(200, 32, 16, 0)');
-      ctx.fillStyle = grad;
+      ctx.fillStyle = 'rgba(200, 48, 20, 0.24)';
       ctx.beginPath();
       ctx.arc(orb.x, orb.y, orb.radius + 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 107, 53, 0.78)';
+      ctx.beginPath();
+      ctx.arc(orb.x, orb.y, orb.radius + 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff3bf';
+      ctx.beginPath();
+      ctx.arc(orb.x, orb.y, Math.max(2, orb.radius * 0.52), 0, Math.PI * 2);
       ctx.fill();
     }
 

@@ -8,6 +8,7 @@ import { getArtPass3ItemIconUri } from '../assets/artPass3Assets';
 import { getV15ItemIconUri } from '../assets/v15Assets';
 import { getV22ItemIconUri } from '../assets/v22RelicIcons';
 import { getHeroPortraitUri } from '../assets/heroPortraitsV27Assets';
+import { V28_ASSET_URIS } from '../assets/v28Assets';
 import { renderGothicIcon, replaceCommonEmojisWithSvg } from './gothicIcons';
 import { renderGothicMinimap, type MinimapRoomEntry } from './minimapRenderer';
 import { generateAndDownloadRunPoster, renderDamageBreakdownHtml } from './dpsPoster';
@@ -2545,8 +2546,27 @@ export class UIManager {
       list.appendChild(card);
     });
 
-    panel.appendChild(title);
-    panel.appendChild(sub);
+    if (isShop) {
+      const headerRow = document.createElement('div');
+      headerRow.className = 'workshop-header-row';
+      const portraitWrap = document.createElement('div');
+      portraitWrap.className = 'workshop-merchant-portrait';
+      const mImg = document.createElement('img');
+      mImg.src = V28_ASSET_URIS.catMerchant;
+      mImg.alt = '余烬坊流浪猫商';
+      mImg.decoding = 'async';
+      portraitWrap.appendChild(mImg);
+      const textWrap = document.createElement('div');
+      textWrap.className = 'workshop-header-text';
+      textWrap.appendChild(title);
+      textWrap.appendChild(sub);
+      headerRow.appendChild(portraitWrap);
+      headerRow.appendChild(textWrap);
+      panel.appendChild(headerRow);
+    } else {
+      panel.appendChild(title);
+      panel.appendChild(sub);
+    }
     if (modal.resultBanner) {
       const banner = document.createElement('div');
       banner.className = `workshop-result-banner is-${modal.resultBanner.tone}`;
@@ -3148,7 +3168,7 @@ export class UIManager {
         ${tabBtn('audio', '🔊 音频与存档')}
       </div>
       <div class="settings-body">${bodyHtml}</div>
-      <div style="text-align:center; font-size:10px; color:#a69986; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v2.4 (20261230)</div>
+      <div style="text-align:center; font-size:10px; color:#a69986; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v2.8 (20261231)</div>
     `,
       14
     );
@@ -3550,9 +3570,11 @@ export class UIManager {
       ? '🌟 母神梦核 · 终幕通关'
       : '💀 力竭倒下 · 探索结束';
 
-    panel.innerHTML = `
+    panel.innerHTML = replaceCommonEmojisWithSvg(
+      `
+      ${isVictory ? `<img class="end-crest-badge" src="${V28_ASSET_URIS.crestSeal}" alt="残钟圣所火漆印玺" decoding="async" />` : ''}
       <div class="panel-title" style="color:${isTrueDawnEnd ? '#fff0a8' : isVictory ? '#ffd166' : '#ef476f'}">
-        ${endTitle}
+        <span>${endTitle}</span>
       </div>
       ${
         activeHud?.valgothDefeated
@@ -3596,7 +3618,9 @@ export class UIManager {
         <button class="primary-btn" id="btn-retry">${isBossRush ? '⚔ 再战死斗场' : '↻ 再来一局'}</button>
         <button class="icon-btn" id="btn-menu" style="padding:12px 20px; font-size:15px;">🏕 返回星烬营地</button>
       </div>
-    `;
+    `,
+      15
+    );
 
     panel.querySelector('#btn-retry')!.addEventListener('click', () => {
       if (isBossRush) this.openVowPickerModal({ bossRush: true });
@@ -3634,10 +3658,12 @@ export class UIManager {
             ? '终幕通关'
             : '力竭倒下 · 探索结束',
           endingColor: isBossRush ? (isVictory ? '#ffd166' : '#ff8e9e') : ending ? ending.color : isVictory ? '#ffd166' : '#ef476f',
+          heroId,
           heroName: heroCfg?.name ?? '守夜人',
           timeText: this.formatTime(activeHud?.elapsedSeconds ?? 0),
           hud: activeHud,
-          isValgothSlayer
+          isValgothSlayer,
+          crestUri: V28_ASSET_URIS.crestSeal
         }).then(() => {
           this.showToast('📸 已生成并导出 720×960 高清战绩海报！');
         });

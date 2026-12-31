@@ -263,7 +263,15 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
   const takeSpecial = (): string => (poolSpecial.length > specialIdx ? poolSpecial[specialIdx++].key : '');
   const altarKey = stageRng.next() < 0.45 ? takeSpecial() : '';
   const catDenKey = stageRng.next() < 0.55 ? takeSpecial() : '';
-  const shopKey = stageRng.next() < 0.55 ? takeSpecial() : '';
+  // V2.8 构筑决策节点保底：S1 开局与 S3/S6/S9 三幕 Boss 前必出余烬坊（保留祭坛 45% 独立掷骰允许双出）；
+  // 其余过渡层维持随机，仅当余烬坊与祭坛双双轮空时按 60%/40% 确定性补 1 个，消灭约 20% 的「空心层」
+  const forceShop = stageNumber === 1 || stageNumber === 3 || stageNumber === 6 || stageNumber === 9;
+  let finalAltarKey = altarKey;
+  let shopKey = forceShop || stageRng.next() < 0.55 ? takeSpecial() : '';
+  if (!shopKey && !finalAltarKey) {
+    if (stageRng.next() < 0.6) shopKey = takeSpecial();
+    else finalAltarKey = takeSpecial();
+  }
   const cursedKey = stageRng.next() < 0.35 ? takeSpecial() : '';
   const secretKey = stageRng.next() < 0.35 ? takeSpecial() : '';
   const vaultKey = stageRng.next() < 0.45 ? takeSpecial() : '';
@@ -276,7 +284,7 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
     if (key === roomKey(0, 0)) type = 'start';
     else if (key === bossKey) type = 'boss';
     else if (key === treasureKey) type = 'treasure';
-    else if (key === altarKey) type = 'altar';
+    else if (key === finalAltarKey) type = 'altar';
     else if (key === catDenKey) type = 'cat_den';
     else if (key === shopKey) type = 'shop';
     else if (key === secretKey) type = 'secret';

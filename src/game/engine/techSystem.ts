@@ -1,5 +1,6 @@
 import { getTechSpriteImage } from '../assets/techV4Assets';
 import { getAbyssSprite } from './eldritchSystem';
+import { drawCachedGlow } from './glowCache';
 import type { EnemyInstance } from '../types';
 
 export interface TechPylon {
@@ -782,16 +783,15 @@ export class TechSystem {
       ctx.translate(w.x, w.y);
       ctx.globalAlpha = fade;
 
-      // (a) 空间凹陷深渊引力井暗影（更柔和宽广的径向过渡，自然融进暗黑哥特石板，无边缘截断）
-      const wellGrad = ctx.createRadialGradient(0, 0, eventR * 0.5, 0, 0, r * 1.18);
-      wellGrad.addColorStop(0, 'rgba(2, 2, 8, 0.96)');
-      wellGrad.addColorStop(0.28, 'rgba(16, 12, 38, 0.72)');
-      wellGrad.addColorStop(0.58, 'rgba(26, 56, 108, 0.28)');
-      wellGrad.addColorStop(0.84, 'rgba(18, 36, 76, 0.08)');
-      wellGrad.addColorStop(1, 'rgba(16, 32, 68, 0)');
-      ctx.fillStyle = wellGrad;
+      // (a) 空间凹陷深渊引力井暗影（V2.8 改用离屏缓存光晕 + 分层暗池，零每帧 Gradient 分配）
+      drawCachedGlow(ctx, 0, 0, r * 1.18, '#1a386c', 0.46, 0.55);
+      ctx.fillStyle = 'rgba(16, 12, 38, 0.62)';
       ctx.beginPath();
-      ctx.arc(0, 0, r * 1.18, 0, Math.PI * 2);
+      ctx.arc(0, 0, r * 0.52, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(2, 2, 8, 0.88)';
+      ctx.beginPath();
+      ctx.arc(0, 0, eventR * 1.35, 0, Math.PI * 2);
       ctx.fill();
 
       // (b) 渐隐流动的引力波弧带（替代生硬虚线分段圆框与三角芒刺）
@@ -827,19 +827,16 @@ export class TechSystem {
           ctx.stroke();
         }
       }
-      // 4 枚随引力涟漪轻轻呼吸的细小星屑点（非硬边几何三角）
+      // 4 枚随引力涟漪轻轻呼吸的细小星屑点（非硬边几何三角，V2.8 零每帧渐变分配）
       for (let k = 0; k < 4; k++) {
         const ka = -nowSec * 0.65 + w.uid + k * Math.PI * 0.5;
         const kr = r * (0.78 + Math.sin(nowSec * 2.2 + k) * 0.04);
         const kx = Math.cos(ka) * kr;
         const ky = Math.sin(ka) * kr;
-        const kg = ctx.createRadialGradient(kx, ky, 0, kx, ky, 5);
-        kg.addColorStop(0, 'rgba(245, 220, 152, 0.72)');
-        kg.addColorStop(0.45, 'rgba(130, 228, 255, 0.3)');
-        kg.addColorStop(1, 'rgba(130, 228, 255, 0)');
-        ctx.fillStyle = kg;
+        drawCachedGlow(ctx, kx, ky, 7, '#82e4ff', 0.42, 0.45);
+        ctx.fillStyle = 'rgba(245, 220, 152, 0.85)';
         ctx.beginPath();
-        ctx.arc(kx, ky, 5, 0, Math.PI * 2);
+        ctx.arc(kx, ky, 1.9, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -895,25 +892,18 @@ export class TechSystem {
       }
       ctx.restore();
 
-      // (e) 最中心深邃纯黑事件视界与柔和双弧引力透镜光子环（去除硬实线圆框）
+      // (e) 最中心深邃纯黑事件视界与柔和双弧引力透镜光子环（V2.8 零每帧 Gradient 分配）
       const pulse = 1 + Math.sin(nowSec * 11 + w.uid) * 0.06;
-      const haloGrad = ctx.createRadialGradient(0, 0, eventR * 0.78, 0, 0, eventR * 2.05 * pulse);
-      haloGrad.addColorStop(0, 'rgba(196, 248, 255, 0.92)');
-      haloGrad.addColorStop(0.24, 'rgba(104, 196, 255, 0.55)');
-      haloGrad.addColorStop(0.58, 'rgba(148, 86, 245, 0.22)');
-      haloGrad.addColorStop(1, 'rgba(120, 68, 220, 0)');
-      ctx.fillStyle = haloGrad;
-      ctx.beginPath();
-      ctx.arc(0, 0, eventR * 2.05 * pulse, 0, Math.PI * 2);
-      ctx.fill();
+      drawCachedGlow(ctx, 0, 0, eventR * 2.05 * pulse, '#68c4ff', 0.68, 0.42);
+      drawCachedGlow(ctx, 0, 0, eventR * 1.42 * pulse, '#c4f8ff', 0.86, 0.38);
 
-      const coreGrad = ctx.createRadialGradient(0, 0, eventR * 0.55, 0, 0, eventR * 1.12);
-      coreGrad.addColorStop(0, 'rgba(2, 3, 8, 1)');
-      coreGrad.addColorStop(0.76, 'rgba(4, 5, 12, 0.98)');
-      coreGrad.addColorStop(1, 'rgba(4, 5, 12, 0)');
-      ctx.fillStyle = coreGrad;
+      ctx.fillStyle = 'rgba(4, 5, 12, 0.48)';
       ctx.beginPath();
       ctx.arc(0, 0, eventR * 1.12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(2, 3, 8, 0.98)';
+      ctx.beginPath();
+      ctx.arc(0, 0, eventR * 0.88, 0, Math.PI * 2);
       ctx.fill();
 
       // 柔和旋转的双层渐隐透镜高光弧

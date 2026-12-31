@@ -111,7 +111,9 @@ const EMOJI_TO_ICON: ReadonlyArray<[RegExp, GothicIconId]> = [
   [/⚒️?/g, 'sword'],
   [/🔓/g, 'key'],
   [/🦋|🌅/g, 'star'],
-  [/🔭/g, 'compass']
+  [/🔭/g, 'compass'],
+  [/📸/g, 'sanity'],
+  [/🏕️?/g, 'altar']
 ];
 
 /** 保守替换已知高频原生彩色 Emoji 为单色哥特 SVG 印章 */
