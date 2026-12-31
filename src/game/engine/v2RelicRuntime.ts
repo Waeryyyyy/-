@@ -187,6 +187,7 @@ export class V2RelicRuntime {
   private decoys: CloakDecoy[] = [];
   private scytheArcs: ScytheArc[] = [];
   private ankletWaves: Array<{ x: number; y: number; r: number; maxR: number; life: number; maxLife: number }> = [];
+  private mimeWaves: Array<{ x: number; y: number; life: number; maxLife: number }> = [];
 
   public resetRun(): void {
     this.fireCount = 0;
@@ -211,6 +212,7 @@ export class V2RelicRuntime {
     this.decoys = [];
     this.scytheArcs = [];
     this.ankletWaves = [];
+    this.mimeWaves = [];
     this.candleShotAcc = 0;
     this.moveDistAcc = 0;
     this.idleSec = 0;
@@ -308,6 +310,7 @@ export class V2RelicRuntime {
 
     cb.playSfx('mime');
     cb.floatText(px, py - 50, '🎭 哑剧复刻!', '#e6c8ff', 1.08);
+    this.mimeWaves.push({ x: px, y: py, life: 0.85, maxLife: 0.85 });
     const triggers = mimeLv >= 2 ? 2 : 1;
 
     for (let t = 0; t < triggers; t++) {
@@ -960,156 +963,751 @@ export class V2RelicRuntime {
       w.r = 16 + (w.maxR - 16) * (1 - Math.max(0, w.life / w.maxLife));
       if (w.life <= 0) this.ankletWaves.splice(i, 1);
     }
+    for (let i = this.mimeWaves.length - 1; i >= 0; i--) {
+      this.mimeWaves[i].life -= dt;
+      if (this.mimeWaves[i].life <= 0) this.mimeWaves.splice(i, 1);
+    }
 
     return Array.from(toRemove).sort((a, b) => b - a);
   }
 
   public renderFloor(ctx: CanvasRenderingContext2D, px: number, py: number, magnetLv: number): void {
     ctx.save();
-    // 磁铁怀表减速磁环
+    // 1. 磁铁怀表：暗青罗盘双环 + 12 刻度 + 逆转古铜表针 + 向内收拢磁弧
     if (this.isSlowFieldActive(magnetLv)) {
       const rad = this.getSlowFieldRadius(magnetLv);
-      ctx.strokeStyle = 'rgba(130, 235, 255, 0.48)';
-      ctx.fillStyle = 'rgba(90, 200, 255, 0.08)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([7, 6]);
+      const gildedMagnet = this.gildedIds.has('magnet_watch');
+      const pulseRatio = Math.max(0, Math.min(1, this.magnetPulseTimer / MAGNET_PULSE_DURATION));
+      const fadeIn = Math.min(1, (1 - pulseRatio) * 7 + 0.35);
+      const alphaBase = Math.min(1, pulseRatio * 2.4) * fadeIn;
+      const ringCol = gildedMagnet ? '224, 190, 112' : '143, 212, 222';
+
+      // 内底微晕（纯半透明同心层，零每帧渐变）
+      ctx.fillStyle = `rgba(92, 168, 188, ${(0.045 * alphaBase).toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(px, py, rad, 0, Math.PI * 2);
       ctx.fill();
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-    // 折影斗篷嘲讽脉冲环
-    for (const d of this.decoys) {
-      const pulse = 0.72 + Math.sin(this.animTime * 9) * 0.25;
-      ctx.strokeStyle = `rgba(140, 224, 255, ${(0.34 * pulse).toFixed(3)})`;
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash([5, 5]);
+      ctx.fillStyle = `rgba(143, 212, 222, ${(0.03 * alphaBase).toFixed(3)})`;
       ctx.beginPath();
-      ctx.arc(d.x, d.y, DECOY_BLOCK_RADIUS + 8, 0, Math.PI * 2);
+      ctx.arc(px, py, rad * 0.68, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 外虚线磁环与内细实线表盘环
+      ctx.strokeStyle = `rgba(${ringCol}, ${(0.62 * alphaBase).toFixed(3)})`;
+      ctx.lineWidth = gildedMagnet ? 2.4 : 2.0;
+      ctx.setLineDash([10, 7]);
+      ctx.beginPath();
+      ctx.arc(px, py, rad, this.animTime * 0.45, this.animTime * 0.45 + Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+
+      ctx.strokeStyle = `rgba(184, 146, 78, ${(0.48 * alphaBase).toFixed(3)})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(px, py, rad - 8, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 12 枚罗马表盘刻度（强化 12/3/6/9 主刻度的辨识度）
+      for (let i = 0; i < 12; i++) {
+        const ang = (i * Math.PI) / 6;
+        const isCardinal = i % 3 === 0;
+        const rIn = rad - (isCardinal ? 20 : 12);
+        const rOut = rad - 2;
+        ctx.strokeStyle = isCardinal
+          ? `rgba(242, 224, 184, ${(0.78 * alphaBase).toFixed(3)})`
+          : `rgba(${ringCol}, ${(0.48 * alphaBase).toFixed(3)})`;
+        ctx.lineWidth = isCardinal ? 2.6 : 1.3;
+        ctx.beginPath();
+        ctx.moveTo(px + Math.cos(ang) * rIn, py + Math.sin(ang) * rIn);
+        ctx.lineTo(px + Math.cos(ang) * rOut, py + Math.sin(ang) * rOut);
+        ctx.stroke();
+      }
+
+      // 逆转古铜时/分表针（提亮并加骨白针尖）
+      const handAng = -this.animTime * 1.9;
+      const hx1 = px + Math.cos(handAng) * (rad * 0.58);
+      const hy1 = py + Math.sin(handAng) * (rad * 0.58);
+      ctx.strokeStyle = `rgba(242, 210, 139, ${(0.62 * alphaBase).toFixed(3)})`;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(hx1, hy1);
+      ctx.stroke();
+      ctx.fillStyle = `rgba(255, 246, 222, ${(0.72 * alphaBase).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(hx1, hy1, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(143, 212, 222, ${(0.54 * alphaBase).toFixed(3)})`;
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px + Math.cos(handAng * 0.25 + 1.1) * (rad * 0.36), py + Math.sin(handAng * 0.25 + 1.1) * (rad * 0.36));
+      ctx.stroke();
+
+      // 4 枚向内收拢的磁力引弧（含端珠）
+      const pull = (this.animTime * 0.9) % 1;
+      const pullR = rad * (0.92 - pull * 0.4);
+      const pullA = Math.sin(pull * Math.PI) * 0.58 * alphaBase;
+      ctx.strokeStyle = `rgba(216, 244, 250, ${pullA.toFixed(3)})`;
+      ctx.lineWidth = 2.0;
+      for (let i = 0; i < 4; i++) {
+        const baseA = i * (Math.PI / 2) + this.animTime * 0.65;
+        ctx.beginPath();
+        ctx.arc(px, py, pullR, baseA - 0.28, baseA + 0.28);
+        ctx.stroke();
+        ctx.fillStyle = `rgba(216, 244, 250, ${pullA.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(px + Math.cos(baseA) * pullR, py + Math.sin(baseA) * pullR, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
-    // 骨铃震波
+
+    // 2. 折影斗篷嘲讽菱形涟漪（地面阵位提示）
+    for (const d of this.decoys) {
+      const lifeA = Math.max(0.25, Math.min(1, d.life / d.maxLife));
+      const pulse = 0.78 + Math.sin(this.animTime * 8) * 0.22;
+      const rr = DECOY_BLOCK_RADIUS + 10;
+      const gildedCloak = this.gildedIds.has('split_cloak');
+      ctx.fillStyle = `rgba(48, 86, 128, ${(0.08 * lifeA).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(d.x, d.y + 4, rr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = gildedCloak
+        ? `rgba(224, 190, 112, ${(0.44 * pulse * lifeA).toFixed(3)})`
+        : `rgba(143, 212, 222, ${(0.38 * pulse * lifeA).toFixed(3)})`;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.arc(d.x, d.y + 4, rr, -this.animTime * 1.2, -this.animTime * 1.2 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // 4 枚微菱角方位标
+      ctx.fillStyle = `rgba(216, 244, 250, ${(0.46 * pulse * lifeA).toFixed(3)})`;
+      for (let i = 0; i < 4; i++) {
+        const ang = i * (Math.PI / 2) + Math.PI / 4;
+        const cx = d.x + Math.cos(ang) * rr;
+        const cy = d.y + 4 + Math.sin(ang) * rr;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 3);
+        ctx.lineTo(cx + 3, cy);
+        ctx.lineTo(cx, cy + 3);
+        ctx.lineTo(cx - 3, cy);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // 3. 骨铃脚环：双层霜青裂冰震环 + 8 向短距骨刺芒线
+    const gildedAnklet = this.gildedIds.has('bone_anklet');
     for (const w of this.ankletWaves) {
       const a = Math.max(0, w.life / w.maxLife);
-      ctx.strokeStyle = `rgba(143, 250, 255, ${a * 0.72})`;
-      ctx.lineWidth = 3 * a + 1;
+      // 淡霜内晕
+      ctx.fillStyle = `rgba(143, 212, 222, ${(a * 0.08).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+      ctx.fill();
+      // 外主霜环
+      ctx.strokeStyle = `rgba(216, 244, 250, ${(a * 0.78).toFixed(3)})`;
+      ctx.lineWidth = 2.6 * a + 0.8;
       ctx.beginPath();
       ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
       ctx.stroke();
+      // 偏相内骨环
+      ctx.strokeStyle = gildedAnklet
+        ? `rgba(224, 190, 112, ${(a * 0.62).toFixed(3)})`
+        : `rgba(143, 212, 222, ${(a * 0.48).toFixed(3)})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, Math.max(6, w.r - 7), 0, Math.PI * 2);
+      ctx.stroke();
+      // 8 向碎骨冰刺芒线
+      const spikeLen = 7 + 5 * (1 - a);
+      for (let i = 0; i < 8; i++) {
+        const ang = (i * Math.PI) / 4 + (1 - a) * 0.25;
+        const r0 = Math.max(4, w.r - spikeLen * 0.6);
+        const r1 = w.r + spikeLen * 0.55;
+        ctx.strokeStyle = i % 2 === 0
+          ? `rgba(221, 208, 184, ${(a * 0.75).toFixed(3)})`
+          : `rgba(143, 212, 222, ${(a * 0.6).toFixed(3)})`;
+        ctx.lineWidth = i % 2 === 0 ? 1.8 : 1.1;
+        ctx.beginPath();
+        ctx.moveTo(w.x + Math.cos(ang) * r0, w.y + Math.sin(ang) * r0);
+        ctx.lineTo(w.x + Math.cos(ang) * r1, w.y + Math.sin(ang) * r1);
+        ctx.stroke();
+      }
     }
-    // 逆鸣丧钟波
+
+    // 4. 逆鸣丧钟：双层偏相古铜金音浪环 + 8 枚放射音纹刻痕 + 镀金外辉
     for (const bw of this.bellWaves) {
       const a = Math.max(0, bw.life / bw.maxLife);
-      ctx.strokeStyle = `rgba(255, 243, 176, ${a * 0.85})`;
-      ctx.lineWidth = 4 * a + 1.5;
+      const isGild = bw.gildMult > 1;
+      // 暖铜微晕
+      ctx.fillStyle = `rgba(184, 146, 78, ${(a * 0.08).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(bw.x, bw.y, bw.radius, 0, Math.PI * 2);
+      ctx.fill();
+      // 深墨衬边（压暗地面保持古铜锐利）
+      ctx.strokeStyle = `rgba(26, 21, 27, ${(a * 0.52).toFixed(3)})`;
+      ctx.lineWidth = 6 * a + 2;
       ctx.beginPath();
       ctx.arc(bw.x, bw.y, bw.radius, 0, Math.PI * 2);
       ctx.stroke();
+      // 主古铜金环
+      ctx.strokeStyle = `rgba(242, 210, 139, ${(a * 0.9).toFixed(3)})`;
+      ctx.lineWidth = 3 * a + 1.2;
+      ctx.beginPath();
+      ctx.arc(bw.x, bw.y, bw.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      // 偏相内音浪环
+      if (bw.radius > 14) {
+        ctx.strokeStyle = `rgba(184, 146, 78, ${(a * 0.58).toFixed(3)})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(bw.x, bw.y, bw.radius - 9, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      // 镀金外细亮环
+      if (isGild) {
+        ctx.strokeStyle = `rgba(255, 240, 194, ${(a * 0.72).toFixed(3)})`;
+        ctx.lineWidth = 1.3;
+        ctx.setLineDash([12, 8]);
+        ctx.beginPath();
+        ctx.arc(bw.x, bw.y, bw.radius + 7, this.animTime * 2, this.animTime * 2 + Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      // 8 枚放射音纹刻痕
+      for (let i = 0; i < 8; i++) {
+        const ang = (i * Math.PI) / 4;
+        const rIn = Math.max(8, bw.radius - 13);
+        const rOut = bw.radius + 5;
+        ctx.strokeStyle = `rgba(221, 208, 184, ${(a * 0.7).toFixed(3)})`;
+        ctx.lineWidth = isGild ? 2.2 : 1.6;
+        ctx.beginPath();
+        ctx.moveTo(bw.x + Math.cos(ang) * rIn, bw.y + Math.sin(ang) * rIn);
+        ctx.lineTo(bw.x + Math.cos(ang) * rOut, bw.y + Math.sin(ang) * rOut);
+        ctx.stroke();
+      }
     }
-    // 四烛齐爆 0.45s 预警环
+
+    // 5. 四烛齐爆：待爆蜡烛赤金连线 + 十字星焰法阵 + 收缩预警内环
+    if (this.candleBooms.length > 1) {
+      const linkP = 1 - Math.max(0, this.candleBooms[0].timer / 0.45);
+      ctx.strokeStyle = `rgba(224, 134, 59, ${(0.28 + linkP * 0.5).toFixed(3)})`;
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      for (let i = 0; i < this.candleBooms.length; i++) {
+        const aB = this.candleBooms[i];
+        const bB = this.candleBooms[(i + 1) % this.candleBooms.length];
+        ctx.moveTo(aB.x, aB.y);
+        ctx.lineTo(bB.x, bB.y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     for (const b of this.candleBooms) {
       const p = 1 - Math.max(0, b.timer / 0.45);
-      ctx.fillStyle = `rgba(255, 130, 52, ${(0.12 + p * 0.24).toFixed(3)})`;
-      ctx.strokeStyle = `rgba(255, 214, 112, ${(0.65 + p * 0.35).toFixed(3)})`;
+      const curR = b.radius;
+      const innerR = Math.max(8, curR * (1 - p * 0.85));
+      // 暗红热底
+      ctx.fillStyle = `rgba(158, 43, 51, ${(0.14 + p * 0.2).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, curR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(224, 134, 59, ${(0.1 + p * 0.22).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, curR * (0.28 + p * 0.65), 0, Math.PI * 2);
+      ctx.fill();
+      // 外固定边界环 + 内收缩引爆环
+      ctx.strokeStyle = `rgba(242, 210, 139, ${(0.58 + p * 0.36).toFixed(3)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, curR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(217, 78, 69, ${(0.65 + p * 0.32).toFixed(3)})`;
       ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.arc(b.x, b.y, 26 + p * (b.radius - 26), 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(b.x, b.y, innerR, 0, Math.PI * 2);
       ctx.stroke();
+      // 十字星焰法阵（随引爆旋转微收）
+      const rot = p * 0.78;
+      ctx.strokeStyle = `rgba(255, 224, 148, ${(0.45 + p * 0.5).toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      for (let i = 0; i < 4; i++) {
+        const ang = rot + (i * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.moveTo(b.x + Math.cos(ang) * 6, b.y + Math.sin(ang) * 6);
+        ctx.lineTo(b.x + Math.cos(ang) * (curR * 0.88), b.y + Math.sin(ang) * (curR * 0.88));
+        ctx.stroke();
+      }
+      // 中心炼金菱形爆星核（替代实心靶心圆球）
+      const starR = 7 + p * 8;
+      const coreR = 2.6 + p * 2.2;
+      ctx.fillStyle = `rgba(224, 134, 59, ${(0.38 + p * 0.4).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, starR * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(255, 246, 222, ${(0.62 + p * 0.38).toFixed(3)})`;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const ang = rot + (i * Math.PI) / 4;
+        const rr = i % 2 === 0 ? starR : coreR;
+        const sx = b.x + Math.cos(ang) * rr;
+        const sy = b.y + Math.sin(ang) * rr;
+        if (i === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 6. 哑剧面具复刻扩散弧环（幽紫戏剧双面纹 + 眉眼菱芒）
+    for (const mw of this.mimeWaves) {
+      const a = Math.max(0, mw.life / mw.maxLife);
+      const r = 18 + (1 - a) * 86;
+      ctx.strokeStyle = `rgba(155, 107, 201, ${(a * 0.82).toFixed(3)})`;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(mw.x, mw.y, r, 0.28, Math.PI - 0.28);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(221, 208, 184, ${(a * 0.72).toFixed(3)})`;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(mw.x, mw.y, r, Math.PI + 0.28, Math.PI * 2 - 0.28);
+      ctx.stroke();
+      // 内侧细影弧（双面戏剧分层）
+      if (r > 24) {
+        ctx.strokeStyle = `rgba(155, 107, 201, ${(a * 0.35).toFixed(3)})`;
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([7, 6]);
+        ctx.beginPath();
+        ctx.arc(mw.x, mw.y, r - 9, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      // 左右面具眼孔菱星
+      ctx.fillStyle = `rgba(235, 212, 255, ${(a * 0.92).toFixed(3)})`;
+      for (const sgn of [-1, 1]) {
+        const mx = mw.x + sgn * r * 0.98;
+        const my = mw.y;
+        const sz = 4.6 * a + 1.5;
+        ctx.beginPath();
+        ctx.moveTo(mx, my - sz);
+        ctx.lineTo(mx + sz * 0.65, my);
+        ctx.lineTo(mx, my + sz);
+        ctx.lineTo(mx - sz * 0.65, my);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
     ctx.restore();
   }
 
   public renderEntities(ctx: CanvasRenderingContext2D): void {
     ctx.save();
-    // 活体烛台（熄灭期间变灰暗烛芯提示正在重燃）
+    // 1. 活体烛台：接地影 + 古铜托盘 + 融蜡滴痕 + 三层摇曳泪滴火苗 + 柔润暖晕 / 熄灭重燃弧
+    const gildedCandle = this.gildedIds.has('living_candle');
     for (const c of this.candles) {
-      ctx.fillStyle = c.lit ? '#f2e8cf' : '#7b7470';
-      ctx.fillRect(c.x - 4.5, c.y - 12, 9, 16);
+      // 接地暗影
+      ctx.fillStyle = 'rgba(10, 8, 14, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y + 6, 11, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 点燃时的同心层柔润暖晕（零每帧渐变）
       if (c.lit) {
-        const flick = Math.sin(c.phase) * 1.6;
-        ctx.fillStyle = '#ff9e2c';
+        const glowPulse = 0.88 + Math.sin(c.phase * 1.3) * 0.12;
+        ctx.fillStyle = `rgba(224, 134, 59, ${(0.09 * glowPulse).toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(c.x + flick * 0.4, c.y - 15, 5, 0, Math.PI * 2);
+        ctx.arc(c.x, c.y - 16, 26, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#fff3b0';
+        ctx.fillStyle = `rgba(242, 210, 139, ${(0.14 * glowPulse).toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(c.x, c.y - 15, 2.2, 0, Math.PI * 2);
+        ctx.arc(c.x, c.y - 16, 14, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 古铜烛盘底座（含深墨外轮廓）
+      ctx.fillStyle = '#1A151B';
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y + 4.5, 9.5, 4.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = gildedCandle ? '#D9B15F' : '#96743E';
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y + 3.5, 8.2, 3.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#F2D28B';
+      ctx.beginPath();
+      ctx.ellipse(c.x - 1.5, c.y + 2.6, 3.5, 1.1, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 蜡柱主体（左上 11 点钟暖光，深墨描边）
+      ctx.fillStyle = '#1A151B';
+      ctx.fillRect(c.x - 5.5, c.y - 12.5, 11, 16.5);
+      ctx.fillStyle = c.lit ? '#DDD0B8' : '#6A6362';
+      ctx.fillRect(c.x - 4.2, c.y - 11.2, 8.4, 14.5);
+      ctx.fillStyle = c.lit ? '#F5EFE1' : '#857E7B';
+      ctx.fillRect(c.x - 4.2, c.y - 11.2, 3.2, 14.5);
+      // 血蜡滴痕
+      ctx.fillStyle = c.lit ? '#9E2B33' : '#4E2E32';
+      ctx.fillRect(c.x - 2.6, c.y - 11.2, 2.2, 5.5);
+      ctx.fillRect(c.x + 1.4, c.y - 11.2, 1.9, 8);
+      ctx.beginPath();
+      ctx.arc(c.x + 2.3, c.y - 2.8, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (c.lit) {
+        // 烛芯
+        ctx.fillStyle = '#1A151B';
+        ctx.fillRect(c.x - 0.8, c.y - 14, 1.6, 3.2);
+        // 三层摇曳泪滴火苗
+        const sway = Math.sin(c.phase) * 1.9;
+        const tall = 10 + Math.cos(c.phase * 1.7) * 1.6;
+        // 外炽绯橙焰
+        ctx.fillStyle = '#D96432';
+        ctx.beginPath();
+        ctx.moveTo(c.x, c.y - 13);
+        ctx.quadraticCurveTo(c.x - 5.6, c.y - 16.5, c.x + sway, c.y - 13 - tall);
+        ctx.quadraticCurveTo(c.x + 5.6, c.y - 16.5, c.x, c.y - 13);
+        ctx.closePath();
+        ctx.fill();
+        // 中暖金焰
+        ctx.fillStyle = '#F2C166';
+        ctx.beginPath();
+        ctx.moveTo(c.x, c.y - 13.5);
+        ctx.quadraticCurveTo(c.x - 3.2, c.y - 16.5, c.x + sway * 0.65, c.y - 13 - tall * 0.72);
+        ctx.quadraticCurveTo(c.x + 3.2, c.y - 16.5, c.x, c.y - 13.5);
+        ctx.closePath();
+        ctx.fill();
+        // 内骨白热核
+        ctx.fillStyle = '#FFF6DE';
+        ctx.beginPath();
+        ctx.ellipse(c.x + sway * 0.25, c.y - 16, 1.5, 2.4, 0, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        ctx.fillStyle = '#3c3735';
-        ctx.fillRect(c.x - 1, c.y - 15, 2, 3);
+        // 熄灭：余烬灰芯 + 居中细腻重燃进度弧环
+        ctx.fillStyle = '#3A3234';
+        ctx.fillRect(c.x - 1, c.y - 14.2, 2, 3.4);
+        const relightP = 1 - Math.max(0, Math.min(1, c.relightCd / CANDLE_RELIGHT_SEC));
+        ctx.strokeStyle = 'rgba(26, 21, 27, 0.55)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y - 13.5, 8.8, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#E0863B';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y - 13.5, 8.8, -Math.PI / 2, -Math.PI / 2 + relightP * Math.PI * 2);
+        ctx.stroke();
       }
     }
-    // 窃火飞蛾
+
+    // 2. 窃火飞蛾：双层半透明前/后翅 + 暗墨翅脉 + 触角 + 尾迹余烬 + 饱食绯红炽环
     for (const m of this.moths) {
-      const sz = 4.5 + m.fed * 1.6;
-      const wing = Math.sin(m.phase) * sz * 0.9;
-      ctx.fillStyle = m.fed >= 2 ? '#ff6b4a' : '#ffcf5c';
+      const sz = 5.2 + m.fed * 1.5;
+      const isFed = m.fed >= 2;
+      const isGild = m.dmgMult > 1;
+      const moveAng = Math.atan2(m.vy, m.vx);
+      const flap = 0.58 + Math.sin(m.phase) * 0.42;
+
+      // 尾迹余烬粒（沿速度反向偏移）
+      for (let t = 1; t <= 2; t++) {
+        const tx = m.x - Math.cos(moveAng) * (t * 7 + 3);
+        const ty = m.y - Math.sin(moveAng) * (t * 7 + 3) + Math.sin(m.phase * 0.4 + t) * 2;
+        ctx.fillStyle = isFed
+          ? `rgba(217, 78, 69, ${(0.42 / t).toFixed(3)})`
+          : `rgba(224, 154, 72, ${(0.38 / t).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(tx, ty, Math.max(1.2, (3.2 - t * 0.8) + m.fed * 0.35), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 饱食绯红膨化炽环
+      if (isFed) {
+        const hp = 0.72 + Math.sin(m.phase * 0.6) * 0.25;
+        ctx.strokeStyle = `rgba(217, 78, 69, ${(0.58 * hp).toFixed(3)})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, sz * 1.55, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(158, 43, 51, ${(0.12 * hp).toFixed(3)})`;
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // 后翅（暗暖铜/暗绯）
+      ctx.fillStyle = isFed ? 'rgba(158, 43, 51, 0.82)' : 'rgba(150, 96, 52, 0.78)';
+      ctx.strokeStyle = isGild ? '#F2D28B' : '#1A151B';
+      ctx.lineWidth = 1;
+      for (const sgn of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(m.x + sgn * sz * 0.55, m.y + sz * 0.36, sz * 0.62 * flap, sz * 0.48, sgn * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // 前翅（双层渐变感 + 翅斑）
+      ctx.fillStyle = isFed ? 'rgba(224, 102, 74, 0.92)' : 'rgba(236, 194, 102, 0.92)';
+      ctx.strokeStyle = isGild ? '#FFF0C2' : '#1A151B';
+      ctx.lineWidth = 1.1;
+      for (const sgn of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(m.x + sgn * sz * 0.88, m.y - sz * 0.14, sz * 0.95 * flap, sz * 0.58, sgn * -0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // 翅面骨白微斑
+        ctx.fillStyle = '#FFF3D1';
+        ctx.beginPath();
+        ctx.arc(m.x + sgn * sz * 0.92 * flap, m.y - sz * 0.18, Math.max(1.1, sz * 0.17), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = isFed ? 'rgba(224, 102, 74, 0.92)' : 'rgba(236, 194, 102, 0.92)';
+      }
+
+      // 虫身与触角
+      ctx.strokeStyle = '#1A151B';
+      ctx.lineWidth = 1;
+      for (const sgn of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(m.x + sgn * 1.2, m.y - sz * 0.35);
+        ctx.quadraticCurveTo(m.x + sgn * sz * 0.5, m.y - sz * 1.05, m.x + sgn * sz * 0.85, m.y - sz * 0.82);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#1A151B';
       ctx.beginPath();
-      ctx.ellipse(m.x - sz * 0.8, m.y, sz * 0.9, Math.max(2, Math.abs(wing)), -0.3, 0, Math.PI * 2);
-      ctx.ellipse(m.x + sz * 0.8, m.y, sz * 0.9, Math.max(2, Math.abs(wing)), 0.3, 0, Math.PI * 2);
+      ctx.ellipse(m.x, m.y, Math.max(2, sz * 0.32), Math.max(3, sz * 0.62), 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#fff8dc';
+      ctx.fillStyle = '#FFF6DE';
       ctx.beginPath();
-      ctx.arc(m.x, m.y, Math.max(2, sz * 0.4), 0, Math.PI * 2);
+      ctx.arc(m.x, m.y - sz * 0.25, Math.max(1.4, sz * 0.2), 0, Math.PI * 2);
       ctx.fill();
     }
-    // 回声铜币（放大闪光圈，一眼可辨可射）
+
+    // 3. 回声铜币：接地影 + 旋转双层方孔古铜厚币 + 十字星芒（一眼识别可射爆）
     for (const c of this.coins) {
-      const rx = Math.max(3, Math.abs(Math.cos(c.phase)) * 10);
-      ctx.fillStyle = 'rgba(255, 224, 102, 0.22)';
+      const bob = Math.sin(c.phase * 0.7) * 3;
+      const cy = c.y - 6 + bob;
+      const spin = Math.cos(c.phase);
+      const rx = Math.max(2.6, Math.abs(spin) * 10.5);
+      const ry = 10.5;
+      const isGild = c.dmgMult > 1;
+
+      // 地面接触影
+      ctx.fillStyle = 'rgba(10, 8, 14, 0.4)';
       ctx.beginPath();
-      ctx.arc(c.x, c.y - 4, 15, 0, Math.PI * 2);
+      ctx.ellipse(c.x, c.y + 8, Math.max(4, rx * 0.85), 3.6, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#ffd166';
-      ctx.strokeStyle = '#fff9d6';
-      ctx.lineWidth = 1.8;
+
+      // 暖金定位微环
+      ctx.fillStyle = isGild ? 'rgba(242, 210, 139, 0.16)' : 'rgba(184, 146, 78, 0.12)';
       ctx.beginPath();
-      ctx.ellipse(c.x, c.y - 4 + Math.sin(c.phase * 0.7) * 3, rx, 10, 0, 0, Math.PI * 2);
+      ctx.arc(c.x, cy, 15.5, 0, Math.PI * 2);
       ctx.fill();
+
+      // 厚边阴影面
+      ctx.fillStyle = '#6E5023';
+      ctx.strokeStyle = '#1A151B';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(c.x + (spin >= 0 ? 1.8 : -1.8), cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 正面古铜金面
+      ctx.fillStyle = isGild ? '#F2D28B' : '#D4A857';
+      ctx.strokeStyle = '#FFF3D1';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.ellipse(c.x, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 中央方孔（透出暗底并带高光边，辨识度拉满）
+      if (rx > 4.2) {
+        const hw = Math.max(1.8, rx * 0.34);
+        const hh = 3.4;
+        ctx.fillStyle = '#1A151B';
+        ctx.fillRect(c.x - hw, cy - hh, hw * 2, hh * 2);
+        ctx.strokeStyle = '#FFF0C2';
+        ctx.lineWidth = 0.9;
+        ctx.strokeRect(c.x - hw, cy - hh, hw * 2, hh * 2);
+      }
+
+      // 十字星芒闪光（右上角随相位闪烁）
+      const spark = 0.55 + Math.sin(c.phase * 1.4) * 0.45;
+      const sx = c.x + 7.5;
+      const sy = cy - 8.5;
+      const sl = (isGild ? 7.5 : 5.5) * spark;
+      ctx.strokeStyle = '#FFF8E0';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(sx - sl, sy);
+      ctx.lineTo(sx + sl, sy);
+      ctx.moveTo(sx, sy - sl);
+      ctx.lineTo(sx, sy + sl);
       ctx.stroke();
     }
-    // 折影斗篷假身（含耐久点指示）
+
+    // 4. 折影斗篷假身：接地影 + 尖角哥特斗篷剪影 + 幽暗兜帽骨白眼 + 菱形护盾符珠
+    const gildedCloak = this.gildedIds.has('split_cloak');
     for (const d of this.decoys) {
-      const a = Math.max(0.32, d.life / d.maxLife);
-      ctx.fillStyle = `rgba(140, 220, 255, ${(a * 0.58).toFixed(3)})`;
-      ctx.strokeStyle = `rgba(220, 248, 255, ${(a * 0.9).toFixed(3)})`;
-      ctx.lineWidth = 2;
+      const a = Math.max(0.35, Math.min(1, d.life / d.maxLife));
+      const floatY = Math.sin(this.animTime * 5 + d.x) * 2.2;
+      const by = d.y + floatY;
+      // 接地黑影
+      ctx.fillStyle = `rgba(10, 8, 14, ${(0.45 * a).toFixed(3)})`;
       ctx.beginPath();
-      ctx.arc(d.x, d.y - 4, 15, 0, Math.PI * 2);
+      ctx.ellipse(d.x, d.y + 11, 13, 4.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 飘散残影尾（两道暗青半透明）
+      for (let t = 1; t <= 2; t++) {
+        const sway = Math.sin(this.animTime * 6 + t * 1.8) * 3.5;
+        ctx.fillStyle = `rgba(92, 168, 198, ${(0.18 * a / t).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.moveTo(d.x - 10 + sway, by + 6);
+        ctx.lineTo(d.x + 10 + sway, by + 6);
+        ctx.lineTo(d.x + sway * 1.4, by + 16 + t * 3);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 哥特尖角斗篷剪影
+      const edgeCol = gildedCloak ? `rgba(242, 210, 139, ${(0.9 * a).toFixed(3)})` : `rgba(143, 212, 222, ${(0.88 * a).toFixed(3)})`;
+      ctx.fillStyle = `rgba(28, 34, 54, ${(0.86 * a).toFixed(3)})`;
+      ctx.strokeStyle = edgeCol;
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.moveTo(d.x, by - 21); // 尖兜帽顶
+      ctx.quadraticCurveTo(d.x - 10, by - 14, d.x - 13, by - 2);
+      ctx.lineTo(d.x - 16, by + 9); // 左角下摆
+      ctx.quadraticCurveTo(d.x - 6, by + 5, d.x, by + 11);
+      ctx.quadraticCurveTo(d.x + 6, by + 5, d.x + 16, by + 9); // 右角下摆
+      ctx.lineTo(d.x + 13, by - 2);
+      ctx.quadraticCurveTo(d.x + 10, by - 14, d.x, by - 21);
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      const pipW = 4;
-      const gap = 2;
-      const totalW = d.maxHp * pipW + (d.maxHp - 1) * gap;
-      for (let k = 0; k < Math.min(d.maxHp, 9); k++) {
-        ctx.fillStyle = k < d.hp ? '#a8f0ff' : 'rgba(255,255,255,0.18)';
-        ctx.fillRect(d.x - totalW / 2 + k * (pipW + gap), d.y - 26, pipW, 3);
+
+      // 兜帽内深渊阴影 + 两颗微光骨白眼
+      ctx.fillStyle = `rgba(12, 10, 18, ${(0.92 * a).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(d.x, by - 10.5, 5.8, 6.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = gildedCloak ? `rgba(255, 240, 194, ${a.toFixed(3)})` : `rgba(216, 244, 250, ${a.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(d.x - 2.3, by - 10.5, 1.45, 0, Math.PI * 2);
+      ctx.arc(d.x + 2.3, by - 10.5, 1.45, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 菱形护盾符珠指示器（取代生硬方块血条）
+      const count = Math.min(d.maxHp, 7);
+      const gap = 6.5;
+      const startX = d.x - ((count - 1) * gap) / 2;
+      const pipY = by - 27;
+      for (let k = 0; k < count; k++) {
+        const px = startX + k * gap;
+        const alive = k < d.hp;
+        ctx.fillStyle = alive ? (gildedCloak ? '#F2D28B' : '#9FE6F2') : 'rgba(26, 21, 27, 0.55)';
+        ctx.strokeStyle = alive ? '#1A151B' : 'rgba(221, 208, 184, 0.25)';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(px, pipY - 2.8);
+        ctx.lineTo(px + 2.4, pipY);
+        ctx.lineTo(px, pipY + 2.8);
+        ctx.lineTo(px - 2.4, pipY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
       }
     }
-    // 焚渊火雨追踪弹
+
+    // 5. 焚渊火雨追踪弹：拖尾火星残影 + 炽绯外层 + 骨白热核
     for (const o of this.fireOrbs) {
-      ctx.fillStyle = 'rgba(255, 96, 36, 0.88)';
+      const ang = Math.atan2(o.vy, o.vx);
+      for (let t = 1; t <= 3; t++) {
+        const tx = o.x - Math.cos(ang) * (t * 6.5);
+        const ty = o.y - Math.sin(ang) * (t * 6.5);
+        ctx.fillStyle = t === 1 ? 'rgba(224, 134, 59, 0.55)' : `rgba(158, 43, 51, ${(0.42 / t).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(tx, ty, Math.max(2, o.radius * (0.95 - t * 0.22)), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#9E2B33';
       ctx.beginPath();
-      ctx.arc(o.x, o.y, o.radius + 2, 0, Math.PI * 2);
+      ctx.arc(o.x, o.y, o.radius + 2.8, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#fff3b0';
+      ctx.fillStyle = '#E0863B';
       ctx.beginPath();
-      ctx.arc(o.x, o.y, o.radius * 0.45, 0, Math.PI * 2);
+      ctx.arc(o.x, o.y, o.radius + 0.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFF6DE';
+      ctx.beginPath();
+      ctx.arc(o.x, o.y, o.radius * 0.48, 0, Math.PI * 2);
       ctx.fill();
     }
-    // 收割弧光
+
+    // 6. 余烬收割镰：尖收双贝塞尔新月弯镰刀面（中饱满、两端锐尖）+ 骨白刃锋 + 十字溅星
+    const gildedScythe = this.gildedIds.has('ember_scythe');
     for (const s of this.scytheArcs) {
       const a = Math.max(0, s.life / s.maxLife);
-      ctx.strokeStyle = `rgba(255, 209, 102, ${a})`;
-      ctx.lineWidth = 3.5 * a + 1;
+      const mx = (s.x + s.tx) * 0.5;
+      const my = (s.y + s.ty) * 0.5;
+      const dx = s.tx - s.x;
+      const dy = s.ty - s.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      const bow = Math.min(36, Math.max(16, len * 0.32));
+      const thickness = (gildedScythe ? 14 : 11.5) * (0.65 + 0.35 * a);
+      const outerCx = mx + nx * (bow + thickness);
+      const outerCy = my + ny * (bow + thickness);
+      const innerCx = mx + nx * (bow - thickness * 0.35);
+      const innerCy = my + ny * (bow - thickness * 0.35);
+
+      // 外绯/镀金刀背光晕（闭合新月填充，彻底告别等宽圆管）
+      ctx.fillStyle = gildedScythe
+        ? `rgba(217, 177, 95, ${(a * 0.62).toFixed(3)})`
+        : `rgba(158, 43, 51, ${(a * 0.7).toFixed(3)})`;
       ctx.beginPath();
       ctx.moveTo(s.x, s.y);
-      ctx.lineTo(s.tx, s.ty);
+      ctx.quadraticCurveTo(outerCx + nx * 3.5, outerCy + ny * 3.5, s.tx, s.ty);
+      ctx.quadraticCurveTo(innerCx - nx * 1.5, innerCy - ny * 1.5, s.x, s.y);
+      ctx.closePath();
+      ctx.fill();
+
+      // 主古铜暖金月牙刃体
+      ctx.fillStyle = gildedScythe
+        ? `rgba(248, 222, 152, ${(a * 0.92).toFixed(3)})`
+        : `rgba(232, 184, 98, ${(a * 0.88).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.y);
+      ctx.quadraticCurveTo(outerCx, outerCy, s.tx, s.ty);
+      ctx.quadraticCurveTo(innerCx + nx * 2.2, innerCy + ny * 2.2, s.x, s.y);
+      ctx.closePath();
+      ctx.fill();
+
+      // 内锐骨白刃锋线
+      ctx.strokeStyle = `rgba(255, 248, 224, ${a.toFixed(3)})`;
+      ctx.lineWidth = 1.6 * a + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.y);
+      ctx.quadraticCurveTo(outerCx - nx * 1.2, outerCy - ny * 1.2, s.tx, s.ty);
       ctx.stroke();
+
+      // 目标终点尖锐十字斩星
+      const sl = 7 + 7 * a;
+      ctx.fillStyle = `rgba(255, 248, 224, ${(a * 0.95).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(s.tx, s.ty - sl);
+      ctx.lineTo(s.tx + 2.1, s.ty - 2.1);
+      ctx.lineTo(s.tx + sl, s.ty);
+      ctx.lineTo(s.tx + 2.1, s.ty + 2.1);
+      ctx.lineTo(s.tx, s.ty + sl);
+      ctx.lineTo(s.tx - 2.1, s.ty + 2.1);
+      ctx.lineTo(s.tx - sl, s.ty);
+      ctx.lineTo(s.tx - 2.1, s.ty - 2.1);
+      ctx.closePath();
+      ctx.fill();
     }
     ctx.restore();
   }

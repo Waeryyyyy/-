@@ -11800,7 +11800,15 @@ export class GameEngine {
     this.roomVariants.renderFloor(ctx, room.width, room.height);
     this.hauntSystem.renderFloor(ctx);
     this.v2RelicRuntime.renderFloor(ctx, this.player.x, this.player.y, this.player.upgrades.magnet_watch ?? 0);
-    this.v21RelicRuntime.renderFloor(ctx, this.player.upgrades, this.gildedRelicIds, this.cat.x, this.cat.y);
+    this.v21RelicRuntime.renderFloor(
+      ctx,
+      this.player.upgrades,
+      this.gildedRelicIds,
+      this.cat.x,
+      this.cat.y,
+      this.player.x,
+      this.player.y
+    );
 
     // 4. 房间内部可碰撞掩体障碍物（石柱、火盆、可破坏木箱）
     this.renderRoomObstacles(ctx, room, wallPal);
@@ -13652,7 +13660,23 @@ export class GameEngine {
     this.roomVariants.renderProps(ctx, room.width, room.height);
     this.hauntSystem.renderEntities(ctx, this.player.x, this.player.y);
     this.v2RelicRuntime.renderEntities(ctx);
-    this.v21RelicRuntime.renderPlayerAura(ctx, this.player.x, this.player.y);
+    const v21MoveLen = Math.hypot(this.player.vx, this.player.vy);
+    const v21InvertedActive =
+      (this.player.upgrades.inverted_idol ?? 0) > 0 &&
+      v21MoveLen > 20 &&
+      (this.player.vx / v21MoveLen) * Math.cos(this.player.aimAngle) +
+        (this.player.vy / v21MoveLen) * Math.sin(this.player.aimAngle) <
+        -0.2;
+    this.v21RelicRuntime.renderPlayerAura(ctx, this.player.x, this.player.y, {
+      catX: this.cat.x,
+      catY: this.cat.y,
+      invertedIdolActive: v21InvertedActive,
+      hauntCount: this.hauntSystem.getIds().length,
+      hasCollar: (this.player.upgrades.blasphemous_collar ?? 0) > 0,
+      hasHourglass: (this.player.upgrades.arrhythmia_hourglass ?? 0) > 0,
+      sanity: this.player.sanity ?? 100,
+      gilded: this.gildedRelicIds
+    });
     this.decals.renderDeathGhosts(ctx, nowSec, this.settings.reduceFlash);
 
     // 14. 伤害飘字

@@ -560,57 +560,394 @@ export class V21RelicRuntime {
     upgrades: Record<UpgradeItemId, number>,
     gilded: ReadonlySet<UpgradeItemId>,
     catX: number,
-    catY: number
+    catY: number,
+    px?: number,
+    py?: number
   ): void {
     ctx.save();
-    // 猫窝暖垫 72px 暖光圈
+    // 1. 猫窝暖垫：暗金织毯双圈 + 中央淡猫爪/M印圣印 + 8 放射针脚 + 上升暖金微火星
     if ((upgrades.cat_warm_pad ?? 0) > 0) {
       const padR = 72 * this.getGildMult('cat_warm_pad', gilded);
-      const pulse = 0.85 + Math.sin(this.animTime * 4) * 0.12;
-      ctx.fillStyle = `rgba(255, 198, 102, ${(0.1 * pulse).toFixed(3)})`;
-      ctx.strokeStyle = `rgba(255, 214, 130, ${(0.48 * pulse).toFixed(3)})`;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([8, 6]);
+      const padCx = catX;
+      const padCy = catY + 4;
+      const inPad = px !== undefined && py !== undefined && Math.hypot(px - catX, py - catY) <= padR;
+      const isGild = gilded.has('cat_warm_pad');
+      const pulse = 0.85 + Math.sin(this.animTime * 3.4) * 0.14;
+
+      // 双层柔暖织毯底色（站入后提暖显亮）
+      ctx.fillStyle = inPad
+        ? `rgba(224, 154, 72, ${(0.12 * pulse).toFixed(3)})`
+        : `rgba(184, 128, 62, ${(0.07 * pulse).toFixed(3)})`;
       ctx.beginPath();
-      ctx.arc(catX, catY + 4, padR, 0, Math.PI * 2);
+      ctx.arc(padCx, padCy, padR, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = inPad
+        ? `rgba(242, 210, 139, ${(0.07 * pulse).toFixed(3)})`
+        : `rgba(221, 208, 184, ${(0.035 * pulse).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(padCx, padCy, padR * 0.68, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 外圈：站入时亮古铜实线，平铺时暗金虚线织边
+      if (inPad || isGild) {
+        ctx.strokeStyle = isGild
+          ? `rgba(242, 210, 139, ${(inPad ? 0.82 : 0.56).toFixed(3)})`
+          : `rgba(232, 184, 102, ${(0.72 * pulse).toFixed(3)})`;
+        ctx.lineWidth = inPad ? 2.2 : 1.7;
+        ctx.beginPath();
+        ctx.arc(padCx, padCy, padR, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = `rgba(184, 146, 78, ${(0.45 * pulse).toFixed(3)})`;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([9, 6]);
+        ctx.beginPath();
+        ctx.arc(padCx, padCy, padR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // 内细织圈 + 8 枚放射针脚纹
+      ctx.strokeStyle = `rgba(221, 208, 184, ${(inPad ? 0.36 : 0.2).toFixed(3)})`;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(padCx, padCy, padR - 9, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.setLineDash([]);
+      for (let i = 0; i < 8; i++) {
+        const ang = (i * Math.PI) / 4;
+        ctx.beginPath();
+        ctx.moveTo(padCx + Math.cos(ang) * (padR - 13), padCy + Math.sin(ang) * (padR - 13));
+        ctx.lineTo(padCx + Math.cos(ang) * (padR - 4), padCy + Math.sin(ang) * (padR - 4));
+        ctx.stroke();
+      }
+
+      // 中央极淡猫爪印圣纹
+      const pawA = (inPad ? 0.24 : 0.13) * pulse;
+      ctx.fillStyle = `rgba(242, 210, 139, ${pawA.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(padCx, padCy + 4, 11, 8.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const toes = [
+        [-10, -6],
+        [-3.5, -11],
+        [3.5, -11],
+        [10, -6]
+      ];
+      for (const [ox, oy] of toes) {
+        ctx.beginPath();
+        ctx.ellipse(padCx + ox, padCy + oy, 3.6, 4.6, ox * 0.03, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 缓缓上升的暖金微火星（确定性相位）
+      const sparkCount = inPad ? 5 : 3;
+      for (let i = 0; i < sparkCount; i++) {
+        const seed = i * 2.13;
+        const life = (this.animTime * 0.55 + seed) % 1;
+        const ang = seed * 1.9 + this.animTime * 0.25;
+        const rr = padR * (0.28 + ((i * 37) % 52) / 100);
+        const sx = padCx + Math.cos(ang) * rr;
+        const sy = padCy + Math.sin(ang) * rr * 0.72 - life * 22;
+        const sa = Math.sin(life * Math.PI) * (inPad ? 0.7 : 0.42);
+        ctx.fillStyle = `rgba(242, 210, 139, ${sa.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, inPad ? 2.1 : 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
-    // 掠影鸦羽黑羽割裂区
+    // 2. 掠影鸦羽：暗紫寒雾底垫 + 3 片确定性旋转飘散黑鸦羽 + 2 道霜青交叉刃痕
     for (const z of this.featherZones) {
       const a = Math.max(0, Math.min(1, z.timer / 2.0));
-      ctx.fillStyle = `rgba(110, 200, 255, ${(0.18 * a).toFixed(3)})`;
-      ctx.strokeStyle = `rgba(40, 26, 56, ${(0.75 * a).toFixed(3)})`;
-      ctx.lineWidth = 2;
+      const seed = (z.x * 0.13 + z.y * 0.29) % (Math.PI * 2);
+      // 暗紫寒雾双层底垫
+      ctx.fillStyle = `rgba(54, 34, 72, ${(0.28 * a).toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = `rgba(143, 212, 222, ${(0.09 * a).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, z.radius * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 虚线风纹外边
+      ctx.strokeStyle = `rgba(143, 212, 222, ${(0.34 * a).toFixed(3)})`;
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([5, 6]);
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, z.radius, seed + this.animTime * 0.8, seed + this.animTime * 0.8 + Math.PI * 2);
       ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 2 道细锐霜青交叉割裂刃痕
+      const slashLen = z.radius * 0.68;
+      ctx.strokeStyle = `rgba(216, 244, 250, ${(0.48 * a).toFixed(3)})`;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(z.x + Math.cos(seed) * -slashLen, z.y + Math.sin(seed) * -slashLen);
+      ctx.lineTo(z.x + Math.cos(seed) * slashLen, z.y + Math.sin(seed) * slashLen);
+      ctx.moveTo(z.x + Math.cos(seed + 1.1) * -slashLen * 0.78, z.y + Math.sin(seed + 1.1) * -slashLen * 0.78);
+      ctx.lineTo(z.x + Math.cos(seed + 1.1) * slashLen * 0.78, z.y + Math.sin(seed + 1.1) * slashLen * 0.78);
+      ctx.stroke();
+
+      // 3 片飘散黑鸦羽片（确定性位置与缓慢旋动）
+      for (let i = 0; i < 3; i++) {
+        const ang = seed + (i * Math.PI * 2) / 3 + this.animTime * 0.5;
+        const dist = z.radius * (0.28 + i * 0.14);
+        const fx = z.x + Math.cos(ang) * dist;
+        const fy = z.y + Math.sin(ang) * dist;
+        const frot = ang + 0.8 + Math.sin(this.animTime * 2 + i) * 0.3;
+        ctx.save();
+        ctx.translate(fx, fy);
+        ctx.rotate(frot);
+        ctx.fillStyle = `rgba(26, 21, 32, ${(0.88 * a).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(143, 212, 222, ${(0.45 * a).toFixed(3)})`;
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(-7, 0);
+        ctx.quadraticCurveTo(0, -3.6, 7, 0);
+        ctx.quadraticCurveTo(0, 3.6, -7, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // 羽轴细线
+        ctx.strokeStyle = `rgba(221, 208, 184, ${(0.35 * a).toFixed(3)})`;
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        ctx.moveTo(-7, 0);
+        ctx.lineTo(5, 0);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
     ctx.restore();
   }
 
-  public renderPlayerAura(ctx: CanvasRenderingContext2D, px: number, py: number): void {
-    ctx.save();
-    if (this.iceShieldActive) {
-      ctx.strokeStyle = 'rgba(159, 245, 255, 0.85)';
-      ctx.fillStyle = 'rgba(115, 224, 255, 0.12)';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(px, py - 2, 23, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+  public renderPlayerAura(
+    ctx: CanvasRenderingContext2D,
+    px: number,
+    py: number,
+    opts?: {
+      catX?: number;
+      catY?: number;
+      invertedIdolActive?: boolean;
+      hauntCount?: number;
+      hasCollar?: boolean;
+      hasHourglass?: boolean;
+      sanity?: number;
+      gilded?: ReadonlySet<UpgradeItemId>;
     }
-    if (this.bloodThornTimer > 0) {
-      ctx.strokeStyle = 'rgba(255, 72, 108, 0.72)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([5, 4]);
+  ): void {
+    ctx.save();
+    const cy = py - 2;
+    const gilded = opts?.gilded;
+
+    // 1. 薄冰护膜：旋转六角棱面冰晶穹罩 + 霜白反光切面 + 3 枚绕体菱形冰屑
+    if (this.iceShieldActive) {
+      const hexR = 25;
+      const rot = this.animTime * 0.55;
+      const isGild = Boolean(gilded?.has('thin_ice_veil'));
+      ctx.fillStyle = 'rgba(143, 212, 222, 0.1)';
       ctx.beginPath();
-      ctx.arc(px, py - 2, 27, this.animTime * 4, this.animTime * 4 + Math.PI * 2);
+      for (let i = 0; i < 6; i++) {
+        const ang = rot + (i * Math.PI) / 3;
+        const vx = px + Math.cos(ang) * hexR;
+        const vy = cy + Math.sin(ang) * hexR;
+        if (i === 0) ctx.moveTo(vx, vy);
+        else ctx.lineTo(vx, vy);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = isGild ? 'rgba(242, 210, 139, 0.85)' : 'rgba(216, 244, 250, 0.84)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // 内反光棱面线（11 点钟暖霜高光）
+      ctx.strokeStyle = 'rgba(245, 251, 255, 0.42)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (let i = 0; i < 3; i++) {
+        const ang = rot + (i * Math.PI) / 3 + Math.PI * 0.83;
+        const vx = px + Math.cos(ang) * (hexR - 4.5);
+        const vy = cy + Math.sin(ang) * (hexR - 4.5);
+        if (i === 0) ctx.moveTo(vx, vy);
+        else ctx.lineTo(vx, vy);
+      }
+      ctx.stroke();
+
+      // 3 枚绕体公转菱形冰屑晶粒
+      for (let i = 0; i < 3; i++) {
+        const ang = -this.animTime * 1.45 + (i * Math.PI * 2) / 3;
+        const sx = px + Math.cos(ang) * (hexR + 5);
+        const sy = cy + Math.sin(ang) * (hexR + 5);
+        ctx.fillStyle = '#E8FAFF';
+        ctx.strokeStyle = '#5399AE';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - 4);
+        ctx.lineTo(sx + 2.6, sy);
+        ctx.lineTo(sx, sy + 4);
+        ctx.lineTo(sx - 2.6, sy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // 2. 血偿荆棘：暗绯缠绕藤蔓双弧 + 8 枚外指尖锐荆棘刺 + 呼吸血珠星点
+    if (this.bloodThornTimer > 0) {
+      const ratio = Math.max(0, Math.min(1, this.bloodThornTimer / 4.0));
+      const baseR = 29;
+      const rot = this.animTime * 2.2;
+      const pulse = 0.72 + Math.sin(this.animTime * 9) * 0.28;
+      // 暗墨底衬 + 绯红藤弧
+      ctx.strokeStyle = `rgba(110, 22, 34, ${(0.55 + ratio * 0.3).toFixed(3)})`;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(px, cy, baseR, rot, rot + Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(217, 78, 69, ${(0.52 + pulse * 0.36).toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([14, 5]);
+      ctx.beginPath();
+      ctx.arc(px, cy, baseR, rot + 0.3, rot + 0.3 + Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+      // 8 枚尖锐外指荆棘刺
+      ctx.fillStyle = '#D94E45';
+      ctx.strokeStyle = '#1A151B';
+      ctx.lineWidth = 0.9;
+      for (let i = 0; i < 8; i++) {
+        const ang = rot + (i * Math.PI) / 4;
+        const tipR = baseR + 7.5;
+        const tx = px + Math.cos(ang) * tipR;
+        const ty = cy + Math.sin(ang) * tipR;
+        const blx = px + Math.cos(ang - 0.14) * (baseR - 1);
+        const bly = cy + Math.sin(ang - 0.14) * (baseR - 1);
+        const brx = px + Math.cos(ang + 0.14) * (baseR - 1);
+        const bry = cy + Math.sin(ang + 0.14) * (baseR - 1);
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(blx, bly);
+        ctx.lineTo(brx, bry);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      // 4 颗呼吸血珠星点
+      ctx.fillStyle = `rgba(255, 224, 216, ${(0.65 * pulse).toFixed(3)})`;
+      for (let i = 0; i < 4; i++) {
+        const ang = -rot * 0.8 + i * (Math.PI / 2);
+        ctx.beginPath();
+        ctx.arc(px + Math.cos(ang) * (baseR - 3), cy + Math.sin(ang) * (baseR - 3), 1.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 3. 折门铁栓：进房前 4s 脚下古铜双箭头冲锋弧（克制不遮弹幕）
+    if (this.gateBoltTimer > 0) {
+      const r = Math.max(0, Math.min(1, this.gateBoltTimer / 4.0));
+      const gr = 22;
+      ctx.strokeStyle = `rgba(242, 210, 139, ${(0.48 * r + 0.18).toFixed(3)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(px, py + 8, gr, -0.55, 0.55);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(px, py + 8, gr, Math.PI - 0.55, Math.PI + 0.55);
+      ctx.stroke();
+      // 左右小铁栓菱尖
+      ctx.fillStyle = `rgba(242, 210, 139, ${(0.65 * r + 0.18).toFixed(3)})`;
+      for (const sgn of [-1, 1]) {
+        const ax = px + sgn * (gr + 4);
+        const ay = py + 8;
+        ctx.beginPath();
+        ctx.moveTo(ax + sgn * 4, ay);
+        ctx.lineTo(ax - sgn * 2, ay - 3.5);
+        ctx.lineTo(ax - sgn * 2, ay + 3.5);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // 4. 倒悬圣像：倒退射击时脚侧亮起骨金倒悬半月弧与悬珠
+    if (opts?.invertedIdolActive) {
+      const pulse = 0.72 + Math.sin(this.animTime * 8) * 0.25;
+      ctx.strokeStyle = `rgba(242, 210, 139, ${(0.76 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(px, py + 8, 20, 0.35, Math.PI - 0.35);
+      ctx.stroke();
+      ctx.fillStyle = `rgba(255, 246, 222, ${(0.88 * pulse).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(px, py + 28, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 5. 亵渎项圈：背负 Haunt 且佩戴项圈时肩后浮现 1..2 枚暗紫符印珠
+    const hCount = opts?.hauntCount ?? 0;
+    if (opts?.hasCollar && hCount > 0) {
+      const n = Math.min(2, hCount);
+      for (let i = 0; i < n; i++) {
+        const ang = -Math.PI / 2 + (n === 1 ? 0 : (i === 0 ? -0.58 : 0.58)) + Math.sin(this.animTime * 2.5 + i) * 0.08;
+        const ox = px + Math.cos(ang) * 24;
+        const oy = cy - 6 + Math.sin(ang) * 18;
+        ctx.fillStyle = 'rgba(155, 107, 201, 0.35)';
+        ctx.beginPath();
+        ctx.arc(ox, oy, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#C77DFF';
+        ctx.strokeStyle = '#1A151B';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 2.9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // 6. 失律沙漏：心智 <60 加速时脚下缓慢旋动靛青刻度细弧
+    if (opts?.hasHourglass && (opts.sanity ?? 100) < 60) {
+      const mad = Math.min(1, (60 - (opts.sanity ?? 60)) / 60);
+      const speed = 1.4 + mad * 2.4;
+      const rot = this.animTime * speed;
+      ctx.strokeStyle = `rgba(143, 212, 222, ${(0.28 + mad * 0.32).toFixed(3)})`;
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([4, 7]);
+      ctx.beginPath();
+      ctx.arc(px, py + 11, 17, rot, rot + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // 7. 猫抓护符：猫身周环绕 0..8 枚金橘小爪火符珠（满 8 呈明亮暖金闪烁）
+    if (this.catBristleStacks > 0 && opts?.catX !== undefined && opts?.catY !== undefined) {
+      const count = Math.min(8, this.catBristleStacks);
+      const isFull = count >= 8;
+      const orbitR = 21;
+      const flicker = 0.78 + Math.sin(this.animTime * (isFull ? 14 : 6)) * 0.22;
+      for (let i = 0; i < count; i++) {
+        const ang = this.animTime * (isFull ? 3.1 : 1.7) + (i * Math.PI * 2) / count;
+        const bx = opts.catX + Math.cos(ang) * orbitR;
+        const by = opts.catY - 2 + Math.sin(ang) * (orbitR * 0.78);
+        if (isFull) {
+          ctx.fillStyle = `rgba(242, 210, 139, ${(0.34 * flicker).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(bx, by, 5.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = isFull ? '#FFF0C2' : '#E0863B';
+        ctx.strokeStyle = '#1A151B';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(bx, by - 3.2);
+        ctx.lineTo(bx + 2.6, by);
+        ctx.lineTo(bx, by + 3.2);
+        ctx.lineTo(bx - 2.6, by);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
     }
     ctx.restore();
   }
