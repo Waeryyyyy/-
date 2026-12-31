@@ -155,6 +155,16 @@ import {
 } from './valgothArena';
 import { updateBossAI } from './bossAI';
 import { updateEnemyAI } from './enemyAI';
+import {
+  isFlyingEnemy,
+  isPointOnCentralDais,
+  pointHitsArchProjectileWall,
+  renderRoomArchFloor,
+  resolveArchSafePoint,
+  resolveEntityAgainstArch,
+  ROOM_ARCH_DEFS
+} from '../dungeon/roomArchitectures';
+import { BossArenaRuntime, type BossArenaCallbacks } from '../dungeon/bossArenas';
 import { drawCachedGlow, drawCachedRingGlow } from './glowCache';
 import { getCatBlessingConfig, getWeaponEngraveConfig } from '../config/sanctuary';
 import type {
@@ -380,6 +390,7 @@ export class GameEngine {
   // V2.0 稳健进化三大模块（活体古神惩罚 / 战斗房机关变体 / 10 件跨流派机制道具）
   private hauntSystem = new HauntSystem();
   private roomVariants = new RoomVariantRuntime();
+  private bossArenas = new BossArenaRuntime();
   private v2RelicRuntime = new V2RelicRuntime();
   private v21RelicRuntime = new V21RelicRuntime();
   private scrappedRelicIds = new Set<UpgradeItemId>();
@@ -2550,6 +2561,7 @@ export class GameEngine {
     bossRoom.height = VALGOTH_ARENA_HEIGHT;
     bossRoom.obstacles = [];
     bossRoom.traps = [];
+    this.bossArenas.reset();
     resetValgothArena(this.valgothArena, true);
 
     this.enemies = [];
@@ -3998,6 +4010,7 @@ export class GameEngine {
     this.shopGildCount = 0;
     this.v2Rng = this.forkRng(`v2:${startStage}:0,0`);
     this.roomVariants.enterRoom(null, 0, 0, true, () => 0.5);
+    this.bossArenas.reset();
     this.v2PrevPlayerX = 0;
     this.v2PrevPlayerY = 0;
     this.echoBellTimer = 0;
@@ -4584,6 +4597,17 @@ export class GameEngine {
       this.v21RelicRuntime.gateBoltTimer > 0 && (u.gate_bolt ?? 0) > 0
         ? 0.2 * this.v21RelicRuntime.getGildMult('gate_bolt', this.gildedRelicIds)
         : 0;
+    const curRoomForCrit = this.getCurrentRoom();
+    const archDaisCrit = isPointOnCentralDais(
+      this.player.x,
+      this.player.y,
+      curRoomForCrit.archetype,
+      curRoomForCrit.width,
+      curRoomForCrit.height
+    )
+      ? 0.1
+      : 0;
+    const arenaShadowCrit = this.bossArenas.getPlayerCritBonus();
     return Math.min(
       0.85,
       hero.critChance +
@@ -4596,7 +4620,9 @@ export class GameEngine {
         wepCrit +
         engraveCrit +
         lucidCrit +
-        v21Crit
+        v21Crit +
+        archDaisCrit +
+        arenaShadowCrit
     );
   }
 
@@ -5069,6 +5095,49 @@ export class GameEngine {
     };
   }
 
+  private getBossArenaCallbacks(): BossArenaCallbacks {
+    return {
+      damageBoss: (boss, dmg, label, color, stunSec, vulnSec) => {
+        if (!boss || boss.hp <= 0) return;
+        this.damageEnemy(boss, dmg, boss.x, boss.y, 0, false, true, true, 'other');
+        if (stunSec && stunSec > 0 && !this.tryConsumeBossFirstControlImmune(boss)) {
+          boss.stunned = true;
+          boss.aiState = 'recover';
+          boss.aiTimer = Math.max(boss.aiTimer ?? 0, stunSec);
+        }
+        if (vulnSec && vulnSec > 0) {
+          this.bossArenas.bossVulnerableTimer = Math.max(this.bossArenas.bossVulnerableTimer, vulnSec);
+        }
+        this.spawnFloatingText(boss.x, boss.y - boss.radius - 20, label, color, 1.2);
+      },
+      healSanity: (amount, label) => {
+        this.shiftSanity(amount, { ignoreCalm: true, quiet: true });
+        this.spawnFloatingText(this.player.x, this.player.y - 36, label, '#c77dff', 1.05);
+      },
+      clearEnemyBullets: (cx, cy, radius) => {
+        for (let i = this.enemyProjectiles.length - 1; i >= 0; i--) {
+          const ep = this.enemyProjectiles[i];
+          if (Math.hypot(ep.x - cx, ep.y - cy) <= radius) {
+            this.enemyProjectiles.splice(i, 1);
+          }
+        }
+      },
+      applyPlayerDrift: (dx, dy) => {
+        this.player.x += dx;
+        this.player.y += dy;
+      },
+      floatText: (x, y, text, color, scale = 1.05) => this.spawnFloatingText(x, y, text, color, scale),
+      playSfx: (kind) => {
+        if (kind === 'bell') this.sound.playBossBreak();
+        else if (kind === 'boom' || kind === 'break') this.sound.playNova();
+        else if (kind === 'ice') this.sound.playShieldReflect();
+        else if (kind === 'stun') this.sound.playHit();
+        else this.sound.playSparkle();
+      },
+      addTrauma: (amt) => this.addTrauma(amt)
+    };
+  }
+
   private getVariantCallbacks(): VariantCallbacks {
     return {
       damageEnemy: (uid, dmg, srcX, srcY, kb, label) => {
@@ -5389,6 +5458,23 @@ export class GameEngine {
         enemyRefs,
         this.getV21Callbacks()
       );
+      if (this.bossArenas.activeBossId) {
+        const activeBoss = this.enemies.find((en) => en.isBoss && en.hp > 0) ?? null;
+        this.bossArenas.update({
+          dt,
+          roomW: v2Room.width,
+          roomH: v2Room.height,
+          playerX: this.player.x,
+          playerY: this.player.y,
+          playerRadius: this.player.radius,
+          boss: activeBoss,
+          tidePhase: this.tidePhase,
+          alignment: this.eldritchSystem.alignment,
+          enemyProjectiles: this.enemyProjectiles,
+          playerProjectiles: this.projectiles,
+          cb: this.getBossArenaCallbacks()
+        });
+      }
       if (hauntRm.length > 0 || relicRm.length > 0) {
         const merged = Array.from(new Set([...hauntRm, ...relicRm])).sort((a, b) => b - a);
         for (let ri = 0; ri < merged.length; ri++) {
@@ -5862,6 +5948,12 @@ export class GameEngine {
     if (!(inVertDoor && room.doors.right)) {
       this.player.x = Math.min(halfW - r, this.player.x);
     }
+    // V3.0 非矩形房型（八角切壁/十字扶壁/双桥深渊/矮石护栏）与 Boss 剧场实心底座碰撞
+    const playerAirborne = this.dashTimer > 0 || this.cat.pounceTimer > 0;
+    resolveEntityAgainstArch(this.player, r, room.archetype, room.width, room.height, playerAirborne);
+    for (const col of this.bossArenas.getSolidColliders()) {
+      this.pushCircleOutOfBox(this.player, r, col);
+    }
   }
 
   /** 玩家是否正站在通往上锁房间的门洞里；返回该方向或 null */
@@ -6097,6 +6189,7 @@ export class GameEngine {
     this.v2PrevPlayerX = this.player.x;
     this.v2PrevPlayerY = this.player.y;
     const isNextCombatLike = nextRoom.type === 'combat' || nextRoom.type === 'boss' || nextRoom.type === 'cursed';
+    this.bossArenas.reset();
     this.roomVariants.enterRoom(
       nextRoom.type === 'combat' ? nextRoom.combatVariant : null,
       nextRoom.width,
@@ -6105,6 +6198,10 @@ export class GameEngine {
       () => this.v2Rng.next(),
       this.stage.stageNumber
     );
+    if (nextRoom.type === 'combat' && nextRoom.archetype && !nextRoom.cleared) {
+      const ad = ROOM_ARCH_DEFS[nextRoom.archetype];
+      this.spawnFloatingText(this.player.x, this.player.y - 52, `${ad.name} · ${ad.shortHint}`, ad.accentHex, 0.92);
+    }
     this.hauntSystem.enterRoom(
       isNextCombatLike && !nextRoom.cleared,
       nextRoom.width,
@@ -6212,6 +6309,11 @@ export class GameEngine {
       const ascDmgMult = getAscensionConfig(this.ascensionLevel).enemyDmgMult;
       const bossMaxHp = Math.round(b.hp * ascBossHpMult);
       this.bossFirstControlImmuneUsed = false;
+      if (b.id !== 'boss_valgoth') {
+        this.bossArenas.initForBoss(b.id, room.width, room.height);
+      } else {
+        this.bossArenas.reset();
+      }
 
       this.enemies.push({
         uid: this.uidCounter++,
@@ -6423,6 +6525,8 @@ export class GameEngine {
       if (Math.abs(x) > halfW - radius - 16 || Math.abs(y) > halfH - radius - 16) return false;
       if (Math.hypot(x - this.player.x, y - this.player.y) < minPlayerDist) return false;
       if (guardRoom && Math.hypot(x, y) < 120) return false;
+      const archSafe = resolveArchSafePoint(x, y, radius + 4, room.archetype, room.width, room.height);
+      if (Math.hypot(archSafe.x - x, archSafe.y - y) > 4) return false;
       return !room.obstacles.some(
         (b) => Math.abs(x - b.x) < b.w / 2 + radius + 6 && Math.abs(y - b.y) < b.h / 2 + radius + 6
       );
@@ -8343,12 +8447,27 @@ export class GameEngine {
         }
       }
 
-      // 检测撞墙或撞障碍物（含可破坏木箱受击与破碎掉落）
+      // V3.0 Boss 剧场可破坏地标（S3 魂瓮 / S6 纺锤）受击判定
+      if (this.bossArenas.activeBossId) {
+        const curBoss = this.enemies.find((en) => en.isBoss && en.hp > 0) ?? null;
+        if (this.bossArenas.hitLandmarkAt(p.x, p.y, p.radius, p.damage, curBoss, this.getBossArenaCallbacks())) {
+          this.sound.playHit();
+          if (p.pierceLeft <= 1) {
+            this.projectiles.splice(i, 1);
+            continue;
+          }
+          p.pierceLeft -= 1;
+        }
+      }
+
+      // 检测撞墙或撞障碍物（含可破坏木箱受击与破碎掉落 + V3.0 非矩形墙体挡弹）
       let hitWallAxis: 'x' | 'y' | null = null;
       let hitCrate: ObstacleBox | null = null;
       if (p.x < -halfW + 4 || p.x > halfW - 4) hitWallAxis = 'x';
       else if (p.y < -halfH + 4 || p.y > halfH - 4) hitWallAxis = 'y';
-      else {
+      else if (pointHitsArchProjectileWall(p.x, p.y, p.radius * 0.45, room.archetype, room.width, room.height, false)) {
+        hitWallAxis = Math.abs(p.vx) > Math.abs(p.vy) ? 'x' : 'y';
+      } else {
         for (const box of room.obstacles) {
           const pad = p.radius * 0.45;
           if (
@@ -8930,18 +9049,20 @@ export class GameEngine {
         continue;
       }
 
-      // 房间石柱与木箱可作为战术掩体挡掉敌方弹幕！
-      let blocked = false;
-      for (const box of room.obstacles) {
-        if (
-          ep.x >= box.x - box.w / 2 - ep.radius * 0.4 &&
-          ep.x <= box.x + box.w / 2 + ep.radius * 0.4 &&
-          ep.y >= box.y - box.h / 2 - ep.radius * 0.4 &&
-          ep.y <= box.y + box.h / 2 + ep.radius * 0.4
-        ) {
-          blocked = true;
-          this.spawnParticles(ep.x, ep.y, ep.style === 'silk' ? '#f4b942' : '#aab8d4', 4, 70);
-          break;
+      // 房间石柱与木箱 + V3.0 非矩形实心墙/矮石护栏可作为战术掩体挡掉敌方弹幕！
+      let blocked = pointHitsArchProjectileWall(ep.x, ep.y, ep.radius * 0.4, room.archetype, room.width, room.height, true);
+      if (!blocked) {
+        for (const box of room.obstacles) {
+          if (
+            ep.x >= box.x - box.w / 2 - ep.radius * 0.4 &&
+            ep.x <= box.x + box.w / 2 + ep.radius * 0.4 &&
+            ep.y >= box.y - box.h / 2 - ep.radius * 0.4 &&
+            ep.y <= box.y + box.h / 2 + ep.radius * 0.4
+          ) {
+            blocked = true;
+            this.spawnParticles(ep.x, ep.y, ep.style === 'silk' ? '#f4b942' : '#aab8d4', 4, 70);
+            break;
+          }
         }
       }
       if (blocked) {
@@ -9064,6 +9185,13 @@ export class GameEngine {
           const vBoss = this.enemies.find((en) => en.configId === 'boss_valgoth' && en.hp > 0) ?? null;
           tryTriggerPylonByBossHit(this.valgothArena, h.x, h.y, h.radius, vBoss, this.getValgothArenaHooks());
         }
+        // V3.0 S1 破钟共鸣 / S7 齿轮卡死联动
+        if (this.bossArenas.activeBossId && (h.kind === 'shock_ring' || h.kind === 'doom_blast')) {
+          const aBoss = this.enemies.find((en) => en.isBoss && en.hp > 0) ?? null;
+          if (aBoss) {
+            this.bossArenas.onBossShockwave(h.x, h.y, h.radius, aBoss, this.getBossArenaCallbacks());
+          }
+        }
         this.novas.push({
           x: h.x,
           y: h.y,
@@ -9144,6 +9272,47 @@ export class GameEngine {
       }
       if (tmin > 0 && tmin < bestT) {
         bestT = tmin;
+      }
+    }
+    // V3.0 十字回廊/八角壁/S4方尖碑遮蔽棱镜射线与扫射光束
+    for (const col of this.bossArenas.getSolidColliders()) {
+      const minX = col.x - col.w / 2;
+      const maxX = col.x + col.w / 2;
+      const minY = col.y - col.h / 2;
+      const maxY = col.y + col.h / 2;
+      let tmin = 0;
+      let tmax = bestT;
+      if (Math.abs(dx) < 1e-6) {
+        if (x1 < minX || x1 > maxX) continue;
+      } else {
+        let t1 = (minX - x1) / dx;
+        let t2 = (maxX - x1) / dx;
+        if (t1 > t2) [t1, t2] = [t2, t1];
+        tmin = Math.max(tmin, t1);
+        tmax = Math.min(tmax, t2);
+        if (tmin > tmax) continue;
+      }
+      if (Math.abs(dy) < 1e-6) {
+        if (y1 < minY || y1 > maxY) continue;
+      } else {
+        let t1 = (minY - y1) / dy;
+        let t2 = (maxY - y1) / dy;
+        if (t1 > t2) [t1, t2] = [t2, t1];
+        tmin = Math.max(tmin, t1);
+        tmax = Math.min(tmax, t2);
+        if (tmin > tmax) continue;
+      }
+      if (tmin > 0 && tmin < bestT) {
+        bestT = tmin;
+      }
+    }
+    if (room.archetype === 'cruciform_alcove' || room.archetype === 'octagon_nave') {
+      const step = 12;
+      for (let d = step; d < bestT; d += step) {
+        if (pointHitsArchProjectileWall(x1 + dx * d, y1 + dy * d, 2, room.archetype, room.width, room.height, false)) {
+          bestT = d;
+          break;
+        }
       }
     }
     return { x: x1 + dx * bestT, y: y1 + dy * bestT };
@@ -9405,7 +9574,10 @@ export class GameEngine {
           spawnHazard: (kind, x, y, radius, damage, duration) => this.spawnHazard(kind, x, y, radius, damage, duration),
           pushHazard: (hz) => this.hazards.push({ uid: this.uidCounter++, ...hz }),
           spawnRoomEnemyAt: (cid, x, y, hpScale, isElite, rm) => this.spawnRoomEnemyAt(cid, x, y, hpScale, isElite, rm),
-          spawnEnemyProjectile: (x, y, ang, spd, dmg, kind, rad) => this.spawnEnemyProjectile(x, y, ang, spd, dmg, kind, rad),
+          spawnEnemyProjectile: (x, y, ang, spd, dmg, kind, rad) => {
+            if (e.configId === 'boss_august' && this.bossArenas.bossJamTurretTimer > 0) return;
+            this.spawnEnemyProjectile(x, y, ang, spd, dmg, kind, rad);
+          },
           castPrismRay: (x, y, ang, maxD, rm) => this.castPrismRay(x, y, ang, maxD, rm),
           damagePlayer: (amt, sx, sy) => this.damagePlayer(amt, sx, sy),
           applyPlayerTideSlow: (dur) => { this.playerTideSlowTimer = Math.max(this.playerTideSlowTimer, dur); },
@@ -9475,7 +9647,10 @@ export class GameEngine {
           combatRng: this.combatRng,
           spawnHazard: (kind, x, y, radius, damage, duration) => this.spawnHazard(kind, x, y, radius, damage, duration),
           spawnRoomEnemyAt: (cid, x, y, hpScale, isElite, rm) => this.spawnRoomEnemyAt(cid, x, y, hpScale, isElite, rm),
-          spawnEnemyProjectile: (x, y, ang, spd, dmg, kind, rad) => this.spawnEnemyProjectile(x, y, ang, spd, dmg, kind, rad),
+          spawnEnemyProjectile: (x, y, ang, spd, dmg, kind, rad) => {
+            if (e.configId === 'boss_august' && this.bossArenas.bossJamTurretTimer > 0) return;
+            this.spawnEnemyProjectile(x, y, ang, spd, dmg, kind, rad);
+          },
           pushNova: (x, y, maxRadius, duration, color) => this.novas.push({ x, y, maxRadius, timer: duration, maxTimer: duration, color }),
           pushTideWave: (x, y, maxRadius, duration) => this.tideWaves.push({ x, y, radius: 14, maxRadius, timer: duration, maxTimer: duration, hitPlayer: false }),
           pushPrismBeam: (x1, y1, x2, y2, duration, damage) => this.prismBeams.push({ x1, y1, x2, y2, timer: duration, maxTimer: duration, damage, hitPlayer: false }),
@@ -9538,6 +9713,20 @@ export class GameEngine {
 
       for (const box of room.obstacles) {
         this.pushCircleOutOfBox(e, e.radius, box);
+      }
+      for (const col of this.bossArenas.getSolidColliders()) {
+        this.pushCircleOutOfBox(e, e.radius, col);
+      }
+      const archHit = resolveEntityAgainstArch(e, e.radius, room.archetype, room.width, room.height, isFlyingEnemy(e.configId));
+      if (archHit.hitWall && state === 'dash' && (e.isBoss || e.configId === 'knight' || e.configId === 'brass_sentinel')) {
+        const immuneCc = this.tryConsumeBossFirstControlImmune(e);
+        e.aiState = 'recover';
+        e.aiTimer = immuneCc ? 0.8 : e.isBoss ? 2.0 : 1.5;
+        if (!immuneCc) e.stunned = true;
+        this.addShake(0.18, 4.5);
+        this.sound.playNova();
+        this.spawnParticles(e.x, e.y, '#B8924E', 10, 150);
+        if (!immuneCc) this.spawnFloatingText(e.x, e.y - e.radius - 18, '💥 撞壁眩晕!', '#F2D28B', 1.15);
       }
 
       e.x = Math.max(-halfW + e.radius, Math.min(halfW - e.radius, e.x));
@@ -9634,8 +9823,11 @@ export class GameEngine {
     }
     // 黑铁盾骑、逆星铜卫与寒霜圣骸领主正面举盾格挡机制（硬直/瘫痪、绕背或穿透/双极电弧可无视正面盾）
     let blocked = false;
-    // 撞柱眩晕的敌人受到的伤害提高
+    // 撞柱眩晕的敌人受到的伤害提高 + V3.0 Boss 剧场破甲易伤 (+25%)
     if (enemy.stunned) dmg = Math.max(1, Math.round(dmg * 1.5));
+    if (enemy.isBoss && this.bossArenas.bossVulnerableTimer > 0) {
+      dmg = Math.max(1, Math.round(dmg * this.bossArenas.getBossDamageTakenMult()));
+    }
     // V1.4 感电易伤 (+12%) & 星光棱镜星痕易伤 (+12%/Lv)
     if ((enemy.shockVulnTimer ?? 0) > 0) dmg = Math.max(1, Math.round(dmg * 1.12));
     if ((enemy.starMarkTimer ?? 0) > 0) {
@@ -11766,7 +11958,7 @@ export class GameEngine {
       ctx.textBaseline = 'middle';
       const tw = ctx.measureText(hintText).width;
       const hx = 0;
-      const hy = Math.round(-Math.min(room.height * 0.23, 108));
+      const hy = Math.round(-Math.min(room.height * 0.37, 174));
       ctx.fillStyle = 'rgba(10, 14, 19, 0.56)';
       ctx.beginPath();
       ctx.roundRect(hx - tw / 2 - 12, hy - 12, tw + 24, 24, 5);
@@ -11795,6 +11987,15 @@ export class GameEngine {
     this.renderRoomCenterFeature(ctx, room, nowSec);
     if (this.valgothArena.active) {
       renderValgothArenaFloor(ctx, this.valgothArena, room.width / 2, room.height / 2, nowSec);
+    }
+    // V3.0 非矩形房型地面轮廓层 + S1~S9 Boss 专属剧场地面层
+    if (!isCatDen && room.archetype) {
+      const onDais = isPointOnCentralDais(this.player.x, this.player.y, room.archetype, room.width, room.height);
+      renderRoomArchFloor(ctx, room.archetype, room.width, room.height, theme, nowSec, onDais);
+    }
+    if (this.bossArenas.activeBossId) {
+      const renderBoss = this.enemies.find((en) => en.isBoss && en.hp > 0) ?? null;
+      this.bossArenas.renderFloor(ctx, room.width, room.height, renderBoss, this.tidePhase, this.eldritchSystem.alignment);
     }
     // V2.0 地面机关层（钟摆轨道/崩落裂隙/篝火阵）+ 古神预警红环/激光 + 机制道具地面光环
     this.roomVariants.renderFloor(ctx, room.width, room.height);
@@ -13241,6 +13442,10 @@ export class GameEngine {
           renderValgothPylonHint(ctx, p.x, p.y, nowSec, this.settings.reduceFlash);
         }
       }
+    }
+    if (this.bossArenas.activeBossId) {
+      const renderBoss = this.enemies.find((en) => en.isBoss && en.hp > 0) ?? null;
+      this.bossArenas.renderProps(ctx, renderBoss);
     }
 
     // 10.4 守誓举盾（骑士专属技能）：多层圣银符文弧形巨盾 + 鎏金圣徽 + 格挡白金闪击
@@ -15235,34 +15440,34 @@ export class GameEngine {
       let iconText = '';
       if (lockedNeighbor) {
         frameColor = '#e39a24';
-        iconText = '🔒';
+        iconText = 'lock';
       } else if (nType === 'boss') {
         frameColor = '#ff4769';
-        iconText = '☠';
+        iconText = 'boss';
       } else if (nType === 'cursed') {
         frameColor = '#8c3dd9';
-        iconText = '⚠';
+        iconText = 'cursed';
       } else if (nType === 'vault') {
         frameColor = '#ff5c93';
-        iconText = '⛓';
+        iconText = 'vault';
       } else if (revealed && nType === 'treasure') {
         frameColor = '#ffe066';
-        iconText = '🎁';
+        iconText = 'treasure';
       } else if (revealed && nType === 'shrine') {
         frameColor = '#44f5ad';
-        iconText = '🍖';
+        iconText = 'shrine';
       } else if (revealed && nType === 'altar') {
         frameColor = '#c77dff';
-        iconText = '🕯';
+        iconText = 'altar';
       } else if (revealed && nType === 'cat_den') {
         frameColor = '#ff94ad';
-        iconText = '🐾';
+        iconText = 'cat_den';
       } else if (revealed && nType === 'shop') {
         frameColor = '#7bf5ff';
-        iconText = '$';
+        iconText = 'shop';
       } else if (revealed && nType === 'secret') {
         frameColor = '#dc8cff';
-        iconText = '?';
+        iconText = 'secret';
       }
 
       // 幽暗石窟 V4.2：四向哥特尖拱门框素材渲染（含氧化铜拱顶石与动态发光宝石）
