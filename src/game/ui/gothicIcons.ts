@@ -102,7 +102,16 @@ const EMOJI_TO_ICON: ReadonlyArray<[RegExp, GothicIconId]> = [
   [/🌊/g, 'speed'],
   [/🕸️?|⛓️?/g, 'vault'],
   [/🎁|📤|📥|💾/g, 'treasure'],
-  [/🔊/g, 'star']
+  [/🔊/g, 'star'],
+  [/💎/g, 'gild'],
+  [/👥|🏆/g, 'crown'],
+  [/📖/g, 'shrine'],
+  [/⌨️?/g, 'compass'],
+  [/🧪/g, 'sanity'],
+  [/⚒️?/g, 'sword'],
+  [/🔓/g, 'key'],
+  [/🦋|🌅/g, 'star'],
+  [/🔭/g, 'compass']
 ];
 
 /** 保守替换已知高频原生彩色 Emoji 为单色哥特 SVG 印章 */

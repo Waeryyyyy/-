@@ -1102,6 +1102,14 @@ export class SoundEngine {
     this.playPlink(sparkle, { volume: 0.32, rate: 0.92, bus: 'ui', cooldownMs: 140 });
   }
 
+  /** V2.7 余烬坊镀金淬炼（×1.35）：厚重铁砧敲击 + 圣金铜钟泛音 */
+  public playGildForge(): void {
+    this.duckAmbience(0.45);
+    this.playPlink(block, { volume: 0.44, rate: 0.86, bus: 'ui', cooldownMs: 160 });
+    this.playPlink(sparkle, { volume: 0.34, rate: 1.02, bus: 'ui', cooldownMs: 160 });
+    this.playToneSweep(587.3, 880.0, 0.38, 'triangle', 0.14, 180, 'gild_forge_chime');
+  }
+
   public playNova(): void {
     this.duckAmbience(0.32);
     this.playPlink(fireball, { volume: 0.42, rate: 0.88, cooldownMs: 150 });

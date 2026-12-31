@@ -3,6 +3,8 @@
  * 从 GameEngine.ts 拆出，降低主引擎体积并保持零每帧多余分配
  */
 
+import { drawCachedGlow } from '../engine/glowCache';
+
 export interface RenderableHazard {
   uid: number;
   kind: 'poison_pool' | 'ember_trail' | 'doom_blast' | string;
@@ -52,17 +54,9 @@ export function renderGroundHazards(
       ctx.fillStyle = '#180c08';
       ctx.fill();
 
-      const emberGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, rx * 1.25);
-      emberGrad.addColorStop(0, `rgba(255, 118, 28, ${(0.52 * fade * pulse).toFixed(3)})`);
-      emberGrad.addColorStop(0.55, `rgba(196, 48, 12, ${(0.34 * fade).toFixed(3)})`);
-      emberGrad.addColorStop(1, 'rgba(90, 16, 4, 0)');
       ctx.save();
       ctx.scale(1, ry / Math.max(1, rx));
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = emberGrad;
-      ctx.beginPath();
-      ctx.arc(0, 0, rx * 1.25, 0, Math.PI * 2);
-      ctx.fill();
+      drawCachedGlow(ctx, 0, 0, rx * 1.25, '#ff761c', 0.46 * fade * pulse);
       ctx.restore();
 
       // (b) 暗红熔岩灰烬内核
@@ -123,15 +117,11 @@ export function renderGroundHazards(
       const pulse = 1 + Math.sin(nowSec * 4.5 + h.uid) * 0.03;
       ctx.translate(h.x, h.y + 4);
 
-      // 柔和毒雾外晕（去调试椭圆硬边感）
-      const mistGrad = ctx.createRadialGradient(0, 0, rx * 0.15, 0, 0, rx * 1.18);
-      mistGrad.addColorStop(0, `rgba(38, 178, 118, ${(0.34 * fade).toFixed(3)})`);
-      mistGrad.addColorStop(0.7, `rgba(18, 92, 68, ${(0.22 * fade).toFixed(3)})`);
-      mistGrad.addColorStop(1, 'rgba(10, 42, 34, 0)');
-      ctx.fillStyle = mistGrad;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, rx * 1.18, ry * 1.18, 0, 0, Math.PI * 2);
-      ctx.fill();
+      // 柔和毒雾外晕（复用离屏印章）
+      ctx.save();
+      ctx.scale(1, ry / Math.max(1, rx));
+      drawCachedGlow(ctx, 0, 0, rx * 1.18, '#26b276', 0.36 * fade);
+      ctx.restore();
 
       // 有机不规则液态轮廓（12 控制点随 uid 偏移起伏）
       const drawBlob = (sx: number, sy: number, wobble: number) => {
@@ -197,15 +187,8 @@ export function renderGroundHazards(
     const lateWarn = progress > 0.78 ? (progress - 0.78) / 0.22 : 0;
     ctx.translate(h.x, h.y);
 
-    // (a) 柔和热浪/裂隙警示底晕
-    const fillGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, h.radius);
-    fillGrad.addColorStop(0, `rgba(${rgb}, ${(0.06 + progress * 0.16).toFixed(3)})`);
-    fillGrad.addColorStop(0.75, `rgba(${rgb}, ${(0.18 + progress * 0.24).toFixed(3)})`);
-    fillGrad.addColorStop(1, `rgba(${rgb}, 0)`);
-    ctx.fillStyle = fillGrad;
-    ctx.beginPath();
-    ctx.arc(0, 0, h.radius, 0, Math.PI * 2);
-    ctx.fill();
+    // (a) 柔和热浪/裂隙警示底晕（复用离屏印章）
+    drawCachedGlow(ctx, 0, 0, h.radius, isDoom ? '#c472ff' : '#ff9434', 0.24 + progress * 0.22);
 
     // (b) 向外扩张的充能光波边（空心渐变环取代廉价实心橙盘）
     const waveR = Math.max(3, h.radius * progress);
