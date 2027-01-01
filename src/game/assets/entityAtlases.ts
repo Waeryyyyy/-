@@ -19,6 +19,8 @@ export type EntityAtlasId =
   | 'boss_august'
   | 'boss_chorus'
   | 'boss_mother'
+  | 'boss_vesper'
+  | 'boss_orig_bell'
   | 'enemy_slime'
   | 'enemy_bat'
   | 'enemy_skeleton'
@@ -39,7 +41,7 @@ export interface AtlasMeta {
 
 const ALL_ENTITY_ATLAS_IDS = new Set<EntityAtlasId>([
   'knight', 'ranger', 'mage', 'boss_bell', 'boss_warden', 'boss_reaper', 'boss_eye',
-  'boss_sirena', 'boss_mara', 'boss_august', 'boss_chorus', 'boss_mother',
+  'boss_sirena', 'boss_mara', 'boss_august', 'boss_chorus', 'boss_mother', 'boss_vesper', 'boss_orig_bell',
   'enemy_slime', 'enemy_bat', 'enemy_skeleton', 'enemy_knight', 'enemy_acolyte',
   'enemy_drowned_acolyte', 'enemy_silk_skeleton', 'enemy_brass_sentinel',
   'enemy_tide_choirist', 'enemy_prism_eye', 'enemy_dream_moth'

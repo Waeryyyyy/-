@@ -195,6 +195,32 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     knockbackResist: 0.99,
     isBoss: true
   },
+  boss_vesper: {
+    id: 'boss_vesper',
+    name: '未落晚钟 · 韦斯珀',
+    spriteFrames: ['boss_august_0', 'boss_august_1'],
+    baseHp: 13800,
+    speed: 96,
+    damage: 36,
+    radius: 38,
+    scale: 3.9,
+    xpValue: 960,
+    knockbackResist: 0.97,
+    isBoss: true
+  },
+  boss_orig_bell: {
+    id: 'boss_orig_bell',
+    name: '三联圣骸 · 司夜原钟',
+    spriteFrames: ['boss_mother_0', 'boss_mother_1'],
+    baseHp: 21500,
+    speed: 82,
+    damage: 40,
+    radius: 46,
+    scale: 4.4,
+    xpValue: 1600,
+    knockbackResist: 0.99,
+    isBoss: true
+  },
   drowned_acolyte: {
     id: 'drowned_acolyte',
     name: '溺海颂灯僧',
@@ -644,3 +670,38 @@ export const ENDLESS_MODIFIERS: StageModifier[] = [
   { id: 'no_mercy', name: '无情', desc: '魔物伤害 +25%' },
   { id: 'ironhide', name: '铁壁', desc: '魔物生命 +25%' }
 ];
+
+/**
+ * V4.1 生态位配额刷怪器（混沌模式 C1-C5 跨幕全随机混编）
+ * 严格按「前排肉盾 / 远程弹幕 / 机动突袭 / 机制辅助」配额抽选，杜绝全屏盾墙或治疗永动机
+ */
+const CHAOS_ROLE_FRONTLINE: EnemyId[] = ['knight', 'brass_sentinel'];
+const CHAOS_ROLE_RANGED: EnemyId[] = ['skeleton', 'silk_skeleton', 'tide_choirist', 'prism_eye'];
+const CHAOS_ROLE_SKIRMISHER: EnemyId[] = ['slime', 'bat', 'dream_moth', 'burrow_worm'];
+const CHAOS_ROLE_SUPPORT: EnemyId[] = ['acolyte', 'drowned_acolyte', 'tether_prism'];
+
+export function buildChaosRoomRoster(
+  chaosStage: number,
+  rngNext: () => number
+): Array<{ id: EnemyId; placement: PlacementKind }> {
+  const pick = <T,>(arr: T[]): T => arr[Math.floor(rngNext() * arr.length)] ?? arr[0];
+  const out: Array<{ id: EnemyId; placement: PlacementKind }> = [];
+  const frontCount = chaosStage >= 4 ? 2 : 1;
+  const rangedCount = Math.min(4, 2 + Math.floor(chaosStage / 2));
+  const skirmCount = Math.min(4, 2 + Math.floor((chaosStage + 1) / 2));
+  const supportCount = chaosStage >= 2 ? 1 : 0;
+
+  for (let i = 0; i < frontCount; i++) {
+    out.push({ id: pick(CHAOS_ROLE_FRONTLINE), placement: 'flank' });
+  }
+  for (let i = 0; i < rangedCount; i++) {
+    out.push({ id: pick(CHAOS_ROLE_RANGED), placement: i % 2 === 0 ? 'cover' : 'edge' });
+  }
+  for (let i = 0; i < skirmCount; i++) {
+    out.push({ id: pick(CHAOS_ROLE_SKIRMISHER), placement: 'scatter' });
+  }
+  for (let i = 0; i < supportCount; i++) {
+    out.push({ id: pick(CHAOS_ROLE_SUPPORT), placement: 'cover' });
+  }
+  return out;
+}

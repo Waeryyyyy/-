@@ -164,6 +164,19 @@ export const RANDOM_THEME_POOL: StageThemeId[] = [
   'dreamcore'
 ];
 
+export const RANDOM_MAX_STAGE = 5;
+export const CHAOS_MAX_STAGE = 7;
+
+export const CHAOS_STAGE_NAMES: Record<number, string> = {
+  1: '第一声 · 错位轮回',
+  2: '第二声 · 逆潮骨廊',
+  3: '第三声 · 断齿残影',
+  4: '第四声 · 失序钟腹',
+  5: '第五声 · 裂界余响',
+  6: '第六声 · 逆蜡回廊',
+  7: '第七声 · 钟腔合缝'
+};
+
 /** 方案 α：通关第一幕（S3）或老档有任意胜利/结局记录即解锁基础随机模式 */
 export function isRandomModeUnlocked(save: MetaSaveData | null | undefined): boolean {
   if (!save) return false;

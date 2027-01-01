@@ -329,7 +329,15 @@ export function renderCatNestProp(ctx: CanvasRenderingContext2D, x: number, y: n
 }
 
 /** L0：悬崖深渊长夜天幕、破云微星与哥特远景尖塔群 */
-function drawAbyssBackdrop(ctx: CanvasRenderingContext2D, viewW: number, viewH: number, camX: number, camY: number, nowSec: number): void {
+function drawAbyssBackdrop(
+  ctx: CanvasRenderingContext2D,
+  viewW: number,
+  viewH: number,
+  camX: number,
+  camY: number,
+  nowSec: number,
+  trinityTone?: 'dawn_grey' | 'half_dawn' | null
+): void {
   const skyGrad = ctx.createRadialGradient(
     viewW * 0.5,
     viewH * 0.24,
@@ -338,9 +346,19 @@ function drawAbyssBackdrop(ctx: CanvasRenderingContext2D, viewW: number, viewH: 
     viewH * 0.58,
     Math.max(viewW, viewH) * 0.85
   );
-  skyGrad.addColorStop(0, '#352831');
-  skyGrad.addColorStop(0.45, '#211a1f');
-  skyGrad.addColorStop(1, '#141013');
+  if (trinityTone === 'dawn_grey') {
+    skyGrad.addColorStop(0, '#505964');
+    skyGrad.addColorStop(0.45, '#313840');
+    skyGrad.addColorStop(1, '#1d2227');
+  } else if (trinityTone === 'half_dawn') {
+    skyGrad.addColorStop(0, '#445066');
+    skyGrad.addColorStop(0.45, '#2b3342');
+    skyGrad.addColorStop(1, '#1b202b');
+  } else {
+    skyGrad.addColorStop(0, '#352831');
+    skyGrad.addColorStop(0.45, '#211a1f');
+    skyGrad.addColorStop(1, '#141013');
+  }
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, viewW, viewH);
 
@@ -1192,8 +1210,14 @@ export function renderCampLobby(camp: CampRenderState): void {
   const nowSec = performance.now() / 1000;
   const flicker = 0.88 + Math.sin(nowSec * 9) * 0.12;
 
-  // L0: 悬崖深渊天幕、星屑、远景尖塔剪影与雾霭
-  drawAbyssBackdrop(ctx, camp.viewW, camp.viewH, camp.camX, camp.camY, nowSec);
+  // L0: 悬崖深渊天幕、星屑、远景尖塔剪影与雾霭（V4.1 混沌终局完成后浮现灰白/灰蓝晨光回响）
+  const trinityEnds = camp.metaSave.trinityEndings ?? [];
+  const trinityTone: 'dawn_grey' | 'half_dawn' | null = trinityEnds.includes('true_seventh_chime')
+    ? 'dawn_grey'
+    : trinityEnds.includes('cat_hearth_keep')
+    ? 'half_dawn'
+    : null;
+  drawAbyssBackdrop(ctx, camp.viewW, camp.viewH, camp.camX, camp.camY, nowSec, trinityTone);
 
   ctx.save();
   ctx.translate(camp.viewW / 2, camp.viewH / 2 + camp.camOffsetY);

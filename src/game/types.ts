@@ -158,7 +158,9 @@ export type EnemyId =
   | 'boss_august'
   | 'boss_chorus'
   | 'boss_mother'
-  | 'boss_valgoth';
+  | 'boss_valgoth'
+  | 'boss_vesper'
+  | 'boss_orig_bell';
 
 export type BossEchoId = 'bell_echo' | 'warden_frost';
 
@@ -920,6 +922,12 @@ export interface HudSnapshot {
   randomArenaTag?: string;
   activeMutators?: Array<{ name: string; color: string }>;
   ftueHint?: string | null;
+  /** V4.1 混沌轮回尽头 C1-C7 进度、逆页收集与双新结局标记 */
+  chaosLayer?: number;
+  chaosMaxLayer?: number;
+  c6ChoicePending?: boolean;
+  trinityEnding?: 'true_seventh_chime' | 'cat_hearth_keep' | null;
+  trinityEndingsUnlocked?: string[];
   /** V1.5 Round3 Boss Rush「星烬死斗场」状态 */
   isBossRush?: boolean;
   bossRushWave?: number;
@@ -1008,6 +1016,11 @@ export interface MetaSaveData {
   randomVictories?: number;
   randomBestStage?: number;
   ftueFlags?: string[];
+  /** V4.1 混沌终局进度：逆页收集、韦斯珀首杀标记与三位一体结局 */
+  chaosClearCount?: number;
+  vesperDefeated?: boolean;
+  trinityEndings?: string[];
+  discoveredReversePages?: string[];
 }
 
 export interface RunSaveData {
