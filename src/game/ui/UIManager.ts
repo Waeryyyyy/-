@@ -33,6 +33,7 @@ import {
   VOW_IDS
 } from '../config/weapons';
 import { ACT1_FINALE_INFO, ACT2_FINALE_INFO, BESTIARY_LORE, ENDING_LEDGER, getEndingEpitaph, LORE_PAGES, WORLD_CHRONICLES } from '../config/lore';
+import { REVERSE_LORE_PAGES, TRINITY_CHRONICLE_NOTE, TRINITY_ENDINGS } from '../config/trinityLore';
 import type { GameEngine } from '../engine/GameEngine';
 import {
   exportSaveBundle,
@@ -1003,7 +1004,10 @@ export class UIManager {
       const modeBadgeEl = this.hudContainer.querySelector('#hud-mode-badge') as HTMLElement | null;
       const mutBadgesEl = this.hudContainer.querySelector('#hud-mutator-badges') as HTMLElement | null;
       if (modeBadgeEl) {
-        if (s.gameMode === 'random') {
+        if (s.chaosLayer && s.chaosMaxLayer) {
+          modeBadgeEl.style.display = 'inline-flex';
+          modeBadgeEl.textContent = `混沌 C${s.chaosLayer}/C${s.chaosMaxLayer}`;
+        } else if (s.gameMode === 'random') {
           modeBadgeEl.style.display = 'inline-flex';
           modeBadgeEl.textContent = s.randomArenaTag ? `轮回 · ${s.randomArenaTag}` : '随机轮回';
         } else {
@@ -1036,6 +1040,46 @@ export class UIManager {
       ftueBar.style.display = 'block';
     } else if (ftueBar) {
       ftueBar.style.display = 'none';
+    }
+
+    // V4.1 C6 二周目后双门选择浮层（仅状态变化时创建/移除，零热路径 DOM 抖动）
+    const existingC6 = document.getElementById('c6-choice-overlay');
+    if (s.c6ChoicePending && s.phase === 'playing') {
+      if (!existingC6) {
+        const overlay = document.createElement('div');
+        overlay.id = 'c6-choice-overlay';
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:260;display:flex;align-items:center;justify-content:center;background:rgba(10,8,12,0.72);backdrop-filter:blur(3px);padding:16px;';
+        overlay.innerHTML = `
+          <div class="pixel-panel" style="max-width:560px;width:100%;pointer-events:auto;">
+            <div class="panel-title" style="color:#e8c284;"><span>第六声停驻 · 逆蜡之门</span></div>
+            <div class="panel-subtitle" style="color:#d6cfc2;">蜡油悬在半空。再往前一步，三处旧铆孔便会咬合。</div>
+            <div class="storm-choice-grid">
+              <div class="storm-choice-card is-dawn">
+                <div class="storm-choice-head">就此收刃</div>
+                <div class="storm-choice-desc">收好已拾得的账页与魂晶，不碰第七声的门环，直接落幕结算。</div>
+                <button class="primary-btn storm-choice-btn-dawn" id="btn-c6-settle">就此收刃</button>
+              </div>
+              <div class="storm-choice-card is-valgoth">
+                <span class="gothic-wax-seal" aria-hidden="true"></span>
+                <div class="storm-choice-head">落第三刀</div>
+                <div class="storm-choice-desc">推门直入 C7「钟腔合缝」，正面迎战三联圣骸 · 司夜原钟。</div>
+                <button class="primary-btn storm-choice-btn-valgoth" id="btn-c6-continue">落第三刀</button>
+              </div>
+            </div>
+          </div>
+        `;
+        overlay.querySelector('#btn-c6-settle')?.addEventListener('click', () => {
+          overlay.remove();
+          this.engine.chooseC6Door('settle');
+        });
+        overlay.querySelector('#btn-c6-continue')?.addEventListener('click', () => {
+          overlay.remove();
+          this.engine.chooseC6Door('continue');
+        });
+        document.body.appendChild(overlay);
+      }
+    } else if (existingC6) {
+      existingC6.remove();
     }
 
     // 房间目标 / 已激活协同
@@ -2070,6 +2114,75 @@ export class UIManager {
         endGrid.appendChild(ec);
       }
       wrap.appendChild(endGrid);
+
+      // V4.1 独立分组：混沌终局逆页（XXIX–XXXIV）与三位一体结局（绝不改动 LORE_PAGES.length=28 与 ENDING_LEDGER.length=6）
+      const revDiscovered = new Set(meta.discoveredReversePages ?? []);
+      const revHeader = document.createElement('div');
+      revHeader.className = 'lore-section-title';
+      revHeader.style.cssText = 'margin-top:12px; color:#d8d2c5;';
+      revHeader.textContent = `逆页 · 司夜原钟（${revDiscovered.size}/${REVERSE_LORE_PAGES.length}）`;
+      wrap.appendChild(revHeader);
+
+      const noteCard = document.createElement('div');
+      noteCard.className = 'lore-section-card';
+      noteCard.innerHTML = `
+        <div class="lore-section-tag">${TRINITY_CHRONICLE_NOTE.tag}</div>
+        <div class="lore-section-title">${TRINITY_CHRONICLE_NOTE.title}</div>
+        <div class="lore-quote">${TRINITY_CHRONICLE_NOTE.quote}</div>
+        <div class="lore-section-body">${TRINITY_CHRONICLE_NOTE.body}</div>
+      `;
+      wrap.appendChild(noteCard);
+
+      const revGrid = document.createElement('div');
+      revGrid.className = 'lore-pages-grid';
+      for (const page of REVERSE_LORE_PAGES) {
+        const unlocked = revDiscovered.has(page.id);
+        const pc = document.createElement('div');
+        pc.className = `lore-page-card ${unlocked ? 'unlocked' : 'locked'}`;
+        if (unlocked) {
+          pc.innerHTML = `
+            <div class="lore-page-head">逆页 ${page.numeral} · 《${page.title}》</div>
+            <div class="lore-quote" style="font-size:11px;">${page.quote}</div>
+            <div class="lore-section-body" style="font-size:12px;">${page.body}</div>
+          `;
+        } else {
+          pc.innerHTML = `
+            <span class="gothic-wax-seal" aria-hidden="true"></span>
+            <div class="lore-page-head" style="color:#9c9182;">逆页 ${page.numeral} · [封蜡未启]</div>
+            <div style="font-size:11px; color:#8f7e6c; font-style:italic;">寻获线索：${page.hint}</div>
+          `;
+        }
+        revGrid.appendChild(pc);
+      }
+      wrap.appendChild(revGrid);
+
+      const trinitySet = new Set(meta.trinityEndings ?? []);
+      const trHeader = document.createElement('div');
+      trHeader.className = 'lore-section-title';
+      trHeader.style.cssText = 'margin-top:10px; color:#e8c284;';
+      trHeader.textContent = `混沌终局 · 三位一体（${trinitySet.size}/${TRINITY_ENDINGS.length}）`;
+      wrap.appendChild(trHeader);
+
+      const trGrid = document.createElement('div');
+      trGrid.className = 'bestiary-grid';
+      for (const te of TRINITY_ENDINGS) {
+        const got = trinitySet.has(te.id);
+        const tc = document.createElement('div');
+        tc.className = 'bestiary-card';
+        tc.style.borderColor = got ? te.color : '#3b354a';
+        tc.style.opacity = got ? '1' : '0.72';
+        tc.innerHTML = `
+          <div style="font-weight:900; color:${got ? te.color : '#9d95b0'}; font-size:13px; display:flex; justify-content:space-between; gap:6px;">
+            <span>${te.title}</span>
+            <span style="font-size:10px; color:${got ? '#44f5ad' : '#85789e'};">${got ? '已达成' : '未达成'}</span>
+          </div>
+          <div style="font-size:11px; color:#d8cbb4; margin-top:4px;">达成条件：${te.conditionHint}</div>
+          ${got ? `<div class="lore-quote" style="font-size:11.5px; margin-top:4px;">${te.quote}</div>` : ''}
+        `;
+        trGrid.appendChild(tc);
+      }
+      wrap.appendChild(trGrid);
+
       body.appendChild(wrap);
     } else if (this.archiveTab === 'codex') {
       const archetypeOrder: ItemArchetype[] = ['ember', 'storm', 'tech', 'cat', 'curse', 'blade', 'arcane', 'vanguard'];
@@ -3855,7 +3968,11 @@ export class UIManager {
         : activeHud?.bossRushBestSec ?? this.engine.getMetaSave().bestBossRushSec ?? 0;
     const meta = this.engine.getMetaSave();
     const isValgothSlayer = (meta.unlocks ?? []).includes('valgoth_slayer') || Boolean(activeHud?.valgothDefeated);
-    const ending = isVictory && !isBossRush ? getEndingEpitaph(activeHud) : null;
+    const trinityEndObj =
+      isVictory && !isBossRush && activeHud?.trinityEnding
+        ? TRINITY_ENDINGS.find((t) => t.id === activeHud.trinityEnding) ?? null
+        : null;
+    const ending = trinityEndObj ?? (isVictory && !isBossRush ? getEndingEpitaph(activeHud) : null);
     const unlockedSet = new Set(meta.endingsUnlocked ?? activeHud?.endingsUnlocked ?? []);
     const runSeed = activeHud?.runSeed || this.engine.getRunSeed();
     const dailyTag = (activeHud?.isDailyRun ?? this.engine.getIsDailyRun()) ? ' · 今日挑战' : '';
@@ -3881,6 +3998,8 @@ export class UIManager {
       ? isVictory
         ? `⚔ 星烬死斗场 · ${brTotal} 连斩全通`
         : `💀 星烬死斗场 · 止步第 ${brWave}/${brTotal} 战`
+      : trinityEndObj
+      ? trinityEndObj.title
       : isTrueDawnEnd
       ? '🌅 终极真结局 · 双神皆陨'
       : isVictory

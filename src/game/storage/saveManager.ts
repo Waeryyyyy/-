@@ -125,7 +125,15 @@ export function getDefaultMetaSave(): MetaSaveData {
     bestBossRushSec: 0,
     bestBossRush10Sec: 0,
     weaponEngravings: {},
-    activeCatBlessing: null
+    activeCatBlessing: null,
+    randomRunsPlayed: 0,
+    randomVictories: 0,
+    randomBestStage: 0,
+    ftueFlags: [],
+    chaosClearCount: 0,
+    vesperDefeated: false,
+    trinityEndings: [],
+    discoveredReversePages: []
   };
 }
 
@@ -242,7 +250,21 @@ function parseMetaSaveRaw(raw: string): MetaSaveData | null {
       bestBossRushSec: Number.isFinite(parsed.bestBossRushSec) && parsed.bestBossRushSec! > 0 ? parsed.bestBossRushSec! : 0,
       bestBossRush10Sec: Number.isFinite(parsed.bestBossRush10Sec) && parsed.bestBossRush10Sec! > 0 ? parsed.bestBossRush10Sec! : 0,
       weaponEngravings: safeWeaponEngravings,
-      activeCatBlessing: safeCatBlessing
+      activeCatBlessing: safeCatBlessing,
+      randomRunsPlayed: safeNonNegInt(parsed.randomRunsPlayed),
+      randomVictories: safeNonNegInt(parsed.randomVictories),
+      randomBestStage: safeNonNegInt(parsed.randomBestStage),
+      ftueFlags: Array.isArray(parsed.ftueFlags)
+        ? parsed.ftueFlags.filter((f): f is string => typeof f === 'string')
+        : [],
+      chaosClearCount: safeNonNegInt(parsed.chaosClearCount),
+      vesperDefeated: Boolean(parsed.vesperDefeated),
+      trinityEndings: Array.isArray(parsed.trinityEndings)
+        ? parsed.trinityEndings.filter((e): e is string => typeof e === 'string')
+        : [],
+      discoveredReversePages: Array.isArray(parsed.discoveredReversePages)
+        ? parsed.discoveredReversePages.filter((p): p is string => typeof p === 'string')
+        : []
     };
   } catch {
     return null;

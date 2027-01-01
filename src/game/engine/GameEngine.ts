@@ -29,6 +29,7 @@ import {
   clampPointToCamp
 } from '../config/campLayout';
 import {
+  buildChaosRoomRoster,
   ENCOUNTER_RECIPES,
   ENDLESS_MODIFIERS,
   ENEMY_CONFIGS,
@@ -165,12 +166,17 @@ import {
   ROOM_ARCH_DEFS
 } from '../dungeon/roomArchitectures';
 import { BossArenaRuntime, type BossArenaCallbacks } from '../dungeon/bossArenas';
+import { TrinityBossRuntime, type TrinityArenaCallbacks } from '../dungeon/trinityBosses';
+import { REVERSE_LORE_PAGES, TRINITY_BOSS_PHASE_LINES, TRINITY_STAGE_EPITAPHS } from '../config/trinityLore';
 import {
   BOSS_MUTATOR_DEFS,
   buildRandomBossOrder,
+  CHAOS_MAX_STAGE,
+  CHAOS_STAGE_NAMES,
   FTUE_BEATS,
   isChaosTierUnlocked,
   isRandomModeUnlocked,
+  RANDOM_MAX_STAGE,
   RANDOM_THEME_POOL,
   rollRandomBossEncounter,
   type BossMutatorId,
@@ -403,6 +409,9 @@ export class GameEngine {
   private hauntSystem = new HauntSystem();
   private roomVariants = new RoomVariantRuntime();
   private bossArenas = new BossArenaRuntime();
+  private trinityBosses = new TrinityBossRuntime();
+  private c6ChoicePending = false;
+  private lastTrinityEnding: 'true_seventh_chime' | 'cat_hearth_keep' | null = null;
   // V4.0a 双模式（story 剧情巡礼 / random 随机轮回）与 5 拍无阻塞教学
   private gameMode: GameModeId = 'story';
   private preferredMode: GameModeId = 'story';
@@ -2284,6 +2293,121 @@ export class GameEngine {
     return isChaosTierUnlocked(this.metaSave);
   }
 
+  private isChaosRun(): boolean {
+    return this.gameMode === 'random' && this.isChaosTierUnlocked();
+  }
+
+  private unlockReversePage(pageId: string): void {
+    if (!this.metaSave.discoveredReversePages) this.metaSave.discoveredReversePages = [];
+    if (this.metaSave.discoveredReversePages.includes(pageId)) return;
+    this.metaSave.discoveredReversePages.push(pageId);
+    saveMetaData(this.metaSave);
+    const page = REVERSE_LORE_PAGES.find((p) => p.id === pageId);
+    if (page) {
+      this.callbacks.onChestOpened(`逆页 ${page.numeral} · 《${page.title}》`);
+    }
+  }
+
+  private getTrinityBossCallbacks(): TrinityArenaCallbacks {
+    return {
+      spawnEnemyProjectile: (x, y, ang, spd, dmg, kind, rad) =>
+        this.spawnEnemyProjectile(x, y, ang, spd, dmg, kind, rad),
+      spawnHazard: (kind, x, y, radius, damage, duration) =>
+        this.spawnHazard(kind, x, y, radius, damage, duration),
+      damageBoss: (amount, label) => {
+        const boss = this.enemies.find(
+          (en) => en.isBoss && (en.configId === 'boss_vesper' || en.configId === 'boss_orig_bell') && en.hp > 0
+        );
+        if (!boss) return;
+        this.spawnFloatingText(boss.x, boss.y - boss.radius - 20, `${label} -${amount}`, '#7bf5ff', 1.25);
+        this.damageEnemy(boss, amount, boss.x, boss.y, 0, true, true, true, 'storm');
+      },
+      addNova: (x, y, maxRadius, color, timer = 0.45) => {
+        this.novas.push({ x, y, maxRadius, timer, maxTimer: timer, color });
+      },
+      addFloatingText: (x, y, text, color, scale = 1.0) => this.spawnFloatingText(x, y, text, color, scale),
+      triggerAlert: (text) => this.triggerAlert(text),
+      playBreakSfx: () => this.sound.playBossBreak(),
+      playSparkleSfx: () => this.sound.playLevelUp()
+    };
+  }
+
+  /** V4.1 混沌 C6 二周目后双门选择：settle 收刃结算 / continue 落第三刀直入 C7 司夜原钟 */
+  public chooseC6Door(choice: 'settle' | 'continue'): void {
+    if (!this.c6ChoicePending) return;
+    this.c6ChoicePending = false;
+    if (choice === 'settle') {
+      this.lastTrinityEnding = null;
+      this.finishVictory();
+      return;
+    }
+    this.enterChaosStage7OrigBell();
+  }
+
+  private enterChaosStage7OrigBell(): void {
+    this.stage = generateStage(7, this.runSeed);
+    this.stage.theme = 'belfry';
+    this.stage.stageName = CHAOS_STAGE_NAMES[7] ?? '第七声 · 钟腔合缝';
+    const allRooms = Object.values(this.stage.rooms);
+    const bossRoom = allRooms.find((r) => r.type === 'boss') ?? this.stage.rooms[this.stage.currentRoomKey];
+    this.stage.currentRoomKey = bossRoom.key;
+    bossRoom.visited = true;
+    bossRoom.cleared = false;
+    bossRoom.hasPortal = false;
+    bossRoom.doors = { up: false, down: false, left: false, right: false };
+    bossRoom.width = 960;
+    bossRoom.height = 560;
+    bossRoom.obstacles = [];
+    bossRoom.traps = [];
+    this.bossArenas.reset();
+    this.trinityBosses.initForBoss('boss_orig_bell', bossRoom.width, bossRoom.height);
+    this.enemies = [];
+    this.projectiles = [];
+    this.enemyProjectiles = [];
+    this.hazards = [];
+    this.lightnings = [];
+    this.novas = [];
+    this.particles = [];
+    this.pickups = [];
+    this.stormAfterimages = [];
+    this.bipolarArcs = [];
+    this.catPawPrints = [];
+    this.decals.clear();
+    this.roomCandle = null;
+    this.bossPhaseMap.clear();
+    this.bossFirstControlImmuneUsed = false;
+    this.bossWindowDmg = 0;
+    this.bossWindowTimer = 0;
+    this.resetWave2State();
+    this.resetRailCharge();
+    this.resetRoomCocoon(bossRoom);
+    this.eldritchSystem.clearRoomEffects();
+    this.player.hp = this.player.maxHp;
+    this.player.sanity = Math.max(this.player.sanity ?? 100, 80);
+    this.player.x = 0;
+    this.player.y = bossRoom.height / 2 - 70;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.cat.x = this.player.x - 28;
+    this.cat.y = this.player.y + 8;
+    this.camX = this.player.x;
+    this.camY = this.player.y;
+    this.roomTransitionGrace = 0.5;
+    this.combatRng = this.forkRng(`combat:chaos7:orig_bell:${this.runSeed}`);
+    this.roomTimer = 0;
+    this.roomDamaged = false;
+    this.roomObjectiveFailed = false;
+    this.moonSealUsed = false;
+    this.sound.setStageContext(7);
+    this.sound.setScene('boss');
+    this.updateWorldScale();
+    this.populateRoomEnemies(bossRoom);
+    this.triggerAlert(TRINITY_STAGE_EPITAPHS.C7);
+    this.setPhase('playing');
+    this.saveCurrentRun();
+    this.emitHud();
+  }
+
   public getPreferredMode(): GameModeId {
     return this.preferredMode === 'random' && this.isRandomModeUnlocked() ? 'random' : 'story';
   }
@@ -2421,6 +2545,9 @@ export class GameEngine {
     this.s9ChoiceAfterLevelUps = false;
     resetValgothArena(this.valgothArena, false);
     this.bossArenas.reset();
+    this.trinityBosses.reset();
+    this.c6ChoicePending = false;
+    this.lastTrinityEnding = null;
     this.activeBossArenaTag = '';
     this.activeBossArenaBossId = '';
     this.activeBossMutators = [];
@@ -2449,7 +2576,9 @@ export class GameEngine {
     if (wantMode === 'random') {
       const themeRng = createSeededRng(`random:theme:${this.runSeed}:1`);
       this.stage.theme = RANDOM_THEME_POOL[Math.floor(themeRng.next() * RANDOM_THEME_POOL.length)];
-      this.stage.stageName = `轮回第 1 层 · 随机裂界`;
+      this.stage.stageName = this.isChaosTierUnlocked()
+        ? (CHAOS_STAGE_NAMES[1] ?? '第一声 · 错位轮回')
+        : `轮回第 1 层 · 随机裂界`;
     }
     this.sound.setStageContext(this.stage.stageNumber);
     this.setPhase('playing');
@@ -2492,6 +2621,9 @@ export class GameEngine {
     this.s9ChoiceAfterLevelUps = false;
     resetValgothArena(this.valgothArena, false);
     this.bossArenas.reset();
+    this.trinityBosses.reset();
+    this.c6ChoicePending = false;
+    this.lastTrinityEnding = null;
     this.gameMode = 'story';
     this.randomBossOrder = [];
     this.activeBossArenaTag = '';
@@ -2543,6 +2675,9 @@ export class GameEngine {
     this.s9ChoiceAfterLevelUps = false;
     resetValgothArena(this.valgothArena, false);
     this.bossArenas.reset();
+    this.trinityBosses.reset();
+    this.c6ChoicePending = false;
+    this.lastTrinityEnding = null;
     this.gameMode = 'story';
     this.randomBossOrder = [];
     this.activeBossArenaTag = '';
@@ -2747,6 +2882,8 @@ export class GameEngine {
     bossRoom.obstacles = [];
     bossRoom.traps = [];
     this.bossArenas.reset();
+    this.trinityBosses.reset();
+    this.c6ChoicePending = false;
     resetValgothArena(this.valgothArena, true);
 
     this.enemies = [];
@@ -4224,6 +4361,8 @@ export class GameEngine {
     this.v2Rng = this.forkRng(`v2:${startStage}:0,0`);
     this.roomVariants.enterRoom(null, 0, 0, true, () => 0.5);
     this.bossArenas.reset();
+    this.trinityBosses.reset();
+    this.c6ChoicePending = false;
     this.v2PrevPlayerX = 0;
     this.v2PrevPlayerY = 0;
     this.echoBellTimer = 0;
@@ -4332,7 +4471,11 @@ export class GameEngine {
     this.camX = 0;
     this.camY = 0;
     if (this.gameMode === 'random') {
-      this.triggerAlert(`轮回第 ${this.stage.stageNumber} 层 · 随机裂界 — 跨界首领剧场与词缀已就绪`);
+      if (this.isChaosRun()) {
+        this.triggerAlert(`${CHAOS_STAGE_NAMES[this.stage.stageNumber] ?? `第 ${this.stage.stageNumber} 声`} — 跨界生态位混编与双词缀已就绪`);
+      } else {
+        this.triggerAlert(`轮回第 ${this.stage.stageNumber} 层 · 随机裂界 — 跨界首领剧场与词缀已就绪`);
+      }
     } else {
       this.triggerAlert(`${this.stage.stageName} — ${getStageEpitaph(this.stage.stageNumber)}`);
     }
@@ -5693,6 +5836,10 @@ export class GameEngine {
         });
         this.updateBossMutators(dt, activeBoss);
       }
+      if (this.trinityBosses.activeBossId) {
+        const tBoss = this.enemies.find((en) => en.isBoss && en.hp > 0) ?? null;
+        this.trinityBosses.update(dt, tBoss, this.player.x, this.player.y, this.enemyProjectiles, this.getTrinityBossCallbacks());
+      }
       // V4.0a 剧情模式无阻塞教学销账与心智脉冲触发
       if (this.gameMode === 'story' && !this.isBossRush) {
         if (!this.hasFtueFlag('move') && movedDist > 0.6) {
@@ -6423,6 +6570,7 @@ export class GameEngine {
     this.v2PrevPlayerY = this.player.y;
     const isNextCombatLike = nextRoom.type === 'combat' || nextRoom.type === 'boss' || nextRoom.type === 'cursed';
     this.bossArenas.reset();
+    this.trinityBosses.reset();
     this.activeBossArenaTag = '';
     this.activeBossArenaBossId = '';
     this.activeBossMutators = [];
@@ -6536,6 +6684,54 @@ export class GameEngine {
 
     if (room.type === 'boss') {
       const baseB = encounter.bossConfig;
+      const isChaosTrinityBoss = this.isChaosRun() && !this.isBossRush && (this.stage.stageNumber === 6 || this.stage.stageNumber === 7);
+      if (isChaosTrinityBoss) {
+        const trinityId: 'boss_vesper' | 'boss_orig_bell' = this.stage.stageNumber === 6 ? 'boss_vesper' : 'boss_orig_bell';
+        const tCfg = ENEMY_CONFIGS[trinityId];
+        const ascBossHpMult = this.ascensionLevel >= 3 ? 1.35 : 1;
+        const ascDmgMult = getAscensionConfig(this.ascensionLevel).enemyDmgMult;
+        const tMaxHp = Math.round(tCfg.baseHp * ascBossHpMult);
+        this.bossFirstControlImmuneUsed = false;
+        this.activeBossMutators = [];
+        this.activeBossArenaTag = CHAOS_STAGE_NAMES[this.stage.stageNumber] ?? '';
+        this.activeBossArenaBossId = '';
+        this.bossArenas.reset();
+        this.trinityBosses.initForBoss(trinityId, room.width, room.height);
+        this.enemies.push({
+          uid: this.uidCounter++,
+          configId: trinityId,
+          x: 0,
+          y: -60,
+          vx: 0,
+          vy: 0,
+          facing: 1,
+          hp: tMaxHp,
+          maxHp: tMaxHp,
+          speed: tCfg.speed,
+          damage: Math.round(tCfg.damage * ascDmgMult),
+          radius: tCfg.radius,
+          scale: tCfg.scale,
+          xpValue: tCfg.xpValue,
+          knockbackResist: tCfg.knockbackResist,
+          hitFlashTimer: 0,
+          animOffset: 0,
+          isBoss: true,
+          isElite: false,
+          aiState: 'chase',
+          aiTimer: 0,
+          aiCooldown: 2.0,
+          shieldAngle: 0,
+          bossPatternIdx: 0
+        });
+        this.sound.playBossBreak();
+        this.triggerAlert(TRINITY_BOSS_PHASE_LINES[trinityId]);
+        this.callbacks.onBossRitual?.({
+          kind: 'intro',
+          name: tCfg.name,
+          subtitle: this.activeBossArenaTag || (trinityId === 'boss_vesper' ? '第六声 · 逆蜡回廊' : '第七声 · 钟腔合缝')
+        });
+        return;
+      }
       const isRandomBoss = this.gameMode === 'random' && !this.isBossRush && this.stage.stageNumber <= 9 && this.randomBossOrder.length >= 9;
       const chosenBossId: EnemyId = isRandomBoss ? this.randomBossOrder[this.stage.stageNumber - 1] : baseB.id;
       const cfg = ENEMY_CONFIGS[chosenBossId] ?? ENEMY_CONFIGS[baseB.id];
@@ -6684,10 +6880,15 @@ export class GameEngine {
     const eliteChance = Math.min(0.85, baseEliteChance + (this.ascensionLevel >= 1 ? 0.15 : 0));
     const hasElite = (stageNum >= 2 && encRng.next() < eliteChance) || (room.type === 'cursed' && this.ascensionLevel >= 5);
 
-    // 先展开生成清单，再按 V1.4 机制软上限注入钻地蠕虫/棱镜观测眼/双生束缚棱镜
-    const spawnQueue: Array<{ id: EnemyId; placement: PlacementKind }> = [];
-    for (const group of recipe.groups) {
-      for (let i = 0; i < group.count; i++) spawnQueue.push({ id: group.id, placement: group.placement });
+    // 先展开生成清单（混沌 C1-C5 走生态位配额刷怪器），再执行 V1.4 机制软上限
+    const spawnQueue: Array<{ id: EnemyId; placement: PlacementKind }> =
+      this.isChaosRun() && stageNum <= 5
+        ? buildChaosRoomRoster(stageNum, () => encRng.next())
+        : [];
+    if (spawnQueue.length === 0) {
+      for (const group of recipe.groups) {
+        for (let i = 0; i < group.count; i++) spawnQueue.push({ id: group.id, placement: group.placement });
+      }
     }
     // V1.4 特色机制怪混入（按层段注入并严格执行单房软上限：burrow_worm<=1, prism_eye<=2, 两者之和<=2）
     if ((stageNum === 2 || stageNum === 3 || stageNum === 4 || stageNum === 6) && encRng.next() < 0.42) {
@@ -8070,7 +8271,22 @@ export class GameEngine {
 
     this.sound.playLevelUp();
     const healNote = appliedStageHeal > 0 ? `（回复 ${appliedStageHeal} 生命）` : '';
-    if (this.gameMode === 'random') {
+    if (this.isChaosRun()) {
+      if (nextNum >= 7) {
+        this.enterChaosStage7OrigBell();
+        return;
+      }
+      const themeRng = createSeededRng(`random:theme:${this.runSeed}:${nextNum}`);
+      this.stage.theme = nextNum === 6 ? 'belfry' : RANDOM_THEME_POOL[Math.floor(themeRng.next() * RANDOM_THEME_POOL.length)];
+      this.stage.stageName = CHAOS_STAGE_NAMES[nextNum] ?? `第 ${nextNum} 声 · 错位轮回`;
+      this.metaSave.randomBestStage = Math.max(this.metaSave.randomBestStage ?? 0, nextNum);
+      saveMetaData(this.metaSave);
+      this.triggerAlert(
+        nextNum === 6
+          ? `进入 ${this.stage.stageName} — ${TRINITY_STAGE_EPITAPHS.C6}${healNote}`
+          : `进入 ${this.stage.stageName}${healNote}`
+      );
+    } else if (this.gameMode === 'random') {
       const themeRng = createSeededRng(`random:theme:${this.runSeed}:${nextNum}`);
       this.stage.theme = RANDOM_THEME_POOL[Math.floor(themeRng.next() * RANDOM_THEME_POOL.length)];
       this.stage.stageName = `轮回第 ${nextNum} 层 · 随机裂界`;
@@ -9829,7 +10045,13 @@ export class GameEngine {
       const obsSlowMult = e.slowTimer && e.slowTimer > 0 ? 0.65 : 1;
       const effSpeed = e.speed * greedSpeedMult * modifierSpeedMult * obsSlowMult;
 
-      if (e.isBoss) {
+      if (e.isBoss && (e.configId === 'boss_vesper' || e.configId === 'boss_orig_bell')) {
+        if ((e.paralyzeTimer ?? 0) <= 0 && dist > 180) {
+          moveX = nx * effSpeed * (e.configId === 'boss_orig_bell' ? 0.28 : 0.42);
+          moveY = ny * effSpeed * (e.configId === 'boss_orig_bell' ? 0.28 : 0.42);
+        }
+        e.facing = dx >= 0 ? 1 : -1;
+      } else if (e.isBoss) {
         const bossMove = updateBossAI(e, state, dx, dy, nx, ny, effSpeed, {
           dt,
           nowSecSim,
@@ -10393,9 +10615,12 @@ export class GameEngine {
           });
         }
         if (nextStage === 1) {
-          const phaseLine = this.gameMode === 'random'
-            ? null
-            : getBossPhaseLine(enemy.configId, this.observatorySpared);
+          const trinityLine =
+            enemy.configId === 'boss_vesper' || enemy.configId === 'boss_orig_bell'
+              ? TRINITY_BOSS_PHASE_LINES[enemy.configId]
+              : null;
+          const phaseLine =
+            trinityLine ?? (this.gameMode === 'random' ? null : getBossPhaseLine(enemy.configId, this.observatorySpared));
           if (phaseLine) {
             this.triggerAlert(phaseLine);
           } else if (this.gameMode === 'random') {
@@ -10794,6 +11019,70 @@ export class GameEngine {
       if (this.isBossRush) {
         this.handleBossRushWaveCleared();
         return;
+      }
+      if (this.gameMode === 'random') {
+        this.grantTechBlueprint(1, '击败轮回首领');
+        if (this.isChaosRun()) {
+          const sn = this.stage.stageNumber;
+          if (sn >= 1 && sn <= 5) {
+            this.unlockReversePage(`page_${28 + sn}`);
+            room.hasPortal = true;
+            this.portalArmTimer = 1.0;
+            this.triggerAlert(`第 ${sn} 声已落。踏入中央传送门前往「${CHAOS_STAGE_NAMES[sn + 1] ?? `第 ${sn + 1} 声`}」`);
+            this.tryOpenPendingLevelUps();
+            this.saveCurrentRun();
+            this.emitHud();
+            return;
+          }
+          if (sn === 6) {
+            this.unlockReversePage('page_34');
+            this.enemyProjectiles = [];
+            this.hazards = [];
+            const firstKill = !this.metaSave.vesperDefeated;
+            this.metaSave.vesperDefeated = true;
+            saveMetaData(this.metaSave);
+            if (firstKill) {
+              this.triggerAlert('第六声停驻。铆孔在门后咬合……');
+              this.enterChaosStage7OrigBell();
+              return;
+            }
+            this.c6ChoicePending = true;
+            this.saveCurrentRun();
+            this.emitHud();
+            return;
+          }
+          if (sn === 7) {
+            const hasAllReverse = (this.metaSave.discoveredReversePages ?? []).length >= REVERSE_LORE_PAGES.length;
+            const hasCatRelic = UPGRADE_ITEM_IDS.some(
+              (id) => UPGRADE_ITEM_CONFIGS[id].archetype === 'cat' && (this.player.upgrades[id] ?? 0) > 0
+            );
+            const endId: 'true_seventh_chime' | 'cat_hearth_keep' =
+              hasAllReverse && hasCatRelic ? 'cat_hearth_keep' : 'true_seventh_chime';
+            this.lastTrinityEnding = endId;
+            if (!this.metaSave.trinityEndings) this.metaSave.trinityEndings = [];
+            if (!this.metaSave.trinityEndings.includes(endId)) {
+              this.metaSave.trinityEndings.push(endId);
+            }
+            this.metaSave.chaosClearCount = (this.metaSave.chaosClearCount ?? 0) + 1;
+            this.metaSave.randomBestStage = Math.max(this.metaSave.randomBestStage ?? 0, CHAOS_MAX_STAGE);
+            saveMetaData(this.metaSave);
+            this.sound.playTrueDawnBell();
+            this.finishVictory();
+            return;
+          }
+        } else {
+          if (this.stage.stageNumber >= RANDOM_MAX_STAGE) {
+            this.finishVictory();
+            return;
+          }
+          room.hasPortal = true;
+          this.portalArmTimer = 1.0;
+          this.triggerAlert(`轮回第 ${this.stage.stageNumber} 层已清！踏入传送门前往第 ${this.stage.stageNumber + 1}/${RANDOM_MAX_STAGE} 层`);
+          this.tryOpenPendingLevelUps();
+          this.saveCurrentRun();
+          this.emitHud();
+          return;
+        }
       }
       this.grantTechBlueprint(1, '击败首领');
       if (this.stage.stageNumber === 1) {
@@ -12021,7 +12310,9 @@ export class GameEngine {
       }));
 
     const boss = this.enemies.find((e) => e.isBoss);
-    const bossTitle = boss ? getStageEncounterConfig(this.stage.stageNumber).bossConfig.name : '';
+    const bossTitle = boss
+      ? (ENEMY_CONFIGS[boss.configId]?.name ?? getStageEncounterConfig(this.stage.stageNumber).bossConfig.name)
+      : '';
 
     const upgrades = UPGRADE_ITEM_IDS.filter((id) => this.player.upgrades[id] > 0).map((id) => ({
       id,
@@ -12287,13 +12578,20 @@ export class GameEngine {
         color: BOSS_MUTATOR_DEFS[m].color
       })),
       ftueHint: this.getActiveFtueHint(),
+      chaosLayer: this.isChaosRun() ? this.stage.stageNumber : undefined,
+      chaosMaxLayer: this.isChaosRun() ? CHAOS_MAX_STAGE : undefined,
+      c6ChoicePending: this.c6ChoicePending,
+      trinityEnding: this.lastTrinityEnding,
+      trinityEndingsUnlocked: [...(this.metaSave.trinityEndings ?? [])],
       activeBoss: boss
         ? {
             name: bossTitle,
             hp: Math.max(0, Math.ceil(boss.hp)),
             maxHp: boss.maxHp,
             subtitle:
-              this.gameMode === 'random' && this.activeBossArenaTag
+              this.isChaosRun()
+                ? (CHAOS_STAGE_NAMES[this.stage.stageNumber] ?? `混沌 C${this.stage.stageNumber}`)
+                : this.gameMode === 'random' && this.activeBossArenaTag
                 ? this.activeBossArenaTag
                 : `第 ${this.stage.stageNumber} 层 · 守关首领`,
             statuses: bossStatuses
@@ -12405,6 +12703,9 @@ export class GameEngine {
     if (this.bossArenas.activeBossId) {
       const renderBoss = this.enemies.find((en) => en.isBoss && en.hp > 0) ?? null;
       this.bossArenas.renderFloor(ctx, room.width, room.height, renderBoss, this.tidePhase, this.eldritchSystem.alignment);
+    }
+    if (this.trinityBosses.activeBossId) {
+      this.trinityBosses.renderFloor(ctx, nowSec, room.width, room.height);
     }
     // V2.0 地面机关层（钟摆轨道/崩落裂隙/篝火阵）+ 古神预警红环/激光 + 机制道具地面光环
     this.roomVariants.renderFloor(ctx, room.width, room.height);
@@ -13469,6 +13770,7 @@ export class GameEngine {
         enemy.configId === 'boss_august' ||
         enemy.configId === 'boss_chorus' ||
         enemy.configId === 'boss_mother' ||
+        enemy.configId === 'boss_orig_bell' ||
         enemy.configId === 'prism_eye'
           ? 0.5
           : enemy.configId === 'bat' || enemy.configId === 'dream_moth' || enemy.configId === 'tide_choirist'
