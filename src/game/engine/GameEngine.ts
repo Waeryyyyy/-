@@ -165,6 +165,18 @@ import {
   ROOM_ARCH_DEFS
 } from '../dungeon/roomArchitectures';
 import { BossArenaRuntime, type BossArenaCallbacks } from '../dungeon/bossArenas';
+import {
+  BOSS_MUTATOR_DEFS,
+  buildRandomBossOrder,
+  FTUE_BEATS,
+  isChaosTierUnlocked,
+  isRandomModeUnlocked,
+  RANDOM_THEME_POOL,
+  rollRandomBossEncounter,
+  type BossMutatorId,
+  type FtueFlagId,
+  type GameModeId
+} from '../config/gameModes';
 import { drawCachedGlow, drawCachedRingGlow } from './glowCache';
 import { getCatBlessingConfig, getWeaponEngraveConfig } from '../config/sanctuary';
 import type {
@@ -391,6 +403,19 @@ export class GameEngine {
   private hauntSystem = new HauntSystem();
   private roomVariants = new RoomVariantRuntime();
   private bossArenas = new BossArenaRuntime();
+  // V4.0a 双模式（story 剧情巡礼 / random 随机轮回）与 5 拍无阻塞教学
+  private gameMode: GameModeId = 'story';
+  private preferredMode: GameModeId = 'story';
+  private randomBossOrder: EnemyId[] = [];
+  private activeBossArenaTag = '';
+  private activeBossArenaBossId: EnemyId | '' = '';
+  private activeBossMutators: BossMutatorId[] = [];
+  private bossMutatorTimer = 4.5;
+  private bossMirrorDone70 = false;
+  private bossMirrorDone35 = false;
+  private bossWardTimer = 0;
+  private ftueMoveAccum = 0;
+  private ftueSanityBannerTimer = 0;
   private v2RelicRuntime = new V2RelicRuntime();
   private v21RelicRuntime = new V21RelicRuntime();
   private scrappedRelicIds = new Set<UpgradeItemId>();
@@ -420,6 +445,7 @@ export class GameEngine {
   private tideWaves: Array<{ x: number; y: number; radius: number; maxRadius: number; timer: number; maxTimer: number; hitPlayer: boolean }> = [];
   private playerInSilk = false;
   private playerTideSlowTimer = 0;
+  private playerHpGhost = 0;
   private catBellUsedThisRoom = false;
   private catResonanceNotified = false;
   private lightnings: LightningBoltEffect[] = [];
@@ -1206,6 +1232,7 @@ export class GameEngine {
     this.heroSkillCd = Math.max(0.8, hero.skillCooldown * cdMult);
     this.player.skillCooldown = this.heroSkillCd;
     this.vibrate(18);
+    if (this.gameMode === 'story') this.markFtueDone('dash');
     // V2.1 掠影鸦羽：主动技后铺设 1.2s 黑羽割裂流血区
     this.v21RelicRuntime.onActiveSkill(u, this.gildedRelicIds);
     // V2.0 折影斗篷：主动技留 2.5s 挡弹假身
@@ -1443,6 +1470,7 @@ export class GameEngine {
   }
 
   private triggerStageMemory(stageNumber: number): void {
+    if (this.gameMode === 'random') return; // 随机轮回零剧情打断
     if (stageNumber === 4) {
       this.stageMemoryKind = 'rift_stars';
       this.stageMemoryTimer = 3.2;
@@ -1707,6 +1735,7 @@ export class GameEngine {
     this.addShake(0.14, 4);
     this.spawnFloatingText(tx, ty - 30, '猫爪扑击!', '#ffe066', 1.2);
     if (clearedProjCount > 0) {
+      if (this.gameMode === 'story') this.markFtueDone('pounce');
       this.spawnFloatingText(tx, ty - 54, `清弹 ×${clearedProjCount}!`, '#ffd84d', 1.32);
     }
     // V2.1 猫抓护符 & 协同「猫皇黑客」：猫扑清弹叠加炸毛散弹层数
@@ -1896,6 +1925,7 @@ export class GameEngine {
       this.sayCat('喵呜…鱼干已经吃光啦!');
       return false;
     }
+    if (this.gameMode === 'story') this.markFtueDone('sanity');
     const curSan = this.getSanityValue();
     if (curSan >= 100 && (this.player.calmTimer ?? 0) > 0.25) {
       // V2.0 高心智喂猫可消耗 1 份炙星鱼干压制本房全部古神纠缠
@@ -2245,13 +2275,130 @@ export class GameEngine {
     window.removeEventListener('keyup', this.onKeyUp);
   }
 
+  // === V4.0a 双模式（剧情巡礼 / 随机轮回）与无阻塞教学 API ===
+  public isRandomModeUnlocked(): boolean {
+    return isRandomModeUnlocked(this.metaSave);
+  }
+
+  public isChaosTierUnlocked(): boolean {
+    return isChaosTierUnlocked(this.metaSave);
+  }
+
+  public getPreferredMode(): GameModeId {
+    return this.preferredMode === 'random' && this.isRandomModeUnlocked() ? 'random' : 'story';
+  }
+
+  public setPreferredMode(mode: GameModeId): boolean {
+    if (mode === 'random' && !this.isRandomModeUnlocked()) return false;
+    this.preferredMode = mode;
+    this.emitHud();
+    return true;
+  }
+
+  public getGameMode(): GameModeId {
+    return this.gameMode;
+  }
+
+  public hasFtueFlag(flag: FtueFlagId): boolean {
+    return Boolean(this.metaSave.ftueFlags?.includes(flag));
+  }
+
+  public markFtueDone(flag: FtueFlagId): void {
+    if (this.hasFtueFlag(flag)) return;
+    if (!this.metaSave.ftueFlags) this.metaSave.ftueFlags = [];
+    this.metaSave.ftueFlags.push(flag);
+    saveMetaData(this.metaSave);
+    this.emitHud();
+  }
+
+  private getActiveFtueHint(): string | null {
+    if (this.gameMode !== 'story' || this.isBossRush || this.phase !== 'playing') return null;
+    if (this.isRandomModeUnlocked() && this.hasFtueFlag('move') && this.hasFtueFlag('dash') && this.hasFtueFlag('pounce')) {
+      return null;
+    }
+    const room = this.getCurrentRoom();
+    if (this.stage.stageNumber === 1) {
+      if (!this.hasFtueFlag('move')) return FTUE_BEATS.move.hint;
+      if (room.type === 'combat' && !room.cleared && !this.hasFtueFlag('dash')) return FTUE_BEATS.dash.hint;
+      if (room.type === 'combat' && !room.cleared && this.enemyProjectiles.length > 0 && !this.hasFtueFlag('pounce')) {
+        return FTUE_BEATS.pounce.hint;
+      }
+    }
+    if (this.ftueSanityBannerTimer > 0 && !this.hasFtueFlag('sanity')) {
+      return FTUE_BEATS.sanity.hint;
+    }
+    return null;
+  }
+
+  private updateBossMutators(dt: number, boss: EnemyInstance | null): void {
+    if (this.gameMode !== 'random' || !boss || boss.hp <= 0 || this.activeBossMutators.length === 0) return;
+    const hpRatio = boss.hp / Math.max(1, boss.maxHp);
+    if (this.bossWardTimer > 0) {
+      this.bossWardTimer = Math.max(0, this.bossWardTimer - dt);
+      if (this.bossWardTimer === 0) boss.wardActive = false;
+    }
+    if (this.activeBossMutators.includes('mirror_phase')) {
+      const trigger = (!this.bossMirrorDone70 && hpRatio <= 0.7) || (!this.bossMirrorDone35 && hpRatio <= 0.35);
+      if (trigger) {
+        if (hpRatio <= 0.35) this.bossMirrorDone35 = true;
+        else this.bossMirrorDone70 = true;
+        const room = this.getCurrentRoom();
+        const nx = Math.max(-room.width / 2 + 120, Math.min(room.width / 2 - 120, -boss.x * 0.75));
+        const ny = Math.max(-room.height / 2 + 100, Math.min(room.height / 2 - 100, -boss.y * 0.65));
+        const oldX = boss.x;
+        const oldY = boss.y;
+        boss.x = nx;
+        boss.y = ny;
+        this.novas.push({ x: oldX, y: oldY, maxRadius: 72, timer: 0.32, maxTimer: 0.32, color: '#D8B4FE' });
+        for (let k = 0; k < 4; k++) {
+          this.spawnEnemyProjectile(oldX, oldY, (k * Math.PI) / 2 + 0.4, 185, Math.round(boss.damage * 0.65), 'orb', 6.8);
+        }
+        this.spawnFloatingText(nx, ny - boss.radius - 16, '镜相折跃!', '#D8B4FE', 1.1);
+        this.sound.playSparkle();
+      }
+    }
+    if (this.activeBossMutators.includes('haste_pulse') && hpRatio < 0.5) {
+      boss.aiCooldown = Math.max(0, (boss.aiCooldown ?? 0) - dt * 0.22);
+    }
+
+    this.bossMutatorTimer -= dt;
+    if (this.bossMutatorTimer > 0) return;
+    this.bossMutatorTimer = this.activeBossMutators.includes('haste_pulse') && hpRatio < 0.5 ? 4.4 : 5.6;
+
+    for (const mut of this.activeBossMutators) {
+      if (mut === 'echo_bell') {
+        this.spawnHazard('shock_ring', boss.x, boss.y, 108, Math.round(boss.damage * 0.68), 0.78);
+      } else if (mut === 'frost_wake') {
+        this.spawnHazard('wax_pool', boss.x, boss.y, 54, Math.round(boss.damage * 0.4), 3.6);
+      } else if (mut === 'twin_volley') {
+        const ang = Math.atan2(this.player.y - boss.y, this.player.x - boss.x);
+        this.spawnEnemyProjectile(boss.x, boss.y, ang - 0.28, 195, Math.round(boss.damage * 0.68), 'frost', 7.0);
+        this.spawnEnemyProjectile(boss.x, boss.y, ang + 0.28, 195, Math.round(boss.damage * 0.68), 'frost', 7.0);
+      } else if (mut === 'gravity_tug') {
+        const dx = boss.x - this.player.x;
+        const dy = boss.y - this.player.y;
+        const d = Math.hypot(dx, dy) || 1;
+        this.player.x += (dx / d) * 32;
+        this.player.y += (dy / d) * 32;
+        this.spawnFloatingText(this.player.x, this.player.y - 30, '星渊牵引!', '#C77DFF', 0.95);
+      } else if (mut === 'ward_cycle' && !boss.wardActive) {
+        boss.wardActive = true;
+        this.bossWardTimer = 2.5;
+        this.spawnFloatingText(boss.x, boss.y - boss.radius - 16, '周期护膜!', '#7bf5ff', 1.0);
+      } else if (mut === 'ember_brand') {
+        this.spawnHazard('doom_blast', this.player.x, this.player.y, 56, Math.round(boss.damage * 0.72), 0.95);
+      }
+    }
+  }
+
   public startNewGame(
     heroId: string = this.selectedHeroId,
     catVariant: CatVariant = this.selectedCatVariant,
     customSeed?: string,
     isDaily = false,
     chosenVow?: VowId,
-    ascensionLevel = 0
+    ascensionLevel = 0,
+    modeOverride?: GameModeId
   ): void {
     this.sound.unlock();
     const slot: SaveSlotId = isDaily ? 'daily' : 'normal';
@@ -2273,11 +2420,37 @@ export class GameEngine {
     this.valgothPendingSpawn = false;
     this.s9ChoiceAfterLevelUps = false;
     resetValgothArena(this.valgothArena, false);
+    this.bossArenas.reset();
+    this.activeBossArenaTag = '';
+    this.activeBossArenaBossId = '';
+    this.activeBossMutators = [];
+    const wantMode: GameModeId = isDaily
+      ? 'story'
+      : modeOverride === 'random' && this.isRandomModeUnlocked()
+      ? 'random'
+      : modeOverride === 'story'
+      ? 'story'
+      : this.getPreferredMode();
+    this.gameMode = wantMode;
+    this.preferredMode = wantMode;
+    if (wantMode === 'random') {
+      const ordRng = createSeededRng(`random:order:${this.runSeed}`);
+      this.randomBossOrder = buildRandomBossOrder(() => ordRng.next());
+      this.metaSave.randomRunsPlayed = (this.metaSave.randomRunsPlayed ?? 0) + 1;
+      saveMetaData(this.metaSave);
+    } else {
+      this.randomBossOrder = [];
+    }
     this.hitStopUntilMs = 0;
     this.trauma = 0;
     const safeAsc = isDaily ? 0 : Math.max(0, Math.min(this.getUnlockedMaxAscension(), Math.floor(ascensionLevel)));
     const hero = HERO_CONFIGS.find((h) => h.id === heroId) ?? HERO_CONFIGS[0];
     this.initNewRun(hero, catVariant, 1, isDaily ? undefined : chosenVow, null, safeAsc);
+    if (wantMode === 'random') {
+      const themeRng = createSeededRng(`random:theme:${this.runSeed}:1`);
+      this.stage.theme = RANDOM_THEME_POOL[Math.floor(themeRng.next() * RANDOM_THEME_POOL.length)];
+      this.stage.stageName = `轮回第 1 层 · 随机裂界`;
+    }
     this.sound.setStageContext(this.stage.stageNumber);
     this.setPhase('playing');
     this.saveCurrentRun();
@@ -2318,6 +2491,12 @@ export class GameEngine {
     this.valgothPendingSpawn = false;
     this.s9ChoiceAfterLevelUps = false;
     resetValgothArena(this.valgothArena, false);
+    this.bossArenas.reset();
+    this.gameMode = 'story';
+    this.randomBossOrder = [];
+    this.activeBossArenaTag = '';
+    this.activeBossArenaBossId = '';
+    this.activeBossMutators = [];
     this.hitStopUntilMs = 0;
     this.trauma = 0;
     // V1.3.2 裂隙直入（第 4/7 层）强制标准难度 0 阶，防止跳过前两幕刷星蚀晋阶与征服者徽章
@@ -2363,6 +2542,12 @@ export class GameEngine {
     this.valgothPendingSpawn = false;
     this.s9ChoiceAfterLevelUps = false;
     resetValgothArena(this.valgothArena, false);
+    this.bossArenas.reset();
+    this.gameMode = 'story';
+    this.randomBossOrder = [];
+    this.activeBossArenaTag = '';
+    this.activeBossArenaBossId = '';
+    this.activeBossMutators = [];
     this.vowTier = 2;
     this.damageBreakdown = { weapon: 0, storm: 0, fire: 0, tech: 0, cat: 0, other: 0 };
     this.stormAfterimages = [];
@@ -2816,6 +3001,12 @@ export class GameEngine {
     this.selectedCatVariant = saved.catVariant;
     this.elapsedSeconds = saved.elapsedSeconds;
     this.endlessMode = saved.endlessMode;
+    // V4.0a 复原局内模式与随机轮回 Boss 顺序（旧档缺失时明确默认 story）
+    this.gameMode = saved.gameMode === 'random' ? 'random' : 'story';
+    this.randomBossOrder =
+      this.gameMode === 'random' && Array.isArray(saved.randomBossOrder)
+        ? saved.randomBossOrder.filter((id): id is EnemyId => id in ENEMY_CONFIGS)
+        : [];
     this.runSeed = saved.runSeed || saved.stage.seed || generateRunSeed();
     this.runRng = createSeededRng(this.runSeed);
     const flags = saved.runFlags ?? {};
@@ -3115,6 +3306,23 @@ export class GameEngine {
       resumedRoom.height,
       () => this.v2Rng.next()
     );
+    // V4.0a 复原未清随机 Boss 房的词缀与跨界剧场
+    this.activeBossMutators = [];
+    this.activeBossArenaTag = '';
+    this.activeBossArenaBossId = '';
+    if (resumedRoom.type === 'boss' && !resumedRoom.cleared) {
+      const rawMuts = typeof flags.activeBossMutators === 'string' ? flags.activeBossMutators : '';
+      this.activeBossMutators = rawMuts
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s): s is BossMutatorId => s in BOSS_MUTATOR_DEFS);
+      this.activeBossArenaTag = typeof flags.activeBossArenaTag === 'string' ? flags.activeBossArenaTag : '';
+      const rawArenaId = typeof flags.activeBossArenaBossId === 'string' ? flags.activeBossArenaBossId.trim() : '';
+      if (rawArenaId && rawArenaId in ENEMY_CONFIGS && rawArenaId !== 'boss_valgoth') {
+        this.activeBossArenaBossId = rawArenaId as EnemyId;
+        this.bossArenas.initForBoss(this.activeBossArenaBossId, resumedRoom.width, resumedRoom.height);
+      }
+    }
     this.v2PrevPlayerX = this.player.x;
     this.v2PrevPlayerY = this.player.y;
     // V2.1 复原已拆解唯一遗物、镀金列表与局内无槽属性补给
@@ -3228,6 +3436,8 @@ export class GameEngine {
       catVariant: this.cat.variant,
       elapsedSeconds: this.elapsedSeconds,
       endlessMode: this.endlessMode,
+      gameMode: this.gameMode,
+      ...(this.randomBossOrder.length > 0 ? { randomBossOrder: [...this.randomBossOrder] } : {}),
       runSeed: this.runSeed,
       isDailyRun: this.isDailyRun,
       bossEchoes: [...this.bossEchoes],
@@ -3303,7 +3513,10 @@ export class GameEngine {
         gildedRelics: Array.from(this.gildedRelicIds).join(','),
         shopGildStage: this.shopGildStage,
         shopGildCount: this.shopGildCount,
-        runSupply: JSON.stringify(this.runSupplyBuffs)
+        runSupply: JSON.stringify(this.runSupplyBuffs),
+        activeBossMutators: this.activeBossMutators.join(','),
+        activeBossArenaTag: this.activeBossArenaTag,
+        activeBossArenaBossId: this.activeBossArenaBossId
       },
       damageBreakdown: { ...this.damageBreakdown },
       enemies: this.enemies.slice(0, 120).map((e) => ({
@@ -4118,7 +4331,11 @@ export class GameEngine {
 
     this.camX = 0;
     this.camY = 0;
-    this.triggerAlert(`${this.stage.stageName} — ${getStageEpitaph(this.stage.stageNumber)}`);
+    if (this.gameMode === 'random') {
+      this.triggerAlert(`轮回第 ${this.stage.stageNumber} 层 · 随机裂界 — 跨界首领剧场与词缀已就绪`);
+    } else {
+      this.triggerAlert(`${this.stage.stageName} — ${getStageEpitaph(this.stage.stageNumber)}`);
+    }
   }
 
   private getCurrentRoom(): RoomData {
@@ -5474,6 +5691,22 @@ export class GameEngine {
           playerProjectiles: this.projectiles,
           cb: this.getBossArenaCallbacks()
         });
+        this.updateBossMutators(dt, activeBoss);
+      }
+      // V4.0a 剧情模式无阻塞教学销账与心智脉冲触发
+      if (this.gameMode === 'story' && !this.isBossRush) {
+        if (!this.hasFtueFlag('move') && movedDist > 0.6) {
+          this.ftueMoveAccum += dt;
+          if (this.ftueMoveAccum >= 1.5) this.markFtueDone('move');
+        }
+        if (this.ftueSanityBannerTimer > 0) {
+          this.ftueSanityBannerTimer = Math.max(0, this.ftueSanityBannerTimer - dt);
+        } else if (
+          !this.hasFtueFlag('sanity') &&
+          (this.getSanityValue() < 75 || this.hauntSystem.getIds().length > 0)
+        ) {
+          this.ftueSanityBannerTimer = 5.0;
+        }
       }
       if (hauntRm.length > 0 || relicRm.length > 0) {
         const merged = Array.from(new Set([...hauntRm, ...relicRm])).sort((a, b) => b - a);
@@ -6190,6 +6423,9 @@ export class GameEngine {
     this.v2PrevPlayerY = this.player.y;
     const isNextCombatLike = nextRoom.type === 'combat' || nextRoom.type === 'boss' || nextRoom.type === 'cursed';
     this.bossArenas.reset();
+    this.activeBossArenaTag = '';
+    this.activeBossArenaBossId = '';
+    this.activeBossMutators = [];
     this.roomVariants.enterRoom(
       nextRoom.type === 'combat' ? nextRoom.combatVariant : null,
       nextRoom.width,
@@ -6299,8 +6535,13 @@ export class GameEngine {
     const encounter = getStageEncounterConfig(this.stage.stageNumber);
 
     if (room.type === 'boss') {
-      const b = encounter.bossConfig;
-      const cfg = ENEMY_CONFIGS[b.id];
+      const baseB = encounter.bossConfig;
+      const isRandomBoss = this.gameMode === 'random' && !this.isBossRush && this.stage.stageNumber <= 9 && this.randomBossOrder.length >= 9;
+      const chosenBossId: EnemyId = isRandomBoss ? this.randomBossOrder[this.stage.stageNumber - 1] : baseB.id;
+      const cfg = ENEMY_CONFIGS[chosenBossId] ?? ENEMY_CONFIGS[baseB.id];
+      const b = isRandomBoss
+        ? { ...baseB, id: chosenBossId, name: cfg.name, radius: cfg.radius, scale: cfg.scale }
+        : baseB;
       // 若第 2 层领主感知到「裂钟回响」，速度 +10% 并额外惊醒一名骸骨射手！
       const hasBell = this.bossEchoes.includes('bell_echo');
       const hasFrost = this.bossEchoes.includes('warden_frost');
@@ -6309,7 +6550,23 @@ export class GameEngine {
       const ascDmgMult = getAscensionConfig(this.ascensionLevel).enemyDmgMult;
       const bossMaxHp = Math.round(b.hp * ascBossHpMult);
       this.bossFirstControlImmuneUsed = false;
-      if (b.id !== 'boss_valgoth') {
+      this.activeBossMutators = [];
+      this.activeBossArenaTag = '';
+      this.activeBossArenaBossId = '';
+      this.bossMirrorDone70 = false;
+      this.bossMirrorDone35 = false;
+      this.bossMutatorTimer = 4.5;
+      this.bossWardTimer = 0;
+      if (isRandomBoss && chosenBossId !== 'boss_valgoth') {
+        const plan = rollRandomBossEncounter(chosenBossId, this.isChaosTierUnlocked(), () => this.v2Rng.next());
+        this.activeBossMutators = plan.mutators;
+        this.activeBossArenaTag = plan.arenaTag;
+        this.activeBossArenaBossId = plan.arenaBossId;
+        this.bossArenas.initForBoss(plan.arenaBossId, room.width, room.height);
+        const mutNames = plan.mutators.map((m) => BOSS_MUTATOR_DEFS[m].name).join(' · ');
+        this.triggerAlert(`轮回首领 · ${cfg.name} ｜ ${plan.arenaTag} [${mutNames}]`);
+      } else if (b.id !== 'boss_valgoth') {
+        this.activeBossArenaBossId = b.id;
         this.bossArenas.initForBoss(b.id, room.width, room.height);
       } else {
         this.bossArenas.reset();
@@ -6358,6 +6615,17 @@ export class GameEngine {
         this.spawnRoomEnemyAt('skeleton', 0, -145, encounter.hpMultiplier, false, room);
       }
 
+      if (isRandomBoss) {
+        const mutSummary = this.activeBossMutators.map((m) => BOSS_MUTATOR_DEFS[m].name).join(' · ');
+        this.sayCat('喵!!随机首领登场!');
+        this.sound.playBossBreak();
+        this.callbacks.onBossRitual?.({
+          kind: 'intro',
+          name: b.name,
+          subtitle: `${this.activeBossArenaTag || '随机裂界'}${mutSummary ? ` ｜ ${mutSummary}` : ''}`
+        });
+        return;
+      }
       if (b.id === 'boss_bell') {
         this.triggerAlert(`🔔 「${b.name}」低语：“退下……别吵醒沉眠的钟声。”`);
         this.sayCat('喵!破铜钟好吵!');
@@ -7802,7 +8070,14 @@ export class GameEngine {
 
     this.sound.playLevelUp();
     const healNote = appliedStageHeal > 0 ? `（回复 ${appliedStageHeal} 生命）` : '';
-    if (this.endlessMode && nextNum >= 4) {
+    if (this.gameMode === 'random') {
+      const themeRng = createSeededRng(`random:theme:${this.runSeed}:${nextNum}`);
+      this.stage.theme = RANDOM_THEME_POOL[Math.floor(themeRng.next() * RANDOM_THEME_POOL.length)];
+      this.stage.stageName = `轮回第 ${nextNum} 层 · 随机裂界`;
+      this.metaSave.randomBestStage = Math.max(this.metaSave.randomBestStage ?? 0, nextNum);
+      saveMetaData(this.metaSave);
+      this.triggerAlert(`进入 ${this.stage.stageName}${healNote}`);
+    } else if (this.endlessMode && nextNum >= 4) {
       // 无尽模式：首次通关后，每层随机生效一条挑战规则
       this.rollStageModifier();
       if (this.stageModifier) {
@@ -10118,15 +10393,19 @@ export class GameEngine {
           });
         }
         if (nextStage === 1) {
-          const phaseLine = getBossPhaseLine(enemy.configId, this.observatorySpared);
+          const phaseLine = this.gameMode === 'random'
+            ? null
+            : getBossPhaseLine(enemy.configId, this.observatorySpared);
           if (phaseLine) {
             this.triggerAlert(phaseLine);
+          } else if (this.gameMode === 'random') {
+            this.triggerAlert(`轮回首领「${ENEMY_CONFIGS[enemy.configId]?.name ?? '首领'}」进入二阶段狂暴！`);
           }
           this.addHitStop(0.14);
           this.callbacks.onBossRitual?.({
             kind: 'phase2',
             name: ENEMY_CONFIGS[enemy.configId]?.name ?? '首领',
-            subtitle: phaseLine ?? '深渊躁动 · 第二阶段觉醒'
+            subtitle: phaseLine ?? (this.gameMode === 'random' ? '轮回狂暴 · 二阶段觉醒' : '深渊躁动 · 第二阶段觉醒')
           });
         }
         enemy.aiState = 'recover';
@@ -10185,6 +10464,9 @@ export class GameEngine {
     }
     this.sound.playKill(enemy.isBoss || enemy.isElite);
     const killColor = enemy.isBoss ? '#c77dff' : enemy.isElite ? '#ffd166' : '#ef476f';
+    if (!enemy.isBoss && this.activeBossMutators.includes('volatile_adds') && this.phase === 'playing') {
+      this.spawnHazard('doom_blast', enemy.x, enemy.y, 48, Math.max(8, Math.round(enemy.damage * 0.7)), 0.85);
+    }
     if (enemy.isBoss) {
       this.decals.addDecal('boss_seal', enemy.x, enemy.y + 6, {
         radius: 58,
@@ -10816,8 +11098,13 @@ export class GameEngine {
     this.commitRunRewards(true);
     this.grantUnlock(
       'first_victory',
-      '🔓 首次通关！永久解锁新道具【琉璃重炮】【回响钟铛】，并开启无尽模式的随机挑战规则'
+      '🔓 首次通关！永久解锁【随机轮回 · 终局混沌双词缀】与新道具【琉璃重炮】【回响钟铛】'
     );
+    if (this.gameMode === 'random') {
+      this.metaSave.randomVictories = (this.metaSave.randomVictories ?? 0) + 1;
+      this.metaSave.randomBestStage = Math.max(this.metaSave.randomBestStage ?? 0, this.stage.stageNumber);
+      saveMetaData(this.metaSave);
+    }
     this.emitHud();
     this.setPhase('victory');
   }
@@ -11741,8 +12028,133 @@ export class GameEngine {
       name: UPGRADE_ITEM_CONFIGS[id].name,
       icon: UPGRADE_ITEM_CONFIGS[id].icon,
       level: this.player.upgrades[id],
-      gilded: this.gildedRelicIds.has(id)
+      gilded: this.gildedRelicIds.has(id),
+      archetype: UPGRADE_ITEM_CONFIGS[id].archetype
     }));
+
+    const playerStatuses: NonNullable<HudSnapshot['playerStatuses']> = [];
+    if (this.emberTempShield > 0) {
+      playerStatuses.push({
+        id: 'shield',
+        label: `护盾 +${Math.ceil(this.emberTempShield)}`,
+        tone: 'shield',
+        icon: 'shield',
+        tooltip: '烬火临时护盾：优先吸收即将受到的伤害'
+      });
+    }
+    if (this.heroGuardTimer > 0) {
+      playerStatuses.push({
+        id: 'guard',
+        label: '举盾格挡',
+        tone: 'shield',
+        icon: 'shield',
+        timerText: `${this.heroGuardTimer.toFixed(1)}s`,
+        tooltip: '守誓举盾生效中：正面格挡与高额减伤'
+      });
+    }
+    if (this.dashTimer > 0) {
+      playerStatuses.push({
+        id: 'dash',
+        label: '冲刺',
+        tone: 'buff',
+        icon: 'speed',
+        tooltip: '冲刺机动中：无视丝网减速'
+      });
+    }
+    if ((this.player.calmTimer ?? 0) > 0) {
+      playerStatuses.push({
+        id: 'calm',
+        label: '澄明定心',
+        tone: 'buff',
+        icon: 'sanity',
+        timerText: `${Math.ceil(this.player.calmTimer ?? 0)}s`,
+        tooltip: '免疫掉 San，受到伤害 -15%'
+      });
+    }
+    if ((this.player.hurtRageTimer ?? 0) > 0) {
+      playerStatuses.push({
+        id: 'rage',
+        label: '余烬狂怒',
+        tone: 'buff',
+        icon: 'ember',
+        timerText: `${(this.player.hurtRageTimer ?? 0).toFixed(1)}s`,
+        tooltip: '受击触发狂怒增伤'
+      });
+    }
+    if (this.isCatResonanceActive()) {
+      playerStatuses.push({
+        id: 'cat_res',
+        label: '猫灵共鸣',
+        tone: 'buff',
+        icon: 'cat',
+        tooltip: '叛逆喵裔之眷已激活'
+      });
+    }
+    if (this.playerTideSlowTimer > 0) {
+      playerStatuses.push({
+        id: 'tide_slow',
+        label: '潮汐迟缓',
+        tone: 'debuff',
+        icon: 'speed',
+        timerText: `${this.playerTideSlowTimer.toFixed(1)}s`,
+        tooltip: '移速暂时降低'
+      });
+    }
+    if (this.playerInSilk && this.dashTimer <= 0) {
+      playerStatuses.push({
+        id: 'silk_slow',
+        label: '丝网缠足',
+        tone: 'debuff',
+        icon: 'vault',
+        tooltip: '处于减速丝网中，移速 -22%（猫扑/冲刺可挣脱）'
+      });
+    }
+    const sanTierNow = this.getSanityTier();
+    if (sanTierNow === 'shattered') {
+      playerStatuses.push({
+        id: 'san_shat',
+        label: '心智溃散',
+        tone: 'debuff',
+        icon: 'haunt',
+        tooltip: '每 4 秒心悸扣 3 血，受伤 +20%，按 C 喂猫稳住心神！'
+      });
+    } else if (sanTierNow === 'frayed') {
+      playerStatuses.push({
+        id: 'san_fray',
+        label: '心智失衡',
+        tone: 'warn',
+        icon: 'sanity',
+        tooltip: '受伤 +20%，回复效率 -25%（暴击率 +8%）'
+      });
+    } else if (sanTierNow === 'uneasy') {
+      playerStatuses.push({
+        id: 'san_uneasy',
+        label: '心智躁动',
+        tone: 'warn',
+        icon: 'sanity',
+        tooltip: '暴击率 +8%，敌方弹速 +8%'
+      });
+    }
+    const curseCnt = this.getCurseCount();
+    if (curseCnt > 0) {
+      playerStatuses.push({
+        id: 'curse',
+        label: `诅咒 ×${curseCnt}`,
+        tone: 'debuff',
+        icon: 'cursed',
+        tooltip: `当前持有 ${curseCnt} 件诅咒圣物`
+      });
+    }
+
+    const bossStatuses: Array<{ label: string; tone: 'buff' | 'debuff' | 'warn' | 'shield' }> = [];
+    if (boss) {
+      if (boss.wardActive) bossStatuses.push({ label: '护膜减伤', tone: 'shield' });
+      if ((boss.phase2InvulnTimer ?? 0) > 0) bossStatuses.push({ label: '转阶段', tone: 'warn' });
+      if (boss.stunned || (boss.paralyzeTimer ?? 0) > 0) bossStatuses.push({ label: '眩晕瘫痪', tone: 'buff' });
+      if ((boss.shockVulnTimer ?? 0) > 0 || (boss.starMarkTimer ?? 0) > 0) bossStatuses.push({ label: '易伤', tone: 'buff' });
+      if ((boss.burnTimer ?? 0) > 0) bossStatuses.push({ label: '灼烧', tone: 'debuff' });
+      if ((boss.slowTimer ?? 0) > 0) bossStatuses.push({ label: '霜迟缓', tone: 'debuff' });
+    }
 
     this.callbacks.onHudUpdate({
       phase: this.phase,
@@ -11754,6 +12166,9 @@ export class GameEngine {
       clearedCount,
       totalCombatAndBossRooms: combatOrBoss.length,
       minimapRooms,
+      heroId: this.player.heroId,
+      shield: Math.max(0, Math.round(this.emberTempShield)),
+      playerStatuses,
       hp: Math.ceil(this.player.hp),
       maxHp: this.player.maxHp,
       xp: this.player.xp,
@@ -11863,11 +12278,25 @@ export class GameEngine {
       calmActive: (this.player.calmTimer ?? 0) > 0,
       combatVariantBadge: this.roomVariants.getHudBadge(),
       hauntBadges: this.hauntSystem.getHudItems(),
+      gameMode: this.gameMode,
+      randomModeUnlocked: this.isRandomModeUnlocked(),
+      chaosTierUnlocked: this.isChaosTierUnlocked(),
+      randomArenaTag: this.activeBossArenaTag || undefined,
+      activeMutators: this.activeBossMutators.map((m) => ({
+        name: BOSS_MUTATOR_DEFS[m].name,
+        color: BOSS_MUTATOR_DEFS[m].color
+      })),
+      ftueHint: this.getActiveFtueHint(),
       activeBoss: boss
         ? {
             name: bossTitle,
             hp: Math.max(0, Math.ceil(boss.hp)),
-            maxHp: boss.maxHp
+            maxHp: boss.maxHp,
+            subtitle:
+              this.gameMode === 'random' && this.activeBossArenaTag
+                ? this.activeBossArenaTag
+                : `第 ${this.stage.stageNumber} 层 · 守关首领`,
+            statuses: bossStatuses
           }
         : null,
       lobbyHeroId: this.selectedHeroId,
@@ -11949,27 +12378,7 @@ export class GameEngine {
       this.decals.renderFloorDecals(ctx, this.settings.reduceFlash);
     }
 
-    // 2. 起点房操作指引符文（仅第 1 层显示，避免遮挡第 6 层零号差分机及后续楼层视野；移动端触屏隐藏）
-    if (room.type === 'start' && this.stage.stageNumber === 1 && !this.isTouchOrCompactViewport()) {
-      const hintText = 'WASD 移动 · 方向键/鼠标 射击 · 空格 猫扑 · Shift/右键 技能（获禁械后 Q 触发）';
-      ctx.save();
-      ctx.font = '700 11.5px "Noto Sans SC", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      const tw = ctx.measureText(hintText).width;
-      const hx = 0;
-      const hy = Math.round(-Math.min(room.height * 0.37, 174));
-      ctx.fillStyle = 'rgba(10, 14, 19, 0.56)';
-      ctx.beginPath();
-      ctx.roundRect(hx - tw / 2 - 12, hy - 12, tw + 24, 24, 5);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(199, 162, 88, 0.24)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(236, 224, 198, 0.88)';
-      ctx.fillText(hintText, hx, hy + 0.5);
-      ctx.restore();
-    }
+    // 2. V4.0a 起点房操作指引已统一收敛至底部无阻塞 #ftue-toast-bar（按 5 拍逐步引导并持久化销账，避免与场景文字重叠）
 
     // 3. 房间石墙与四向大门（立体砖砌、壁灯火把、石拱门与锁门铁栅）
     this.renderRoomWallsAndDoors(ctx, room, wallPal, nowSec);
@@ -13477,15 +13886,47 @@ export class GameEngine {
       }
     }
 
-    const hpW = 46;
+    const curHpRatio = Math.max(0, Math.min(1, this.player.hp / Math.max(1, this.player.maxHp)));
+    if (this.playerHpGhost < curHpRatio) {
+      this.playerHpGhost = curHpRatio;
+    } else if (this.playerHpGhost > curHpRatio) {
+      this.playerHpGhost = Math.max(curHpRatio, this.playerHpGhost - 0.0085);
+    }
+    const hpW = 50;
+    const hpH = 6;
     const hpX = this.player.x - hpW / 2;
     const hpY = this.player.y + 28;
+    const isCalm = (this.player.calmTimer ?? 0) > 0;
+    const isGuard = this.heroGuardTimer > 0 || this.emberTempShield > 0;
+    const isLowHp = curHpRatio <= 0.3;
     ctx.fillStyle = '#09070e';
-    ctx.fillRect(hpX - 1, hpY - 1, hpW + 2, 7);
-    ctx.fillStyle = '#332944';
-    ctx.fillRect(hpX, hpY, hpW, 5);
-    ctx.fillStyle = '#ff4769';
-    ctx.fillRect(hpX, hpY, hpW * Math.max(0, this.player.hp / this.player.maxHp), 5);
+    ctx.fillRect(hpX - 1.5, hpY - 1.5, hpW + 3, hpH + 3);
+    ctx.fillStyle = isCalm ? '#6ce8ff' : isGuard ? '#f2d28b' : isLowHp ? '#f05a5a' : '#4a3d38';
+    ctx.fillRect(hpX - 0.75, hpY - 0.75, hpW + 1.5, hpH + 1.5);
+    ctx.fillStyle = '#241822';
+    ctx.fillRect(hpX, hpY, hpW, hpH);
+    if (this.playerHpGhost > curHpRatio + 0.005) {
+      ctx.fillStyle = '#ffe5bd';
+      ctx.fillRect(hpX, hpY, hpW * this.playerHpGhost, hpH);
+    }
+    ctx.fillStyle = isLowHp ? '#ef4444' : curHpRatio <= 0.6 ? '#e0863b' : '#c93a4d';
+    ctx.fillRect(hpX, hpY, hpW * curHpRatio, hpH);
+    if (this.emberTempShield > 0) {
+      const shRatio = Math.min(1, this.emberTempShield / Math.max(20, this.player.maxHp * 0.25));
+      ctx.fillStyle = '#f2d28b';
+      ctx.fillRect(hpX, hpY - 2.2, hpW * shRatio, 2);
+    }
+    let dotX = hpX + 3;
+    const dotY = hpY + hpH + 3.5;
+    if (this.playerTideSlowTimer > 0 || (this.playerInSilk && this.dashTimer <= 0)) {
+      ctx.fillStyle = '#7bf5ff';
+      ctx.fillRect(dotX - 1.5, dotY - 1.5, 3, 3);
+      dotX += 5;
+    }
+    if ((this.player.hurtRageTimer ?? 0) > 0) {
+      ctx.fillStyle = '#ff8a3d';
+      ctx.fillRect(dotX - 1.5, dotY - 1.5, 3, 3);
+    }
 
     // 11. 弹幕投射物（R11.5 三层武器表达：本体形态永不替换 + 通用附魔修饰层）
     for (const p of this.projectiles) {

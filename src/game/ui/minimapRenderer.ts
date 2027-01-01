@@ -15,6 +15,7 @@ export interface MinimapRoomEntry {
   cleared: boolean;
   isCurrent: boolean;
   hiddenType?: boolean;
+  locked?: boolean;
   hasPortal?: boolean;
   neighbors?: Array<{ gx: number; gy: number }>;
 }
@@ -137,9 +138,9 @@ export function renderGothicMinimap(
     const padY = expanded ? 36 : 11;
     const availW = Math.max(24, w - padX * 2);
     const availH = Math.max(24, h - padY * 2);
-    const cell = Math.min(expanded ? 58 : 22, Math.min(availW / spanX, availH / spanY));
-    const roomW = cell * 0.72;
-    const roomH = cell * 0.54;
+    const cell = Math.min(expanded ? 62 : 28, Math.min(availW / spanX, availH / spanY));
+    const roomW = cell * 0.78;
+    const roomH = cell * 0.58;
 
     const centerGX = (minX + maxX) * 0.5;
     const centerGY = (minY + maxY) * 0.5;
@@ -198,41 +199,54 @@ export function renderGothicMinimap(
 
       // 未探索相邻房间的柔和迷雾暗晕（清晰可见位置，不剧透未知房型）
       if (!r.visited && !r.isCurrent) {
-        ctx.fillStyle = 'rgba(42, 36, 52, 0.78)';
+        ctx.fillStyle = r.locked ? 'rgba(66, 48, 34, 0.85)' : 'rgba(46, 40, 60, 0.84)';
         ctx.fillRect(rx, ry, roomW, roomH);
-        ctx.strokeStyle = 'rgba(221, 208, 184, 0.46)';
-        ctx.lineWidth = expanded ? 1.3 : 1;
+        ctx.strokeStyle = r.locked ? 'rgba(230, 194, 117, 0.78)' : 'rgba(221, 208, 184, 0.55)';
+        ctx.lineWidth = expanded ? 1.5 : 1.1;
         ctx.strokeRect(rx + 0.5, ry + 0.5, roomW - 1, roomH - 1);
       } else {
-        // 已探索房间：温润石青 / 古铜底色
+        // 已探索房间：高对比温润石青 / 古铜底色（未清偏深紫警告、已清偏亮青灰）
         ctx.fillStyle = r.isCurrent
-          ? 'rgba(230, 194, 117, 0.28)'
+          ? 'rgba(230, 194, 117, 0.36)'
+          : r.type === 'boss'
+          ? 'rgba(138, 32, 42, 0.62)'
           : r.cleared
-          ? 'rgba(78, 86, 98, 0.72)'
-          : 'rgba(58, 52, 66, 0.78)';
+          ? 'rgba(92, 108, 122, 0.78)'
+          : 'rgba(64, 52, 78, 0.88)';
         ctx.fillRect(rx, ry, roomW, roomH);
         ctx.strokeStyle = r.isCurrent
-          ? '#e6c275'
+          ? '#ffe4a3'
+          : r.type === 'boss'
+          ? 'rgba(232, 92, 102, 0.85)'
           : r.cleared
-          ? 'rgba(184, 146, 78, 0.56)'
-          : 'rgba(221, 208, 184, 0.38)';
-        ctx.lineWidth = r.isCurrent ? (expanded ? 2 : 1.4) : 1;
+          ? 'rgba(184, 146, 78, 0.72)'
+          : 'rgba(221, 208, 184, 0.58)';
+        ctx.lineWidth = r.isCurrent ? (expanded ? 2.2 : 1.6) : 1.1;
         ctx.strokeRect(rx + 0.5, ry + 0.5, roomW - 1, roomH - 1);
       }
 
       // 特殊房间专属哥特印章（未踏足且隐藏类型的相邻房仅绘浅色问号）
       const glyphColor = ROOM_GLYPH_COLOR[r.type];
-      if (!r.visited && !r.isCurrent && r.hiddenType) {
-        ctx.fillStyle = 'rgba(221, 208, 184, 0.62)';
-        ctx.font = `700 ${expanded ? 12 : 8}px "EmberSerif", Georgia, serif`;
+      if (r.locked && !r.visited) {
+        const lw = Math.max(5, Math.min(roomW, roomH) * 0.44);
+        ctx.fillStyle = '#f2d28b';
+        ctx.fillRect(cx - lw * 0.5, cy - lw * 0.15, lw, lw * 0.65);
+        ctx.strokeStyle = '#f2d28b';
+        ctx.lineWidth = Math.max(1, lw * 0.18);
+        ctx.beginPath();
+        ctx.arc(cx, cy - lw * 0.18, lw * 0.3, Math.PI, 0);
+        ctx.stroke();
+      } else if (!r.visited && !r.isCurrent && r.hiddenType) {
+        ctx.fillStyle = 'rgba(235, 224, 200, 0.78)';
+        ctx.font = `700 ${expanded ? 13 : 9.5}px "EmberSerif", Georgia, serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('?', cx, cy + 0.5);
       } else if (glyphColor && (r.visited || r.revealed || r.isCurrent)) {
-        const glyphSize = Math.max(8, Math.min(roomW, roomH) * 0.76);
+        const glyphSize = Math.max(9, Math.min(roomW, roomH) * 0.82);
         drawGothicRoomGlyph(ctx, r.type, cx, cy, glyphSize, glyphColor);
       } else if (r.hasPortal && r.visited) {
-        drawGothicRoomGlyph(ctx, 'secret', cx, cy, Math.max(8, Math.min(roomW, roomH) * 0.68), '#8fd4de');
+        drawGothicRoomGlyph(ctx, 'secret', cx, cy, Math.max(9, Math.min(roomW, roomH) * 0.72), '#8fd4de');
       }
 
       // 当前房：脉冲鎏金菱形准星与外光环
