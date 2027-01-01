@@ -831,9 +831,15 @@ export interface HudSnapshot {
   level: number;
   kills: number;
   totalDamage: number;
-  upgrades: Array<{ id: UpgradeItemId; name: string; icon: SpriteId; level: number; gilded?: boolean }>;
+  upgrades: Array<{ id: UpgradeItemId; name: string; icon: SpriteId; level: number; gilded?: boolean; archetype?: ItemArchetype }>;
   bossAlert: string | null;
-  activeBoss: { name: string; hp: number; maxHp: number } | null;
+  activeBoss: {
+    name: string;
+    hp: number;
+    maxHp: number;
+    subtitle?: string;
+    statuses?: Array<{ label: string; tone: 'buff' | 'debuff' | 'warn' | 'shield' }>;
+  } | null;
   lobbyHeroId?: string;
   lobbyCatVariant?: CatVariant;
   lobbyPrompt?: LobbyInteractPrompt | null;
@@ -896,6 +902,17 @@ export interface HudSnapshot {
   valgothStrikeCount?: number;
   /** V1.5 P1-2 本局伤害来源构成拆解 */
   damageBreakdown?: DamageBreakdown;
+  /** V4.0-UI 英雄 ID、护盾值与实时玩家状态徽章 */
+  heroId?: string;
+  shield?: number;
+  playerStatuses?: Array<{
+    id: string;
+    label: string;
+    tone: 'buff' | 'debuff' | 'warn' | 'shield';
+    icon: string;
+    timerText?: string;
+    tooltip?: string;
+  }>;
   /** V4.0a 双模式状态、跨界剧场铭牌、词缀徽章与无阻塞教学轻提示 */
   gameMode?: 'story' | 'random';
   randomModeUnlocked?: boolean;

@@ -445,6 +445,7 @@ export class GameEngine {
   private tideWaves: Array<{ x: number; y: number; radius: number; maxRadius: number; timer: number; maxTimer: number; hitPlayer: boolean }> = [];
   private playerInSilk = false;
   private playerTideSlowTimer = 0;
+  private playerHpGhost = 0;
   private catBellUsedThisRoom = false;
   private catResonanceNotified = false;
   private lightnings: LightningBoltEffect[] = [];
@@ -12027,8 +12028,133 @@ export class GameEngine {
       name: UPGRADE_ITEM_CONFIGS[id].name,
       icon: UPGRADE_ITEM_CONFIGS[id].icon,
       level: this.player.upgrades[id],
-      gilded: this.gildedRelicIds.has(id)
+      gilded: this.gildedRelicIds.has(id),
+      archetype: UPGRADE_ITEM_CONFIGS[id].archetype
     }));
+
+    const playerStatuses: NonNullable<HudSnapshot['playerStatuses']> = [];
+    if (this.emberTempShield > 0) {
+      playerStatuses.push({
+        id: 'shield',
+        label: `护盾 +${Math.ceil(this.emberTempShield)}`,
+        tone: 'shield',
+        icon: 'shield',
+        tooltip: '烬火临时护盾：优先吸收即将受到的伤害'
+      });
+    }
+    if (this.heroGuardTimer > 0) {
+      playerStatuses.push({
+        id: 'guard',
+        label: '举盾格挡',
+        tone: 'shield',
+        icon: 'shield',
+        timerText: `${this.heroGuardTimer.toFixed(1)}s`,
+        tooltip: '守誓举盾生效中：正面格挡与高额减伤'
+      });
+    }
+    if (this.dashTimer > 0) {
+      playerStatuses.push({
+        id: 'dash',
+        label: '冲刺',
+        tone: 'buff',
+        icon: 'speed',
+        tooltip: '冲刺机动中：无视丝网减速'
+      });
+    }
+    if ((this.player.calmTimer ?? 0) > 0) {
+      playerStatuses.push({
+        id: 'calm',
+        label: '澄明定心',
+        tone: 'buff',
+        icon: 'sanity',
+        timerText: `${Math.ceil(this.player.calmTimer ?? 0)}s`,
+        tooltip: '免疫掉 San，受到伤害 -15%'
+      });
+    }
+    if ((this.player.hurtRageTimer ?? 0) > 0) {
+      playerStatuses.push({
+        id: 'rage',
+        label: '余烬狂怒',
+        tone: 'buff',
+        icon: 'ember',
+        timerText: `${(this.player.hurtRageTimer ?? 0).toFixed(1)}s`,
+        tooltip: '受击触发狂怒增伤'
+      });
+    }
+    if (this.isCatResonanceActive()) {
+      playerStatuses.push({
+        id: 'cat_res',
+        label: '猫灵共鸣',
+        tone: 'buff',
+        icon: 'cat',
+        tooltip: '叛逆喵裔之眷已激活'
+      });
+    }
+    if (this.playerTideSlowTimer > 0) {
+      playerStatuses.push({
+        id: 'tide_slow',
+        label: '潮汐迟缓',
+        tone: 'debuff',
+        icon: 'speed',
+        timerText: `${this.playerTideSlowTimer.toFixed(1)}s`,
+        tooltip: '移速暂时降低'
+      });
+    }
+    if (this.playerInSilk && this.dashTimer <= 0) {
+      playerStatuses.push({
+        id: 'silk_slow',
+        label: '丝网缠足',
+        tone: 'debuff',
+        icon: 'vault',
+        tooltip: '处于减速丝网中，移速 -22%（猫扑/冲刺可挣脱）'
+      });
+    }
+    const sanTierNow = this.getSanityTier();
+    if (sanTierNow === 'shattered') {
+      playerStatuses.push({
+        id: 'san_shat',
+        label: '心智溃散',
+        tone: 'debuff',
+        icon: 'haunt',
+        tooltip: '每 4 秒心悸扣 3 血，受伤 +20%，按 C 喂猫稳住心神！'
+      });
+    } else if (sanTierNow === 'frayed') {
+      playerStatuses.push({
+        id: 'san_fray',
+        label: '心智失衡',
+        tone: 'warn',
+        icon: 'sanity',
+        tooltip: '受伤 +20%，回复效率 -25%（暴击率 +8%）'
+      });
+    } else if (sanTierNow === 'uneasy') {
+      playerStatuses.push({
+        id: 'san_uneasy',
+        label: '心智躁动',
+        tone: 'warn',
+        icon: 'sanity',
+        tooltip: '暴击率 +8%，敌方弹速 +8%'
+      });
+    }
+    const curseCnt = this.getCurseCount();
+    if (curseCnt > 0) {
+      playerStatuses.push({
+        id: 'curse',
+        label: `诅咒 ×${curseCnt}`,
+        tone: 'debuff',
+        icon: 'cursed',
+        tooltip: `当前持有 ${curseCnt} 件诅咒圣物`
+      });
+    }
+
+    const bossStatuses: Array<{ label: string; tone: 'buff' | 'debuff' | 'warn' | 'shield' }> = [];
+    if (boss) {
+      if (boss.wardActive) bossStatuses.push({ label: '护膜减伤', tone: 'shield' });
+      if ((boss.phase2InvulnTimer ?? 0) > 0) bossStatuses.push({ label: '转阶段', tone: 'warn' });
+      if (boss.stunned || (boss.paralyzeTimer ?? 0) > 0) bossStatuses.push({ label: '眩晕瘫痪', tone: 'buff' });
+      if ((boss.shockVulnTimer ?? 0) > 0 || (boss.starMarkTimer ?? 0) > 0) bossStatuses.push({ label: '易伤', tone: 'buff' });
+      if ((boss.burnTimer ?? 0) > 0) bossStatuses.push({ label: '灼烧', tone: 'debuff' });
+      if ((boss.slowTimer ?? 0) > 0) bossStatuses.push({ label: '霜迟缓', tone: 'debuff' });
+    }
 
     this.callbacks.onHudUpdate({
       phase: this.phase,
@@ -12040,6 +12166,9 @@ export class GameEngine {
       clearedCount,
       totalCombatAndBossRooms: combatOrBoss.length,
       minimapRooms,
+      heroId: this.player.heroId,
+      shield: Math.max(0, Math.round(this.emberTempShield)),
+      playerStatuses,
       hp: Math.ceil(this.player.hp),
       maxHp: this.player.maxHp,
       xp: this.player.xp,
@@ -12162,7 +12291,12 @@ export class GameEngine {
         ? {
             name: bossTitle,
             hp: Math.max(0, Math.ceil(boss.hp)),
-            maxHp: boss.maxHp
+            maxHp: boss.maxHp,
+            subtitle:
+              this.gameMode === 'random' && this.activeBossArenaTag
+                ? this.activeBossArenaTag
+                : `第 ${this.stage.stageNumber} 层 · 守关首领`,
+            statuses: bossStatuses
           }
         : null,
       lobbyHeroId: this.selectedHeroId,
@@ -13752,15 +13886,47 @@ export class GameEngine {
       }
     }
 
-    const hpW = 46;
+    const curHpRatio = Math.max(0, Math.min(1, this.player.hp / Math.max(1, this.player.maxHp)));
+    if (this.playerHpGhost < curHpRatio) {
+      this.playerHpGhost = curHpRatio;
+    } else if (this.playerHpGhost > curHpRatio) {
+      this.playerHpGhost = Math.max(curHpRatio, this.playerHpGhost - 0.0085);
+    }
+    const hpW = 50;
+    const hpH = 6;
     const hpX = this.player.x - hpW / 2;
     const hpY = this.player.y + 28;
+    const isCalm = (this.player.calmTimer ?? 0) > 0;
+    const isGuard = this.heroGuardTimer > 0 || this.emberTempShield > 0;
+    const isLowHp = curHpRatio <= 0.3;
     ctx.fillStyle = '#09070e';
-    ctx.fillRect(hpX - 1, hpY - 1, hpW + 2, 7);
-    ctx.fillStyle = '#332944';
-    ctx.fillRect(hpX, hpY, hpW, 5);
-    ctx.fillStyle = '#ff4769';
-    ctx.fillRect(hpX, hpY, hpW * Math.max(0, this.player.hp / this.player.maxHp), 5);
+    ctx.fillRect(hpX - 1.5, hpY - 1.5, hpW + 3, hpH + 3);
+    ctx.fillStyle = isCalm ? '#6ce8ff' : isGuard ? '#f2d28b' : isLowHp ? '#f05a5a' : '#4a3d38';
+    ctx.fillRect(hpX - 0.75, hpY - 0.75, hpW + 1.5, hpH + 1.5);
+    ctx.fillStyle = '#241822';
+    ctx.fillRect(hpX, hpY, hpW, hpH);
+    if (this.playerHpGhost > curHpRatio + 0.005) {
+      ctx.fillStyle = '#ffe5bd';
+      ctx.fillRect(hpX, hpY, hpW * this.playerHpGhost, hpH);
+    }
+    ctx.fillStyle = isLowHp ? '#ef4444' : curHpRatio <= 0.6 ? '#e0863b' : '#c93a4d';
+    ctx.fillRect(hpX, hpY, hpW * curHpRatio, hpH);
+    if (this.emberTempShield > 0) {
+      const shRatio = Math.min(1, this.emberTempShield / Math.max(20, this.player.maxHp * 0.25));
+      ctx.fillStyle = '#f2d28b';
+      ctx.fillRect(hpX, hpY - 2.2, hpW * shRatio, 2);
+    }
+    let dotX = hpX + 3;
+    const dotY = hpY + hpH + 3.5;
+    if (this.playerTideSlowTimer > 0 || (this.playerInSilk && this.dashTimer <= 0)) {
+      ctx.fillStyle = '#7bf5ff';
+      ctx.fillRect(dotX - 1.5, dotY - 1.5, 3, 3);
+      dotX += 5;
+    }
+    if ((this.player.hurtRageTimer ?? 0) > 0) {
+      ctx.fillStyle = '#ff8a3d';
+      ctx.fillRect(dotX - 1.5, dotY - 1.5, 3, 3);
+    }
 
     // 11. 弹幕投射物（R11.5 三层武器表达：本体形态永不替换 + 通用附魔修饰层）
     for (const p of this.projectiles) {

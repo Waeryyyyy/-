@@ -158,7 +158,28 @@ export class UIManager {
   private killsEl!: HTMLElement;
   private hpPillEl!: HTMLElement;
   private hpFillEl!: HTMLElement;
+  private hpGhostEl!: HTMLElement;
+  private hpShieldEl!: HTMLElement;
+  private hpShieldTagEl!: HTMLElement;
   private hpTextEl!: HTMLElement;
+  private portraitImgEl!: HTMLImageElement;
+  private portraitFrameEl!: HTMLElement;
+  private playerStatusRailEl!: HTMLElement;
+  private lowHpVignetteEl!: HTMLElement;
+  private minimapTitleEl!: HTMLElement;
+  private minimapCountEl!: HTMLElement;
+  private minimapProgFillEl!: HTMLElement;
+  private bossHpGhostEl!: HTMLElement;
+  private bossSubEl!: HTMLElement;
+  private bossStatusRailEl!: HTMLElement;
+  private lastPortraitHeroId = '';
+  private lastHpPct = 100;
+  private lastBossHpPct = 100;
+  private lastBossName = '';
+  private lastPlayerStatusSig = '';
+  private lastBossStatusSig = '';
+  private hpGhostTimer: number | null = null;
+  private bossHpGhostTimer: number | null = null;
   private entryVeilEl!: HTMLElement;
   private lastPhase: GamePhase = 'lobby';
   private slotsEl!: HTMLElement;
@@ -261,25 +282,50 @@ export class UIManager {
     this.hudContainer.className = 'hud-top';
     this.hudContainer.style.display = 'none';
     this.hudContainer.innerHTML = `
-      <div class="xp-bar-wrapper">
-        <div class="xp-bar-fill" id="hud-xp-fill"></div>
-        <div class="xp-level-badge pixel-font" id="hud-level">LV.1</div>
-      </div>
-      <div class="hud-stats-row">
-        <div class="hud-left">
-          <div class="minimap-box" id="hud-minimap-box" role="button" tabindex="-1" title="点击或按 Tab 展开放大地图（蓝=当前 / ?=未探索 / 金边=上锁 / 红=Boss / 紫=渎神）">
-            <canvas class="minimap-canvas" id="hud-minimap" width="112" height="78"></canvas>
-            <span class="minimap-expand-hint" aria-hidden="true">⤢</span>
+      <div class="hud-stats-row hud-v4-grid">
+        <div class="hud-left hud-v4-left">
+          <div class="vital-cluster">
+            <div class="hero-portrait-frame" id="hud-portrait-frame" data-tier="high">
+              <img class="hero-portrait-img" id="hud-portrait-img" alt="" draggable="false" />
+              <span class="xp-level-badge pixel-font" id="hud-level">LV.1</span>
+            </div>
+            <div class="vital-bars">
+              <div class="vital-hp-bar hp-pill" id="hud-hp-pill" data-tier="high" title="当前生命值与护盾状态">
+                <span class="hp-ghost-fill" id="hud-hp-ghost" style="width:100%"></span>
+                <span class="hp-pill-fill" id="hud-hp-fill" style="width:100%"></span>
+                <span class="hp-shield-fill" id="hud-hp-shield" style="width:0%"></span>
+                <span class="hp-ticks" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="hp-pill-inner">
+                  ${renderGothicIcon('heart', 13)}
+                  <span id="hud-hp">100/100</span>
+                  <span class="hp-shield-tag" id="hud-hp-shield-tag" style="display:none;"></span>
+                </span>
+              </div>
+              <div class="vital-sub-row">
+                <div class="stat-pill sanity-pill vital-sanity" id="hud-sanity" data-tier="lucid" title="心智 100%（澄明）">
+                  <span class="sanity-icon">${renderGothicIcon('sanity', 11)}</span>
+                  <span class="sanity-micro-bar"><span class="sanity-micro-fill" id="hud-sanity-fill" style="width:100%"></span></span>
+                  <span class="sanity-text" id="hud-sanity-text">澄明 100%</span>
+                </div>
+              </div>
+              <div class="xp-bar-wrapper vital-xp-bar" title="升级经验进度">
+                <div class="xp-bar-fill" id="hud-xp-fill"></div>
+              </div>
+              <div class="vital-resources-row">
+                <div class="stat-pill alignment-pill res-chip" id="hud-alignment" title="群星归位 · 克苏鲁降临度">
+                  <span class="alignment-eye-slot" id="hud-alignment-eye">${renderGothicIcon('alignment', 11)}</span>
+                  <span id="hud-alignment-text">微澜 0%</span>
+                </div>
+                <div class="stat-pill res-chip" title="本局击杀魔物数">${renderGothicIcon('skull', 11)} <span id="hud-kills">0</span></div>
+                <div class="stat-pill res-chip" id="hud-gold" style="display:none; color:#f2d28b;" title="余烬（在余烬坊交易、回收与镀金）">${renderGothicIcon('ember', 11)} <span id="hud-gold-num">0</span></div>
+                <div class="stat-pill fish-pill res-chip" id="hud-fish" style="display:none;" title="炙星鱼干（按 C 喂猫：+45 心智 & 3s 澄明定心）">${renderGothicIcon('fish', 11)} <span id="hud-fish-num">0</span></div>
+                <div class="stat-pill res-chip" id="hud-keys" style="display:none; color:#e6c67c;" title="黄铜钥匙">${renderGothicIcon('key', 11)} <span id="hud-keys-num">0</span></div>
+                <div class="stat-pill res-chip is-pending" id="hud-pending" style="display:none;" title="清理完当前房间后统一结算升级">${renderGothicIcon('star', 11)} <span id="hud-pending-num">0</span></div>
+              </div>
+            </div>
           </div>
-          <div class="slots-wrap">
-            <button class="icon-btn slots-toggle-btn" id="btn-slots-toggle" title="展开/收起道具栏" style="display:none;">${UI_SVG.bag}<span id="slots-count">0</span></button>
-            <div class="slot-strip" id="hud-slots"></div>
-          </div>
-        </div>
-        <div class="hud-center">
-          <div class="timer-text pixel-font" id="hud-timer">00:00</div>
-          <div class="wave-text" id="hud-wave">第 1 层 · 幽暗石窟</div>
-          <div class="vow-star-row" id="hud-vow-star" style="display:none;">
+          <div class="player-status-rail" id="hud-player-statuses" style="display:none;"></div>
+          <div class="vow-star-row hud-v4-badges" id="hud-vow-star" style="display:none;">
             <span class="vow-micro-badge" id="hud-vow-badge"></span>
             <span class="vow-micro-badge is-ban" id="hud-ban-badge" style="display:none;"></span>
             <span class="vow-micro-badge is-tide" id="hud-tide-badge" style="display:none;"></span>
@@ -288,42 +334,63 @@ export class UIManager {
             <span id="hud-mutator-badges" style="display:none; gap:4px; align-items:center; flex-wrap:wrap;"></span>
             <span id="hud-haunt-badges" style="display:none; gap:4px; align-items:center; flex-wrap:wrap;"></span>
           </div>
+          <div class="synergy-text hud-v4-synergy" id="hud-synergy" style="display:none;"></div>
+          <div class="slots-wrap hud-loadout-dock">
+            <button class="icon-btn slots-toggle-btn" id="btn-slots-toggle" title="展开/收起遗物栏" style="display:none;">${UI_SVG.bag}<span id="slots-count">0</span></button>
+            <div class="slot-strip" id="hud-slots"></div>
+          </div>
+        </div>
+
+        <div class="hud-center hud-v4-center">
+          <div class="hud-center-plate">
+            <span class="timer-text pixel-font" id="hud-timer">00:00</span>
+            <span class="plate-sep"></span>
+            <span class="wave-text" id="hud-wave">第 1 层 · 幽暗石窟</span>
+          </div>
           <div class="objective-text" id="hud-objective" style="display:none;"></div>
-          <div class="synergy-text" id="hud-synergy" style="display:none;"></div>
           <div id="hud-boss-wrap" class="boss-hp-wrap" style="display:none;">
-            <div id="hud-boss-name" class="boss-hp-name"></div>
+            <div class="boss-hp-head">
+              <div class="boss-hp-title-col">
+                <div id="hud-boss-name" class="boss-hp-name"></div>
+                <div id="hud-boss-sub" class="boss-hp-sub"></div>
+              </div>
+              <div class="boss-status-rail" id="hud-boss-statuses"></div>
+            </div>
             <div class="boss-hp-track">
+              <div id="hud-boss-hp-ghost" class="boss-hp-ghost"></div>
               <div id="hud-boss-hp" class="boss-hp-fill"></div>
+              <span class="boss-phase-tick" style="left:65%;" title="二阶段阈值"></span>
+              <span class="boss-phase-tick" style="left:35%;" title="狂暴阈值"></span>
             </div>
           </div>
         </div>
-        <div class="hud-right">
-          <div class="stat-pill alignment-pill" id="hud-alignment" title="群星归位 · 克苏鲁降临度">
-            <span class="alignment-eye-slot" id="hud-alignment-eye">${renderGothicIcon('alignment', 13)}</span>
-            <span id="hud-alignment-text">微澜 0%</span>
+
+        <div class="hud-right hud-v4-right">
+          <div class="minimap-panel">
+            <div class="minimap-meta-row">
+              <span class="minimap-title" id="hud-minimap-title">星盘勘探</span>
+              <span class="minimap-count" id="hud-minimap-count">1/1</span>
+            </div>
+            <div class="minimap-box" id="hud-minimap-box" role="button" tabindex="-1" title="点击或按 Tab 展开放大地图（鎏金=当前 / ?=未探索 / 锁印=上锁 / 绯红=Boss / 紫=宝库）">
+              <canvas class="minimap-canvas" id="hud-minimap" width="156" height="106"></canvas>
+              <span class="minimap-expand-hint" aria-hidden="true">Tab ⤢</span>
+            </div>
+            <div class="minimap-prog-track"><span class="minimap-prog-fill" id="hud-minimap-prog" style="width:0%"></span></div>
           </div>
-          <div class="stat-pill hp-pill" id="hud-hp-pill" data-tier="high" title="当前生命值">
-            <span class="hp-pill-fill" id="hud-hp-fill" style="width:100%"></span>
-            <span class="hp-pill-inner">${renderGothicIcon('heart', 14)} <span id="hud-hp">100/100</span></span>
+          <div class="hud-tool-strip">
+            <button class="icon-btn" id="btn-save" title="立即保存战局进度">${UI_SVG.save}<span class="btn-text">存档</span></button>
+            <button class="icon-btn" id="btn-settings" title="设置（缩放 / 摇杆 / 音量）">${UI_SVG.settings}</button>
+            <button class="icon-btn" id="btn-fullscreen" title="全屏游玩">${UI_SVG.fullscreen}</button>
+            <button class="icon-btn" id="btn-mute" title="切换音效">${UI_SVG.soundOn}</button>
+            <button class="icon-btn" id="btn-pause" title="暂停 (ESC)">${UI_SVG.pause}<span class="btn-text">暂停</span></button>
           </div>
-          <div class="stat-pill is-secondary">${renderGothicIcon('skull', 12)} <span id="hud-kills">0</span></div>
-          <div class="stat-pill is-secondary" id="hud-gold" style="display:none; border-color:#8c7250; color:#e6c67c;" title="余烬（在余烬坊交易、回收与淬烬锻打）">${renderGothicIcon('ember', 12)} <span id="hud-gold-num">0</span></div>
-          <div class="stat-pill fish-pill is-secondary" id="hud-fish" style="display:none;" title="炙星鱼干（按 C 喂猫：+45 心智 & 3s 澄明定心）">${renderGothicIcon('fish', 12)} <span id="hud-fish-num">0</span></div>
-          <div class="stat-pill sanity-pill" id="hud-sanity" data-tier="lucid" title="心智 100%（澄明）">
-            <span class="sanity-icon">${renderGothicIcon('sanity', 13)}</span>
-            <span class="sanity-text" id="hud-sanity-text">100%</span>
-            <span class="sanity-micro-bar"><span class="sanity-micro-fill" id="hud-sanity-fill" style="width:100%"></span></span>
-          </div>
-          <div class="stat-pill is-secondary" id="hud-keys" style="display:none; border-color:#8c7250; color:#e6c67c;">${renderGothicIcon('key', 12)} <span id="hud-keys-num">0</span></div>
-          <div class="stat-pill" id="hud-pending" style="display:none; border-color:#5f8c83; color:#8cc4b9;" title="清理完当前房间后统一结算">${renderGothicIcon('star', 13)} <span class="btn-text">待升级 </span><span id="hud-pending-num">0</span></div>
-          <button class="icon-btn" id="btn-save" title="立即保存战局进度">${UI_SVG.save}<span class="btn-text">存档</span></button>
-          <button class="icon-btn" id="btn-settings" title="设置（缩放 / 摇杆 / 音量）">${UI_SVG.settings}</button>
-          <button class="icon-btn" id="btn-fullscreen" title="全屏游玩">${UI_SVG.fullscreen}</button>
-          <button class="icon-btn" id="btn-mute" title="切换音效">${UI_SVG.soundOn}</button>
-          <button class="icon-btn" id="btn-pause" title="暂停 (ESC)">${UI_SVG.pause}<span class="btn-text">暂停</span></button>
         </div>
       </div>
     `;
+
+    this.lowHpVignetteEl = document.createElement('div');
+    this.lowHpVignetteEl.className = 'low-hp-vignette';
+    this.lowHpVignetteEl.style.display = 'none';
 
     this.alertEl = document.createElement('div');
     this.alertEl.className = 'boss-banner';
@@ -377,6 +444,7 @@ export class UIManager {
 
     this.root.appendChild(this.entryVeilEl);
     this.root.appendChild(this.lobbyHudContainer);
+    this.root.appendChild(this.lowHpVignetteEl);
     this.root.appendChild(this.hudContainer);
     this.root.appendChild(this.alertEl);
     this.root.appendChild(this.modalContainer);
@@ -396,7 +464,19 @@ export class UIManager {
     this.killsEl = this.hudContainer.querySelector('#hud-kills')!;
     this.hpPillEl = this.hudContainer.querySelector('#hud-hp-pill')!;
     this.hpFillEl = this.hudContainer.querySelector('#hud-hp-fill')!;
+    this.hpGhostEl = this.hudContainer.querySelector('#hud-hp-ghost')!;
+    this.hpShieldEl = this.hudContainer.querySelector('#hud-hp-shield')!;
+    this.hpShieldTagEl = this.hudContainer.querySelector('#hud-hp-shield-tag')!;
     this.hpTextEl = this.hudContainer.querySelector('#hud-hp')!;
+    this.portraitFrameEl = this.hudContainer.querySelector('#hud-portrait-frame')!;
+    this.portraitImgEl = this.hudContainer.querySelector('#hud-portrait-img')!;
+    this.playerStatusRailEl = this.hudContainer.querySelector('#hud-player-statuses')!;
+    this.minimapTitleEl = this.hudContainer.querySelector('#hud-minimap-title')!;
+    this.minimapCountEl = this.hudContainer.querySelector('#hud-minimap-count')!;
+    this.minimapProgFillEl = this.hudContainer.querySelector('#hud-minimap-prog')!;
+    this.bossHpGhostEl = this.hudContainer.querySelector('#hud-boss-hp-ghost')!;
+    this.bossSubEl = this.hudContainer.querySelector('#hud-boss-sub')!;
+    this.bossStatusRailEl = this.hudContainer.querySelector('#hud-boss-statuses')!;
     this.slotsEl = this.hudContainer.querySelector('#hud-slots')!;
     this.slotsToggleBtn = this.hudContainer.querySelector('#btn-slots-toggle')!;
     this.slotsCountEl = this.hudContainer.querySelector('#slots-count')!;
@@ -678,6 +758,7 @@ export class UIManager {
       this.hudContainer.style.display = 'none';
       this.skillBarEl.style.display = 'none';
       this.alertEl.style.display = 'none';
+      this.lowHpVignetteEl.style.display = 'none';
       this.refreshLobbyHudBar(s);
       return;
     }
@@ -692,22 +773,85 @@ export class UIManager {
     this.xpLabelEl.textContent = `LV.${s.level}`;
 
     this.timerEl.textContent = this.formatTime(s.elapsedSeconds);
-    const roomLabel = ROOM_TYPE_LABELS[s.roomType];
+    const roomLabel = replaceCommonEmojisWithSvg(ROOM_TYPE_LABELS[s.roomType], 11);
     const echoBadges = (s.bossEchoes ?? [])
-      .map((e) => (e === 'bell_echo' ? '🔔裂钟' : '❄碎冠'))
+      .map((e) => (e === 'bell_echo' ? '裂钟' : '碎冠'))
       .join(' ');
-    const modifierBadge = s.stageModifier ? ` · ⚡${s.stageModifier}` : '';
-    this.waveEl.textContent = `${s.stageName} · ${roomLabel} (${s.clearedCount}/${s.totalCombatAndBossRooms})${
-      echoBadges ? ` · [${echoBadges}]` : ''
+    const modifierBadge = s.stageModifier ? ` · ${s.stageModifier}` : '';
+    this.waveEl.innerHTML = `${roomLabel} (${s.clearedCount}/${s.totalCombatAndBossRooms})${
+      echoBadges ? ` · ${echoBadges}` : ''
     }${modifierBadge}`;
+    this.minimapTitleEl.textContent = s.stageName;
+    const exploredCount = s.minimapRooms.filter((r) => r.visited).length;
+    const totalRooms = Math.max(1, s.minimapRooms.length);
+    this.minimapCountEl.textContent = `已探 ${exploredCount}/${totalRooms}`;
+    this.minimapProgFillEl.style.width = `${Math.min(100, (exploredCount / totalRooms) * 100).toFixed(1)}%`;
+
+    // 英雄肖像绑定（仅换人时更新 src）
+    const curHeroId = s.heroId ?? this.engine.getSelectedHeroId();
+    if (curHeroId !== this.lastPortraitHeroId) {
+      this.lastPortraitHeroId = curHeroId;
+      const uri = getHeroPortraitUri(curHeroId);
+      if (uri) this.portraitImgEl.src = uri;
+    }
+
+    // 血条 + 延迟掉血残影 + 独立护盾层 + 低血暗角呼吸预警
+    const shieldVal = Math.max(0, Math.round(s.shield ?? 0));
     this.hpTextEl.textContent = `${s.hp}/${s.maxHp}`;
     const hpPct = s.maxHp > 0 ? Math.max(0, Math.min(100, (s.hp / s.maxHp) * 100)) : 0;
     this.hpFillEl.style.width = `${hpPct.toFixed(1)}%`;
+    if (hpPct < this.lastHpPct - 0.5) {
+      const ghostFrom = this.lastHpPct;
+      this.hpGhostEl.style.transition = 'none';
+      this.hpGhostEl.style.width = `${ghostFrom.toFixed(1)}%`;
+      if (this.hpGhostTimer) window.clearTimeout(this.hpGhostTimer);
+      this.hpGhostTimer = window.setTimeout(() => {
+        this.hpGhostEl.style.transition = 'width 0.45s cubic-bezier(0.22, 1, 0.36, 1)';
+        this.hpGhostEl.style.width = `${hpPct.toFixed(1)}%`;
+      }, 150);
+    } else if (hpPct > this.lastHpPct) {
+      this.hpGhostEl.style.transition = 'none';
+      this.hpGhostEl.style.width = `${hpPct.toFixed(1)}%`;
+    }
+    this.lastHpPct = hpPct;
+    if (shieldVal > 0) {
+      const shPct = Math.min(100, (shieldVal / Math.max(20, s.maxHp * 0.35)) * 100);
+      this.hpShieldEl.style.width = `${shPct.toFixed(1)}%`;
+      this.hpShieldTagEl.style.display = 'inline';
+      this.hpShieldTagEl.textContent = `+${shieldVal}`;
+    } else {
+      this.hpShieldEl.style.width = '0%';
+      this.hpShieldTagEl.style.display = 'none';
+    }
     const hpTier = hpPct <= 30 ? 'low' : hpPct <= 60 ? 'mid' : 'high';
     if (this.hpPillEl.dataset.tier !== hpTier) {
       this.hpPillEl.dataset.tier = hpTier;
     }
+    this.portraitFrameEl.dataset.tier = s.calmActive ? 'calm' : shieldVal > 0 ? 'shield' : hpTier;
+    this.lowHpVignetteEl.style.display = s.phase === 'playing' && hpPct > 0 && hpPct <= 30 ? 'block' : 'none';
     this.killsEl.textContent = `${s.kills}`;
+
+    // 实时 Buff / Debuff 状态徽章行
+    const statuses = s.playerStatuses ?? [];
+    const stSig = statuses.map((st) => `${st.id}:${st.label}:${st.timerText ?? ''}`).join('|');
+    if (stSig !== this.lastPlayerStatusSig) {
+      this.lastPlayerStatusSig = stSig;
+      if (statuses.length > 0) {
+        this.playerStatusRailEl.style.display = 'flex';
+        this.playerStatusRailEl.innerHTML = statuses
+          .map(
+            (st) =>
+              `<span class="status-chip is-${st.tone}" title="${st.tooltip ?? st.label}">${renderGothicIcon(
+                st.icon as Parameters<typeof renderGothicIcon>[0],
+                11
+              )}<span>${st.label}${st.timerText ? ` ${st.timerText}` : ''}</span></span>`
+          )
+          .join('');
+      } else {
+        this.playerStatusRailEl.style.display = 'none';
+        this.playerStatusRailEl.innerHTML = '';
+      }
+    }
 
     // 局内余烬 / 炙星鱼干 / 心智 / 钥匙 / 待结算升级
     this.goldNumEl.textContent = `${s.gold ?? 0}`;
@@ -726,7 +870,7 @@ export class UIManager {
       shattered: { name: '溃散', desc: '每 4 秒心悸扣 3 血（最低留 1 HP），受伤 +20%，回复 -25%，请尽快按 C 喂猫！' }
     };
     const tm = tierMeta[sanTier] ?? tierMeta.lucid;
-    this.sanityTextEl.textContent = calmActive ? `定心 ${sanVal}%` : `${sanVal}%`;
+    this.sanityTextEl.textContent = calmActive ? `定心 ${sanVal}%` : `${tm.name} ${sanVal}%`;
     this.sanityBarFillEl.style.width = `${sanVal}%`;
     this.sanityPillEl.dataset.tier = sanTier;
     this.sanityPillEl.classList.toggle('is-calm', calmActive);
@@ -940,11 +1084,42 @@ export class UIManager {
     }
 
     if (s.activeBoss) {
+      const bPct = Math.max(0, Math.min(100, (s.activeBoss.hp / Math.max(1, s.activeBoss.maxHp)) * 100));
       this.bossBarWrapEl.style.display = 'block';
-      this.bossNameEl.textContent = `${s.activeBoss.name} (${s.activeBoss.hp}/${s.activeBoss.maxHp})`;
-      this.bossHpFillEl.style.width = `${(s.activeBoss.hp / Math.max(1, s.activeBoss.maxHp)) * 100}%`;
+      this.bossNameEl.innerHTML = `${s.activeBoss.name} <span class="boss-hp-num">${s.activeBoss.hp} / ${s.activeBoss.maxHp}</span>`;
+      this.bossSubEl.textContent = s.activeBoss.subtitle ?? '';
+      this.bossHpFillEl.style.width = `${bPct.toFixed(1)}%`;
+      if (s.activeBoss.name !== this.lastBossName || bPct > this.lastBossHpPct) {
+        this.bossHpGhostEl.style.transition = 'none';
+        this.bossHpGhostEl.style.width = `${bPct.toFixed(1)}%`;
+      } else if (bPct < this.lastBossHpPct - 0.3) {
+        this.bossHpGhostEl.style.transition = 'none';
+        this.bossHpGhostEl.style.width = `${this.lastBossHpPct.toFixed(1)}%`;
+        if (this.bossHpGhostTimer) window.clearTimeout(this.bossHpGhostTimer);
+        this.bossHpGhostTimer = window.setTimeout(() => {
+          this.bossHpGhostEl.style.transition = 'width 0.48s cubic-bezier(0.22, 1, 0.36, 1)';
+          this.bossHpGhostEl.style.width = `${bPct.toFixed(1)}%`;
+        }, 160);
+      }
+      this.lastBossName = s.activeBoss.name;
+      this.lastBossHpPct = bPct;
+      const bSt = s.activeBoss.statuses ?? [];
+      const bMut = s.activeMutators ?? [];
+      const bSig = `${bSt.map((x) => x.label).join(',')}|${bMut.map((x) => x.name).join(',')}`;
+      if (bSig !== this.lastBossStatusSig) {
+        this.lastBossStatusSig = bSig;
+        this.bossStatusRailEl.innerHTML = [
+          ...bSt.map((x) => `<span class="status-chip is-${x.tone} is-mini">${x.label}</span>`),
+          ...bMut.map(
+            (m) =>
+              `<span class="status-chip is-warn is-mini" style="border-color:${m.color};color:${m.color};">${m.name}</span>`
+          )
+        ].join('');
+      }
     } else {
       this.bossBarWrapEl.style.display = 'none';
+      this.lastBossName = '';
+      this.lastBossStatusSig = '';
     }
 
     if (s.bossAlert) {
@@ -979,7 +1154,9 @@ export class UIManager {
         box.className = 'slot-box is-clickable';
         if (getTechItemIconUri(item.id)) box.classList.add('is-tech-slot');
         if (item.gilded) box.classList.add('is-gilded');
-        box.title = `${item.name}${item.gilded ? ' [✦镀金 ×1.35]' : ''}（唯一遗物，点击查看详情）`;
+        if (item.archetype) box.dataset.arch = item.archetype;
+        const archName = item.archetype ? ARCHETYPE_META[item.archetype]?.name : '';
+        box.title = `${item.name}${archName ? ` · ${archName}` : ''}${item.gilded ? ' [镀金 ×1.35]' : ''}（点击查看详情）`;
         box.appendChild(this.createItemIconNode(item.id, item.icon, 2));
         if (item.gilded) {
           const star = document.createElement('span');
@@ -1416,6 +1593,7 @@ export class UIManager {
         visited: r.visited,
         revealed: true,
         hiddenType: Boolean(r.hiddenType),
+        locked: Boolean(r.locked),
         cleared: r.cleared,
         isCurrent: r.isCurrent,
         hasPortal: r.type === 'boss' && r.cleared,
@@ -1427,8 +1605,8 @@ export class UIManager {
   private drawMinimap(rooms: MinimapRoomInfo[]): void {
     const ctx = this.minimapCtx;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = 112;
-    const h = 78;
+    const w = 156;
+    const h = 106;
     const targetW = Math.round(w * dpr);
     const targetH = Math.round(h * dpr);
     if (this.minimapCanvas.width !== targetW || this.minimapCanvas.height !== targetH) {
