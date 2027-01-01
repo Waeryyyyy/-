@@ -49,7 +49,8 @@ export interface V2RelicCallbacks {
     dmg: number,
     radius: number,
     color: string,
-    homing?: number
+    homing?: number,
+    visualStyle?: 'bell_reflect' | 'candle_flame' | 'coin_split' | 'mime_star'
   ) => void;
   floatText: (x: number, y: number, text: string, color: string, scale?: number) => void;
   playSfx: (kind: 'bell' | 'coin' | 'moth' | 'boom' | 'cloak' | 'anklet' | 'scythe' | 'mime') => void;
@@ -321,7 +322,7 @@ export class V2RelicRuntime {
         const dmg = Math.max(12, Math.round(baseDmg * 0.85 * this.getGildMult('mime_mask')));
         for (let k = 0; k < 3; k++) {
           const a = (k * Math.PI * 2) / 3 + rng() * 0.4;
-          cb.spawnPlayerShot(px, py, Math.cos(a) * 390, Math.sin(a) * 390, dmg, 6.5, '#e6c8ff', 6.0);
+          cb.spawnPlayerShot(px, py, Math.cos(a) * 390, Math.sin(a) * 390, dmg, 6.5, '#9ff5ff', 6.0, 'mime_star');
         }
         continue;
       }
@@ -508,7 +509,7 @@ export class V2RelicRuntime {
         const offsets = isGoldenBellRain ? [-0.36, -0.18, 0, 0.18, 0.36] : [-0.18, 0.18];
         for (const off of offsets) {
           const a = baseAng + off;
-          cb.spawnPlayerShot(c.x, c.y, Math.cos(a) * 520, Math.sin(a) * 520, splitDmg, 7.5, '#ffe066', 7.5);
+          cb.spawnPlayerShot(c.x, c.y, Math.cos(a) * 520, Math.sin(a) * 520, splitDmg, 7.0, '#ffe89c', 7.5, 'coin_split');
         }
         return true;
       }
@@ -727,9 +728,10 @@ export class V2RelicRuntime {
             Math.cos(ang) * 460,
             Math.sin(ang) * 460,
             Math.max(12, Math.round(ep.damage * 1.15 * bw.gildMult)),
-            Math.max(7, ep.radius + 2),
-            '#fff3b0',
-            0
+            Math.max(6.5, ep.radius + 1),
+            '#a8f5ff',
+            0,
+            'bell_reflect'
           );
         }
       }
@@ -785,9 +787,10 @@ export class V2RelicRuntime {
             Math.cos(ang) * 400,
             Math.sin(ang) * 400,
             Math.max(12, Math.round(baseDmg * (0.65 + (candleLv - 1) * 0.2))),
-            6.5,
-            '#ff9e42',
-            0
+            6.2,
+            '#ffd97d',
+            0,
+            'candle_flame'
           );
         }
       }
@@ -1211,25 +1214,35 @@ export class V2RelicRuntime {
       const p = 1 - Math.max(0, b.timer / 0.45);
       const curR = b.radius;
       const innerR = Math.max(8, curR * (1 - p * 0.85));
-      // 暗红热底
-      ctx.fillStyle = `rgba(158, 43, 51, ${(0.14 + p * 0.2).toFixed(3)})`;
+      // 友军暖金炼金阵（彻底告别像敌方 doom_blast 的赤红危险圈）
+      ctx.fillStyle = `rgba(242, 210, 139, ${(0.08 + p * 0.14).toFixed(3)})`;
       ctx.beginPath();
-      ctx.arc(b.x, b.y, curR, 0, Math.PI * 2);
+      for (let i = 0; i < 8; i++) {
+        const ang = (i * Math.PI) / 4 + Math.PI / 8;
+        const vx = b.x + Math.cos(ang) * curR;
+        const vy = b.y + Math.sin(ang) * curR;
+        if (i === 0) ctx.moveTo(vx, vy);
+        else ctx.lineTo(vx, vy);
+      }
+      ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = `rgba(224, 134, 59, ${(0.1 + p * 0.22).toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, curR * (0.28 + p * 0.65), 0, Math.PI * 2);
-      ctx.fill();
-      // 外固定边界环 + 内收缩引爆环
-      ctx.strokeStyle = `rgba(242, 210, 139, ${(0.58 + p * 0.36).toFixed(3)})`;
+      // 虚线圣金外框 + 旋转内收缩金菱
+      ctx.strokeStyle = `rgba(255, 232, 160, ${(0.58 + p * 0.34).toFixed(3)})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = `rgba(255, 248, 224, ${(0.62 + p * 0.32).toFixed(3)})`;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(b.x, b.y, curR, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = `rgba(217, 78, 69, ${(0.65 + p * 0.32).toFixed(3)})`;
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, innerR, 0, Math.PI * 2);
+      for (let i = 0; i < 4; i++) {
+        const ang = p * 0.78 + (i * Math.PI) / 2;
+        const vx = b.x + Math.cos(ang) * innerR;
+        const vy = b.y + Math.sin(ang) * innerR;
+        if (i === 0) ctx.moveTo(vx, vy);
+        else ctx.lineTo(vx, vy);
+      }
+      ctx.closePath();
       ctx.stroke();
       // 十字星焰法阵（随引爆旋转微收）
       const rot = p * 0.78;
@@ -1267,19 +1280,19 @@ export class V2RelicRuntime {
     for (const mw of this.mimeWaves) {
       const a = Math.max(0, mw.life / mw.maxLife);
       const r = 18 + (1 - a) * 86;
-      ctx.strokeStyle = `rgba(155, 107, 201, ${(a * 0.82).toFixed(3)})`;
-      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = `rgba(124, 240, 255, ${(a * 0.72).toFixed(3)})`;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.arc(mw.x, mw.y, r, 0.28, Math.PI - 0.28);
       ctx.stroke();
-      ctx.strokeStyle = `rgba(221, 208, 184, ${(a * 0.72).toFixed(3)})`;
-      ctx.lineWidth = 2.0;
+      ctx.strokeStyle = `rgba(235, 250, 255, ${(a * 0.72).toFixed(3)})`;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.arc(mw.x, mw.y, r, Math.PI + 0.28, Math.PI * 2 - 0.28);
       ctx.stroke();
-      // 内侧细影弧（双面戏剧分层）
+      // 内侧细影弧（友军冰青星纹分层）
       if (r > 24) {
-        ctx.strokeStyle = `rgba(155, 107, 201, ${(a * 0.35).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(143, 212, 222, ${(a * 0.34).toFixed(3)})`;
         ctx.lineWidth = 1.2;
         ctx.setLineDash([7, 6]);
         ctx.beginPath();
@@ -1424,20 +1437,20 @@ export class V2RelicRuntime {
         ctx.fill();
       }
 
-      // 饱食绯红膨化炽环
+      // 饱食圣金双细环（友军辨识度：绝不使用绯红敌警圈）
       if (isFed) {
-        const hp = 0.72 + Math.sin(m.phase * 0.6) * 0.25;
-        ctx.strokeStyle = `rgba(217, 78, 69, ${(0.58 * hp).toFixed(3)})`;
-        ctx.lineWidth = 1.6;
+        const hp = 0.74 + Math.sin(m.phase * 0.6) * 0.22;
+        ctx.strokeStyle = `rgba(255, 224, 128, ${(0.62 * hp).toFixed(3)})`;
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(m.x, m.y, sz * 1.55, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(158, 43, 51, ${(0.12 * hp).toFixed(3)})`;
+        ctx.arc(m.x, m.y, sz * 1.5, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(242, 210, 139, ${(0.1 * hp).toFixed(3)})`;
         ctx.fill();
         ctx.stroke();
       }
 
-      // 后翅（暗暖铜/暗绯）
-      ctx.fillStyle = isFed ? 'rgba(158, 43, 51, 0.82)' : 'rgba(150, 96, 52, 0.78)';
+      // 后翅（暖金琥珀）
+      ctx.fillStyle = isFed ? 'rgba(214, 162, 74, 0.86)' : 'rgba(150, 108, 62, 0.78)';
       ctx.strokeStyle = isGild ? '#F2D28B' : '#1A151B';
       ctx.lineWidth = 1;
       for (const sgn of [-1, 1]) {
@@ -1622,29 +1635,40 @@ export class V2RelicRuntime {
       }
     }
 
-    // 5. 焚渊火雨追踪弹：拖尾火星残影 + 炽绯外层 + 骨白热核
+    // 5. 焚渊火雨追踪弹：锐利圣金菱刃（友军形态，绝不与敌方红圆球混淆）
     for (const o of this.fireOrbs) {
       const ang = Math.atan2(o.vy, o.vx);
-      for (let t = 1; t <= 3; t++) {
-        const tx = o.x - Math.cos(ang) * (t * 6.5);
-        const ty = o.y - Math.sin(ang) * (t * 6.5);
-        ctx.fillStyle = t === 1 ? 'rgba(224, 134, 59, 0.55)' : `rgba(158, 43, 51, ${(0.42 / t).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(tx, ty, Math.max(2, o.radius * (0.95 - t * 0.22)), 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = '#9E2B33';
+      ctx.save();
+      ctx.translate(o.x, o.y);
+      ctx.rotate(ang);
+      // 柔和金白尾流
+      ctx.fillStyle = 'rgba(255, 224, 130, 0.34)';
       ctx.beginPath();
-      ctx.arc(o.x, o.y, o.radius + 2.8, 0, Math.PI * 2);
+      ctx.moveTo(o.radius * 0.6, 0);
+      ctx.lineTo(-o.radius * 2.5, -o.radius * 0.55);
+      ctx.lineTo(-o.radius * 2.1, 0);
+      ctx.lineTo(-o.radius * 2.5, o.radius * 0.55);
+      ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = '#E0863B';
+      // 主暖金菱形火矢
+      ctx.fillStyle = '#F2C166';
       ctx.beginPath();
-      ctx.arc(o.x, o.y, o.radius + 0.6, 0, Math.PI * 2);
+      ctx.moveTo(o.radius * 1.35, 0);
+      ctx.lineTo(0, -o.radius * 0.78);
+      ctx.lineTo(-o.radius * 1.05, 0);
+      ctx.lineTo(0, o.radius * 0.78);
+      ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = '#FFF6DE';
+      // 亮白热芯
+      ctx.fillStyle = '#FFFDF0';
       ctx.beginPath();
-      ctx.arc(o.x, o.y, o.radius * 0.48, 0, Math.PI * 2);
+      ctx.moveTo(o.radius * 0.85, 0);
+      ctx.lineTo(0, -o.radius * 0.38);
+      ctx.lineTo(-o.radius * 0.52, 0);
+      ctx.lineTo(0, o.radius * 0.38);
+      ctx.closePath();
       ctx.fill();
+      ctx.restore();
     }
 
     // 6. 余烬收割镰：尖收双贝塞尔新月弯镰刀面（中饱满、两端锐尖）+ 骨白刃锋 + 十字溅星
@@ -1665,10 +1689,10 @@ export class V2RelicRuntime {
       const innerCx = mx + nx * (bow - thickness * 0.35);
       const innerCy = my + ny * (bow - thickness * 0.35);
 
-      // 外绯/镀金刀背光晕（闭合新月填充，彻底告别等宽圆管）
+      // 外星金/镀金刀背光晕（友军圣金清白语义，彻底区分敌方紫镰）
       ctx.fillStyle = gildedScythe
-        ? `rgba(217, 177, 95, ${(a * 0.62).toFixed(3)})`
-        : `rgba(158, 43, 51, ${(a * 0.7).toFixed(3)})`;
+        ? `rgba(255, 226, 138, ${(a * 0.56).toFixed(3)})`
+        : `rgba(224, 184, 102, ${(a * 0.52).toFixed(3)})`;
       ctx.beginPath();
       ctx.moveTo(s.x, s.y);
       ctx.quadraticCurveTo(outerCx + nx * 3.5, outerCy + ny * 3.5, s.tx, s.ty);

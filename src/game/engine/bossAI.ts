@@ -107,8 +107,9 @@ export function updateBossAI(
     e.shieldAngle = Math.atan2(dy, dx);
 
     if ((e.aiCooldown ?? 0) <= 0) {
-      const pattern = (e.bossPatternIdx ?? 0) % 3;
-      e.bossPatternIdx = pattern + 1;
+      const pCount = inP2 ? 4 : 3;
+      const pattern = (e.bossPatternIdx ?? 0) % pCount;
+      e.bossPatternIdx = (e.bossPatternIdx ?? 0) + 1;
       e.aimDirX = nx;
       e.aimDirY = ny;
 
@@ -126,13 +127,23 @@ export function updateBossAI(
           e.aiState = 'shoot_windup';
           e.aiTimer = 0.55;
           e.aiCooldown = 3.0;
-        } else {
+        } else if (pattern === 2) {
           ctx.spawnHazard('wax_pool', ctx.playerX + 24, ctx.playerY - 16, 56, e.damage * 0.45, 4.2);
           if (ctx.enemiesCount < 6) {
             ctx.spawnRoomEnemyAt('slime', e.x - 42, e.y + 18, 1.0, false, room);
             ctx.spawnRoomEnemyAt('slime', e.x + 42, e.y + 18, 1.0, false, room);
           }
-          e.aiCooldown = 3.1;
+          e.aiCooldown = inP2 ? 2.5 : 3.1;
+        } else {
+          // P2 专属：三连渐扩丧钟环 + 追点熔蜡
+          ctx.spawnHazard('shock_ring', e.x, e.y, 110, e.damage * 0.85, 0.65);
+          ctx.spawnHazard('shock_ring', e.x, e.y, 178, e.damage * 0.85, 1.05);
+          ctx.spawnHazard('wax_pool', ctx.playerX, ctx.playerY, 60, e.damage * 0.5, 4.5);
+          ctx.playBossBreak();
+          ctx.spawnFloatingText(e.x, e.y - 38, '丧钟三连!', '#ffe066', 1.18);
+          e.aiState = 'recover';
+          e.aiTimer = 0.72;
+          e.aiCooldown = 2.55;
         }
       } else if (e.configId === 'boss_warden') {
         // S2 寒霜圣骸领主·维克托：冰盾重冲（可诱撞柱）+ 冰霜十字弹 + 霜爆/十字冰轨
@@ -144,7 +155,7 @@ export function updateBossAI(
           e.aiState = 'shoot_windup';
           e.aiTimer = 0.52;
           e.aiCooldown = 2.9;
-        } else {
+        } else if (pattern === 2) {
           ctx.spawnHazard('doom_blast', ctx.playerX, ctx.playerY, 62, e.damage * 0.88, 0.95);
           if (inP2) {
             ctx.pushHazard({
@@ -167,7 +178,15 @@ export function updateBossAI(
           if (inP2 && ctx.enemiesCount < 6) {
             ctx.spawnRoomEnemyAt('skeleton', e.x - 48, e.y + 18, 1.0, false, room);
           }
-          e.aiCooldown = 2.9;
+          e.aiCooldown = inP2 ? 2.35 : 2.9;
+        } else {
+          // P2 专属：双十字冰轨锁阵 + 紧接冲锋（可诱撞火盆！）
+          ctx.pushHazard({ kind: 'boss_rail_line', x: -halfW + 16, y: ctx.playerY, x2: halfW - 16, y2: ctx.playerY, radius: 16, damage: e.damage * 0.88, timer: 0.85, maxTimer: 0.85, triggered: false });
+          ctx.pushHazard({ kind: 'boss_rail_line', x: ctx.playerX, y: -halfH + 16, x2: ctx.playerX, y2: halfH - 16, radius: 16, damage: e.damage * 0.88, timer: 0.85, maxTimer: 0.85, triggered: false });
+          ctx.spawnFloatingText(e.x, e.y - 40, '十字冰刑 · 引撞火盆!', '#8FD4DE', 1.16);
+          e.aiState = 'windup';
+          e.aiTimer = 0.75;
+          e.aiCooldown = 2.65;
         }
       } else if (e.configId === 'boss_reaper') {
         // S3 深渊死神·卡尔萨斯：镰刀弹幕 + 厄运连爆 + 跨层双回响 + 死镰十字射线
@@ -187,7 +206,7 @@ export function updateBossAI(
           }
           e.aiCooldown = 2.9;
           ctx.sayCat('喵!快躲紫圈!');
-        } else {
+        } else if (pattern === 2) {
           if (ctx.enemiesCount < 7) {
             ctx.spawnRoomEnemyAt('skeleton', e.x + 55, e.y, 1.0, false, room);
           }
@@ -214,7 +233,19 @@ export function updateBossAI(
           }
           e.aiState = 'windup';
           e.aiTimer = 0.62;
-          e.aiCooldown = 3.1;
+          e.aiCooldown = inP2 ? 2.45 : 3.1;
+        } else {
+          // P2 专属：十字死镰封锁线 + 四环厄运爆
+          const a0 = Math.atan2(dy, dx);
+          for (let k = 0; k < 4; k++) {
+            const a = a0 + (k * Math.PI) / 2;
+            ctx.pushHazard({ kind: 'boss_rail_line', x: e.x, y: e.y, x2: e.x + Math.cos(a) * 560, y2: e.y + Math.sin(a) * 560, radius: 17, damage: e.damage * 0.88, timer: 0.88, maxTimer: 0.88, triggered: false });
+          }
+          ctx.spawnHazard('doom_blast', ctx.playerX, ctx.playerY, 64, e.damage * 0.9, 1.0);
+          ctx.spawnFloatingText(e.x, e.y - 42, '四界死镰!', '#dc8cff', 1.18);
+          e.aiState = 'recover';
+          e.aiTimer = 0.8;
+          e.aiCooldown = 2.5;
         }
       } else if (e.configId === 'boss_eye') {
         // S4 尤格之瞳·裂隙投影：扫射硫磺激光 + 反向星海 + 双束交汇凝视
@@ -230,7 +261,7 @@ export function updateBossAI(
           e.aiState = 'shoot_windup';
           e.aiTimer = 0.52;
           e.aiCooldown = 2.7;
-        } else {
+        } else if (pattern === 2) {
           const a0 = Math.atan2(dy, dx);
           for (const off of [-0.32, 0.32]) {
             ctx.pushHazard({
@@ -248,7 +279,20 @@ export function updateBossAI(
           }
           e.aiState = 'recover';
           e.aiTimer = 0.85;
-          e.aiCooldown = 2.9;
+          e.aiCooldown = inP2 ? 2.3 : 2.9;
+        } else {
+          // P2 专属：三束剪刀硫磺射线 + 反相星海（迫使躲进方尖碑暗影！）
+          const a0 = Math.atan2(dy, dx);
+          for (const off of [-0.42, 0, 0.42]) {
+            ctx.pushHazard({ kind: 'boss_rail_line', x: e.x, y: e.y, x2: e.x + Math.cos(a0 + off) * 640, y2: e.y + Math.sin(a0 + off) * 640, radius: 18, damage: e.damage * 0.92, timer: 0.92, maxTimer: 0.92, triggered: false });
+          }
+          for (let s = 0; s < 10; s++) {
+            ctx.spawnEnemyProjectile(e.x, e.y, a0 + (s * Math.PI * 2) / 10, 198, e.damage * 0.72, 'stardust', 7.2);
+          }
+          ctx.spawnFloatingText(e.x, e.y - 46, '三瞳裁决 · 快入碑影!', '#ff4769', 1.2);
+          e.aiState = 'recover';
+          e.aiTimer = 0.9;
+          e.aiCooldown = 2.5;
         }
       } else if (e.configId === 'boss_sirena') {
         // S5 溺潮歌姬·塞壬娜：带双安全缺口的横向推进潮墙 + 歌咏星环 + 溺潮漩涡
@@ -266,12 +310,24 @@ export function updateBossAI(
           e.aiState = 'shoot_windup';
           e.aiTimer = 0.52;
           e.aiCooldown = 2.8;
-        } else {
+        } else if (pattern === 2) {
           ctx.spawnHazard('doom_blast', ctx.playerX, ctx.playerY, 64, e.damage * 0.85, 0.92);
           ctx.spawnHazard('shock_ring', e.x, e.y, 132, e.damage * 0.72, 0.65);
           e.aiState = 'recover';
           e.aiTimer = 0.75;
-          e.aiCooldown = 2.7;
+          e.aiCooldown = inP2 ? 2.25 : 2.7;
+        } else {
+          // P2 专属：反向涌潮 + 漩涡追击
+          e.aiState = 'boss_wave';
+          e.aiTimer = 2.2;
+          e.bossWaveDir = ctx.playerX >= 0 ? -1 : 1;
+          e.bossWaveX = e.bossWaveDir > 0 ? -halfW + 18 : halfW - 18;
+          e.bossWaveGap1 = -halfH * 0.3 + (ctx.combatRng.next() - 0.5) * 45;
+          e.bossWaveGap2 = halfH * 0.3 + (ctx.combatRng.next() - 0.5) * 45;
+          ctx.spawnHazard('doom_blast', ctx.playerX, ctx.playerY, 60, e.damage * 0.85, 1.0);
+          ctx.playTideWave();
+          ctx.spawnFloatingText(e.x, e.y - 44, '逆潮狂歌!', '#f038ff', 1.2);
+          e.aiCooldown = 2.85;
         }
       } else if (e.configId === 'boss_mara') {
         // S6 噬梦织茧主·玛拉：产下 2 枚琥珀虫卵 + 茧丝十字封锁线 + 毒潭翼斩
@@ -319,10 +375,24 @@ export function updateBossAI(
           e.aiState = 'recover';
           e.aiTimer = 0.9;
           e.aiCooldown = 3.0;
-        } else {
+        } else if (pattern === 2) {
           e.aiState = 'windup';
           e.aiTimer = 0.58;
-          e.aiCooldown = 2.8;
+          e.aiCooldown = inP2 ? 2.25 : 2.8;
+        } else {
+          // P2 专属：毒茧连爆 + 扇形茧针齐射
+          const a0 = Math.atan2(dy, dx);
+          for (let k = -2; k <= 2; k++) {
+            ctx.spawnEnemyProjectile(e.x, e.y, a0 + k * 0.18, 228, e.damage * 0.78, 'silk', 7.2);
+          }
+          for (let p = 0; p < 3; p++) {
+            const ang = a0 + (p * Math.PI * 2) / 3;
+            ctx.spawnHazard('poison_pool', ctx.playerX + Math.cos(ang) * 46, ctx.playerY + Math.sin(ang) * 46, 62, e.damage * 0.55, 4.4);
+          }
+          ctx.spawnFloatingText(e.x, e.y - 42, '蚀梦丝雨!', '#ff2e63', 1.18);
+          e.aiState = 'recover';
+          e.aiTimer = 0.78;
+          e.aiCooldown = 2.4;
         }
       } else if (e.configId === 'boss_august') {
         // S7 逆星观测者·奥古斯特：精密星轨棋盘网格 + 扇形电弧齐射 + 磁轨冲刺
@@ -365,10 +435,22 @@ export function updateBossAI(
           e.aiState = 'shoot_windup';
           e.aiTimer = 0.5;
           e.aiCooldown = 2.7;
-        } else {
+        } else if (pattern === 2) {
           e.aiState = 'windup';
           e.aiTimer = 0.56;
-          e.aiCooldown = 2.8;
+          e.aiCooldown = inP2 ? 2.25 : 2.8;
+        } else {
+          // P2 专属：双拍棋盘闪击 + 中心诱撞提示
+          for (const off of [-140, 0, 140]) {
+            ctx.pushHazard({ kind: 'boss_rail_line', x: -halfW + 16, y: off, x2: halfW - 16, y2: off, radius: 16, damage: e.damage * 0.88, timer: 0.9, maxTimer: 0.9, triggered: false });
+          }
+          for (const off of [-180, 180]) {
+            ctx.pushHazard({ kind: 'boss_rail_line', x: off, y: -halfH + 16, x2: off, y2: halfH - 16, radius: 16, damage: e.damage * 0.88, timer: 1.05, maxTimer: 1.05, triggered: false });
+          }
+          ctx.spawnFloatingText(e.x, e.y - 42, '星律锁盘!', '#7bf5ff', 1.18);
+          e.aiState = 'recover';
+          e.aiTimer = 0.88;
+          e.aiCooldown = 2.55;
         }
       } else if (e.configId === 'boss_chorus') {
         // S8 八目共鸣体·星海合唱：四臂旋转风车射线 + 双环错位星海 + 四向厄运圈
@@ -384,13 +466,25 @@ export function updateBossAI(
           e.aiState = 'shoot_windup';
           e.aiTimer = 0.52;
           e.aiCooldown = 2.8;
-        } else {
+        } else if (pattern === 2) {
           for (let k = 0; k < 4; k++) {
             const a = (k * Math.PI) / 2 + nowSecSim;
             ctx.spawnHazard('doom_blast', ctx.playerX + Math.cos(a) * 52, ctx.playerY + Math.sin(a) * 52, 56, e.damage * 0.88, 0.95 + k * 0.16);
           }
           e.aiState = 'recover';
           e.aiTimer = 0.95;
+          e.aiCooldown = inP2 ? 2.3 : 2.9;
+        } else {
+          // P2 专属：逆转风车加速 + 音刃环
+          e.aiState = 'boss_windmill';
+          e.aiTimer = 2.4;
+          e.prismAimAngle = Math.PI * 0.25;
+          e.bossSweepDir = -(e.bossSweepDir ?? 1);
+          for (let s = 0; s < 10; s++) {
+            ctx.spawnEnemyProjectile(e.x, e.y, (s * Math.PI * 2) / 10, 186, e.damage * 0.72, 'acoustic', 7.4);
+          }
+          ctx.playLaserBeam(true);
+          ctx.spawnFloatingText(e.x, e.y - 44, '逆转和声 · 踩符阵逆流!', '#f038ff', 1.2);
           e.aiCooldown = 2.9;
         }
       } else if (e.configId === 'boss_valgoth') {
@@ -534,13 +628,28 @@ export function updateBossAI(
           e.aiState = 'recover';
           e.aiTimer = 0.9;
           e.aiCooldown = 2.9;
-        } else {
+        } else if (pattern === 2) {
           e.aiState = 'boss_sweep';
           e.aiTimer = 1.75;
           e.prismAimAngle = Math.atan2(dy, dx) - 0.9;
           e.bossSweepDir = (e.bossPatternIdx ?? 0) % 2 === 0 ? 1 : -1;
-          e.aiCooldown = 3.3;
+          e.aiCooldown = inP2 ? 2.55 : 3.3;
           ctx.playLaserBeam(true);
+        } else {
+          // P2 专属：星骸护膜重凝 + 四重交叉裁决线 + 高密度母神星海
+          e.wardActive = true;
+          const a0 = Math.atan2(dy, dx);
+          for (let k = 0; k < 4; k++) {
+            const a = a0 + (k * Math.PI) / 2 + 0.39;
+            ctx.pushHazard({ kind: 'boss_rail_line', x: e.x, y: e.y, x2: e.x + Math.cos(a) * 660, y2: e.y + Math.sin(a) * 660, radius: 19, damage: e.damage * 0.94, timer: 0.92, maxTimer: 0.92, triggered: false });
+          }
+          for (let s = 0; s < 14; s++) {
+            ctx.spawnEnemyProjectile(e.x, e.y, a0 + (s * Math.PI * 2) / 14, 196, e.damage * 0.78, 'stardust', 7.8);
+          }
+          ctx.spawnFloatingText(e.x, e.y - 48, '母神重凝护膜 · 快踩蚀锚!', '#ff4769', 1.24);
+          e.aiState = 'recover';
+          e.aiTimer = 0.85;
+          e.aiCooldown = 2.65;
         }
       }
     }

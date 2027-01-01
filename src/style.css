@@ -7589,3 +7589,202 @@ body {
     max-width: 88vw !important;
   }
 }
+
+
+/* === V4.5 左上角紧凑折叠构筑面板 === */
+.hud-compact-rail {
+  position: relative;
+  z-index: 65;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 5px;
+  max-width: min(410px, 48vw);
+  height: 22px;
+  min-height: 22px;
+}
+.hud-compact-rail .vow-micro-badge {
+  height: 22px !important;
+  min-height: 22px !important;
+  padding: 0 7px !important;
+  align-items: center !important;
+  box-sizing: border-box !important;
+  line-height: 1 !important;
+  font-size: 10.5px !important;
+}
+.hud-vow-pin {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.hud-priority-badge {
+  flex: 0 1 auto;
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hud-compact-rail .hud-build-toggle {
+  flex: 0 0 auto;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px;
+  width: auto !important;
+  height: 22px !important;
+  min-height: 22px !important;
+  max-height: 22px !important;
+  padding: 0 8px !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+  border-radius: 4px !important;
+  border: 1px solid rgba(184, 146, 78, 0.62) !important;
+  background: linear-gradient(180deg, rgba(32, 24, 34, 0.94) 0%, rgba(16, 13, 20, 0.92) 100%) !important;
+  color: #f2dfb6 !important;
+  font-size: 10.5px !important;
+  font-weight: 700;
+  line-height: 1 !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.hud-build-toggle:hover,
+.hud-build-toggle.is-active {
+  border-color: #ffe28a !important;
+  background: linear-gradient(180deg, rgba(56, 40, 24, 0.96) 0%, rgba(26, 18, 16, 0.95) 100%) !important;
+  color: #fff2cc !important;
+}
+.hud-build-toggle svg {
+  width: 12px;
+  height: 12px;
+  opacity: 0.9;
+}
+.build-toggle-label b {
+  color: #ffe28a;
+  font-weight: 900;
+}
+.build-toggle-syn {
+  color: #9ff5ff;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.build-toggle-caret {
+  font-size: 10px;
+  opacity: 0.85;
+  margin-left: 1px;
+}
+.hud-compact-rail .player-status-rail {
+  flex-wrap: nowrap !important;
+  max-width: none;
+  overflow: hidden;
+  gap: 4px;
+}
+.hud-build-drawer {
+  position: absolute;
+  top: 28px;
+  left: 0;
+  z-index: 70;
+  width: min(334px, 78vw);
+  max-height: min(66vh, 460px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 10px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgba(20, 15, 24, 0.95) 0%, rgba(11, 9, 14, 0.96) 100%);
+  border: 1.5px solid rgba(184, 146, 78, 0.72);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(242, 210, 139, 0.2);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+.hud-build-drawer.is-pinned {
+  position: static;
+  margin-top: 4px;
+  max-height: 150px;
+}
+.hud-drawer-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+#hud-drawer-badges-sec { order: 1; }
+#hud-drawer-slots-sec { order: 2; }
+#hud-drawer-syn-sec { order: 3; }
+.hud-drawer-heading {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  color: #c9a768;
+  border-bottom: 1px solid rgba(184, 146, 78, 0.22);
+  padding-bottom: 2px;
+}
+.hud-drawer-syn-list {
+  display: flex !important;
+  flex-direction: column;
+  gap: 5px;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+.hud-syn-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 7px;
+  border-radius: 4px;
+  border: 1px solid rgba(230, 194, 117, 0.36);
+  background: rgba(34, 24, 18, 0.76);
+}
+.hud-syn-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #ffe28a;
+  font-size: 11px;
+  font-weight: 800;
+}
+.hud-syn-desc {
+  color: #d6cfc2;
+  font-size: 10px;
+  line-height: 1.38;
+}
+.hud-build-drawer .hud-loadout-dock {
+  max-width: 100%;
+}
+.hud-build-drawer .hud-loadout-dock .slot-strip {
+  padding: 4px 0 0;
+  background: transparent;
+  border: 0;
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .hud-compact-rail {
+    max-width: min(360px, 52vw);
+    gap: 4px;
+  }
+  .hud-build-toggle {
+    height: 21px;
+    padding: 0 6px !important;
+    font-size: 10px !important;
+  }
+  .hud-build-drawer {
+    width: min(316px, 64vw);
+    max-height: 66vh;
+    padding: 7px 8px;
+    gap: 5px;
+  }
+  .hud-drawer-heading {
+    font-size: 9.5px;
+  }
+  .hud-syn-card {
+    padding: 3px 6px;
+  }
+  .hud-syn-name {
+    font-size: 10px;
+  }
+  .hud-syn-desc {
+    font-size: 9px;
+    line-height: 1.25;
+  }
+}

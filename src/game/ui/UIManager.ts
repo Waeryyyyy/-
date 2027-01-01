@@ -186,6 +186,14 @@ export class UIManager {
   private slotsEl!: HTMLElement;
   private slotsToggleBtn!: HTMLButtonElement;
   private slotsCountEl!: HTMLElement;
+  private buildDrawerEl!: HTMLElement;
+  private buildSynCountEl!: HTMLElement;
+  private buildSynSectionEl!: HTMLElement;
+  private buildBadgeSectionEl!: HTMLElement;
+  private buildSlotsSectionEl!: HTMLElement;
+  private buildDrawerCaretEl!: HTMLElement;
+  private priorityBadgeEl!: HTMLElement;
+  private lastSynergyListSig = '';
   private minimapBoxEl!: HTMLElement;
   private minimapCanvas!: HTMLCanvasElement;
   private minimapCtx!: CanvasRenderingContext2D;
@@ -325,20 +333,39 @@ export class UIManager {
               </div>
             </div>
           </div>
-          <div class="player-status-rail" id="hud-player-statuses" style="display:none;"></div>
-          <div class="vow-star-row hud-v4-badges" id="hud-vow-star" style="display:none;">
-            <span class="vow-micro-badge" id="hud-vow-badge"></span>
-            <span class="vow-micro-badge is-ban" id="hud-ban-badge" style="display:none;"></span>
-            <span class="vow-micro-badge is-tide" id="hud-tide-badge" style="display:none;"></span>
-            <span class="vow-micro-badge is-mode-random" id="hud-mode-badge" style="display:none;"></span>
-            <span class="vow-micro-badge is-variant" id="hud-variant-badge" style="display:none;"></span>
-            <span id="hud-mutator-badges" style="display:none; gap:4px; align-items:center; flex-wrap:wrap;"></span>
-            <span id="hud-haunt-badges" style="display:none; gap:4px; align-items:center; flex-wrap:wrap;"></span>
-          </div>
-          <div class="synergy-text hud-v4-synergy" id="hud-synergy" style="display:none;"></div>
-          <div class="slots-wrap hud-loadout-dock">
-            <button class="icon-btn slots-toggle-btn" id="btn-slots-toggle" title="展开/收起遗物栏" style="display:none;">${UI_SVG.bag}<span id="slots-count">0</span></button>
-            <div class="slot-strip" id="hud-slots"></div>
+          <div class="hud-compact-rail" id="hud-compact-rail">
+            <span class="vow-micro-badge hud-vow-pin" id="hud-vow-badge" style="display:none;"></span>
+            <span class="vow-micro-badge hud-priority-badge" id="hud-priority-badge" style="display:none;"></span>
+            <button type="button" class="icon-btn slots-toggle-btn hud-build-toggle" id="btn-slots-toggle" title="展开/收起构筑、联动与印记（快捷键 B）" aria-expanded="false">
+              ${UI_SVG.bag}
+              <span class="build-toggle-label">构筑 <b id="slots-count">0</b></span>
+              <span class="build-toggle-syn" id="hud-build-syn-count" style="display:none;">· 联动 0</span>
+              <span class="build-toggle-caret" id="hud-build-caret">▾</span>
+            </button>
+            <div class="player-status-rail" id="hud-player-statuses" style="display:none;"></div>
+            <div class="hud-build-drawer" id="hud-build-drawer" style="display:none;">
+              <div class="hud-drawer-section" id="hud-drawer-badges-sec" style="display:none;">
+                <div class="hud-drawer-heading">契约 · 局态印记</div>
+                <div class="vow-star-row hud-v4-badges" id="hud-vow-star">
+                  <span class="vow-micro-badge is-ban" id="hud-ban-badge" style="display:none;"></span>
+                  <span class="vow-micro-badge is-tide" id="hud-tide-badge" style="display:none;"></span>
+                  <span class="vow-micro-badge is-mode-random" id="hud-mode-badge" style="display:none;"></span>
+                  <span class="vow-micro-badge is-variant" id="hud-variant-badge" style="display:none;"></span>
+                  <span id="hud-mutator-badges" style="display:none; gap:4px; align-items:center; flex-wrap:wrap;"></span>
+                  <span id="hud-haunt-badges" style="display:none; gap:4px; align-items:center; flex-wrap:wrap;"></span>
+                </div>
+              </div>
+              <div class="hud-drawer-section" id="hud-drawer-syn-sec" style="display:none;">
+                <div class="hud-drawer-heading">已激活联动</div>
+                <div class="synergy-text hud-v4-synergy hud-drawer-syn-list" id="hud-synergy" style="display:none;"></div>
+              </div>
+              <div class="hud-drawer-section" id="hud-drawer-slots-sec">
+                <div class="hud-drawer-heading">已获遗物（点击查详情）</div>
+                <div class="slots-wrap hud-loadout-dock">
+                  <div class="slot-strip" id="hud-slots"></div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -481,6 +508,13 @@ export class UIManager {
     this.slotsEl = this.hudContainer.querySelector('#hud-slots')!;
     this.slotsToggleBtn = this.hudContainer.querySelector('#btn-slots-toggle')!;
     this.slotsCountEl = this.hudContainer.querySelector('#slots-count')!;
+    this.buildDrawerEl = this.hudContainer.querySelector('#hud-build-drawer')!;
+    this.buildSynCountEl = this.hudContainer.querySelector('#hud-build-syn-count')!;
+    this.buildSynSectionEl = this.hudContainer.querySelector('#hud-drawer-syn-sec')!;
+    this.buildBadgeSectionEl = this.hudContainer.querySelector('#hud-drawer-badges-sec')!;
+    this.buildSlotsSectionEl = this.hudContainer.querySelector('#hud-drawer-slots-sec')!;
+    this.buildDrawerCaretEl = this.hudContainer.querySelector('#hud-build-caret')!;
+    this.priorityBadgeEl = this.hudContainer.querySelector('#hud-priority-badge')!;
     this.minimapBoxEl = this.hudContainer.querySelector('#hud-minimap-box')!;
     this.minimapCanvas = this.hudContainer.querySelector('#hud-minimap')!;
     this.minimapCtx = this.minimapCanvas.getContext('2d')!;
@@ -596,8 +630,19 @@ export class UIManager {
       e.stopPropagation();
       this.toggleBigMapModal();
     });
-    this.slotsToggleBtn.addEventListener('click', () => {
+    this.slotsToggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
       this.slotsExpanded = !this.slotsExpanded;
+      this.applySlotsVisibility();
+    });
+    this.buildDrawerEl.addEventListener('click', (e) => e.stopPropagation());
+    document.addEventListener('pointerdown', (e) => {
+      if (!this.slotsExpanded) return;
+      if (this.engine.getSettings().slotsMode === 'expanded') return;
+      const t = e.target as Node | null;
+      if (t && (this.buildDrawerEl.contains(t) || this.slotsToggleBtn.contains(t))) return;
+      if (t && (t as HTMLElement).closest?.('.item-detail-backdrop')) return;
+      this.slotsExpanded = false;
       this.applySlotsVisibility();
     });
     this.muteBtn.addEventListener('click', () => this.toggleMute());
@@ -651,33 +696,64 @@ export class UIManager {
   private applySlotsVisibility(): void {
     const mode = this.engine.getSettings().slotsMode;
     const count = this.slotsEl.children.length;
-    const isShortLandscape = window.innerHeight <= 520 && window.innerWidth > window.innerHeight;
+    const synCount = this.latestHudSnapshot?.synergies?.length ?? 0;
+    const hasExtraBadges = this.hasDrawerBadgesVisible();
     this.slotsCountEl.textContent = `${count}`;
-
-    if (mode === 'hidden' || count === 0) {
-      this.slotsToggleBtn.style.display = 'none';
-      this.slotsEl.classList.add('is-hidden');
-      this.slotsEl.classList.remove('is-popover');
-      return;
-    }
-
-    this.slotsEl.classList.remove('is-hidden');
-    if (mode === 'expanded') {
-      this.slotsToggleBtn.style.display = 'none';
-      this.slotsEl.classList.remove('is-popover');
-      return;
-    }
-
-    // auto 模式：短高度横屏或持有超过 6 件道具时自动收起为紧凑背包按钮，点击浮层查看全部道具，避免左上角铺满遮挡地图
-    if (isShortLandscape || count > 6) {
-      this.slotsToggleBtn.style.display = 'inline-flex';
-      this.slotsToggleBtn.classList.toggle('is-active', this.slotsExpanded);
-      this.slotsEl.classList.toggle('is-hidden', !this.slotsExpanded);
-      this.slotsEl.classList.toggle('is-popover', this.slotsExpanded);
+    if (synCount > 0) {
+      this.buildSynCountEl.style.display = 'inline';
+      this.buildSynCountEl.textContent = `· 联动 ${synCount}`;
     } else {
-      this.slotsToggleBtn.style.display = 'none';
-      this.slotsEl.classList.remove('is-popover');
+      this.buildSynCountEl.style.display = 'none';
     }
+
+    this.buildSlotsSectionEl.style.display = count > 0 && mode !== 'hidden' ? 'flex' : 'none';
+    this.slotsEl.classList.remove('is-hidden', 'is-popover');
+
+    const nothingInDrawer = (count === 0 || mode === 'hidden') && synCount === 0 && !hasExtraBadges;
+    if (mode === 'hidden' && synCount === 0 && !hasExtraBadges) {
+      this.slotsToggleBtn.style.display = 'none';
+      this.buildDrawerEl.style.display = 'none';
+      this.buildDrawerEl.classList.remove('is-pinned');
+      return;
+    }
+    if (nothingInDrawer) {
+      this.slotsToggleBtn.style.display = 'none';
+      this.buildDrawerEl.style.display = 'none';
+      this.buildDrawerEl.classList.remove('is-pinned');
+      this.slotsToggleBtn.setAttribute('aria-expanded', 'false');
+      return;
+    }
+
+    if (mode === 'expanded') {
+      this.slotsToggleBtn.style.display = 'inline-flex';
+      this.slotsToggleBtn.classList.add('is-active');
+      this.slotsToggleBtn.setAttribute('aria-expanded', 'true');
+      this.buildDrawerCaretEl.textContent = '▴';
+      this.buildDrawerEl.style.display = 'flex';
+      this.buildDrawerEl.classList.add('is-pinned');
+      return;
+    }
+
+    // auto 模式（默认）：无论持有几件装备/联动，左上角默认仅保留紧凑折叠按钮，点击或按 B 悬浮展开
+    this.buildDrawerEl.classList.remove('is-pinned');
+    this.slotsToggleBtn.style.display = 'inline-flex';
+    this.slotsToggleBtn.classList.toggle('is-active', this.slotsExpanded);
+    this.slotsToggleBtn.setAttribute('aria-expanded', String(this.slotsExpanded));
+    this.buildDrawerCaretEl.textContent = this.slotsExpanded ? '▴' : '▾';
+    this.buildDrawerEl.style.display = this.slotsExpanded ? 'flex' : 'none';
+  }
+
+  private hasDrawerBadgesVisible(): boolean {
+    const modeBadge = this.hudContainer.querySelector('#hud-mode-badge') as HTMLElement | null;
+    const mutBadges = this.hudContainer.querySelector('#hud-mutator-badges') as HTMLElement | null;
+    return Boolean(
+      this.banBadgeEl.style.display !== 'none' ||
+        this.tideBadgeEl.style.display !== 'none' ||
+        this.variantBadgeEl.style.display !== 'none' ||
+        this.hauntBadgesEl.style.display !== 'none' ||
+        (modeBadge && modeBadge.style.display !== 'none') ||
+        (mutBadges && mutBadges.style.display !== 'none')
+    );
   }
 
   private toggleFullscreen(): void {
@@ -715,6 +791,21 @@ export class UIManager {
             return;
           }
         }
+        if (lower === 'b' && !e.repeat) {
+          const canFold =
+            this.latestHudSnapshot?.phase === 'playing' &&
+            !this.settingsOpen &&
+            !this.itemDetailOpen &&
+            this.hudContainer.style.display !== 'none' &&
+            this.slotsToggleBtn.style.display !== 'none';
+          if (canFold) {
+            e.preventDefault();
+            e.stopPropagation();
+            this.slotsExpanded = !this.slotsExpanded;
+            this.applySlotsVisibility();
+            return;
+          }
+        }
         if (lower === 'escape') {
           if (this.itemDetailOpen) {
             e.preventDefault();
@@ -726,6 +817,13 @@ export class UIManager {
             e.preventDefault();
             e.stopPropagation();
             this.closeBigMapModal();
+            return;
+          }
+          if (this.slotsExpanded && this.engine.getSettings().slotsMode !== 'expanded') {
+            e.preventDefault();
+            e.stopPropagation();
+            this.slotsExpanded = false;
+            this.applySlotsVisibility();
             return;
           }
         }
@@ -838,16 +936,22 @@ export class UIManager {
     if (stSig !== this.lastPlayerStatusSig) {
       this.lastPlayerStatusSig = stSig;
       if (statuses.length > 0) {
+        const shown = statuses.slice(0, 2);
+        const extra = statuses.length - shown.length;
         this.playerStatusRailEl.style.display = 'flex';
-        this.playerStatusRailEl.innerHTML = statuses
-          .map(
-            (st) =>
-              `<span class="status-chip is-${st.tone}" title="${st.tooltip ?? st.label}">${renderGothicIcon(
-                st.icon as Parameters<typeof renderGothicIcon>[0],
-                11
-              )}<span>${st.label}${st.timerText ? ` ${st.timerText}` : ''}</span></span>`
-          )
-          .join('');
+        this.playerStatusRailEl.innerHTML =
+          shown
+            .map(
+              (st) =>
+                `<span class="status-chip is-${st.tone}" title="${st.tooltip ?? st.label}">${renderGothicIcon(
+                  st.icon as Parameters<typeof renderGothicIcon>[0],
+                  11
+                )}<span>${st.label}${st.timerText ? ` ${st.timerText}` : ''}</span></span>`
+            )
+            .join('') +
+          (extra > 0
+            ? `<span class="status-chip is-mini" title="${statuses.slice(2).map((x) => x.label).join('、')}">+${extra}</span>`
+            : '');
       } else {
         this.playerStatusRailEl.style.display = 'none';
         this.playerStatusRailEl.innerHTML = '';
@@ -1028,6 +1132,39 @@ export class UIManager {
     } else {
       this.vowStarRowEl.style.display = 'none';
     }
+    const showBadgesSec = this.hasDrawerBadgesVisible();
+    this.buildBadgeSectionEl.style.display = showBadgesSec ? 'flex' : 'none';
+    // 抽屉外仅透出最多 1 枚紧急动态微章（茧膜封门 > 涨潮 > 紧急纠缠 > 房型机关）
+    let priText = '';
+    let priColor = '#e6c67c';
+    let priTitle = '';
+    if (s.cocoonState) {
+      priText = s.cocoonState.sealed ? `茧封 ${Math.ceil(s.cocoonState.hp)}` : `封门 ${Math.max(1, Math.ceil(s.cocoonState.timer))}s`;
+      priColor = '#f59e0b';
+      priTitle = this.tideBadgeEl.title;
+    } else if (s.tideState && s.tideState.phase !== 'ebb') {
+      const rem = Math.max(1, Math.ceil(s.tideState.duration - s.tideState.timer));
+      priText = s.tideState.phase === 'high' ? `涨潮 ${rem}s` : `潮将至 ${rem}s`;
+      priColor = s.tideState.phase === 'high' ? '#38bdf8' : '#facc15';
+      priTitle = this.tideBadgeEl.title;
+    } else if (s.hauntBadges && s.hauntBadges.some((h) => h.urgent && !h.suppressed)) {
+      const uh = s.hauntBadges.find((h) => h.urgent && !h.suppressed)!;
+      priText = uh.timerText ? `${uh.name} ${uh.timerText}` : uh.name;
+      priColor = uh.color;
+      priTitle = `紧急古神纠缠：${uh.name}`;
+    } else if (s.combatVariantBadge) {
+      priText = s.combatVariantBadge.name;
+      priColor = s.combatVariantBadge.color;
+      priTitle = this.variantBadgeEl.title;
+    }
+    if (priText) {
+      this.priorityBadgeEl.style.display = 'inline-flex';
+      this.priorityBadgeEl.textContent = priText;
+      this.priorityBadgeEl.title = priTitle;
+      this.priorityBadgeEl.style.setProperty('--badge-color', priColor);
+    } else {
+      this.priorityBadgeEl.style.display = 'none';
+    }
     let ftueBar = document.getElementById('ftue-toast-bar');
     if (s.ftueHint) {
       if (!ftueBar) {
@@ -1089,11 +1226,28 @@ export class UIManager {
     } else {
       this.objectiveEl.style.display = 'none';
     }
-    if (s.synergies && s.synergies.length > 0) {
-      this.synergyEl.style.display = 'block';
-      this.synergyEl.textContent = `🔗 ${s.synergies.join(' · ')}`;
-    } else {
-      this.synergyEl.style.display = 'none';
+    const synNames = s.synergies ?? [];
+    const synSig = synNames.join('|');
+    if (synSig !== this.lastSynergyListSig) {
+      this.lastSynergyListSig = synSig;
+      if (synNames.length > 0) {
+        this.buildSynSectionEl.style.display = 'flex';
+        this.synergyEl.style.display = 'flex';
+        this.synergyEl.innerHTML = synNames
+          .map((name) => {
+            const cfg = SYNERGY_CONFIGS.find((c) => c.name === name);
+            const desc = cfg?.desc ?? '';
+            return `<div class="hud-syn-card"><div class="hud-syn-name">${renderGothicIcon('star', 11)}<span>${name}</span></div>${
+              desc ? `<div class="hud-syn-desc">${desc}</div>` : ''
+            }</div>`;
+          })
+          .join('');
+      } else {
+        this.buildSynSectionEl.style.display = 'none';
+        this.synergyEl.style.display = 'none';
+        this.synergyEl.innerHTML = '';
+      }
+      this.applySlotsVisibility();
     }
 
     // 技能冷却环（包含「禁械脉冲」+「🐟 喂猫鱼干」+「猫扑」+「英雄技」）
@@ -1214,6 +1368,10 @@ export class UIManager {
         });
         this.slotsEl.appendChild(box);
       }
+      this.applySlotsVisibility();
+    }
+    // 动态徽章增减时保持按钮显隐准确
+    if (this.buildDrawerEl.style.display !== 'none' || this.slotsToggleBtn.style.display === 'none') {
       this.applySlotsVisibility();
     }
   }

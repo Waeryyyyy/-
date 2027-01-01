@@ -57,7 +57,8 @@ export interface V21Callbacks {
     radius: number,
     color: string,
     homing?: number,
-    pierce?: number
+    pierce?: number,
+    visualStyle?: 'cat_bristle' | 'key_blade' | 'golden_arc'
   ) => void;
   freezeEnemies: (cx: number, cy: number, radius: number, durationSec: number) => void;
   floatText: (x: number, y: number, text: string, color: string, scale?: number) => void;
@@ -277,7 +278,7 @@ export class V21RelicRuntime {
     const dmg = Math.max(12, Math.round(catShotDmg * 1.15 * g));
     for (let i = 0; i < count; i++) {
       const a = start + i * spread;
-      cb.spawnPlayerShot(catX, catY, Math.cos(a) * 470, Math.sin(a) * 470, dmg, 6.5, '#ffbe55', 5.0, 1);
+      cb.spawnPlayerShot(catX, catY, Math.cos(a) * 470, Math.sin(a) * 470, dmg, 6.2, '#a8f5ff', 5.0, 1, 'cat_bristle');
     }
     cb.playSfx('cat_bristle');
     cb.floatText(catX, catY - 22, `🐾 炸毛齐射 ×${count}!`, '#ffd166', 1.08);
@@ -321,9 +322,10 @@ export class V21RelicRuntime {
       Math.sin(ang) * 480,
       Math.max(20, Math.round(baseDmg * 1.25 * g)),
       7,
-      '#ffe066',
+      '#fff0b0',
       7.0,
-      1
+      1,
+      'golden_arc'
     );
     cb.playSfx('blade');
   }
@@ -487,7 +489,7 @@ export class V21RelicRuntime {
     }
     for (const off of [-0.22, 0.22]) {
       const a = baseAng + off;
-      cb.spawnPlayerShot(px, py, Math.cos(a) * 510, Math.sin(a) * 510, dmg, 7.5, '#ffd97d', 7.5, 2);
+      cb.spawnPlayerShot(px, py, Math.cos(a) * 510, Math.sin(a) * 510, dmg, 7.2, '#ffe89c', 7.5, 2, 'key_blade');
     }
     cb.playSfx('keyblade');
     cb.floatText(px, py - 42, '🗝 铜匙齐射!', '#ffd97d', 1.0);

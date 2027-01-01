@@ -723,6 +723,8 @@ export interface ProjectileInstance {
   reflected?: boolean;
   shardBounceLeft?: number;
   isGreedyAutoCrit?: boolean;
+  /** V4.5 新遗物派生弹专属矢量外观（1:1 对齐 radius，告别巨大蓝水滴贴图与敌弹撞色） */
+  relicVisual?: 'bell_reflect' | 'candle_flame' | 'coin_split' | 'mime_star' | 'cat_bristle' | 'key_blade' | 'golden_arc';
 }
 
 export interface LightningBoltEffect {

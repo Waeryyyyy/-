@@ -52,6 +52,9 @@ export interface ArenaBeamLink {
 
 export interface BossArenaCallbacks {
   damageBoss: (boss: EnemyInstance, dmg: number, label: string, color: string, stunSec?: number, vulnSec?: number) => void;
+  healBoss?: (boss: EnemyInstance, amount: number, label: string) => void;
+  damagePlayer?: (amount: number, srcX: number, srcY: number, label?: string) => void;
+  applyPlayerSlow?: (durationSec: number) => void;
   healSanity: (amount: number, label: string) => void;
   clearEnemyBullets: (cx: number, cy: number, radius: number) => void;
   applyPlayerDrift: (dx: number, dy: number) => void;
@@ -107,6 +110,9 @@ export class BossArenaRuntime {
   public silkWebBroken = false;
   public silkBreakCd = 0;
   public anchorPulseCd = 0;
+  public reaperUrnHealCd = 5.5;
+  public silkTripCd = 0;
+  public wardenChillTimer = 0;
   public shadowConeAngle = 0;
   public shadowSourceBoss: { x: number; y: number } | null = null;
 
@@ -123,6 +129,9 @@ export class BossArenaRuntime {
     this.silkWebBroken = false;
     this.silkBreakCd = 0;
     this.anchorPulseCd = 0;
+    this.reaperUrnHealCd = 5.5;
+    this.silkTripCd = 0;
+    this.wardenChillTimer = 0;
     this.shadowSourceBoss = null;
   }
 
@@ -232,19 +241,19 @@ export class BossArenaRuntime {
           cb.playSfx('break');
           cb.addTrauma(0.24);
           if (boss && boss.hp > 0) {
-            const backlash = Math.round(boss.maxHp * 0.035);
+            const backlash = Math.round(boss.maxHp * 0.05);
             this.beams.push({ x1: lm.x, y1: lm.y, x2: boss.x, y2: boss.y, color: '#D94E45', life: 0.42, maxLife: 0.42, width: 5 });
-            cb.damageBoss(boss, backlash, '魂瓮反噬!', '#ff6b6b', boss.aiState === 'dash' ? 1.4 : 0, 3.0);
+            cb.damageBoss(boss, backlash, '魂瓮反噬!', '#ff6b6b', boss.aiState === 'dash' ? 1.6 : 0.6, 4.0);
           }
         } else if (lm.kind === 'spindle') {
-          this.silkBreakCd = 3.2;
-          this.waves.push({ x: lm.x, y: lm.y, r: 12, maxR: 130, life: 0.48, maxLife: 0.48, color: '#F2D28B' });
+          this.silkBreakCd = 5.0;
+          this.waves.push({ x: lm.x, y: lm.y, r: 12, maxR: 145, life: 0.48, maxLife: 0.48, color: '#F2D28B' });
           cb.playSfx('break');
-          cb.addTrauma(0.26);
+          cb.addTrauma(0.28);
           if (boss && boss.hp > 0) {
-            const snapDmg = Math.round(boss.maxHp * 0.04);
+            const snapDmg = Math.round(boss.maxHp * 0.05);
             this.beams.push({ x1: lm.x, y1: lm.y, x2: boss.x, y2: boss.y, color: '#F2D28B', life: 0.48, maxLife: 0.48, width: 5.5 });
-            cb.damageBoss(boss, snapDmg, '断丝坠落!', '#ffd166', 2.4, 3.0);
+            cb.damageBoss(boss, snapDmg, '断丝坠落!', '#ffd166', 2.6, 4.5);
           }
         }
       }
@@ -261,33 +270,110 @@ export class BossArenaRuntime {
         if (Math.hypot(lm.x - x, lm.y - y) <= radius + 42) {
           lm.cooldown = 7.5;
           lm.flash = 0.5;
-          this.bossVulnerableTimer = Math.max(this.bossVulnerableTimer, 4.0);
-          this.waves.push({ x: lm.x, y: lm.y, r: 16, maxR: 200, life: 0.55, maxLife: 0.55, color: '#F2D28B' });
+          this.bossVulnerableTimer = Math.max(this.bossVulnerableTimer, 5.0);
+          this.waves.push({ x: lm.x, y: lm.y, r: 16, maxR: 215, life: 0.55, maxLife: 0.55, color: '#F2D28B' });
           this.beams.push({ x1: lm.x, y1: lm.y, x2: boss.x, y2: boss.y, color: '#FFF0C2', life: 0.5, maxLife: 0.5, width: 6 });
+          cb.clearEnemyBullets(lm.x, lm.y, 175);
           cb.playSfx('bell');
-          cb.addTrauma(0.32);
-          cb.damageBoss(boss, Math.round(boss.maxHp * 0.045), '共鸣破甲 +25%!', '#ffe066', 1.2, 4.0);
+          cb.addTrauma(0.34);
+          cb.damageBoss(boss, Math.round(boss.maxHp * 0.055), '共鸣破甲 ×1.45!', '#ffe066', 1.5, 5.0);
           break;
         }
       }
     } else if (this.activeBossId === 'boss_august') {
-      if (Math.hypot(x, y) <= 78 && this.bossJamTurretTimer <= 0) {
-        this.bossJamTurretTimer = 3.5;
-        this.waves.push({ x: 0, y: 0, r: 14, maxR: 170, life: 0.5, maxLife: 0.5, color: '#8FD4DE' });
+      if (Math.hypot(x, y) <= 84 && this.bossJamTurretTimer <= 0) {
+        this.bossJamTurretTimer = 4.5;
+        this.waves.push({ x: 0, y: 0, r: 14, maxR: 185, life: 0.5, maxLife: 0.5, color: '#8FD4DE' });
+        cb.clearEnemyBullets(0, 0, 180);
         cb.playSfx('stun');
-        cb.addTrauma(0.3);
-        cb.damageBoss(boss, Math.round(boss.maxHp * 0.04), '齿轮卡死!', '#8FD4DE', 2.2, 3.5);
+        cb.addTrauma(0.32);
+        cb.damageBoss(boss, Math.round(boss.maxHp * 0.055), '齿轮卡死 ×1.45!', '#8FD4DE', 2.4, 4.5);
       }
     }
   }
 
-  /** 取得当前对 Boss 伤害加成倍率（破甲/易伤） */
-  public getBossDamageTakenMult(): number {
-    return this.bossVulnerableTimer > 0 ? 1.25 : 1;
+  /** 存活魂瓮数量（S3 死神联结加速与回血） */
+  public getActiveUrnCount(): number {
+    if (this.activeBossId !== 'boss_reaper') return 0;
+    let c = 0;
+    for (const lm of this.landmarks) {
+      if (lm.kind === 'urn' && lm.active) c++;
+    }
+    return c;
+  }
+
+  /** S3 存活魂瓮带来的死神速度加成 */
+  public getBossSpeedBonusMult(): number {
+    const urns = this.getActiveUrnCount();
+    return urns > 0 ? 1 + urns * 0.06 : 1;
+  }
+
+  /** V4.5 真实剧场护壳/破防倍率：硬莽受护壳减伤，解开剧场机关后转为 1.45× 破甲易伤！ */
+  public getBossDamageTakenMult(bossId?: EnemyId, tidePhase?: TidePhase, wardActive?: boolean): number {
+    if (this.bossVulnerableTimer > 0) return 1.45;
+    const id = bossId ?? this.activeBossId;
+    if (id === 'boss_bell') return 0.72;
+    if (id === 'boss_warden') return 0.72;
+    if (id === 'boss_reaper') {
+      const urns = this.getActiveUrnCount();
+      return urns > 0 ? Math.max(0.62, 1 - urns * 0.085) : 1.08;
+    }
+    if (id === 'boss_eye') {
+      // 站进日晷方尖碑锥形暗影内：无视瞳膜并享受反击增伤
+      return this.playerInShadowCone ? 1.25 : 0.65;
+    }
+    if (id === 'boss_sirena') {
+      return tidePhase === 'ebb' ? 1.25 : 0.70;
+    }
+    if (id === 'boss_mara') {
+      const spindles = this.landmarks.filter((l) => l.kind === 'spindle' && l.active).length;
+      return this.silkBreakCd > 0 ? 1.35 : spindles > 0 ? 0.68 : 1.05;
+    }
+    if (id === 'boss_august') {
+      return this.bossJamTurretTimer > 0 ? 1.45 : 0.66;
+    }
+    if (id === 'boss_chorus') {
+      return 0.66;
+    }
+    if (id === 'boss_mother') {
+      return wardActive ? 0.50 : 0.85;
+    }
+    return 1;
+  }
+
+  /** 当前剧场破防提示文案（渲染到 Boss 血条副标签，让玩家一眼懂机制） */
+  public getArenaHintLabel(tidePhase?: TidePhase, wardActive?: boolean): string {
+    if (!this.activeBossId) return '';
+    if (this.bossVulnerableTimer > 0) {
+      return `破防易伤 ×1.45 (${this.bossVulnerableTimer.toFixed(1)}s)`;
+    }
+    if (this.activeBossId === 'boss_bell') return '钟壳减伤 · 引波撞钟架破甲';
+    if (this.activeBossId === 'boss_warden') return '冰甲减伤 · 诱冲火盆蒸汽眩晕';
+    if (this.activeBossId === 'boss_reaper') {
+      const u = this.getActiveUrnCount();
+      return u > 0 ? `魂瓮联结 ×${u} · 速碎魂瓮断回血` : '魂瓮已碎 · 死神虚弱';
+    }
+    if (this.activeBossId === 'boss_eye') {
+      return this.playerInShadowCone ? '暗影反击中 · 暴击+22%' : '瞳膜减伤 · 入碑影破膜躲射线';
+    }
+    if (this.activeBossId === 'boss_sirena') {
+      return tidePhase === 'ebb' ? '落潮破膜 · 全力输出' : '潮声护膜 · 穿水墙等落潮';
+    }
+    if (this.activeBossId === 'boss_mara') {
+      return this.silkBreakCd > 0 ? '蛛网撕裂 · 易伤坠地' : '绊丝危险 · 射断发光纺锤';
+    }
+    if (this.activeBossId === 'boss_august') {
+      return this.bossJamTurretTimer > 0 ? '齿轮卡死 · 弹幕停摆' : '发条装甲 · 诱撞中央轴芯';
+    }
+    if (this.activeBossId === 'boss_chorus') return '谐波护壳 · 踩符阵 0.7s 逆流';
+    if (this.activeBossId === 'boss_mother') {
+      return wardActive ? '星骸护膜 -50% · 踩蚀锚震碎' : '护膜已破 · 趁势猛攻';
+    }
+    return '';
   }
 
   public getPlayerCritBonus(): number {
-    return this.playerInShadowCone ? 0.18 : 0;
+    return this.playerInShadowCone ? 0.22 : 0;
   }
 
   public update(ctx: BossArenaUpdateCtx): void {
@@ -300,6 +386,7 @@ export class BossArenaRuntime {
     if (this.bossJamTurretTimer > 0) this.bossJamTurretTimer = Math.max(0, this.bossJamTurretTimer - dt);
     if (this.silkBreakCd > 0) this.silkBreakCd = Math.max(0, this.silkBreakCd - dt);
     if (this.anchorPulseCd > 0) this.anchorPulseCd = Math.max(0, this.anchorPulseCd - dt);
+    if (this.silkTripCd > 0) this.silkTripCd = Math.max(0, this.silkTripCd - dt);
 
     for (let i = this.waves.length - 1; i >= 0; i--) {
       const w = this.waves[i];
@@ -350,7 +437,60 @@ export class BossArenaRuntime {
           this.waves.push({ x: lm.x, y: lm.y, r: 16, maxR: 150, life: 0.5, maxLife: 0.5, color: '#D8F4FA' });
           cb.playSfx('ice');
           cb.addTrauma(0.28);
-          cb.damageBoss(boss, Math.round(boss.maxHp * 0.04), '蒸汽破防!', '#8FD4DE', 1.5, 3.5);
+          cb.damageBoss(boss, Math.round(boss.maxHp * 0.055), '蒸汽破防 ×1.45!', '#8FD4DE', 1.8, 5.0);
+        }
+      }
+      // 寒霜逼人：长时间远离火盆挂轻缓霜迟，鼓励围绕火盆游走诱撞
+      if (!this.playerNearLitBrazier) {
+        this.wardenChillTimer += dt;
+        if (this.wardenChillTimer >= 3.2) {
+          this.wardenChillTimer = 0;
+          cb.applyPlayerSlow?.(0.95);
+          cb.floatText(playerX, playerY - 28, '寒意侵骨 · 靠火盆', '#9fd8f0', 0.88);
+        }
+      } else {
+        this.wardenChillTimer = Math.max(0, this.wardenChillTimer - dt * 2.2);
+      }
+    } else if (this.activeBossId === 'boss_reaper') {
+      // S3 存活魂瓮真联结：每 5.5s 按存活魂瓮数量给死神缓慢回血
+      const urns = this.getActiveUrnCount();
+      if (urns > 0) {
+        this.reaperUrnHealCd -= dt;
+        if (this.reaperUrnHealCd <= 0) {
+          this.reaperUrnHealCd = 5.5;
+          const healAmt = Math.round(boss.maxHp * 0.014 * urns);
+          if (healAmt > 0 && boss.hp < boss.maxHp) {
+            for (const lm of this.landmarks) {
+              if (lm.kind === 'urn' && lm.active) {
+                this.beams.push({ x1: lm.x, y1: lm.y, x2: boss.x, y2: boss.y, color: '#D94E45', life: 0.45, maxLife: 0.45, width: 3.5 });
+              }
+            }
+            cb.healBoss?.(boss, healAmt, `魂瓮汲生 +${healAmt}`);
+          }
+        }
+      }
+    } else if (this.activeBossId === 'boss_mara') {
+      // S6 绯红绊丝真实碰撞：未撕裂且触碰红线时造成伤害与粘丝减速
+      if (this.silkBreakCd <= 0 && this.silkTripCd <= 0) {
+        const activeSpindles = this.landmarks.filter((l) => l.active);
+        if (activeSpindles.length >= 2) {
+          for (let i = 0; i < activeSpindles.length; i++) {
+            const a = activeSpindles[i];
+            const b = activeSpindles[(i + 1) % activeSpindles.length];
+            const abx = b.x - a.x;
+            const aby = b.y - a.y;
+            const lenSq = Math.max(1, abx * abx + aby * aby);
+            const t = Math.max(0, Math.min(1, ((playerX - a.x) * abx + (playerY - a.y) * aby) / lenSq));
+            const cx = a.x + abx * t;
+            const cy = a.y + aby * t;
+            if (Math.hypot(playerX - cx, playerY - cy) <= 13) {
+              this.silkTripCd = 2.0;
+              cb.applyPlayerSlow?.(1.1);
+              cb.damagePlayer?.(Math.max(8, Math.round(boss.damage * 0.42)), cx, cy, '绊丝割伤!');
+              cb.addTrauma(0.18);
+              break;
+            }
+          }
         }
       }
     } else if (this.activeBossId === 'boss_eye') {
@@ -407,16 +547,17 @@ export class BossArenaRuntime {
         if (lm.kind !== 'sigil' || lm.cooldown > 0) continue;
         const inSigil = Math.hypot(playerX - lm.x, playerY - lm.y) <= 44;
         if (inSigil) {
-          lm.charge = Math.min(0.8, lm.charge + dt);
-          if (lm.charge >= 0.8) {
+          lm.charge = Math.min(0.7, lm.charge + dt);
+          if (lm.charge >= 0.7) {
             lm.charge = 0;
-            lm.cooldown = 9.0;
+            lm.cooldown = 8.5;
             lm.flash = 0.6;
-            this.waves.push({ x: lm.x, y: lm.y, r: 16, maxR: 185, life: 0.55, maxLife: 0.55, color: '#D8B4FE' });
+            this.waves.push({ x: lm.x, y: lm.y, r: 16, maxR: 200, life: 0.55, maxLife: 0.55, color: '#D8B4FE' });
             this.beams.push({ x1: lm.x, y1: lm.y, x2: boss.x, y2: boss.y, color: '#F2D28B', life: 0.55, maxLife: 0.55, width: 6 });
+            cb.clearEnemyBullets(lm.x, lm.y, 145);
             cb.playSfx('sparkle');
-            cb.addTrauma(0.3);
-            cb.damageBoss(boss, Math.round(boss.maxHp * 0.05), '谐波逆流!', '#e6c8ff', 1.3, 3.5);
+            cb.addTrauma(0.32);
+            cb.damageBoss(boss, Math.round(boss.maxHp * 0.06), '谐波逆流 ×1.45!', '#e6c8ff', 1.5, 4.5);
           }
         } else {
           lm.charge = Math.max(0, lm.charge - dt * 0.6);
@@ -432,10 +573,12 @@ export class BossArenaRuntime {
           lm.flash = 0.65;
           this.anchorPulseCd = 4.0;
           this.waves.push({ x: lm.x, y: lm.y, r: 18, maxR: 220, life: 0.55, maxLife: 0.55, color: '#8FD4DE' });
-          cb.clearEnemyBullets(lm.x, lm.y, 240);
+          cb.clearEnemyBullets(lm.x, lm.y, 260);
+          boss.wardActive = false;
+          this.beams.push({ x1: lm.x, y1: lm.y, x2: boss.x, y2: boss.y, color: '#8FD4DE', life: 0.55, maxLife: 0.55, width: 5.5 });
           cb.playSfx('sparkle');
-          cb.addTrauma(0.24);
-          cb.floatText(lm.x, lm.y - 34, '✦ 蚀锚庇护 · 清弹!', '#8FD4DE', 1.15);
+          cb.addTrauma(0.3);
+          cb.damageBoss(boss, Math.round(boss.maxHp * 0.045), '蚀锚破膜 ×1.45!', '#8FD4DE', 1.2, 4.5);
         }
       }
     }

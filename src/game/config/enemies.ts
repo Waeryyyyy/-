@@ -69,7 +69,7 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     id: 'boss_bell',
     name: '司钟修道士 · 莫尔斯',
     spriteFrames: ['boss_bell_0', 'boss_bell_1'],
-    baseHp: 1450,
+    baseHp: 2100,
     speed: 78,
     damage: 18,
     radius: 30,
@@ -82,7 +82,7 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     id: 'boss_warden',
     name: '寒霜圣骸领主 · 维克托',
     spriteFrames: ['boss_warden_0', 'boss_warden_1'],
-    baseHp: 2450,
+    baseHp: 3600,
     speed: 88,
     damage: 21,
     radius: 32,
@@ -95,7 +95,7 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     id: 'boss_reaper',
     name: '深渊死神 · 卡尔萨斯',
     spriteFrames: ['boss_reaper_0', 'boss_reaper_1'],
-    baseHp: 3950,
+    baseHp: 6200,
     speed: 100,
     damage: 24,
     radius: 34,
@@ -108,7 +108,7 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     id: 'boss_eye',
     name: '尤格之瞳 · 裂隙投影',
     spriteFrames: ['boss_eye_0', 'boss_eye_1'],
-    baseHp: 4800,
+    baseHp: 9200,
     speed: 108,
     damage: 28,
     radius: 36,
@@ -121,7 +121,7 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     id: 'boss_sirena',
     name: '溺海唱诗长 · 塞壬娜',
     spriteFrames: ['boss_sirena_0', 'boss_sirena_1'],
-    baseHp: 6600,
+    baseHp: 12800,
     speed: 104,
     damage: 29,
     radius: 35,
@@ -134,7 +134,7 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     id: 'boss_mara',
     name: '茧壳织梦者 · 玛拉',
     spriteFrames: ['boss_mara_0', 'boss_mara_1'],
-    baseHp: 8400,
+    baseHp: 16500,
     speed: 108,
     damage: 31,
     radius: 35,
@@ -147,7 +147,7 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     id: 'boss_august',
     name: '铁律观测者 · 奥古斯特残影',
     spriteFrames: ['boss_august_0', 'boss_august_1'],
-    baseHp: 10200,
+    baseHp: 20500,
     speed: 112,
     damage: 33,
     radius: 36,
@@ -160,7 +160,7 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     id: 'boss_chorus',
     name: '无瞳圣歌 · 八目共鸣体',
     spriteFrames: ['boss_chorus_0', 'boss_chorus_1'],
-    baseHp: 12800,
+    baseHp: 25000,
     speed: 106,
     damage: 35,
     radius: 38,
@@ -173,7 +173,7 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     id: 'boss_mother',
     name: '尤格之瞳 · 沉眠母神本体',
     spriteFrames: ['boss_mother_0', 'boss_mother_1'],
-    baseHp: 17500,
+    baseHp: 34000,
     speed: 98,
     damage: 38,
     radius: 42,
@@ -361,7 +361,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       bossConfig: {
         id: 'boss_bell',
         name: '司钟修道士 · 莫尔斯',
-        hp: 1450,
+        hp: 2100,
         scale: 3.3,
         radius: 30,
         adds: ['slime', 'bat']
@@ -384,7 +384,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       bossConfig: {
         id: 'boss_warden',
         name: '寒霜圣骸领主 · 维克托',
-        hp: 2450,
+        hp: 3600,
         scale: 3.45,
         radius: 32,
         adds: ['skeleton', 'bat']
@@ -407,7 +407,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
     bossConfig: {
       id: 'boss_reaper',
         name: '深渊死神 · 卡尔萨斯',
-        hp: 3950,
+        hp: 6200,
         scale: 3.6,
         radius: 34,
         adds: ['skeleton', 'knight']
@@ -431,7 +431,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       bossConfig: {
         id: 'boss_eye',
         name: '尤格之瞳 · 裂隙投影',
-        hp: 4800,
+        hp: 9200,
         scale: 3.7,
         radius: 36,
         adds: ['skeleton', 'knight']
@@ -455,7 +455,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       bossConfig: {
         id: 'boss_sirena',
         name: '溺海唱诗长 · 塞壬娜',
-        hp: 6600,
+        hp: 12800,
         scale: 3.7,
         radius: 35,
         adds: ['drowned_acolyte', 'tide_choirist']
@@ -478,7 +478,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       bossConfig: {
         id: 'boss_mara',
         name: '茧壳织梦者 · 玛拉',
-        hp: 8400,
+        hp: 16500,
         scale: 3.7,
         radius: 35,
         adds: ['silk_skeleton', 'tide_choirist']
@@ -501,7 +501,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       bossConfig: {
         id: 'boss_august',
         name: '铁律观测者 · 奥古斯特残影',
-        hp: 10200,
+        hp: 20500,
         scale: 3.8,
         radius: 36,
         adds: ['brass_sentinel', 'prism_eye']
@@ -524,7 +524,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       bossConfig: {
         id: 'boss_chorus',
         name: '无瞳圣歌 · 八目共鸣体',
-        hp: 12800,
+        hp: 25000,
         scale: 3.8,
         radius: 38,
         adds: ['prism_eye', 'dream_moth']
@@ -547,7 +547,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       bossConfig: {
         id: 'boss_mother',
         name: '尤格之瞳 · 沉眠母神本体',
-        hp: 17500,
+        hp: 34000,
         scale: 4.1,
         radius: 42,
         adds: ['dream_moth', 'prism_eye']

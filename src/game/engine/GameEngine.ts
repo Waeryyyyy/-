@@ -5375,13 +5375,14 @@ export class GameEngine {
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + h);
         if (label) this.spawnFloatingText(this.player.x, this.player.y - 34, label, '#7bf5c7', 0.9);
       },
-      spawnPlayerShot: (x, y, vx, vy, dmg, radius, color, homing, pierce) => {
+      spawnPlayerShot: (x, y, vx, vy, dmg, radius, color, homing, pierce, visualStyle) => {
         if (this.projectiles.length >= 430) return;
         this.projectiles.push({
           uid: this.uidCounter++,
           fromCat: false,
           isMagePassive: true,
           spriteId: 'proj_tear',
+          relicVisual: visualStyle,
           x,
           y,
           vx,
@@ -5399,7 +5400,7 @@ export class GameEngine {
           hitEnemyIds: new Set(),
           trailColor: color,
           angle: Math.atan2(vy, vx),
-          scale: 1.7
+          scale: 1.15
         });
       },
       freezeEnemies: (cx, cy, radius, durationSec) => {
@@ -5503,16 +5504,29 @@ export class GameEngine {
     return {
       damageBoss: (boss, dmg, label, color, stunSec, vulnSec) => {
         if (!boss || boss.hp <= 0) return;
+        if (vulnSec && vulnSec > 0) {
+          this.bossArenas.bossVulnerableTimer = Math.max(this.bossArenas.bossVulnerableTimer, vulnSec);
+        }
         this.damageEnemy(boss, dmg, boss.x, boss.y, 0, false, true, true, 'other');
         if (stunSec && stunSec > 0 && !this.tryConsumeBossFirstControlImmune(boss)) {
           boss.stunned = true;
           boss.aiState = 'recover';
           boss.aiTimer = Math.max(boss.aiTimer ?? 0, stunSec);
         }
-        if (vulnSec && vulnSec > 0) {
-          this.bossArenas.bossVulnerableTimer = Math.max(this.bossArenas.bossVulnerableTimer, vulnSec);
-        }
         this.spawnFloatingText(boss.x, boss.y - boss.radius - 20, label, color, 1.2);
+      },
+      healBoss: (boss, amount, label) => {
+        if (!boss || boss.hp <= 0) return;
+        boss.hp = Math.min(boss.maxHp, boss.hp + amount);
+        this.spawnFloatingText(boss.x, boss.y - boss.radius - 16, label, '#ff6b81', 0.96);
+      },
+      damagePlayer: (amount, srcX, srcY, label) => {
+        if (this.player.invulnTimer > 0) return;
+        this.damagePlayer(amount, srcX, srcY);
+        if (label) this.spawnFloatingText(this.player.x, this.player.y - 30, label, '#ff4769', 1.0);
+      },
+      applyPlayerSlow: (durationSec) => {
+        this.playerTideSlowTimer = Math.max(this.playerTideSlowTimer, durationSec);
       },
       healSanity: (amount, label) => {
         this.shiftSanity(amount, { ignoreCalm: true, quiet: true });
@@ -5630,13 +5644,14 @@ export class GameEngine {
         this.damagePlayer(dmg);
         this.spawnFloatingText(this.player.x, this.player.y - 24, sourceLabel, '#ff8a3d', 0.95);
       },
-      spawnPlayerShot: (x, y, vx, vy, dmg, radius, color, homing) => {
+      spawnPlayerShot: (x, y, vx, vy, dmg, radius, color, homing, visualStyle) => {
         if (this.projectiles.length >= 420) return;
         this.projectiles.push({
           uid: this.uidCounter++,
           fromCat: false,
           isMagePassive: true,
           spriteId: 'proj_tear',
+          relicVisual: visualStyle,
           x,
           y,
           vx,
@@ -5654,7 +5669,7 @@ export class GameEngine {
           hitEnemyIds: new Set(),
           trailColor: color,
           angle: Math.atan2(vy, vx),
-          scale: 1.65
+          scale: 1.15
         });
       },
       floatText: (x, y, text, color, scale) => this.spawnFloatingText(x, y, text, color, scale ?? 1),
@@ -10125,7 +10140,8 @@ export class GameEngine {
         }
         e.facing = dx >= 0 ? 1 : -1;
       } else if (e.isBoss) {
-        const bossMove = updateBossAI(e, state, dx, dy, nx, ny, effSpeed, {
+        const arenaSpd = this.bossArenas.activeBossId === e.configId ? this.bossArenas.getBossSpeedBonusMult() : 1;
+        const bossMove = updateBossAI(e, state, dx, dy, nx, ny, effSpeed * arenaSpd, {
           dt,
           nowSecSim,
           elapsedSeconds: this.elapsedSeconds,
@@ -10395,8 +10411,9 @@ export class GameEngine {
     let blocked = false;
     // 撞柱眩晕的敌人受到的伤害提高 + V3.0 Boss 剧场破甲易伤 (+25%)
     if (enemy.stunned) dmg = Math.max(1, Math.round(dmg * 1.5));
-    if (enemy.isBoss && this.bossArenas.bossVulnerableTimer > 0) {
-      dmg = Math.max(1, Math.round(dmg * this.bossArenas.getBossDamageTakenMult()));
+    if (enemy.isBoss && this.bossArenas.activeBossId) {
+      const arenaMult = this.bossArenas.getBossDamageTakenMult(enemy.configId, this.tidePhase, enemy.wardActive);
+      if (arenaMult !== 1) dmg = Math.max(1, Math.round(dmg * arenaMult));
     }
     if (this.roomMechanics.activeMechanic) {
       dmg = Math.max(1, Math.round(dmg * this.roomMechanics.getEnemyDamageTakenMult(enemy.uid, this.enemies)));
@@ -10478,14 +10495,7 @@ export class GameEngine {
         this.feedback('small', enemy.x, enemy.y, '#7bf5ff');
       }
     }
-    // V1.3/V1.4 第 9 层母神护膜：归位 ≥ 50% 或 wardActive 获得 0.75x 减伤（可被盲主苍白雷柱震碎）
-    if (enemy.configId === 'boss_mother') {
-      if (enemy.wardActive) {
-        dmg = Math.max(1, Math.round(dmg * 0.75));
-      } else if (this.eldritchSystem.alignment >= 50) {
-        dmg = Math.max(1, Math.round(dmg * 0.85));
-      }
-    }
+    // V4.5 第 9 层母神护膜主减伤已统一由 bossArenas.getBossDamageTakenMult 接管，避免双重叠乘
     // V1.2 难度重构 D：第 4~9 层 Boss 防瞬秒单次软帽（超出部分按 25% 折算）
     if (enemy.isBoss && this.stage.stageNumber >= 4) {
       const capRatio =
@@ -10499,18 +10509,22 @@ export class GameEngine {
         dmg = Math.round(softCap + (dmg - softCap) * 0.25);
       }
     }
-    // V1.3 Boss 1 秒窗口 DPS 阻尼：1 秒内累计伤害超过 6.5% maxHp 后，超出部分仅保留 25%
+    // V4.5 Boss 1 秒窗口 DPS 阻尼：硬莽时压住瞬秒平推；解开剧场破防/眩晕期间大幅放宽窗口奖励玩家！
     if (enemy.isBoss) {
       if (this.bossWindowTimer <= 0) {
         this.bossWindowDmg = 0;
         this.bossWindowTimer = 1.0;
       }
-      const windowCap = Math.max(40, Math.round(enemy.maxHp * 0.065));
+      const isVuln = this.bossArenas.bossVulnerableTimer > 0 || Boolean(enemy.stunned);
+      const baseRatio = this.stage.stageNumber >= 4 ? (enemy.configId === 'boss_valgoth' ? 0.048 : 0.046) : 0.058;
+      const winRatio = isVuln ? baseRatio * 1.8 : baseRatio;
+      const overflowKeep = isVuln ? 0.35 : 0.12;
+      const windowCap = Math.max(40, Math.round(enemy.maxHp * winRatio));
       if (this.bossWindowDmg >= windowCap) {
-        dmg = Math.max(1, Math.round(dmg * 0.25));
+        dmg = Math.max(1, Math.round(dmg * overflowKeep));
       } else if (this.bossWindowDmg + dmg > windowCap) {
         const rem = windowCap - this.bossWindowDmg;
-        dmg = Math.max(1, Math.round(rem + (dmg - rem) * 0.25));
+        dmg = Math.max(1, Math.round(rem + (dmg - rem) * overflowKeep));
       }
       this.bossWindowDmg += dmg;
     }
@@ -12669,12 +12683,15 @@ export class GameEngine {
             name: bossTitle,
             hp: Math.max(0, Math.ceil(boss.hp)),
             maxHp: boss.maxHp,
-            subtitle:
-              this.isChaosRun()
+            subtitle: (() => {
+              const base = this.isChaosRun()
                 ? (CHAOS_STAGE_NAMES[this.stage.stageNumber] ?? `混沌 C${this.stage.stageNumber}`)
                 : this.gameMode === 'random' && this.activeBossArenaTag
                 ? this.activeBossArenaTag
-                : `第 ${this.stage.stageNumber} 层 · 守关首领`,
+                : `第 ${this.stage.stageNumber} 层 · 守关首领`;
+              const hint = this.bossArenas.getArenaHintLabel(this.tidePhase, boss.wardActive);
+              return hint ? `${base} · ${hint}` : base;
+            })(),
             statuses: bossStatuses
           }
         : null,
@@ -14356,8 +14373,8 @@ export class GameEngine {
           ctx.stroke();
         }
         if (mods.homing) {
-          ctx.strokeStyle = '#dc8cff';
-          ctx.globalAlpha = reduceFlash ? 0.35 : 0.58;
+          ctx.strokeStyle = '#6ce8ff';
+          ctx.globalAlpha = reduceFlash ? 0.28 : 0.44;
           ctx.lineWidth = 1.6;
           ctx.setLineDash([4, 3]);
           ctx.beginPath();
@@ -14367,17 +14384,134 @@ export class GameEngine {
         ctx.restore();
       }
 
-      const hdProj = p.spriteId === 'proj_cat_paw' ? getHdCatProjectileImage() : getHdProjectileImage(p.spriteId);
-      if (hdProj) {
-        const sizeUnit = p.spriteId === 'proj_sword' ? 24 : p.spriteId === 'proj_dagger' ? 19 : p.spriteId === 'proj_cat_paw' ? 15 : 14;
-        const drawSize = sizeUnit * p.scale;
+      if (p.relicVisual) {
+        const rr = Math.max(5.5, p.radius);
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
-        ctx.drawImage(hdProj, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+        if (p.relicVisual === 'key_blade') {
+          // 铜齿万能匙：古铜键柄 + 曜白尖锋 + 钥匙双齿（一眼可辨友军）
+          ctx.fillStyle = '#f2d28b';
+          ctx.fillRect(-rr * 1.15, -1.6, rr * 1.9, 3.2);
+          ctx.fillStyle = '#fffdf2';
+          ctx.beginPath();
+          ctx.moveTo(rr * 1.45, 0);
+          ctx.lineTo(rr * 0.45, -rr * 0.55);
+          ctx.lineTo(rr * 0.45, rr * 0.55);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#d4a857';
+          ctx.fillRect(-rr * 0.65, 1.6, 2.5, 3.2);
+          ctx.fillRect(-rr * 0.2, 1.6, 2.5, 2.6);
+          ctx.strokeStyle = '#fffdf2';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(-rr * 1.25, 0, rr * 0.42, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (p.relicVisual === 'coin_split') {
+          // 回声铜币分裂金弹：亮金羽刃 + 星白芯（无圆球黑框）
+          ctx.fillStyle = 'rgba(255, 232, 148, 0.35)';
+          ctx.beginPath();
+          ctx.arc(0, 0, rr * 1.18, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#f6cb64';
+          ctx.beginPath();
+          ctx.moveTo(rr * 1.35, 0);
+          ctx.lineTo(-rr * 0.15, -rr * 0.68);
+          ctx.lineTo(-rr * 0.95, 0);
+          ctx.lineTo(-rr * 0.15, rr * 0.68);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#fffdf5';
+          ctx.beginPath();
+          ctx.moveTo(rr * 0.85, 0);
+          ctx.lineTo(-rr * 0.1, -rr * 0.32);
+          ctx.lineTo(-rr * 0.48, 0);
+          ctx.lineTo(-rr * 0.1, rr * 0.32);
+          ctx.closePath();
+          ctx.fill();
+        } else if (p.relicVisual === 'candle_flame') {
+          // 活体烛台火舌：暖金泪滴尖焰（无红黑边）
+          ctx.fillStyle = '#f5b84c';
+          ctx.beginPath();
+          ctx.moveTo(rr * 1.3, 0);
+          ctx.quadraticCurveTo(0, -rr * 0.88, -rr * 1.05, 0);
+          ctx.quadraticCurveTo(0, rr * 0.88, rr * 1.3, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#fff7d6';
+          ctx.beginPath();
+          ctx.moveTo(rr * 0.72, 0);
+          ctx.quadraticCurveTo(0, -rr * 0.42, -rr * 0.52, 0);
+          ctx.quadraticCurveTo(0, rr * 0.42, rr * 0.72, 0);
+          ctx.closePath();
+          ctx.fill();
+        } else if (p.relicVisual === 'mime_star') {
+          // 哑剧星屑：清透冰青四角星菱（绝不撞敌方紫球）
+          ctx.fillStyle = '#7bf0ff';
+          ctx.beginPath();
+          ctx.moveTo(rr * 1.25, 0);
+          ctx.lineTo(rr * 0.2, -rr * 0.22);
+          ctx.lineTo(0, -rr * 1.05);
+          ctx.lineTo(-rr * 0.2, -rr * 0.22);
+          ctx.lineTo(-rr * 1.25, 0);
+          ctx.lineTo(-rr * 0.2, rr * 0.22);
+          ctx.lineTo(0, rr * 1.05);
+          ctx.lineTo(rr * 0.2, rr * 0.22);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#f2feff';
+          ctx.beginPath();
+          ctx.arc(0, 0, rr * 0.34, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (p.relicVisual === 'cat_bristle') {
+          // 猫抓炸毛针刺：青白双色锐爪弧
+          ctx.fillStyle = '#9ff5ff';
+          ctx.beginPath();
+          ctx.moveTo(rr * 1.35, 0);
+          ctx.lineTo(-rr * 0.85, -rr * 0.58);
+          ctx.lineTo(-rr * 0.45, 0);
+          ctx.lineTo(-rr * 0.85, rr * 0.58);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#fff9d6';
+          ctx.fillRect(-rr * 0.3, -1.2, rr * 1.15, 2.4);
+        } else if (p.relicVisual === 'golden_arc') {
+          // 借刀镰刃追踪金弧：清亮圣金双弯月
+          ctx.strokeStyle = '#ffe89c';
+          ctx.lineWidth = 3.0;
+          ctx.beginPath();
+          ctx.arc(-rr * 0.3, 0, rr * 0.95, -1.1, 1.1);
+          ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        } else {
+          // bell_reflect 逆鸣丧钟反甩弹：银白亮青共鸣环
+          ctx.strokeStyle = '#8ff5ff';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.arc(0, 0, rr * 0.88, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = '#f2feff';
+          ctx.beginPath();
+          ctx.arc(0, 0, rr * 0.36, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       } else {
-        drawPixelSprite(ctx, p.spriteId, p.x, p.y, p.scale, false, false, p.angle);
+        const hdProj = p.spriteId === 'proj_cat_paw' ? getHdCatProjectileImage() : getHdProjectileImage(p.spriteId);
+        if (hdProj) {
+          const sizeUnit = p.spriteId === 'proj_sword' ? 24 : p.spriteId === 'proj_dagger' ? 19 : p.spriteId === 'proj_cat_paw' ? 15 : 14;
+          const drawSize = sizeUnit * p.scale;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.angle);
+          ctx.drawImage(hdProj, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+          ctx.restore();
+        } else {
+          drawPixelSprite(ctx, p.spriteId, p.x, p.y, p.scale, false, false, p.angle);
+        }
       }
 
       // 修饰层表层：烬火火边弧晕 & 连锁雷弧微电火花（确定性相位，零 Math.random）
@@ -14418,75 +14552,135 @@ export class GameEngine {
       }
     }
 
-    // 11.5 敌方高亮弹幕（高对比白芯红/紫/冰霜外框，清晰可躲）
+    // 11.5 敌方高危弹幕（统一铁律：黑曜厚外环 + 猩红/品红/毒绯警示主色 + 刺白热核，与友军青/金/白彻底隔离）
+    const epPulse = 0.88 + 0.12 * Math.sin(nowSec * 14);
     for (const ep of this.enemyProjectiles) {
       ctx.save();
       ctx.translate(ep.x, ep.y);
       ctx.rotate(ep.angle);
       if (ep.style === 'scythe') {
-        ctx.strokeStyle = '#dc8cff';
-        ctx.lineWidth = 4;
+        // 深渊紫红黑衬镰弧
+        ctx.strokeStyle = '#160414';
+        ctx.lineWidth = 7.4;
         ctx.beginPath();
         ctx.arc(0, 0, ep.radius + 3, -Math.PI * 0.65, Math.PI * 0.4);
         ctx.stroke();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = '#ff2a85';
+        ctx.lineWidth = 4.4;
+        ctx.stroke();
+        ctx.strokeStyle = '#ffe8f2';
+        ctx.lineWidth = 1.6;
         ctx.stroke();
       } else if (ep.style === 'frost') {
-        ctx.fillStyle = '#110c1e';
-        ctx.fillRect(-ep.radius - 2, -ep.radius * 0.65 - 2, ep.radius * 2 + 4, ep.radius * 1.3 + 4);
-        ctx.fillStyle = '#7bf5ff';
-        ctx.fillRect(-ep.radius, -ep.radius * 0.65, ep.radius * 2, ep.radius * 1.3);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(-ep.radius * 0.5, -ep.radius * 0.3, ep.radius, ep.radius * 0.6);
-      } else if (ep.style === 'bone') {
-        ctx.fillStyle = '#110c1e';
-        ctx.fillRect(-ep.radius - 2, -3.5, ep.radius * 2 + 4, 7);
-        ctx.fillStyle = '#ff4769';
-        ctx.fillRect(-ep.radius, -2.5, ep.radius * 2, 5);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(-ep.radius * 0.65, -1.2, ep.radius * 1.3, 2.4);
-      } else if (ep.style === 'silk') {
-        ctx.fillStyle = '#1a1106';
-        ctx.fillRect(-ep.radius - 2, -3.6, ep.radius * 2 + 4, 7.2);
-        ctx.fillStyle = '#f4b942';
-        ctx.fillRect(-ep.radius, -2.5, ep.radius * 2, 5);
-        ctx.fillStyle = '#fff5cc';
-        ctx.fillRect(-ep.radius * 0.65, -1.2, ep.radius * 1.3, 2.4);
-      } else if (ep.style === 'acoustic') {
-        ctx.strokeStyle = '#66f0ff';
-        ctx.lineWidth = 3.6;
+        // 寒渊棱锥：加厚黑曜底 + 品红危险外沿 + 锐白冰尖（不再撞友军青弹）
+        ctx.fillStyle = '#14030d';
         ctx.beginPath();
-        ctx.arc(0, 0, ep.radius + 1.5, -Math.PI * 0.55, Math.PI * 0.55);
+        ctx.moveTo(ep.radius + 4, 0);
+        ctx.lineTo(-ep.radius * 0.7 - 2.5, -ep.radius * 0.85 - 2.5);
+        ctx.lineTo(-ep.radius - 2.5, 0);
+        ctx.lineTo(-ep.radius * 0.7 - 2.5, ep.radius * 0.85 + 2.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ff2e88';
+        ctx.beginPath();
+        ctx.moveTo(ep.radius + 1.5, 0);
+        ctx.lineTo(-ep.radius * 0.7, -ep.radius * 0.72);
+        ctx.lineTo(-ep.radius, 0);
+        ctx.lineTo(-ep.radius * 0.7, ep.radius * 0.72);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#d9f4ff';
+        ctx.beginPath();
+        ctx.moveTo(ep.radius * 0.72, 0);
+        ctx.lineTo(-ep.radius * 0.35, -ep.radius * 0.38);
+        ctx.lineTo(-ep.radius * 0.55, 0);
+        ctx.lineTo(-ep.radius * 0.35, ep.radius * 0.38);
+        ctx.closePath();
+        ctx.fill();
+      } else if (ep.style === 'bone') {
+        // 黑曜骨矢：厚棱梭形骨刺（明显区分于纤细茧针）
+        ctx.fillStyle = '#16030a';
+        ctx.beginPath();
+        ctx.moveTo(ep.radius + 4, 0);
+        ctx.lineTo(0, -5.8);
+        ctx.lineTo(-ep.radius - 4, 0);
+        ctx.lineTo(0, 5.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ff2957';
+        ctx.beginPath();
+        ctx.moveTo(ep.radius + 1.5, 0);
+        ctx.lineTo(0, -3.4);
+        ctx.lineTo(-ep.radius - 1.5, 0);
+        ctx.lineTo(0, 3.4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#fff5f7';
+        ctx.fillRect(-ep.radius * 0.55, -1.1, ep.radius * 1.1, 2.2);
+      } else if (ep.style === 'silk') {
+        // 猩红茧丝飞针：纤长尾叉飞针
+        ctx.fillStyle = '#1a020b';
+        ctx.beginPath();
+        ctx.moveTo(ep.radius + 5.5, 0);
+        ctx.lineTo(-ep.radius - 3.5, -4.2);
+        ctx.lineTo(-ep.radius + 0.5, 0);
+        ctx.lineTo(-ep.radius - 3.5, 4.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ff2e63';
+        ctx.beginPath();
+        ctx.moveTo(ep.radius + 3.2, 0);
+        ctx.lineTo(-ep.radius - 1.5, -2.5);
+        ctx.lineTo(-ep.radius + 1.2, 0);
+        ctx.lineTo(-ep.radius - 1.5, 2.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffd6e0';
+        ctx.fillRect(-ep.radius * 0.4, -0.9, ep.radius * 1.15, 1.8);
+      } else if (ep.style === 'acoustic') {
+        // 尖啸音刃：告别撞冰环的青弧，改深紫品红厚衬边弧刃
+        ctx.strokeStyle = '#16021c';
+        ctx.lineWidth = 7.0;
+        ctx.beginPath();
+        ctx.arc(0, 0, ep.radius + 1.8, -Math.PI * 0.58, Math.PI * 0.58);
         ctx.stroke();
-        ctx.strokeStyle = '#ffffff';
+        ctx.strokeStyle = '#f038ff';
+        ctx.lineWidth = 4.0;
+        ctx.stroke();
+        ctx.strokeStyle = '#fff0ff';
         ctx.lineWidth = 1.6;
         ctx.stroke();
       } else if (ep.style === 'stardust') {
-        ctx.fillStyle = '#150a24';
+        // 星噬弹：告别撞哑剧星屑的紫金球，改赤绯黑核异端眼弹
+        ctx.fillStyle = '#160208';
         ctx.beginPath();
-        ctx.arc(0, 0, ep.radius + 2, 0, Math.PI * 2);
+        ctx.arc(0, 0, (ep.radius + 3.0) * epPulse, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#d28cff';
+        ctx.fillStyle = '#ff1e56';
         ctx.beginPath();
-        ctx.arc(0, 0, ep.radius, 0, Math.PI * 2);
+        ctx.arc(0, 0, ep.radius + 0.5, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#ffe89c';
+        ctx.fillStyle = '#ff85a2';
         ctx.beginPath();
-        ctx.arc(0, 0, ep.radius * 0.52, 0, Math.PI * 2);
+        ctx.arc(0, 0, ep.radius * 0.58, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#160208';
+        ctx.beginPath();
+        ctx.arc(0, 0, ep.radius * 0.28, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        ctx.fillStyle = '#110c1e';
+        // 经典猩红敌弹 orb：加厚黑曜轮廓 + 高饱和红圈 + 刺白亮点
+        ctx.fillStyle = '#160208';
         ctx.beginPath();
-        ctx.arc(0, 0, ep.radius + 2, 0, Math.PI * 2);
+        ctx.arc(0, 0, (ep.radius + 3.0) * epPulse, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#ff4769';
+        ctx.fillStyle = '#ff2957';
         ctx.beginPath();
-        ctx.arc(0, 0, ep.radius, 0, Math.PI * 2);
+        ctx.arc(0, 0, ep.radius + 0.4, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(-1.5, -1.5, ep.radius * 0.45, 0, Math.PI * 2);
+        ctx.arc(-1.2, -1.2, ep.radius * 0.42, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
