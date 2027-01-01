@@ -240,6 +240,10 @@ export class UIManager {
       <div class="lobby-bottom">
         <button id="lobby-prompt-btn" class="lobby-prompt-btn" style="display:none;"></button>
         <div class="lobby-cta-row">
+          <div class="mode-toggle-group" id="lobby-mode-toggle" title="剧情巡礼含 5 拍引导与完整叙事；通关第一幕 (S3) 解锁随机轮回">
+            <button type="button" class="mode-pill-btn is-active" id="mode-btn-story">剧情巡礼</button>
+            <button type="button" class="mode-pill-btn is-locked" id="mode-btn-random">随机轮回</button>
+          </div>
           <button class="primary-btn lobby-cta-btn lobby-cta-resume" id="lobby-btn-resume" style="display:none;">${UI_SVG.resume}<span>继续上次冒险</span></button>
           <button class="primary-btn lobby-cta-btn lobby-cta-resume-daily btn-iron-daily" id="lobby-btn-resume-daily" style="display:none;">${UI_SVG.resume}<span>继续每日挑战</span></button>
           <button class="primary-btn lobby-cta-btn" id="lobby-btn-enter">${UI_SVG.portal}<span>进入地牢（第1层）</span></button>
@@ -279,7 +283,9 @@ export class UIManager {
             <span class="vow-micro-badge" id="hud-vow-badge"></span>
             <span class="vow-micro-badge is-ban" id="hud-ban-badge" style="display:none;"></span>
             <span class="vow-micro-badge is-tide" id="hud-tide-badge" style="display:none;"></span>
+            <span class="vow-micro-badge is-mode-random" id="hud-mode-badge" style="display:none;"></span>
             <span class="vow-micro-badge is-variant" id="hud-variant-badge" style="display:none;"></span>
+            <span id="hud-mutator-badges" style="display:none; gap:4px; align-items:center; flex-wrap:wrap;"></span>
             <span id="hud-haunt-badges" style="display:none; gap:4px; align-items:center; flex-wrap:wrap;"></span>
           </div>
           <div class="objective-text" id="hud-objective" style="display:none;"></div>
@@ -471,6 +477,23 @@ export class UIManager {
     });
     this.lobbyHudContainer.querySelector('#lobby-btn-enter')!.addEventListener('click', () => {
       this.requestStartWithOverwriteCheck('normal');
+    });
+    const modeStoryBtn = this.lobbyHudContainer.querySelector('#mode-btn-story') as HTMLButtonElement | null;
+    const modeRandomBtn = this.lobbyHudContainer.querySelector('#mode-btn-random') as HTMLButtonElement | null;
+    modeStoryBtn?.addEventListener('click', () => {
+      this.engine.setPreferredMode('story');
+    });
+    modeRandomBtn?.addEventListener('click', () => {
+      if (!this.engine.isRandomModeUnlocked()) {
+        this.showToast('通关第一幕（第 3 层）即可解锁【随机轮回】模式！');
+        return;
+      }
+      this.engine.setPreferredMode('random');
+      this.showToast(
+        this.engine.isChaosTierUnlocked()
+          ? '已切换【随机轮回 · 终局混沌】（跨界剧场 + 双词缀）'
+          : '已切换【随机轮回】（零对白 · 跨界 Boss 剧场混搭）'
+      );
     });
     this.lobbyHudContainer.querySelector('#lobby-btn-bossrush')!.addEventListener('click', () => {
       this.openVowPickerModal({ bossRush: true });
@@ -833,8 +856,42 @@ export class UIManager {
         this.hauntBadgesEl.style.display = 'none';
         this.hauntBadgesEl.innerHTML = '';
       }
+      const modeBadgeEl = this.hudContainer.querySelector('#hud-mode-badge') as HTMLElement | null;
+      const mutBadgesEl = this.hudContainer.querySelector('#hud-mutator-badges') as HTMLElement | null;
+      if (modeBadgeEl) {
+        if (s.gameMode === 'random') {
+          modeBadgeEl.style.display = 'inline-flex';
+          modeBadgeEl.textContent = s.randomArenaTag ? `轮回 · ${s.randomArenaTag}` : '随机轮回';
+        } else {
+          modeBadgeEl.style.display = 'none';
+        }
+      }
+      if (mutBadgesEl) {
+        if (s.activeMutators && s.activeMutators.length > 0) {
+          mutBadgesEl.style.display = 'inline-flex';
+          mutBadgesEl.innerHTML = s.activeMutators
+            .map((m) => `<span class="vow-micro-badge is-mutator" style="--badge-color:${m.color};">${m.name}</span>`)
+            .join('');
+        } else {
+          mutBadgesEl.style.display = 'none';
+          mutBadgesEl.innerHTML = '';
+        }
+      }
     } else {
       this.vowStarRowEl.style.display = 'none';
+    }
+    let ftueBar = document.getElementById('ftue-toast-bar');
+    if (s.ftueHint) {
+      if (!ftueBar) {
+        ftueBar = document.createElement('div');
+        ftueBar.id = 'ftue-toast-bar';
+        ftueBar.className = 'ftue-toast-bar';
+        document.body.appendChild(ftueBar);
+      }
+      ftueBar.textContent = s.ftueHint;
+      ftueBar.style.display = 'block';
+    } else if (ftueBar) {
+      ftueBar.style.display = 'none';
     }
 
     // 房间目标 / 已激活协同
@@ -1016,6 +1073,22 @@ export class UIManager {
     } else {
       this.activeLobbySpotId = null;
       this.lobbyPromptBtn.style.display = 'none';
+    }
+    const modeStoryEl = this.lobbyHudContainer.querySelector('#mode-btn-story');
+    const modeRandomEl = this.lobbyHudContainer.querySelector('#mode-btn-random') as HTMLButtonElement | null;
+    const enterSpan = this.lobbyHudContainer.querySelector('#lobby-btn-enter span');
+    if (modeStoryEl && modeRandomEl) {
+      const unlocked = Boolean(s.randomModeUnlocked ?? this.engine.isRandomModeUnlocked());
+      const pref = this.engine.getPreferredMode();
+      modeStoryEl.classList.toggle('is-active', pref === 'story');
+      modeRandomEl.classList.toggle('is-active', pref === 'random' && unlocked);
+      modeRandomEl.classList.toggle('is-locked', !unlocked);
+      modeRandomEl.textContent = unlocked
+        ? (s.chaosTierUnlocked || this.engine.isChaosTierUnlocked() ? '混沌轮回' : '随机轮回')
+        : '随机轮回 · S3解锁';
+      if (enterSpan) {
+        enterSpan.textContent = pref === 'random' && unlocked ? '开启随机轮回' : '进入地牢（第1层）';
+      }
     }
   }
 
@@ -2362,7 +2435,12 @@ export class UIManager {
 
     const sub = document.createElement('div');
     sub.className = 'panel-subtitle';
-    sub.textContent = '点击圣物卡或按数字键 [1] [2] [3] 契约抉择';
+    if (this.engine.getGameMode() === 'story' && !this.engine.hasFtueFlag('relic')) {
+      sub.textContent = '唯一机制遗物（不升阶不重复）· 余烬坊可镀金 ×1.35 · 按 [1][2][3] 选择';
+      this.engine.markFtueDone('relic');
+    } else {
+      sub.textContent = '点击圣物卡或按数字键 [1] [2] [3] 契约抉择';
+    }
 
     const list = document.createElement('div');
     list.className = 'upgrade-list';

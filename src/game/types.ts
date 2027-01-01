@@ -896,6 +896,13 @@ export interface HudSnapshot {
   valgothStrikeCount?: number;
   /** V1.5 P1-2 本局伤害来源构成拆解 */
   damageBreakdown?: DamageBreakdown;
+  /** V4.0a 双模式状态、跨界剧场铭牌、词缀徽章与无阻塞教学轻提示 */
+  gameMode?: 'story' | 'random';
+  randomModeUnlocked?: boolean;
+  chaosTierUnlocked?: boolean;
+  randomArenaTag?: string;
+  activeMutators?: Array<{ name: string; color: string }>;
+  ftueHint?: string | null;
   /** V1.5 Round3 Boss Rush「星烬死斗场」状态 */
   isBossRush?: boolean;
   bossRushWave?: number;
@@ -979,6 +986,11 @@ export interface MetaSaveData {
   weaponEngravings?: Partial<Record<'knight' | 'ranger' | 'mage', WeaponEngraveId>>;
   /** V1.9 西翼「猫神祈愿龛」当前选定的出征赐福 */
   activeCatBlessing?: CatBlessingId | null;
+  /** V4.0a 随机轮回独立战绩与剧情无阻塞教学销账标记 */
+  randomRunsPlayed?: number;
+  randomVictories?: number;
+  randomBestStage?: number;
+  ftueFlags?: string[];
 }
 
 export interface RunSaveData {
@@ -989,6 +1001,9 @@ export interface RunSaveData {
   catVariant: CatVariant;
   elapsedSeconds: number;
   endlessMode: boolean;
+  /** V4.0a 当前局模式（story 剧情巡礼 / random 随机轮回） */
+  gameMode?: 'story' | 'random';
+  randomBossOrder?: EnemyId[];
   runSeed?: string;
   isDailyRun?: boolean;
   bossEchoes?: BossEchoId[];

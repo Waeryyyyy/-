@@ -233,7 +233,7 @@ body {
 
 .toast-stack {
   position: absolute;
-  bottom: max(22px, env(safe-area-inset-bottom));
+  bottom: max(84px, calc(env(safe-area-inset-bottom) + 74px));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -2204,7 +2204,7 @@ body {
   }
 
   .toast-stack {
-    bottom: max(10px, env(safe-area-inset-bottom));
+    bottom: max(68px, calc(env(safe-area-inset-bottom) + 58px));
     max-width: 54vw;
   }
 
@@ -4820,7 +4820,7 @@ body {
 
 /* Toast 浮动提示（克制紧凑型暗铁铭牌，最多同屏 2 条不遮挡战场） */
 .toast-stack {
-  bottom: max(14px, env(safe-area-inset-bottom));
+  bottom: max(84px, calc(env(safe-area-inset-bottom) + 74px));
   gap: 5px;
   max-width: min(460px, 84vw);
 }
@@ -6785,5 +6785,80 @@ body {
   .dungeon-entry-veil.is-playing {
     animation: none !important;
     opacity: 0 !important;
+  }
+}
+
+/* V4.0a 营地双模式切换胶囊 & 无阻塞场景教学轻提示条 */
+.mode-toggle-group {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgba(184, 146, 78, 0.45);
+  border-radius: 6px;
+  background: rgba(16, 13, 22, 0.88);
+  padding: 2px;
+  gap: 2px;
+}
+.mode-pill-btn {
+  pointer-events: auto;
+  font-family: inherit;
+  border: 0;
+  background: transparent;
+  color: #b8afa6;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+.mode-pill-btn:hover {
+  color: #f5efe1;
+}
+.mode-pill-btn.is-active {
+  background: linear-gradient(180deg, rgba(184, 146, 78, 0.34), rgba(110, 80, 35, 0.42));
+  color: #fff2cc;
+  box-shadow: inset 0 0 0 1px rgba(242, 210, 139, 0.52);
+}
+.mode-pill-btn.is-locked {
+  opacity: 0.56;
+  cursor: not-allowed;
+}
+.vow-micro-badge.is-mode-random {
+  color: #f2d28b;
+  border-color: rgba(242, 210, 139, 0.55);
+  background: rgba(68, 42, 92, 0.72);
+}
+.vow-micro-badge.is-mutator {
+  color: var(--badge-color, #d8b4fe);
+  border-color: color-mix(in srgb, var(--badge-color, #d8b4fe) 60%, transparent);
+  background: rgba(20, 14, 28, 0.78);
+}
+.ftue-toast-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 42;
+  pointer-events: none;
+  padding: 6px 14px;
+  border-radius: 6px;
+  border: 1px solid rgba(242, 210, 139, 0.48);
+  background: rgba(16, 13, 22, 0.86);
+  color: #f5efe1;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .ftue-toast-bar {
+    bottom: 92px;
+    font-size: 11px;
+    max-width: 92vw;
+    white-space: normal;
+    text-align: center;
   }
 }
