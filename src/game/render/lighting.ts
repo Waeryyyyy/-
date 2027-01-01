@@ -642,26 +642,113 @@ export function drawDoorWayfinderEmblem(
     return;
   }
 
-  // 特殊房间（首领/宝箱/商店/圣坛/上锁等）：暗黑纹章底托 + 精致发光图标
+  // 特殊房间（首领/宝箱/商店/圣坛/上锁等）：暗黑纹章底托 + 单色哥特矢量符印（零系统彩色 Emoji）
   drawSteppedLightPool(ctx, 0, 0, 16 * pulse, rgb, 0.24 * pulse, { blendMode: 'screen' });
-  ctx.fillStyle = 'rgba(8, 10, 18, 0.76)';
+  ctx.fillStyle = 'rgba(14, 11, 20, 0.84)';
   ctx.beginPath();
   ctx.arc(0, 0, 10.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = frameColor;
-  ctx.globalAlpha = 0.65 * pulse;
-  ctx.lineWidth = 1.2;
+  ctx.globalAlpha = 0.72 * pulse;
+  ctx.lineWidth = 1.25;
   ctx.stroke();
   ctx.globalAlpha = 1;
 
-  ctx.font = '900 12px "Noto Sans SC", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(6, 7, 12, 0.85)';
-  ctx.fillText(iconText, 0.8, 1);
-  ctx.fillStyle = frameColor;
-  ctx.fillText(iconText, 0, 0);
+  drawDoorSpecialGlyph(ctx, iconText, frameColor);
 
+  ctx.restore();
+}
+
+/** 门拱暗黑哥特单色矢量符印（彻底替代系统彩色 Emoji） */
+function drawDoorSpecialGlyph(ctx: CanvasRenderingContext2D, key: string, color: string): void {
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.35;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (key === 'lock' || key === '🔒') {
+    ctx.beginPath();
+    ctx.arc(0, -2.5, 2.8, Math.PI, 0);
+    ctx.stroke();
+    ctx.fillRect(-3.8, -1.5, 7.6, 5.8);
+    ctx.fillStyle = '#0e0b14';
+    ctx.fillRect(-0.8, 0.3, 1.6, 2.6);
+  } else if (key === 'boss' || key === '☠') {
+    ctx.beginPath();
+    ctx.arc(0, -1.2, 4.2, Math.PI, 0);
+    ctx.lineTo(3.2, 2.2);
+    ctx.lineTo(2, 2.2);
+    ctx.lineTo(2, 4.2);
+    ctx.lineTo(-2, 4.2);
+    ctx.lineTo(-2, 2.2);
+    ctx.lineTo(-3.2, 2.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#0e0b14';
+    ctx.fillRect(-2.1, -1.8, 1.5, 1.6);
+    ctx.fillRect(0.6, -1.8, 1.5, 1.6);
+  } else if (key === 'cursed' || key === '⚠') {
+    ctx.beginPath();
+    ctx.moveTo(0, -5);
+    ctx.lineTo(5, 4);
+    ctx.lineTo(-5, 4);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fillRect(-0.7, -1.6, 1.4, 3);
+    ctx.fillRect(-0.7, 2.1, 1.4, 1.3);
+  } else if (key === 'vault' || key === '⛓') {
+    ctx.strokeRect(-4.2, -3.8, 8.4, 7.6);
+    ctx.beginPath();
+    ctx.moveTo(-1.4, -3.8);
+    ctx.lineTo(-1.4, 3.8);
+    ctx.moveTo(1.4, -3.8);
+    ctx.lineTo(1.4, 3.8);
+    ctx.stroke();
+  } else if (key === 'treasure' || key === '🎁') {
+    ctx.strokeRect(-4.6, -2.8, 9.2, 6.8);
+    ctx.beginPath();
+    ctx.moveTo(-4.6, -0.4);
+    ctx.lineTo(4.6, -0.4);
+    ctx.stroke();
+    ctx.fillRect(-1.2, -1.6, 2.4, 2.6);
+  } else if (key === 'shrine' || key === '🍖') {
+    ctx.beginPath();
+    ctx.moveTo(0, -5);
+    ctx.lineTo(0, 4.6);
+    ctx.moveTo(-3.6, -1.4);
+    ctx.lineTo(3.6, -1.4);
+    ctx.moveTo(-2.6, 4.6);
+    ctx.lineTo(2.6, 4.6);
+    ctx.stroke();
+  } else if (key === 'altar' || key === '🕯') {
+    ctx.fillRect(-2, -1.2, 4, 5.6);
+    ctx.beginPath();
+    ctx.moveTo(0, -5.6);
+    ctx.quadraticCurveTo(2.6, -2.8, 0, -1.4);
+    ctx.quadraticCurveTo(-2.6, -2.8, 0, -5.6);
+    ctx.fill();
+  } else if (key === 'cat_den' || key === '🐾') {
+    ctx.beginPath();
+    ctx.ellipse(0, 1.8, 3.2, 2.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    for (const [tx, ty] of [[-3.4, -1.6], [-1.2, -3.6], [1.2, -3.6], [3.4, -1.6]]) {
+      ctx.beginPath();
+      ctx.arc(tx, ty, 1.15, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (key === 'shop' || key === '$') {
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.3, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillRect(-1.4, -1.4, 2.8, 2.8);
+  } else {
+    ctx.font = '900 11px "Noto Sans SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(key || '?', 0, 0.5);
+  }
   ctx.restore();
 }
 

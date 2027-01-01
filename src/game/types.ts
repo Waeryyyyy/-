@@ -170,6 +170,9 @@ export type RoomType = 'start' | 'combat' | 'treasure' | 'shrine' | 'altar' | 'c
 
 export type CombatRoomVariant = 'pendulum' | 'causeway' | 'ember_circle' | 'prism_gallery' | 'timed_cage';
 
+/** V3.0 非矩形战斗房建筑原型（与怪物 AI / 走位 / 掩体 / 弹反深度联动） */
+export type RoomArchetypeId = 'octagon_nave' | 'cruciform_alcove' | 'twin_bridge_chasm' | 'central_dais';
+
 /**
  * 战斗房额外目标（完成后给额外奖励，失败不影响开门）
  */
@@ -254,6 +257,8 @@ export interface RoomData {
   objective?: RoomObjective | null;
   /** V2.0 普通战斗房地形/机关变体 */
   combatVariant?: CombatRoomVariant;
+  /** V3.0 非矩形战斗房建筑原型 */
+  archetype?: RoomArchetypeId;
 }
 
 export interface StageData {

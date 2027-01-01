@@ -2,6 +2,7 @@ import type {
   CombatRoomVariant,
   Direction,
   ObstacleBox,
+  RoomArchetypeId,
   RoomData,
   RoomObjective,
   RoomType,
@@ -10,6 +11,7 @@ import type {
   TrapTile
 } from '../types';
 import { createSeededRng, generateRunSeed, type SeededRng } from '../utils/seededRng';
+import { ROOM_ARCH_IDS, resolveArchSafePoint } from './roomArchitectures';
 
 export function roomKey(gx: number, gy: number): string {
   return `${gx},${gy}`;
@@ -78,13 +80,10 @@ function generateObstaclesForRoom(type: RoomType, w: number, h: number, rng: See
   }
 
   if (type === 'boss') {
+    // V3.0 告别千篇一律 4 柱 2 箱：Boss 专属剧场地标由 bossArenas.ts 接管，仅留 2 处边角补给木箱
     return [
-      { x: -w * 0.25, y: -h * 0.23, w: 54, h: 54, kind: 'pillar' },
-      { x: w * 0.25, y: -h * 0.23, w: 54, h: 54, kind: 'pillar' },
-      { x: -w * 0.25, y: h * 0.23, w: 54, h: 54, kind: 'pillar' },
-      { x: w * 0.25, y: h * 0.23, w: 54, h: 54, kind: 'pillar' },
-      makeCrate(-w * 0.36, -h * 0.32),
-      makeCrate(w * 0.36, h * 0.32)
+      makeCrate(-w * 0.39, -h * 0.36),
+      makeCrate(w * 0.39, h * 0.36)
     ];
   }
 
@@ -386,6 +385,7 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
     // 战斗房额外目标：无伤 / 限时 / 守护圣烛（概率为 [PLACEHOLDER · 待试玩]）
     let objective: RoomObjective | null = null;
     let combatVariant: CombatRoomVariant | undefined = undefined;
+    let archetype: RoomArchetypeId | undefined = undefined;
     if (type === 'combat') {
       const roll = roomRng.next();
       if (roll < 0.2) objective = { kind: 'flawless' };
@@ -404,6 +404,25 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
           }
         }
       }
+
+      // V3.0 非矩形战斗房建筑原型（约 68% 概率挂载，与中央/横轨机关智能避冲突）
+      const archRng = roomRng.fork('arch');
+      if (archRng.next() < 0.68) {
+        let candidates: RoomArchetypeId[] = [...ROOM_ARCH_IDS];
+        if (objective?.kind === 'guard' || combatVariant === 'ember_circle') {
+          candidates = ['octagon_nave', 'cruciform_alcove'];
+        } else if (combatVariant === 'pendulum' || combatVariant === 'prism_gallery') {
+          candidates = ['octagon_nave'];
+        } else if (combatVariant === 'causeway') {
+          candidates = ['octagon_nave', 'central_dais'];
+        }
+        archetype = candidates[Math.floor(archRng.next() * candidates.length)];
+      }
+    } else if (type === 'boss') {
+      // V3.0 部分 Boss 房同步赋予八角圣堂/十字教堂轮廓，彻底告别长方形方盒子！
+      if (stageNumber === 1 || stageNumber === 4 || stageNumber === 7 || stageNumber === 8 || stageNumber === 9) {
+        archetype = 'octagon_nave';
+      }
     }
 
     let obstacles = generateObstaclesForRoom(type, width, height, roomRng.fork('obs'));
@@ -414,6 +433,30 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
     if (combatVariant === 'pendulum' || combatVariant === 'prism_gallery') {
       // 留出摆锤轨道或斜镜折射走廊
       obstacles = obstacles.filter((b) => Math.abs(b.x) < width * 0.33 && Math.abs(b.y) < height * 0.32);
+    }
+    if (archetype) {
+      // 清掉压在非矩形墙体/深渊/高台护栏里的掩体，确保零卡死、零死角
+      obstacles = obstacles.filter((b) => {
+        if (archetype === 'octagon_nave') {
+          return Math.abs(b.x) < width * 0.36 && Math.abs(b.y) < height * 0.34;
+        }
+        if (archetype === 'cruciform_alcove') {
+          return Math.abs(b.x) < width * 0.25 || Math.abs(b.y) < height * 0.25;
+        }
+        if (archetype === 'twin_bridge_chasm') {
+          return Math.abs(b.y) > 64 + b.h / 2;
+        }
+        if (archetype === 'central_dais') {
+          return Math.hypot(b.x, b.y) > 136 + Math.max(b.w, b.h) / 2;
+        }
+        return true;
+      });
+    }
+    // 校验所有预设掉落物不落入深渊/实心角壁
+    for (const sp of savedPickups) {
+      const safe = resolveArchSafePoint(sp.x, sp.y, 16, archetype, width, height);
+      sp.x = safe.x;
+      sp.y = safe.y;
     }
 
     const isSafeSpecial =
@@ -444,7 +487,8 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
       savedPickups,
       locked: type === 'treasure',
       objective,
-      ...(combatVariant ? { combatVariant } : {})
+      ...(combatVariant ? { combatVariant } : {}),
+      ...(archetype ? { archetype } : {})
     };
   }
 
