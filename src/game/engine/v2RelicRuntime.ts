@@ -49,7 +49,8 @@ export interface V2RelicCallbacks {
     dmg: number,
     radius: number,
     color: string,
-    homing?: number
+    homing?: number,
+    visualStyle?: 'bell_reflect' | 'candle_flame' | 'coin_split' | 'mime_star'
   ) => void;
   floatText: (x: number, y: number, text: string, color: string, scale?: number) => void;
   playSfx: (kind: 'bell' | 'coin' | 'moth' | 'boom' | 'cloak' | 'anklet' | 'scythe' | 'mime') => void;
@@ -149,12 +150,12 @@ export const V2_MECHANIC_RELIC_IDS: ReadonlySet<UpgradeItemId> = new Set<Upgrade
 ]);
 
 const MAX_CANDLES = 4;
-const CANDLE_SHOT_INTERVAL_BOSS = 8;
+const CANDLE_SHOT_INTERVAL_BOSS = 14;
 const CANDLE_RELIGHT_SEC = 2.0;
-const MAX_MOTHS = 12;
-const MAX_COINS = 6;
-const MAX_DECOYS = 3;
-const MAGNET_PULSE_DURATION = 2.2;
+const MAX_MOTHS = 3;
+const MAX_COINS = 4;
+const MAX_DECOYS = 2;
+const MAGNET_PULSE_DURATION = 1.8;
 const DECOY_BLOCK_RADIUS = 26;
 
 export class V2RelicRuntime {
@@ -162,9 +163,10 @@ export class V2RelicRuntime {
   private candleShotAcc = 0;
   private moveDistAcc = 0;
   private idleSec = 0;
-  private magnetCooldown = 2.2; // 进战 2.2s 即触发首轮减速磁环，不让玩家干等
+  private magnetCooldown = 9.5; // V4.4 收敛：仅近弹威胁时响应
   private magnetPulseTimer = 0;
-  private mimeTimer = 7.0;
+  private mimeTimer = 11.0;
+  private mimeRoomUses = 0;
   private mimeCycleIdx = 0;
   private lastPickedMechRelic: UpgradeItemId | null = null;
   private gildedIds: ReadonlySet<UpgradeItemId> = new Set();
@@ -194,9 +196,10 @@ export class V2RelicRuntime {
     this.candleShotAcc = 0;
     this.moveDistAcc = 0;
     this.idleSec = 0;
-    this.magnetCooldown = 2.2;
+    this.magnetCooldown = 9.5;
     this.magnetPulseTimer = 0;
-    this.mimeTimer = 7.0;
+    this.mimeTimer = 11.0;
+    this.mimeRoomUses = 0;
     this.mimeCycleIdx = 0;
     this.lastPickedMechRelic = null;
     this.clearRoom();
@@ -216,9 +219,10 @@ export class V2RelicRuntime {
     this.candleShotAcc = 0;
     this.moveDistAcc = 0;
     this.idleSec = 0;
-    this.magnetCooldown = 2.2;
+    this.magnetCooldown = 9.5;
     this.magnetPulseTimer = 0;
-    this.mimeTimer = 7.0;
+    this.mimeTimer = 11.0;
+    this.mimeRoomUses = 0;
   }
 
   public recordRelicPicked(id: UpgradeItemId): void {
@@ -268,30 +272,29 @@ export class V2RelicRuntime {
     }
   }
 
-  /** 返回敌弹速度乘数（Lv1=0.60 / Lv2=0.55 / Lv3=0.50） */
+  /** 返回敌弹速度乘数（V4.4 收束为 32% 减速） */
   public getSlowFactor(magnetLv: number): number {
     if (magnetLv <= 0 || this.magnetPulseTimer <= 0) return 1;
-    return Math.max(0.45, 0.65 - magnetLv * 0.05);
+    return 0.68;
   }
 
   public getSlowFieldRadius(magnetLv: number): number {
-    return 190 + Math.max(0, magnetLv - 1) * 25;
+    return 180 + Math.max(0, magnetLv - 1) * 20;
   }
 
-  /** 进新战斗房触发「哑剧面具」免费开场复刻 */
+  /** 进新战斗房重置「哑剧面具」计数（V4.4 取消进房白嫖瞬发，改为战斗中周期复刻） */
   public onEnterCombatRoom(
     upgrades: Record<UpgradeItemId, number>,
-    px: number,
-    py: number,
-    baseDmg: number,
-    rng: () => number,
-    cb: V2RelicCallbacks
+    _px: number,
+    _py: number,
+    _baseDmg: number,
+    _rng: () => number,
+    _cb: V2RelicCallbacks
   ): void {
     this.clearRoom();
-    const mimeLv = upgrades.mime_mask ?? 0;
-    if (mimeLv <= 0) return;
-    this.mimeTimer = mimeLv >= 2 ? 5.5 : 7.0;
-    this.triggerMimeCast(upgrades, px, py, baseDmg, rng, cb);
+    if ((upgrades.mime_mask ?? 0) <= 0) return;
+    this.mimeTimer = 11.0;
+    this.mimeRoomUses = 0;
   }
 
   private triggerMimeCast(
@@ -315,11 +318,11 @@ export class V2RelicRuntime {
 
     for (let t = 0; t < triggers; t++) {
       if (ownedPool.length === 0) {
-        // 先拿到哑剧面具时绝不做白板：保底射出 5 发追踪星屑
+        // 先拿到哑剧面具时绝不做白板：保底射出 3 发追踪星屑（V4.4 收敛 5→3）
         const dmg = Math.max(12, Math.round(baseDmg * 0.85 * this.getGildMult('mime_mask')));
-        for (let k = 0; k < 5; k++) {
-          const a = (k * Math.PI * 2) / 5 + rng() * 0.4;
-          cb.spawnPlayerShot(px, py, Math.cos(a) * 390, Math.sin(a) * 390, dmg, 6.5, '#e6c8ff', 6.0);
+        for (let k = 0; k < 3; k++) {
+          const a = (k * Math.PI * 2) / 3 + rng() * 0.4;
+          cb.spawnPlayerShot(px, py, Math.cos(a) * 390, Math.sin(a) * 390, dmg, 6.5, '#9ff5ff', 6.0, 'mime_star');
         }
         continue;
       }
@@ -357,17 +360,17 @@ export class V2RelicRuntime {
   ): void {
     this.fireCount += 1;
     const bellLv = upgrades.inverse_bell ?? 0;
-    if (bellLv > 0 && this.fireCount % 4 === 0) {
+    if (bellLv > 0 && this.fireCount % 5 === 0) {
       this.spawnBellWave(px, py, bellLv, baseDmg, cb);
     }
     const mothLv = upgrades.fire_moth ?? 0;
-    if (mothLv > 0 && this.fireCount % 3 === 0) {
+    if (mothLv > 0 && this.fireCount % 5 === 0) {
       this.spawnMoth(px, py, aimAngle, mothLv, rng);
       cb.playSfx('moth');
     }
     const coinLv = upgrades.echo_coin ?? 0;
     if (coinLv > 0) {
-      const coinEvery = 8; // 全唯一制平衡收束（原 6 射偏超模）
+      const coinEvery = 10; // V4.4 去割草收束
       if (this.fireCount % coinEvery === 0) {
         // 主动向准星前方 105px 抛出悬浮铜币（轻微侧偏便于跟弹或主动点射）
         const side = this.fireCount % 2 === 0 ? 1 : -1;
@@ -502,11 +505,11 @@ export class V2RelicRuntime {
             baseAng = Math.atan2(e.y - c.y, e.x - c.x);
           }
         }
-        const splitDmg = Math.max(16, Math.round(projDmg * 0.95 * c.dmgMult * gildMult));
-        const offsets = isGoldenBellRain ? [-0.42, -0.21, 0, 0.21, 0.42] : [-0.28, 0, 0.28];
+        const splitDmg = Math.max(14, Math.round(projDmg * 0.9 * c.dmgMult * gildMult));
+        const offsets = isGoldenBellRain ? [-0.36, -0.18, 0, 0.18, 0.36] : [-0.18, 0.18];
         for (const off of offsets) {
           const a = baseAng + off;
-          cb.spawnPlayerShot(c.x, c.y, Math.cos(a) * 520, Math.sin(a) * 520, splitDmg, 7.5, '#ffe066', 7.5);
+          cb.spawnPlayerShot(c.x, c.y, Math.cos(a) * 520, Math.sin(a) * 520, splitDmg, 7.0, '#ffe89c', 7.5, 'coin_split');
         }
         return true;
       }
@@ -662,29 +665,28 @@ export class V2RelicRuntime {
         this.magnetPulseTimer -= dt;
         if (this.magnetPulseTimer <= 0) {
           this.magnetPulseTimer = 0;
-          this.magnetCooldown = Math.max(4.0, 7.0 - magnetLv); // Lv1=6s, Lv2=5s, Lv3=4s
+          this.magnetCooldown = 9.5;
           this.deflectNearbyProjectiles(px, py, this.getSlowFieldRadius(magnetLv), enemyProjectiles, cb);
         }
       } else if (isCombatActive) {
         this.magnetCooldown -= dt;
-        const nearThreat =
-          this.idleSec >= 0.25 &&
-          enemyProjectiles.some((ep) => Math.hypot(ep.x - px, ep.y - py) <= 140);
-        if (this.magnetCooldown <= 0 || nearThreat) {
+        const nearThreat = enemyProjectiles.some((ep) => Math.hypot(ep.x - px, ep.y - py) <= 180);
+        if (this.magnetCooldown <= 0 && nearThreat) {
           this.magnetPulseTimer = MAGNET_PULSE_DURATION * this.getGildMult('magnet_watch');
-          this.magnetCooldown = Math.max(4.0, 7.0 - magnetLv);
+          this.magnetCooldown = 9.5;
           cb.floatText(px, py - 34, '⌚ 时滞磁环!', '#9ff5ff', 0.96);
           cb.playSfx('anklet');
         }
       }
     }
 
-    // 3. 哑剧面具：战斗中周期性免费复刻（进房首触之外每 7s/5.5s 再触一次）
+    // 3. 哑剧面具（V4.4 收敛）：每 11s 复刻 1 次，单房上限 3 次
     const mimeLv = upgrades.mime_mask ?? 0;
-    if (mimeLv > 0 && isCombatActive && enemies.length > 0) {
+    if (mimeLv > 0 && isCombatActive && enemies.length > 0 && this.mimeRoomUses < 3) {
       this.mimeTimer -= dt;
       if (this.mimeTimer <= 0) {
-        this.mimeTimer = (mimeLv >= 2 ? 5.5 : 7.0) / this.getGildMult('mime_mask');
+        this.mimeTimer = 11.0 / this.getGildMult('mime_mask');
+        this.mimeRoomUses += 1;
         this.triggerMimeCast(upgrades, px, py, baseDmg, rng, cb);
       }
     }
@@ -726,9 +728,10 @@ export class V2RelicRuntime {
             Math.cos(ang) * 460,
             Math.sin(ang) * 460,
             Math.max(12, Math.round(ep.damage * 1.15 * bw.gildMult)),
-            Math.max(7, ep.radius + 2),
-            '#fff3b0',
-            0
+            Math.max(6.5, ep.radius + 1),
+            '#a8f5ff',
+            0,
+            'bell_reflect'
           );
         }
       }
@@ -784,9 +787,10 @@ export class V2RelicRuntime {
             Math.cos(ang) * 400,
             Math.sin(ang) * 400,
             Math.max(12, Math.round(baseDmg * (0.65 + (candleLv - 1) * 0.2))),
-            6.5,
-            '#ff9e42',
-            0
+            6.2,
+            '#ffd97d',
+            0,
+            'candle_flame'
           );
         }
       }
@@ -1210,25 +1214,35 @@ export class V2RelicRuntime {
       const p = 1 - Math.max(0, b.timer / 0.45);
       const curR = b.radius;
       const innerR = Math.max(8, curR * (1 - p * 0.85));
-      // 暗红热底
-      ctx.fillStyle = `rgba(158, 43, 51, ${(0.14 + p * 0.2).toFixed(3)})`;
+      // 友军暖金炼金阵（彻底告别像敌方 doom_blast 的赤红危险圈）
+      ctx.fillStyle = `rgba(242, 210, 139, ${(0.08 + p * 0.14).toFixed(3)})`;
       ctx.beginPath();
-      ctx.arc(b.x, b.y, curR, 0, Math.PI * 2);
+      for (let i = 0; i < 8; i++) {
+        const ang = (i * Math.PI) / 4 + Math.PI / 8;
+        const vx = b.x + Math.cos(ang) * curR;
+        const vy = b.y + Math.sin(ang) * curR;
+        if (i === 0) ctx.moveTo(vx, vy);
+        else ctx.lineTo(vx, vy);
+      }
+      ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = `rgba(224, 134, 59, ${(0.1 + p * 0.22).toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, curR * (0.28 + p * 0.65), 0, Math.PI * 2);
-      ctx.fill();
-      // 外固定边界环 + 内收缩引爆环
-      ctx.strokeStyle = `rgba(242, 210, 139, ${(0.58 + p * 0.36).toFixed(3)})`;
+      // 虚线圣金外框 + 旋转内收缩金菱
+      ctx.strokeStyle = `rgba(255, 232, 160, ${(0.58 + p * 0.34).toFixed(3)})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = `rgba(255, 248, 224, ${(0.62 + p * 0.32).toFixed(3)})`;
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(b.x, b.y, curR, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = `rgba(217, 78, 69, ${(0.65 + p * 0.32).toFixed(3)})`;
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, innerR, 0, Math.PI * 2);
+      for (let i = 0; i < 4; i++) {
+        const ang = p * 0.78 + (i * Math.PI) / 2;
+        const vx = b.x + Math.cos(ang) * innerR;
+        const vy = b.y + Math.sin(ang) * innerR;
+        if (i === 0) ctx.moveTo(vx, vy);
+        else ctx.lineTo(vx, vy);
+      }
+      ctx.closePath();
       ctx.stroke();
       // 十字星焰法阵（随引爆旋转微收）
       const rot = p * 0.78;
@@ -1266,19 +1280,19 @@ export class V2RelicRuntime {
     for (const mw of this.mimeWaves) {
       const a = Math.max(0, mw.life / mw.maxLife);
       const r = 18 + (1 - a) * 86;
-      ctx.strokeStyle = `rgba(155, 107, 201, ${(a * 0.82).toFixed(3)})`;
-      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = `rgba(124, 240, 255, ${(a * 0.72).toFixed(3)})`;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.arc(mw.x, mw.y, r, 0.28, Math.PI - 0.28);
       ctx.stroke();
-      ctx.strokeStyle = `rgba(221, 208, 184, ${(a * 0.72).toFixed(3)})`;
-      ctx.lineWidth = 2.0;
+      ctx.strokeStyle = `rgba(235, 250, 255, ${(a * 0.72).toFixed(3)})`;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.arc(mw.x, mw.y, r, Math.PI + 0.28, Math.PI * 2 - 0.28);
       ctx.stroke();
-      // 内侧细影弧（双面戏剧分层）
+      // 内侧细影弧（友军冰青星纹分层）
       if (r > 24) {
-        ctx.strokeStyle = `rgba(155, 107, 201, ${(a * 0.35).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(143, 212, 222, ${(a * 0.34).toFixed(3)})`;
         ctx.lineWidth = 1.2;
         ctx.setLineDash([7, 6]);
         ctx.beginPath();
@@ -1423,20 +1437,20 @@ export class V2RelicRuntime {
         ctx.fill();
       }
 
-      // 饱食绯红膨化炽环
+      // 饱食圣金双细环（友军辨识度：绝不使用绯红敌警圈）
       if (isFed) {
-        const hp = 0.72 + Math.sin(m.phase * 0.6) * 0.25;
-        ctx.strokeStyle = `rgba(217, 78, 69, ${(0.58 * hp).toFixed(3)})`;
-        ctx.lineWidth = 1.6;
+        const hp = 0.74 + Math.sin(m.phase * 0.6) * 0.22;
+        ctx.strokeStyle = `rgba(255, 224, 128, ${(0.62 * hp).toFixed(3)})`;
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(m.x, m.y, sz * 1.55, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(158, 43, 51, ${(0.12 * hp).toFixed(3)})`;
+        ctx.arc(m.x, m.y, sz * 1.5, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(242, 210, 139, ${(0.1 * hp).toFixed(3)})`;
         ctx.fill();
         ctx.stroke();
       }
 
-      // 后翅（暗暖铜/暗绯）
-      ctx.fillStyle = isFed ? 'rgba(158, 43, 51, 0.82)' : 'rgba(150, 96, 52, 0.78)';
+      // 后翅（暖金琥珀）
+      ctx.fillStyle = isFed ? 'rgba(214, 162, 74, 0.86)' : 'rgba(150, 108, 62, 0.78)';
       ctx.strokeStyle = isGild ? '#F2D28B' : '#1A151B';
       ctx.lineWidth = 1;
       for (const sgn of [-1, 1]) {
@@ -1621,29 +1635,40 @@ export class V2RelicRuntime {
       }
     }
 
-    // 5. 焚渊火雨追踪弹：拖尾火星残影 + 炽绯外层 + 骨白热核
+    // 5. 焚渊火雨追踪弹：锐利圣金菱刃（友军形态，绝不与敌方红圆球混淆）
     for (const o of this.fireOrbs) {
       const ang = Math.atan2(o.vy, o.vx);
-      for (let t = 1; t <= 3; t++) {
-        const tx = o.x - Math.cos(ang) * (t * 6.5);
-        const ty = o.y - Math.sin(ang) * (t * 6.5);
-        ctx.fillStyle = t === 1 ? 'rgba(224, 134, 59, 0.55)' : `rgba(158, 43, 51, ${(0.42 / t).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(tx, ty, Math.max(2, o.radius * (0.95 - t * 0.22)), 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = '#9E2B33';
+      ctx.save();
+      ctx.translate(o.x, o.y);
+      ctx.rotate(ang);
+      // 柔和金白尾流
+      ctx.fillStyle = 'rgba(255, 224, 130, 0.34)';
       ctx.beginPath();
-      ctx.arc(o.x, o.y, o.radius + 2.8, 0, Math.PI * 2);
+      ctx.moveTo(o.radius * 0.6, 0);
+      ctx.lineTo(-o.radius * 2.5, -o.radius * 0.55);
+      ctx.lineTo(-o.radius * 2.1, 0);
+      ctx.lineTo(-o.radius * 2.5, o.radius * 0.55);
+      ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = '#E0863B';
+      // 主暖金菱形火矢
+      ctx.fillStyle = '#F2C166';
       ctx.beginPath();
-      ctx.arc(o.x, o.y, o.radius + 0.6, 0, Math.PI * 2);
+      ctx.moveTo(o.radius * 1.35, 0);
+      ctx.lineTo(0, -o.radius * 0.78);
+      ctx.lineTo(-o.radius * 1.05, 0);
+      ctx.lineTo(0, o.radius * 0.78);
+      ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = '#FFF6DE';
+      // 亮白热芯
+      ctx.fillStyle = '#FFFDF0';
       ctx.beginPath();
-      ctx.arc(o.x, o.y, o.radius * 0.48, 0, Math.PI * 2);
+      ctx.moveTo(o.radius * 0.85, 0);
+      ctx.lineTo(0, -o.radius * 0.38);
+      ctx.lineTo(-o.radius * 0.52, 0);
+      ctx.lineTo(0, o.radius * 0.38);
+      ctx.closePath();
       ctx.fill();
+      ctx.restore();
     }
 
     // 6. 余烬收割镰：尖收双贝塞尔新月弯镰刀面（中饱满、两端锐尖）+ 骨白刃锋 + 十字溅星
@@ -1664,10 +1689,10 @@ export class V2RelicRuntime {
       const innerCx = mx + nx * (bow - thickness * 0.35);
       const innerCy = my + ny * (bow - thickness * 0.35);
 
-      // 外绯/镀金刀背光晕（闭合新月填充，彻底告别等宽圆管）
+      // 外星金/镀金刀背光晕（友军圣金清白语义，彻底区分敌方紫镰）
       ctx.fillStyle = gildedScythe
-        ? `rgba(217, 177, 95, ${(a * 0.62).toFixed(3)})`
-        : `rgba(158, 43, 51, ${(a * 0.7).toFixed(3)})`;
+        ? `rgba(255, 226, 138, ${(a * 0.56).toFixed(3)})`
+        : `rgba(224, 184, 102, ${(a * 0.52).toFixed(3)})`;
       ctx.beginPath();
       ctx.moveTo(s.x, s.y);
       ctx.quadraticCurveTo(outerCx + nx * 3.5, outerCy + ny * 3.5, s.tx, s.ty);

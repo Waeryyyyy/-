@@ -4,6 +4,7 @@ import type {
   ObstacleBox,
   RoomArchetypeId,
   RoomData,
+  RoomMechanicId,
   RoomObjective,
   RoomType,
   StageData,
@@ -12,6 +13,7 @@ import type {
 } from '../types';
 import { createSeededRng, generateRunSeed, type SeededRng } from '../utils/seededRng';
 import { ROOM_ARCH_IDS, resolveArchSafePoint } from './roomArchitectures';
+import { ROOM_MECHANIC_IDS } from './roomMechanics';
 
 export function roomKey(gx: number, gy: number): string {
   return `${gx},${gy}`;
@@ -386,17 +388,18 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
     let objective: RoomObjective | null = null;
     let combatVariant: CombatRoomVariant | undefined = undefined;
     let archetype: RoomArchetypeId | undefined = undefined;
+    let combatMechanic: RoomMechanicId | undefined = undefined;
     if (type === 'combat') {
       const roll = roomRng.next();
-      if (roll < 0.2) objective = { kind: 'flawless' };
-      else if (roll < 0.38) objective = { kind: 'timed', timeLimit: 35 };
-      else if (roll < 0.55) objective = { kind: 'guard' };
+      if (roll < 0.18) objective = { kind: 'flawless' };
+      else if (roll < 0.34) objective = { kind: 'timed', timeLimit: 35 };
+      else if (roll < 0.48) objective = { kind: 'guard' };
 
-      // V2.0 普通战斗房地形/机关变体（约 62% 概率赋变体；与守卫圣烛互斥以免中央空间冲突）
+      // V2.0 普通战斗房地形/机关变体（约 55% 概率赋变体；与守卫圣烛互斥）
       const distFromStart = Math.abs(pos.gx) + Math.abs(pos.gy);
       if (objective?.kind !== 'guard' && (stageNumber >= 2 || distFromStart >= 1)) {
         const varRng = roomRng.fork('variant');
-        if (varRng.next() < 0.62) {
+        if (varRng.next() < 0.55) {
           const allVars: CombatRoomVariant[] = ['pendulum', 'causeway', 'ember_circle', 'prism_gallery', 'timed_cage'];
           combatVariant = allVars[Math.floor(varRng.next() * allVars.length)];
           if (combatVariant === 'timed_cage' && objective?.kind === 'timed') {
@@ -405,18 +408,54 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
         }
       }
 
-      // V3.0 非矩形战斗房建筑原型（约 68% 概率挂载，与中央/横轨机关智能避冲突）
+      // V4.4 零空框化：每间战斗房必挂 8 套非方框建筑原型之一，且大幅降低 octagon_nave 占比
       const archRng = roomRng.fork('arch');
-      if (archRng.next() < 0.68) {
-        let candidates: RoomArchetypeId[] = [...ROOM_ARCH_IDS];
-        if (objective?.kind === 'guard' || combatVariant === 'ember_circle') {
-          candidates = ['octagon_nave', 'cruciform_alcove'];
-        } else if (combatVariant === 'pendulum' || combatVariant === 'prism_gallery') {
-          candidates = ['octagon_nave'];
-        } else if (combatVariant === 'causeway') {
-          candidates = ['octagon_nave', 'central_dais'];
+      let candidates: RoomArchetypeId[] = [...ROOM_ARCH_IDS];
+      if (objective?.kind === 'guard' || combatVariant === 'ember_circle') {
+        candidates = ['cruciform_alcove', 'l_ambush_hall', 'vertical_shaft', 'octagon_nave'];
+      } else if (combatVariant === 'pendulum' || combatVariant === 'prism_gallery') {
+        candidates = ['narrow_corridor', 'hollow_courtyard', 'cruciform_alcove', 'octagon_nave'];
+      } else if (combatVariant === 'causeway') {
+        candidates = ['hollow_courtyard', 'twin_bridge_chasm', 'central_dais', 'octagon_nave'];
+      } else {
+        // 非冲突普通房：把 octagon_nave 权重压到低位，强化新 4 套拓扑存在感
+        candidates = [
+          'narrow_corridor',
+          'vertical_shaft',
+          'hollow_courtyard',
+          'l_ambush_hall',
+          'twin_bridge_chasm',
+          'central_dais',
+          'cruciform_alcove'
+        ];
+        if (archRng.next() < 0.14) candidates = ['octagon_nave'];
+      }
+      archetype = candidates[Math.floor(archRng.next() * candidates.length)];
+
+      // 按拓扑赋予强反差尺寸（彻底告别清一色 760x520 方框！）
+      if (archetype === 'narrow_corridor') {
+        width = 1040;
+        height = 380;
+      } else if (archetype === 'vertical_shaft') {
+        width = 560;
+        height = 700;
+      } else if (archetype === 'hollow_courtyard') {
+        width = 880;
+        height = 560;
+      } else if (archetype === 'l_ambush_hall') {
+        width = 860;
+        height = 540;
+      }
+
+      // V4.4 约 46% 的非圣烛/非坍缩桥战斗房抽取零新贴图解题机制
+      if (objective?.kind !== 'guard' && combatVariant !== 'causeway') {
+        const mechRng = roomRng.fork('mech');
+        if (mechRng.next() < 0.46) {
+          combatMechanic = ROOM_MECHANIC_IDS[Math.floor(mechRng.next() * ROOM_MECHANIC_IDS.length)];
+          if (combatMechanic === 'bounty_mark' && combatVariant === 'timed_cage') {
+            combatMechanic = 'ward_totem';
+          }
         }
-        archetype = candidates[Math.floor(archRng.next() * candidates.length)];
       }
     } else if (type === 'boss') {
       // V3.0 部分 Boss 房同步赋予八角圣堂/十字教堂轮廓，彻底告别长方形方盒子！
@@ -448,6 +487,12 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
         }
         if (archetype === 'central_dais') {
           return Math.hypot(b.x, b.y) > 136 + Math.max(b.w, b.h) / 2;
+        }
+        if (archetype === 'hollow_courtyard') {
+          return Math.abs(b.x) > 140 + b.w / 2 || Math.abs(b.y) > 84 + b.h / 2;
+        }
+        if (archetype === 'narrow_corridor' || archetype === 'vertical_shaft' || archetype === 'l_ambush_hall') {
+          return false; // 新几何房型自带实心砌墩，移除随机杂柱避免卡死
         }
         return true;
       });
@@ -488,7 +533,8 @@ export function generateStage(stageNumber: number, runSeed?: string): StageData 
       locked: type === 'treasure',
       objective,
       ...(combatVariant ? { combatVariant } : {}),
-      ...(archetype ? { archetype } : {})
+      ...(archetype ? { archetype } : {}),
+      ...(combatMechanic ? { combatMechanic } : {})
     };
   }
 

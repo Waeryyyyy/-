@@ -172,8 +172,19 @@ export type RoomType = 'start' | 'combat' | 'treasure' | 'shrine' | 'altar' | 'c
 
 export type CombatRoomVariant = 'pendulum' | 'causeway' | 'ember_circle' | 'prism_gallery' | 'timed_cage';
 
-/** V3.0 非矩形战斗房建筑原型（与怪物 AI / 走位 / 掩体 / 弹反深度联动） */
-export type RoomArchetypeId = 'octagon_nave' | 'cruciform_alcove' | 'twin_bridge_chasm' | 'central_dais';
+/** V3.0/V4.4 非矩形战斗房建筑原型（与怪物 AI / 走位 / 掩体 / 弹反深度联动） */
+export type RoomArchetypeId =
+  | 'octagon_nave'
+  | 'cruciform_alcove'
+  | 'twin_bridge_chasm'
+  | 'central_dais'
+  | 'narrow_corridor'
+  | 'vertical_shaft'
+  | 'hollow_courtyard'
+  | 'l_ambush_hall';
+
+/** V4.4 四大零新贴图战斗房解题机制 */
+export type RoomMechanicId = 'ward_totem' | 'blackout_brazier' | 'linked_twins' | 'bounty_mark';
 
 /**
  * 战斗房额外目标（完成后给额外奖励，失败不影响开门）
@@ -261,6 +272,8 @@ export interface RoomData {
   combatVariant?: CombatRoomVariant;
   /** V3.0 非矩形战斗房建筑原型 */
   archetype?: RoomArchetypeId;
+  /** V4.4 战斗房解题机制 */
+  combatMechanic?: RoomMechanicId;
 }
 
 export interface StageData {
@@ -710,6 +723,8 @@ export interface ProjectileInstance {
   reflected?: boolean;
   shardBounceLeft?: number;
   isGreedyAutoCrit?: boolean;
+  /** V4.5 新遗物派生弹专属矢量外观（1:1 对齐 radius，告别巨大蓝水滴贴图与敌弹撞色） */
+  relicVisual?: 'bell_reflect' | 'candle_flame' | 'coin_split' | 'mime_star' | 'cat_bristle' | 'key_blade' | 'golden_arc';
 }
 
 export interface LightningBoltEffect {

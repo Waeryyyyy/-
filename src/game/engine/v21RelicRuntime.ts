@@ -57,7 +57,8 @@ export interface V21Callbacks {
     radius: number,
     color: string,
     homing?: number,
-    pierce?: number
+    pierce?: number,
+    visualStyle?: 'cat_bristle' | 'key_blade' | 'golden_arc'
   ) => void;
   freezeEnemies: (cx: number, cy: number, radius: number, durationSec: number) => void;
   floatText: (x: number, y: number, text: string, color: string, scale?: number) => void;
@@ -154,25 +155,24 @@ export class V21RelicRuntime {
 
   public onEnterCombatRoom(
     upgrades: Record<UpgradeItemId, number>,
-    gilded: ReadonlySet<UpgradeItemId>,
+    _gilded: ReadonlySet<UpgradeItemId>,
     keys: number,
     px: number,
     py: number,
-    baseDmg: number,
-    enemies: V21EnemyRef[],
+    _baseDmg: number,
+    _enemies: V21EnemyRef[],
     cb: V21Callbacks
   ): void {
     this.clearRoom();
     if ((upgrades.gate_bolt ?? 0) > 0) {
-      this.gateBoltTimer = 4.0;
+      this.gateBoltTimer = 3.0;
       cb.floatText(px, py - 46, '⚡ 折门抢攻!', '#ffd166', 1.05);
     }
     if ((upgrades.thin_ice_veil ?? 0) > 0) {
       this.iceShieldActive = true;
     }
     if ((upgrades.brass_skeleton_key ?? 0) > 0 && keys >= 2) {
-      this.fireKeyBlades(px, py, baseDmg, this.getGildMult('brass_skeleton_key', gilded), enemies, cb);
-      this.keyBladeCd = 6.0;
+      this.keyBladeCd = 10.0;
     }
   }
 
@@ -188,7 +188,7 @@ export class V21RelicRuntime {
     if (this.iceShieldActive && (upgrades.thin_ice_veil ?? 0) > 0) {
       this.iceShieldActive = false;
       const g = this.getGildMult('thin_ice_veil', gilded);
-      cb.freezeEnemies(px, py, Math.round(160 * g), 1.6 * g);
+      cb.freezeEnemies(px, py, Math.round(120 * g), 1.1 * g);
       cb.playSfx('ice');
       cb.floatText(px, py - 38, '❄ 薄冰碎盾 · 冻结!', '#9ff5ff', 1.15);
       // 协同「冰锋反噬」：碎冰不扣血同样白嫖 4s 猩红贯穿狂暴
@@ -278,7 +278,7 @@ export class V21RelicRuntime {
     const dmg = Math.max(12, Math.round(catShotDmg * 1.15 * g));
     for (let i = 0; i < count; i++) {
       const a = start + i * spread;
-      cb.spawnPlayerShot(catX, catY, Math.cos(a) * 470, Math.sin(a) * 470, dmg, 6.5, '#ffbe55', 5.0, 1);
+      cb.spawnPlayerShot(catX, catY, Math.cos(a) * 470, Math.sin(a) * 470, dmg, 6.2, '#a8f5ff', 5.0, 1, 'cat_bristle');
     }
     cb.playSfx('cat_bristle');
     cb.floatText(catX, catY - 22, `🐾 炸毛齐射 ×${count}!`, '#ffd166', 1.08);
@@ -299,9 +299,9 @@ export class V21RelicRuntime {
     if ((upgrades.borrowed_blade ?? 0) <= 0 || this.borrowedBladeCd > 0) return;
     this.borrowedBladeCd = 0.6;
     const g = this.getGildMult('borrowed_blade', gilded);
-    if (this.borrowedBladeHealRoom < 12) {
-      this.borrowedBladeHealRoom += 2;
-      cb.healPlayer(2, '借刀 +2');
+    if (this.borrowedBladeHealRoom < 8) {
+      this.borrowedBladeHealRoom += 1;
+      cb.healPlayer(1, '借刀 +1');
     }
     // 射出 1 道追踪金弧攻击血量最低/最近敌人
     let target: V21EnemyRef | null = null;
@@ -322,9 +322,10 @@ export class V21RelicRuntime {
       Math.sin(ang) * 480,
       Math.max(20, Math.round(baseDmg * 1.25 * g)),
       7,
-      '#ffe066',
+      '#fff0b0',
       7.0,
-      1
+      1,
+      'golden_arc'
     );
     cb.playSfx('blade');
   }
@@ -389,24 +390,26 @@ export class V21RelicRuntime {
     let extraPierce = 0;
     let skillCdMult = 1;
 
-    // 1. 倒悬圣像：向移动反方向射击射速+18%、伤害+16%（平衡收束：60%风筝下普通约+25%，镀金约+34%）
+    // 1. 倒悬圣像（V4.4 收束）：向移动反方向射击 +10% 伤 / +10% 射速；同向贴脸 -8% 伤
     if ((upgrades.inverted_idol ?? 0) > 0) {
       const mLen = Math.hypot(vx, vy);
       if (mLen > 20) {
         const dot = (vx / mLen) * Math.cos(aimAngle) + (vy / mLen) * Math.sin(aimAngle);
+        const g = this.getGildMult('inverted_idol', gilded);
         if (dot < -0.2) {
-          const g = this.getGildMult('inverted_idol', gilded);
-          dmgMult *= 1 + 0.16 * g;
-          fireIntervalMult /= 1 + 0.18 * g;
+          dmgMult *= 1 + 0.1 * g;
+          fireIntervalMult /= 1 + 0.1 * g;
+        } else if (dot > 0.65) {
+          dmgMult *= 0.92;
         }
       }
     }
 
-    // 2. 折门铁栓：进房前 4s 爆发
+    // 2. 折门铁栓（V4.4 收束）：进房前 3s 轻爆发
     if (this.gateBoltTimer > 0 && (upgrades.gate_bolt ?? 0) > 0) {
       const g = this.getGildMult('gate_bolt', gilded);
-      dmgMult *= 1 + 0.4 * g;
-      critBonus += 0.2 * g;
+      dmgMult *= 1 + 0.22 * g;
+      critBonus += 0.1 * g;
     }
 
     // 3. 血偿荆棘：受伤狂暴 4s
@@ -434,10 +437,10 @@ export class V21RelicRuntime {
       }
     }
 
-    // 6. 亵渎项圈：背 1 条 Haunt 全伤+28%，背 2 条+45%
+    // 6. 亵渎项圈（V4.4 收束）：背 1 条 Haunt 全伤+16%，背 2 条+28%
     if ((upgrades.blasphemous_collar ?? 0) > 0 && hauntCount > 0) {
       const g = this.getGildMult('blasphemous_collar', gilded);
-      const bonus = hauntCount >= 2 ? 0.45 : 0.28;
+      const bonus = hauntCount >= 2 ? 0.28 : 0.16;
       dmgMult *= 1 + bonus * g;
     }
 
@@ -486,7 +489,7 @@ export class V21RelicRuntime {
     }
     for (const off of [-0.22, 0.22]) {
       const a = baseAng + off;
-      cb.spawnPlayerShot(px, py, Math.cos(a) * 510, Math.sin(a) * 510, dmg, 7.5, '#ffd97d', 7.5, 2);
+      cb.spawnPlayerShot(px, py, Math.cos(a) * 510, Math.sin(a) * 510, dmg, 7.2, '#ffe89c', 7.5, 2, 'key_blade');
     }
     cb.playSfx('keyblade');
     cb.floatText(px, py - 42, '🗝 铜匙齐射!', '#ffd97d', 1.0);
@@ -515,7 +518,7 @@ export class V21RelicRuntime {
       this.keyBladeCd -= dt;
       if (this.keyBladeCd <= 0) {
         const g = this.getGildMult('brass_skeleton_key', gilded);
-        this.keyBladeCd = 6.0;
+        this.keyBladeCd = 10.0;
         this.fireKeyBlades(px, py, baseDmg, g, enemies, cb);
       }
     }
