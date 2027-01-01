@@ -419,7 +419,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
     return {
       enemyCountMin: 12,
       enemyCountMax: 16,
-      hpMultiplier: scaleFactor * 1.22,
+      hpMultiplier: scaleFactor * 1.48,
       pool: [
         { id: 'bat', weight: 2 },
         { id: 'skeleton', weight: 4 },
@@ -443,7 +443,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
     return {
       enemyCountMin: 14,
       enemyCountMax: 19,
-      hpMultiplier: scaleFactor * 1.24,
+      hpMultiplier: scaleFactor * 1.58,
       pool: [
         { id: 'drowned_acolyte', weight: 3 },
         { id: 'tide_choirist', weight: 4 },
@@ -467,7 +467,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
     return {
       enemyCountMin: 13,
       enemyCountMax: 17,
-      hpMultiplier: scaleFactor * 1.26,
+      hpMultiplier: scaleFactor * 1.68,
       pool: [
         { id: 'silk_skeleton', weight: 5 },
         { id: 'burrow_worm', weight: 2 },
@@ -490,7 +490,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
     return {
       enemyCountMin: 13,
       enemyCountMax: 17,
-      hpMultiplier: scaleFactor * 1.28,
+      hpMultiplier: scaleFactor * 1.78,
       pool: [
         { id: 'brass_sentinel', weight: 4 },
         { id: 'prism_eye', weight: 3 },
@@ -513,7 +513,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
     return {
       enemyCountMin: 13,
       enemyCountMax: 18,
-      hpMultiplier: scaleFactor * 1.30,
+      hpMultiplier: scaleFactor * 1.88,
       pool: [
         { id: 'prism_eye', weight: 3 },
         { id: 'dream_moth', weight: 4 },
@@ -536,7 +536,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
     return {
       enemyCountMin: 16,
       enemyCountMax: 22,
-      hpMultiplier: scaleFactor * 1.32,
+      hpMultiplier: scaleFactor * 1.98,
       pool: [
         { id: 'dream_moth', weight: 5 },
         { id: 'prism_eye', weight: 4 },

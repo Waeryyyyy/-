@@ -166,6 +166,7 @@ import {
   ROOM_ARCH_DEFS
 } from '../dungeon/roomArchitectures';
 import { BossArenaRuntime, type BossArenaCallbacks } from '../dungeon/bossArenas';
+import { ROOM_MECHANIC_DEFS, RoomMechanicRuntime, type RoomMechanicCallbacks } from '../dungeon/roomMechanics';
 import { TrinityBossRuntime, type TrinityArenaCallbacks } from '../dungeon/trinityBosses';
 import { REVERSE_LORE_PAGES, TRINITY_BOSS_PHASE_LINES, TRINITY_STAGE_EPITAPHS } from '../config/trinityLore';
 import {
@@ -408,6 +409,7 @@ export class GameEngine {
   // V2.0 稳健进化三大模块（活体古神惩罚 / 战斗房机关变体 / 10 件跨流派机制道具）
   private hauntSystem = new HauntSystem();
   private roomVariants = new RoomVariantRuntime();
+  private roomMechanics = new RoomMechanicRuntime();
   private bossArenas = new BossArenaRuntime();
   private trinityBosses = new TrinityBossRuntime();
   private c6ChoicePending = false;
@@ -2306,6 +2308,45 @@ export class GameEngine {
     if (page) {
       this.callbacks.onChestOpened(`逆页 ${page.numeral} · 《${page.title}》`);
     }
+  }
+
+  private getRoomMechanicCallbacks(): RoomMechanicCallbacks {
+    return {
+      clearEnemyBullets: (cx, cy, radius) => {
+        this.enemyProjectiles = this.enemyProjectiles.filter((ep) => Math.hypot(ep.x - cx, ep.y - cy) > radius);
+      },
+      damageEnemy: (uid, dmg, label, stunSec) => {
+        const target = this.enemies.find((en) => en.uid === uid && en.hp > 0);
+        if (!target) return;
+        if (stunSec && stunSec > 0) {
+          target.paralyzeTimer = Math.max(target.paralyzeTimer ?? 0, stunSec);
+        }
+        this.spawnFloatingText(target.x, target.y - target.radius - 18, `${label} -${dmg}`, '#F2D28B', 1.15);
+        this.damageEnemy(target, dmg, target.x, target.y, 0, true, true, true, 'other');
+      },
+      grantBonusLoot: (x, y, kind) => {
+        if (kind === 'bounty') {
+          this.spawnPickup('gold', x - 18, y, 16);
+          this.spawnPickup('gold', x + 18, y, 16);
+          this.spawnPickup('xp_large', x, y - 16, 40);
+          if (this.player.hp > 0 && this.player.hp < this.player.maxHp) {
+            const heal = this.applyVowHeal(8);
+            this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
+            this.spawnFloatingText(this.player.x, this.player.y - 36, `赏金回温 +${heal}`, '#ffbe76', 1.0);
+          }
+        } else {
+          this.spawnPickup('gold', x - 16, y, 12);
+          this.spawnPickup('xp_large', x + 16, y, 30);
+        }
+      },
+      floatText: (x, y, text, color, scale = 1.0) => this.spawnFloatingText(x, y, text, color, scale),
+      playSfx: (kind) => {
+        if (kind === 'break') this.sound.playBossBreak();
+        else if (kind === 'sparkle' || kind === 'bell') this.sound.playLevelUp();
+        else this.sound.playHit();
+      },
+      addTrauma: (amount) => this.addShake(amount, Math.round(amount * 18))
+    };
   }
 
   private getTrinityBossCallbacks(): TrinityArenaCallbacks {
@@ -4362,6 +4403,7 @@ export class GameEngine {
     this.roomVariants.enterRoom(null, 0, 0, true, () => 0.5);
     this.bossArenas.reset();
     this.trinityBosses.reset();
+    this.roomMechanics.reset();
     this.c6ChoicePending = false;
     this.v2PrevPlayerX = 0;
     this.v2PrevPlayerY = 0;
@@ -4850,7 +4892,9 @@ export class GameEngine {
       hauntCount: this.hauntSystem.activeHaunts.length,
       hasBlasphemousHoundSynergy: this.hasSynergy('blasphemous_hound')
     });
-    return Math.max(0.35, (1 + bonus - penalty) * v21Mods.dmgMult);
+    const rawMult = Math.max(0.35, (1 + bonus - penalty) * v21Mods.dmgMult);
+    // V4.4 去割草软递减：超过 2.4x 后超出部分按 55% 折算，保留成长感并杜绝 15x 蒸发一切
+    return rawMult > 2.4 ? 2.4 + (rawMult - 2.4) * 0.55 : rawMult;
   }
 
   private getFireInterval(): number {
@@ -4911,7 +4955,7 @@ export class GameEngine {
       hasBlasphemousHoundSynergy: this.hasSynergy('blasphemous_hound')
     });
     mult *= v21Mods.fireIntervalMult;
-    return Math.max(0.11, hero.fireInterval * mult);
+    return Math.max(0.11, hero.fireInterval * 0.42, hero.fireInterval * mult);
   }
 
   private getShotSpeed(): number {
@@ -5840,6 +5884,9 @@ export class GameEngine {
         const tBoss = this.enemies.find((en) => en.isBoss && en.hp > 0) ?? null;
         this.trinityBosses.update(dt, tBoss, this.player.x, this.player.y, this.enemyProjectiles, this.getTrinityBossCallbacks());
       }
+      if (this.roomMechanics.activeMechanic) {
+        this.roomMechanics.update(dt, this.player.x, this.player.y, this.enemies, this.getRoomMechanicCallbacks());
+      }
       // V4.0a 剧情模式无阻塞教学销账与心智脉冲触发
       if (this.gameMode === 'story' && !this.isBossRush) {
         if (!this.hasFtueFlag('move') && movedDist > 0.6) {
@@ -6571,6 +6618,7 @@ export class GameEngine {
     const isNextCombatLike = nextRoom.type === 'combat' || nextRoom.type === 'boss' || nextRoom.type === 'cursed';
     this.bossArenas.reset();
     this.trinityBosses.reset();
+    this.roomMechanics.reset();
     this.activeBossArenaTag = '';
     this.activeBossArenaBossId = '';
     this.activeBossMutators = [];
@@ -6670,6 +6718,20 @@ export class GameEngine {
 
     if (!nextRoom.cleared) {
       this.populateRoomEnemies(nextRoom);
+      if (nextRoom.type === 'combat' && nextRoom.combatMechanic) {
+        this.roomMechanics.initRoom(
+          nextRoom.combatMechanic,
+          nextRoom.width,
+          nextRoom.height,
+          this.enemies,
+          this.stage.stageNumber,
+          () => this.v2Rng.next()
+        );
+        const mDef = ROOM_MECHANIC_DEFS[nextRoom.combatMechanic];
+        if (this.roomMechanics.activeMechanic) {
+          this.triggerAlert(`${mDef.name}：${mDef.shortHint}`);
+        }
+      }
     }
 
     this.updateWorldScale();
@@ -8938,6 +9000,17 @@ export class GameEngine {
         }
       }
 
+      // V4.4 房间解题机制可交互物件（护主骨碑 / 熄灯铜盆）
+      if (this.roomMechanics.activeMechanic) {
+        if (this.roomMechanics.hitObjectAt(p.x, p.y, p.radius, p.damage, this.enemies, this.getRoomMechanicCallbacks())) {
+          if (p.pierceLeft <= 1) {
+            this.projectiles.splice(i, 1);
+            continue;
+          }
+          p.pierceLeft -= 1;
+        }
+      }
+
       // V3.0 Boss 剧场可破坏地标（S3 魂瓮 / S6 纺锤）受击判定
       if (this.bossArenas.activeBossId) {
         const curBoss = this.enemies.find((en) => en.isBoss && en.hp > 0) ?? null;
@@ -10325,6 +10398,9 @@ export class GameEngine {
     if (enemy.isBoss && this.bossArenas.bossVulnerableTimer > 0) {
       dmg = Math.max(1, Math.round(dmg * this.bossArenas.getBossDamageTakenMult()));
     }
+    if (this.roomMechanics.activeMechanic) {
+      dmg = Math.max(1, Math.round(dmg * this.roomMechanics.getEnemyDamageTakenMult(enemy.uid, this.enemies)));
+    }
     // V1.4 感电易伤 (+12%) & 星光棱镜星痕易伤 (+12%/Lv)
     if ((enemy.shockVulnTimer ?? 0) > 0) dmg = Math.max(1, Math.round(dmg * 1.12));
     if ((enemy.starMarkTimer ?? 0) > 0) {
@@ -10659,6 +10735,9 @@ export class GameEngine {
     this.player.kills += 1;
     // V2.0 古神影猫击杀续命 + 活体烛台/回声铜币/余烬收割镰
     this.hauntSystem.onEnemyKilled();
+    if (this.roomMechanics.activeMechanic) {
+      this.roomMechanics.onEnemyKilled(enemy.uid, enemy.x, enemy.y, this.enemies, this.getRoomMechanicCallbacks());
+    }
     this.v2RelicRuntime.onEnemyKilled(
       this.player.upgrades,
       enemy.x,
@@ -11012,7 +11091,9 @@ export class GameEngine {
       }
     }
 
-    // V1.4 回响钟铛已重做为进入战斗房立刻触发（见 enterRoom），清房时清空残余首击标记
+    // V1.4 回响钟铛已重做为进入战斗房立刻触发（见 enterRoom），清房时清空残余首击标记与房间解题机制
+    this.echoBellFirstCritReady = false;
+    this.roomMechanics.reset();
     this.echoBellFirstCritReady = false;
 
     if (room.type === 'boss') {
@@ -12709,6 +12790,9 @@ export class GameEngine {
     }
     // V2.0 地面机关层（钟摆轨道/崩落裂隙/篝火阵）+ 古神预警红环/激光 + 机制道具地面光环
     this.roomVariants.renderFloor(ctx, room.width, room.height);
+    if (this.roomMechanics.activeMechanic) {
+      this.roomMechanics.renderFloor(ctx, this.enemies, nowSec);
+    }
     this.hauntSystem.renderFloor(ctx);
     this.v2RelicRuntime.renderFloor(ctx, this.player.x, this.player.y, this.player.upgrades.magnet_watch ?? 0);
     this.v21RelicRuntime.renderFloor(
@@ -14825,6 +14909,9 @@ export class GameEngine {
           ctx.fillRect(Math.round(px), Math.round(py), i % 3 === 0 ? 3 : 2, i % 3 === 0 ? 3 : 2);
         }
       }
+    }
+    if (this.roomMechanics.activeMechanic) {
+      this.roomMechanics.renderOverlay(ctx, room.width, room.height, this.player.x, this.player.y, this.player.aimAngle, this.enemies, nowSec);
     }
     ctx.restore();
 

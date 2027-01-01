@@ -1015,9 +1015,9 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'tear_mod',
     archetype: 'arcane',
     tags: ['arcane', 'vanguard'],
-    summary: '【机制】每第 4 次攻击额外震出苍白音浪钟环，将周围敌弹反甩回去伤敌！',
-    perLevelDesc: '唯一规则：每第 4 次射击震出苍白钟环反甩敌弹（可镀金 ×1.35）。',
-    pros: '不替换主攻，每第 4 次射击自动震碎并反甩敌方弹幕',
+    summary: '【机制】每第 5 次攻击震出苍白音浪钟环，将周围敌弹反甩回去伤敌！',
+    perLevelDesc: '唯一规则：每第 5 次射击震出苍白钟环反甩敌弹（可镀金 ×1.35）。',
+    pros: '不替换主攻，每第 5 次射击震碎并反甩敌方弹幕',
     lore: '“钟舌并非为了报时，而是为了把扑面而来的恶意原路敲回去。”'
   },
   living_candle: {
@@ -1028,8 +1028,8 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'tear_mod',
     archetype: 'ember',
     tags: ['ember', 'vanguard'],
-    summary: '【机制】每击杀 1 只怪（Boss 房每 8 次射击）原地立起不碎蜡烛挡弹吐火舌，凑满 4 根四烛齐爆焚渊火雨（无自伤）！',
-    perLevelDesc: '唯一规则：1 杀/Boss 每 8 射立起不碎蜡烛，满 4 根齐爆且零自伤（镀金 ×1.35）。',
+    summary: '【机制】每击杀 1 只怪（Boss 房每 14 次射击）原地立起不碎蜡烛挡弹吐火舌，凑满 4 根四烛齐爆焚渊火雨（无自伤）！',
+    perLevelDesc: '唯一规则：1 杀/Boss 每 14 射立起不碎蜡烛，满 4 根齐爆且零自伤（镀金 ×1.35）。',
     pros: '尸骸变持久掩体（挡弹熄灭 2s 重燃），4 根齐爆且不伤自身，Boss 房照常触发',
     lore: '“点亮的不是蜡，是死去怪物还没咽下的最后一口喘息。”'
   },
@@ -1041,8 +1041,8 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'tear_mod',
     archetype: 'ember',
     tags: ['ember', 'cat'],
-    summary: '【机制】每第 3 次射击放出磷粉飞蛾，追吃敌方发光弹幕膨胀变大后撞爆敌群！',
-    perLevelDesc: '唯一规则：每第 3 次射击放飞蛾追吃敌弹膨胀自爆（最多吞 4 弹，可镀金 ×1.35）。',
+    summary: '【机制】每第 5 次射击放出磷粉飞蛾（同屏上限 3），追吃敌方发光弹幕膨胀变大后撞爆敌群！',
+    perLevelDesc: '唯一规则：每第 5 次射击放飞蛾追吃敌弹膨胀自爆（同屏最多 3 只，可镀金 ×1.35）。',
     pros: '主动啃掉敌弹，吃得越肥自爆威力越大',
     lore: '“它们不扑向篝火——它们只挑最滚烫的子弹当晚餐。”'
   },
@@ -1054,9 +1054,9 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'tear_mod',
     archetype: 'tech',
     tags: ['tech', 'vanguard'],
-    summary: '【机制】战斗中每 6s 自动张开 2.2s 时滞磁环（边走位边生效），190px 内敌弹减速 40%；结束瞬间将其震偏！',
-    perLevelDesc: '唯一规则：每 6s 自动开 2.2s 时滞磁环减速敌弹 40%，结束震偏。',
-    pros: '无需罚站，不冲突荒雷之誓；近弹停步 0.25s 亦可抢先触发',
+    summary: '【机制】仅当 180px 内存在敌弹威胁时触发 1.8s 时滞磁环（冷却 9.5s），减速敌弹 32%，结束瞬间将其震偏！',
+    perLevelDesc: '唯一规则：近弹威胁触发 1.8s 时滞磁环（CD 9.5s），减速 32% 并震偏。',
+    pros: '边走位边生效，危险时刻救场且不罚站',
     lore: '“指针被磁粉卡住的那两秒里，连飞矢都忘了要落向何处。”'
   },
   echo_coin: {
@@ -1067,8 +1067,8 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'tear_mod',
     archetype: 'blade',
     tags: ['blade', 'arcane'],
-    summary: '【机制】每 8 次射击自动向准星前方抛出悬浮铜币（暴击/技能击杀另赠）；射中分裂 3 发追踪金弹！',
-    perLevelDesc: '唯一规则：每 8 射主动迎面抛铜币，击碎爆 3 发追踪金弹（可镀金 ×1.35）。',
+    summary: '【机制】每 10 次射击向准星前方抛出悬浮铜币（暴击/技能击杀另赠）；射中分裂 2 发追踪金弹！',
+    perLevelDesc: '唯一规则：每 10 射主动迎面抛铜币，击碎爆 2 发追踪金弹（可镀金 ×1.35）。',
     pros: '主动迎面抛币不看脸，Boss 房稳定输出高伤追踪金弹',
     lore: '“听见叮当脆响时，这一发就值回了三枚。”'
   },
@@ -1132,9 +1132,9 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'tear_mod',
     archetype: 'arcane',
     tags: ['arcane', 'cat'],
-    summary: '【唯一】进新战斗房及每 6.5s 自动复刻 1 次已持机制道具效果；尚未持有其他新件时保底发射 5 发追踪星屑！',
+    summary: '【唯一】战斗中每 11s 复刻 1 次已持机制道具效果（单房上限 3 次）；尚未持有其他新件时保底发射 3 发追踪星屑！',
     perLevelDesc: '唯一遗物 · 可在余烬坊镀金淬炼（效果 ×1.35）',
-    pros: '全时期零白板，全程高存在感免费混搭触发',
+    pros: '周期免费混搭触发，单房上限 3 次',
     lore: '“戴上它之后，连你的回忆都学会了替你抢先开第一枪。”'
   },
   // === V2.1 第一批 MVP 10 件全新唯一机制遗物 ===
@@ -1146,9 +1146,10 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'tear_mod',
     archetype: 'blade',
     tags: ['blade', 'arcane'],
-    summary: '【唯一·风筝】向移动反方向射击时，射速 +18%、伤害 +16%！',
-    perLevelDesc: '唯一遗物 · 边退边射常驻爆发（可镀金 ×1.35）',
+    summary: '【唯一·风筝】向移动反方向射击时，射速 +10%、伤害 +10%；同向贴脸射击伤害 -8%！',
+    perLevelDesc: '唯一遗物 · 边退边射增益（可镀金 ×1.35），同向压上会略微折损威力',
     pros: '拉扯风筝与躲弹射击天然触发',
+    cons: '同向突进贴脸射击伤害 -8%',
     lore: '“只有背对着祭坛跪拜的人，才看得见钟楼倒映在水底的真正出口。”'
   },
   gate_bolt: {
@@ -1159,9 +1160,9 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'tear_mod',
     archetype: 'vanguard',
     tags: ['vanguard', 'blade'],
-    summary: '【唯一·先手】刚踏入任意战斗/首领/渎神房的前 4 秒内，全伤害 +40%、暴击率 +20%！',
-    perLevelDesc: '唯一遗物 · 进门瞬间拉满抢攻节奏',
-    pros: 'S1 小房与 Boss 开场都极度干脆利落',
+    summary: '【唯一·先手】刚踏入任意战斗/首领/渎神房的前 3 秒内，全伤害 +22%、暴击率 +10%！',
+    perLevelDesc: '唯一遗物 · 进门前 3s 抢攻窗口（可镀金 ×1.35）',
+    pros: '进门短窗抢先压低威胁',
     lore: '“踹门而入的刹那，走廊里的阴影还没来得及睁眼。”'
   },
   blood_thorn: {
@@ -1185,8 +1186,8 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'tear_mod',
     archetype: 'vanguard',
     tags: ['vanguard', 'arcane'],
-    summary: '【唯一·容错】每进新房获 1 层脆冰盾挡下 1 次全额伤害；盾碎冻结周围 160px 敌怪 1.6s（首领减速 40%）！',
-    perLevelDesc: '唯一遗物 · 进房稳定 1 次无伤反制窗口',
+    summary: '【唯一·容错】每进新房获 1 层脆冰盾挡下 1 次全额伤害；盾碎冻结周围 120px 敌怪 1.1s（首领减速 40%）！',
+    perLevelDesc: '唯一遗物 · 进房 1 次容错护膜（可镀金 ×1.35）',
     pros: '容错与反控兼备，镀金后范围与冰冻 ×1.35',
     lore: '“它薄得像呼吸凝在窗上的霜，却总比铁甲先碎给你看。”'
   },
@@ -1237,8 +1238,8 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'tear_mod',
     archetype: 'blade',
     tags: ['blade', 'tech'],
-    summary: '【唯一·钥匙】持有 ≥2 把钥匙时，开战第 1 秒及战斗中每 6s 不耗钥匙齐射 2 枚追踪钥刃！',
-    perLevelDesc: '唯一遗物 · 攒钥匙变稳定常驻追踪火力',
+    summary: '【唯一·钥匙】持有 ≥2 把钥匙时，战斗中每 10s 不耗钥匙齐射 2 枚追踪钥刃！',
+    perLevelDesc: '唯一遗物 · 攒钥匙周期补充追踪火力（CD 10s）',
     pros: '不耗钥匙，开箱还是攒火力全看当下决策',
     lore: '“一把不肯开锁的旧钥匙，最擅长直接捅穿守门人的肋骨。”'
   },
@@ -1250,8 +1251,8 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'curse',
     archetype: 'curse',
     tags: ['curse', 'ember'],
-    summary: '【唯一·纠缠】背负 1 条古神纠缠全伤 +28%，背负 2 条全伤 +45%！',
-    perLevelDesc: '唯一遗物 · 把古神惩罚变成核动力引擎',
+    summary: '【唯一·纠缠】背负 1 条古神纠缠全伤 +16%，背负 2 条全伤 +28%！',
+    perLevelDesc: '唯一遗物 · 借古神纠缠换取可控增伤',
     pros: '让渎神宝库变成高收益必抢节点',
     lore: '“既然影子里的东西死活不肯走，那就让它们顺便拉着磨盘吧。”'
   },
@@ -1263,7 +1264,7 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'tear_mod',
     archetype: 'ember',
     tags: ['ember', 'curse'],
-    summary: '【唯一·机关】敌怪被尖刺/钟摆/石桥/古神纠缠伤到时，立刻回 2 HP 并射出追踪金弧（0.6s 冷却、单房回血上限 12）！',
+    summary: '【唯一·机关】敌怪被尖刺/钟摆/石桥/古神纠缠伤到时，立刻回 1 HP 并射出追踪金弧（0.6s 冷却、单房回血上限 8）！',
     perLevelDesc: '唯一遗物 · 与活体烛台激活「借尸还魂」',
     pros: '越危险的机关房越像免费血包加追踪炮台',
     lore: '“地牢里的每一具机关，都悄悄签在你的名下。”'

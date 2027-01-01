@@ -37,6 +37,30 @@ export const ROOM_ARCH_DEFS: Record<RoomArchetypeId, ArchDef> = {
     name: '高台唱诗坛',
     shortHint: '高台暴击+10% · 矮栏可挡弹可跃',
     accentHex: '#F2D28B'
+  },
+  narrow_corridor: {
+    id: 'narrow_corridor',
+    name: '狭长廊道',
+    shortHint: '窄道正面破阵 · 错位石墩挡弹',
+    accentHex: '#C98A5B'
+  },
+  vertical_shaft: {
+    id: 'vertical_shaft',
+    name: '竖井祭道',
+    shortHint: '纵深对射 · 两侧祭柱借掩体',
+    accentHex: '#8FA8C9'
+  },
+  hollow_courtyard: {
+    id: 'hollow_courtyard',
+    name: '中空回字廊',
+    shortHint: '绕外环风筝 · 飞行怪可跨井',
+    accentHex: '#9E6BB8'
+  },
+  l_ambush_hall: {
+    id: 'l_ambush_hall',
+    name: '错位转角厅',
+    shortHint: '厚壁遮视线 · 探角清敌防伏击',
+    accentHex: '#A6B07A'
   }
 };
 
@@ -44,7 +68,11 @@ export const ROOM_ARCH_IDS: RoomArchetypeId[] = [
   'octagon_nave',
   'cruciform_alcove',
   'twin_bridge_chasm',
-  'central_dais'
+  'central_dais',
+  'narrow_corridor',
+  'vertical_shaft',
+  'hollow_courtyard',
+  'l_ambush_hall'
 ];
 
 /** 可飞越裂渊/矮护栏的浮空单位 */
@@ -149,6 +177,41 @@ export function getArchGeometry(id: RoomArchetypeId, roomW: number, roomH: numbe
     return geom;
   }
 
+  if (id === 'narrow_corridor') {
+    // 狭长廊道：中段交错 2 道低矮厚石墩（留出 >= 150px 通道）
+    geom.solidBlocks = [
+      { x: -Math.round(roomW * 0.18), y: -Math.round(halfH * 0.34), w: 54, h: 76 },
+      { x: Math.round(roomW * 0.18), y: Math.round(halfH * 0.34), w: 54, h: 76 }
+    ];
+    return geom;
+  }
+
+  if (id === 'vertical_shaft') {
+    // 竖井祭道：左右两侧错位矮柱壁，强化上下纵深对射
+    geom.solidBlocks = [
+      { x: -Math.round(halfW * 0.42), y: -Math.round(roomH * 0.14), w: 58, h: 72 },
+      { x: Math.round(halfW * 0.42), y: Math.round(roomH * 0.14), w: 58, h: 72 }
+    ];
+    return geom;
+  }
+
+  if (id === 'hollow_courtyard') {
+    // 中空回字廊：中央 240x140 深渊天井，地面仅绕外环风筝，飞行与弹幕跨井直袭
+    const cw = Math.min(250, Math.round(roomW * 0.31));
+    const ch = Math.min(144, Math.round(roomH * 0.28));
+    geom.chasmStrips = [{ x: 0, y: 0, w: cw, h: ch }];
+    return geom;
+  }
+
+  if (id === 'l_ambush_hall') {
+    // 错位转角厅：对角两堵 L/Z 形掩体砌墙，四门绝对畅通 (>= 150px 净空)
+    geom.solidBlocks = [
+      { x: -Math.round(roomW * 0.22), y: -Math.round(roomH * 0.18), w: 120, h: 42 },
+      { x: Math.round(roomW * 0.22), y: Math.round(roomH * 0.18), w: 120, h: 42 }
+    ];
+    return geom;
+  }
+
   // central_dais：中央八角高台 + 四象限腰高矮石护栏（正北/南/东/西均留宽缺口）
   geom.daisRadius = Math.round(Math.min(132, Math.min(roomW, roomH) * 0.25));
   const off = Math.round(geom.daisRadius * 0.85);
@@ -242,14 +305,14 @@ export function resolveEntityAgainstArch(
     return res;
   }
 
-  if (arch === 'cruciform_alcove') {
+  if (arch === 'cruciform_alcove' || arch === 'narrow_corridor' || arch === 'vertical_shaft' || arch === 'l_ambush_hall') {
     for (const b of g.solidBlocks) {
       if (pushOutOfRect(pos, radius, b)) res.hitWall = true;
     }
     return res;
   }
 
-  if (!airborne && arch === 'twin_bridge_chasm') {
+  if (!airborne && (arch === 'twin_bridge_chasm' || arch === 'hollow_courtyard')) {
     for (const b of g.chasmStrips) {
       pushOutOfRect(pos, radius, b);
     }
@@ -298,7 +361,7 @@ export function pointHitsArchProjectileWall(
     const val = g.chamferY * (ax - ox) + g.chamferX * (ay - oy);
     return val > g.chamferX * g.chamferY - radius * nLen && ax > ox && ay > oy;
   }
-  if (arch === 'cruciform_alcove') {
+  if (arch === 'cruciform_alcove' || arch === 'narrow_corridor' || arch === 'vertical_shaft' || arch === 'l_ambush_hall') {
     return g.solidBlocks.some(
       (b) => Math.abs(x - b.x) <= b.w / 2 + radius && Math.abs(y - b.y) <= b.h / 2 + radius
     );
@@ -453,7 +516,7 @@ export function renderRoomArchFloor(
       ctx.arc(cx0 - sx * 8, py, 3.2, 0, Math.PI * 2);
       ctx.fill();
     }
-  } else if (arch === 'cruciform_alcove') {
+  } else if (arch === 'cruciform_alcove' || arch === 'narrow_corridor' || arch === 'vertical_shaft' || arch === 'l_ambush_hall') {
     for (const b of g.solidBlocks) {
       const x = b.x - b.w / 2;
       const y = b.y - b.h / 2;
@@ -485,8 +548,8 @@ export function renderRoomArchFloor(
         ctx.fillRect(rx - 2, ry - 2, 4, 4);
       }
     }
-  } else if (arch === 'twin_bridge_chasm') {
-    // 对称双裂渊池（中央宽大道 + 左右门岸桥完全畅通，飞行怪与弹幕跨渊！）
+  } else if (arch === 'twin_bridge_chasm' || arch === 'hollow_courtyard') {
+    // 对称双裂渊池 / 中空回字天井（飞行怪与弹幕跨渊！）
     const mist = 0.55 + Math.sin(nowSec * 1.6) * 0.25;
     for (const pool of g.chasmStrips) {
       const px = pool.x - pool.w / 2;
@@ -531,10 +594,12 @@ export function renderRoomArchFloor(
       ctx.closePath();
       ctx.stroke();
     }
-    // 中央三道石道接缝纹（暗示左岸桥/中主道/右岸桥）
-    ctx.strokeStyle = 'rgba(184, 146, 78, 0.26)';
-    ctx.lineWidth = 1.6;
-    ctx.strokeRect(-58, -g.chasmHalfH - 12, 116, g.chasmHalfH * 2 + 24);
+    // 中央三道石道接缝纹（仅双桥深渊）
+    if (arch === 'twin_bridge_chasm') {
+      ctx.strokeStyle = 'rgba(184, 146, 78, 0.26)';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(-58, -g.chasmHalfH - 12, 116, g.chasmHalfH * 2 + 24);
+    }
   } else if (arch === 'central_dais') {
     const r = g.daisRadius;
     const pulse = 0.8 + Math.sin(nowSec * 3.0) * 0.2;

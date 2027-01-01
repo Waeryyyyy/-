@@ -149,12 +149,12 @@ export const V2_MECHANIC_RELIC_IDS: ReadonlySet<UpgradeItemId> = new Set<Upgrade
 ]);
 
 const MAX_CANDLES = 4;
-const CANDLE_SHOT_INTERVAL_BOSS = 8;
+const CANDLE_SHOT_INTERVAL_BOSS = 14;
 const CANDLE_RELIGHT_SEC = 2.0;
-const MAX_MOTHS = 12;
-const MAX_COINS = 6;
-const MAX_DECOYS = 3;
-const MAGNET_PULSE_DURATION = 2.2;
+const MAX_MOTHS = 3;
+const MAX_COINS = 4;
+const MAX_DECOYS = 2;
+const MAGNET_PULSE_DURATION = 1.8;
 const DECOY_BLOCK_RADIUS = 26;
 
 export class V2RelicRuntime {
@@ -162,9 +162,10 @@ export class V2RelicRuntime {
   private candleShotAcc = 0;
   private moveDistAcc = 0;
   private idleSec = 0;
-  private magnetCooldown = 2.2; // 进战 2.2s 即触发首轮减速磁环，不让玩家干等
+  private magnetCooldown = 9.5; // V4.4 收敛：仅近弹威胁时响应
   private magnetPulseTimer = 0;
-  private mimeTimer = 7.0;
+  private mimeTimer = 11.0;
+  private mimeRoomUses = 0;
   private mimeCycleIdx = 0;
   private lastPickedMechRelic: UpgradeItemId | null = null;
   private gildedIds: ReadonlySet<UpgradeItemId> = new Set();
@@ -194,9 +195,10 @@ export class V2RelicRuntime {
     this.candleShotAcc = 0;
     this.moveDistAcc = 0;
     this.idleSec = 0;
-    this.magnetCooldown = 2.2;
+    this.magnetCooldown = 9.5;
     this.magnetPulseTimer = 0;
-    this.mimeTimer = 7.0;
+    this.mimeTimer = 11.0;
+    this.mimeRoomUses = 0;
     this.mimeCycleIdx = 0;
     this.lastPickedMechRelic = null;
     this.clearRoom();
@@ -216,9 +218,10 @@ export class V2RelicRuntime {
     this.candleShotAcc = 0;
     this.moveDistAcc = 0;
     this.idleSec = 0;
-    this.magnetCooldown = 2.2;
+    this.magnetCooldown = 9.5;
     this.magnetPulseTimer = 0;
-    this.mimeTimer = 7.0;
+    this.mimeTimer = 11.0;
+    this.mimeRoomUses = 0;
   }
 
   public recordRelicPicked(id: UpgradeItemId): void {
@@ -268,30 +271,29 @@ export class V2RelicRuntime {
     }
   }
 
-  /** 返回敌弹速度乘数（Lv1=0.60 / Lv2=0.55 / Lv3=0.50） */
+  /** 返回敌弹速度乘数（V4.4 收束为 32% 减速） */
   public getSlowFactor(magnetLv: number): number {
     if (magnetLv <= 0 || this.magnetPulseTimer <= 0) return 1;
-    return Math.max(0.45, 0.65 - magnetLv * 0.05);
+    return 0.68;
   }
 
   public getSlowFieldRadius(magnetLv: number): number {
-    return 190 + Math.max(0, magnetLv - 1) * 25;
+    return 180 + Math.max(0, magnetLv - 1) * 20;
   }
 
-  /** 进新战斗房触发「哑剧面具」免费开场复刻 */
+  /** 进新战斗房重置「哑剧面具」计数（V4.4 取消进房白嫖瞬发，改为战斗中周期复刻） */
   public onEnterCombatRoom(
     upgrades: Record<UpgradeItemId, number>,
-    px: number,
-    py: number,
-    baseDmg: number,
-    rng: () => number,
-    cb: V2RelicCallbacks
+    _px: number,
+    _py: number,
+    _baseDmg: number,
+    _rng: () => number,
+    _cb: V2RelicCallbacks
   ): void {
     this.clearRoom();
-    const mimeLv = upgrades.mime_mask ?? 0;
-    if (mimeLv <= 0) return;
-    this.mimeTimer = mimeLv >= 2 ? 5.5 : 7.0;
-    this.triggerMimeCast(upgrades, px, py, baseDmg, rng, cb);
+    if ((upgrades.mime_mask ?? 0) <= 0) return;
+    this.mimeTimer = 11.0;
+    this.mimeRoomUses = 0;
   }
 
   private triggerMimeCast(
@@ -315,10 +317,10 @@ export class V2RelicRuntime {
 
     for (let t = 0; t < triggers; t++) {
       if (ownedPool.length === 0) {
-        // 先拿到哑剧面具时绝不做白板：保底射出 5 发追踪星屑
+        // 先拿到哑剧面具时绝不做白板：保底射出 3 发追踪星屑（V4.4 收敛 5→3）
         const dmg = Math.max(12, Math.round(baseDmg * 0.85 * this.getGildMult('mime_mask')));
-        for (let k = 0; k < 5; k++) {
-          const a = (k * Math.PI * 2) / 5 + rng() * 0.4;
+        for (let k = 0; k < 3; k++) {
+          const a = (k * Math.PI * 2) / 3 + rng() * 0.4;
           cb.spawnPlayerShot(px, py, Math.cos(a) * 390, Math.sin(a) * 390, dmg, 6.5, '#e6c8ff', 6.0);
         }
         continue;
@@ -357,17 +359,17 @@ export class V2RelicRuntime {
   ): void {
     this.fireCount += 1;
     const bellLv = upgrades.inverse_bell ?? 0;
-    if (bellLv > 0 && this.fireCount % 4 === 0) {
+    if (bellLv > 0 && this.fireCount % 5 === 0) {
       this.spawnBellWave(px, py, bellLv, baseDmg, cb);
     }
     const mothLv = upgrades.fire_moth ?? 0;
-    if (mothLv > 0 && this.fireCount % 3 === 0) {
+    if (mothLv > 0 && this.fireCount % 5 === 0) {
       this.spawnMoth(px, py, aimAngle, mothLv, rng);
       cb.playSfx('moth');
     }
     const coinLv = upgrades.echo_coin ?? 0;
     if (coinLv > 0) {
-      const coinEvery = 8; // 全唯一制平衡收束（原 6 射偏超模）
+      const coinEvery = 10; // V4.4 去割草收束
       if (this.fireCount % coinEvery === 0) {
         // 主动向准星前方 105px 抛出悬浮铜币（轻微侧偏便于跟弹或主动点射）
         const side = this.fireCount % 2 === 0 ? 1 : -1;
@@ -502,8 +504,8 @@ export class V2RelicRuntime {
             baseAng = Math.atan2(e.y - c.y, e.x - c.x);
           }
         }
-        const splitDmg = Math.max(16, Math.round(projDmg * 0.95 * c.dmgMult * gildMult));
-        const offsets = isGoldenBellRain ? [-0.42, -0.21, 0, 0.21, 0.42] : [-0.28, 0, 0.28];
+        const splitDmg = Math.max(14, Math.round(projDmg * 0.9 * c.dmgMult * gildMult));
+        const offsets = isGoldenBellRain ? [-0.36, -0.18, 0, 0.18, 0.36] : [-0.18, 0.18];
         for (const off of offsets) {
           const a = baseAng + off;
           cb.spawnPlayerShot(c.x, c.y, Math.cos(a) * 520, Math.sin(a) * 520, splitDmg, 7.5, '#ffe066', 7.5);
@@ -662,29 +664,28 @@ export class V2RelicRuntime {
         this.magnetPulseTimer -= dt;
         if (this.magnetPulseTimer <= 0) {
           this.magnetPulseTimer = 0;
-          this.magnetCooldown = Math.max(4.0, 7.0 - magnetLv); // Lv1=6s, Lv2=5s, Lv3=4s
+          this.magnetCooldown = 9.5;
           this.deflectNearbyProjectiles(px, py, this.getSlowFieldRadius(magnetLv), enemyProjectiles, cb);
         }
       } else if (isCombatActive) {
         this.magnetCooldown -= dt;
-        const nearThreat =
-          this.idleSec >= 0.25 &&
-          enemyProjectiles.some((ep) => Math.hypot(ep.x - px, ep.y - py) <= 140);
-        if (this.magnetCooldown <= 0 || nearThreat) {
+        const nearThreat = enemyProjectiles.some((ep) => Math.hypot(ep.x - px, ep.y - py) <= 180);
+        if (this.magnetCooldown <= 0 && nearThreat) {
           this.magnetPulseTimer = MAGNET_PULSE_DURATION * this.getGildMult('magnet_watch');
-          this.magnetCooldown = Math.max(4.0, 7.0 - magnetLv);
+          this.magnetCooldown = 9.5;
           cb.floatText(px, py - 34, '⌚ 时滞磁环!', '#9ff5ff', 0.96);
           cb.playSfx('anklet');
         }
       }
     }
 
-    // 3. 哑剧面具：战斗中周期性免费复刻（进房首触之外每 7s/5.5s 再触一次）
+    // 3. 哑剧面具（V4.4 收敛）：每 11s 复刻 1 次，单房上限 3 次
     const mimeLv = upgrades.mime_mask ?? 0;
-    if (mimeLv > 0 && isCombatActive && enemies.length > 0) {
+    if (mimeLv > 0 && isCombatActive && enemies.length > 0 && this.mimeRoomUses < 3) {
       this.mimeTimer -= dt;
       if (this.mimeTimer <= 0) {
-        this.mimeTimer = (mimeLv >= 2 ? 5.5 : 7.0) / this.getGildMult('mime_mask');
+        this.mimeTimer = 11.0 / this.getGildMult('mime_mask');
+        this.mimeRoomUses += 1;
         this.triggerMimeCast(upgrades, px, py, baseDmg, rng, cb);
       }
     }
