@@ -149,6 +149,10 @@ export type EnemyId =
   | 'dream_moth'
   | 'burrow_worm'
   | 'tether_prism'
+  | 'mirror_warden'
+  | 'gulper_sac'
+  | 'mine_weaver'
+  | 'effigy_binder'
   | 'boss_bell'
   | 'boss_warden'
   | 'boss_reaper'
@@ -641,6 +645,9 @@ export interface EnemyInstance {
   /** V2.0 击杀前最后一次受击来源标记（回声铜币/余烬收割镰判定） */
   lastHitCritOrSkill?: boolean;
   lastHitStatusOrEnv?: boolean;
+  /** V4.6 镜面反弹盾卫碎镜计时 / 替死纸偶师链接目标 */
+  mirrorBrokenTimer?: number;
+  effigyTargetUid?: number;
 }
 
 export interface EnemyProjectile {
@@ -662,7 +669,7 @@ export interface EnemyProjectile {
 
 export interface TelegraphHazard {
   uid: number;
-  kind: 'poison_pool' | 'doom_blast' | 'shock_ring' | 'ember_trail' | 'wax_pool' | 'valgoth_bolt' | 'valgoth_backlash' | 'boss_rail_line';
+  kind: 'poison_pool' | 'doom_blast' | 'shock_ring' | 'ember_trail' | 'wax_pool' | 'valgoth_bolt' | 'valgoth_backlash' | 'boss_rail_line' | 'silk_mine';
   x: number;
   y: number;
   radius: number;

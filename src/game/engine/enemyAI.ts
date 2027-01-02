@@ -661,6 +661,203 @@ export function updateEnemyAI(
       ctx.spawnParticles(e.x, e.y, '#ffbe55', 8, 110);
       ctx.spawnFloatingText(e.x, e.y - 18, '孵化!', '#ffbe55', 0.85);
     }
+  } else if (e.configId === 'mirror_warden') {
+    // === V4.6 镜面反弹盾卫：正面弧镜反弹 + 蓄力盾冲（撞柱/撞壁碎镜） ===
+    e.mirrorBrokenTimer = Math.max(0, (e.mirrorBrokenTimer ?? 0) - dt);
+    const toPlayer = Math.atan2(dy, dx);
+    if (state === 'chase') {
+      e.shieldAngle = toPlayer;
+      e.facing = dx >= 0 ? 1 : -1;
+      const moveMult = (e.mirrorBrokenTimer ?? 0) > 0 ? 0.92 : 0.72;
+      if (dist > 74) {
+        moveX = nx * effSpeed * moveMult;
+        moveY = ny * effSpeed * moveMult;
+      }
+      if ((e.aiCooldown ?? 0) <= 0 && dist < 290 && dist > 60 && (e.mirrorBrokenTimer ?? 0) <= 0) {
+        e.aiState = 'windup';
+        e.aiTimer = 0.68;
+        e.aimDirX = nx;
+        e.aimDirY = ny;
+        e.shieldAngle = toPlayer;
+        e.aiCooldown = 3.5 + ctx.combatRng.next() * 0.8;
+        ctx.spawnParticles(e.x + nx * 14, e.y + ny * 14, '#9E2B33', 6, 90);
+      }
+    } else if (state === 'windup') {
+      e.facing = (e.aimDirX ?? nx) >= 0 ? 1 : -1;
+      if ((e.aiTimer ?? 0) <= 0) {
+        e.aiState = 'dash';
+        e.aiTimer = 0.42;
+        ctx.playShootEnemy();
+      }
+    } else if (state === 'dash') {
+      const dashSpd = effSpeed * 3.15;
+      moveX = (e.aimDirX ?? nx) * dashSpd;
+      moveY = (e.aimDirY ?? ny) * dashSpd;
+      if ((e.aiTimer ?? 0) <= 0) {
+        e.aiState = 'recover';
+        e.aiTimer = 0.9;
+      }
+    } else if (state === 'recover') {
+      if ((e.aiTimer ?? 0) <= 0) {
+        e.aiState = 'chase';
+      }
+    }
+  } else if (e.configId === 'gulper_sac') {
+    // === V4.6 吞弹肥囊怪：周期鼓囊吸弹（吸满5发触发8向猩红喷爆；侧背/穿透可破囊暴击） ===
+    const toPlayer = Math.atan2(dy, dx);
+    if (state === 'chase') {
+      e.facing = dx >= 0 ? 1 : -1;
+      e.shieldAngle = toPlayer;
+      if (dist > 240) {
+        moveX = nx * effSpeed * 0.85;
+        moveY = ny * effSpeed * 0.85;
+      } else if (dist < 125) {
+        moveX = -nx * effSpeed * 0.72;
+        moveY = -ny * effSpeed * 0.72;
+      } else {
+        const strafe = e.uid % 2 === 0 ? 1 : -1;
+        moveX = -ny * effSpeed * 0.52 * strafe;
+        moveY = nx * effSpeed * 0.52 * strafe;
+      }
+      e.waveCooldown = (e.waveCooldown ?? 2.3) - dt;
+      if (e.waveCooldown <= 0 && dist < 350) {
+        e.waveCooldown = 2.6 + ctx.combatRng.next() * 0.6;
+        ctx.spawnEnemyProjectile(e.x, e.y, toPlayer, 168, e.damage * 0.9, 'orb', 6.8);
+        ctx.playShootEnemy();
+      }
+      if ((e.aiCooldown ?? 0) <= 0 && dist < 340) {
+        e.absorbCount = 0;
+        e.shieldAngle = toPlayer;
+        e.aiState = 'absorb_bullets';
+        e.aiTimer = 2.0;
+        e.aiCooldown = 4.6 + ctx.combatRng.next() * 0.8;
+        ctx.playAbsorb();
+      }
+    } else if (state === 'absorb_bullets') {
+      const absorbed = e.absorbCount ?? 0;
+      if (absorbed >= 5) {
+        for (let k = 0; k < 8; k++) {
+          const ang = (k / 8) * Math.PI * 2 + (e.shieldAngle ?? 0);
+          ctx.spawnEnemyProjectile(e.x, e.y, ang, 195, e.damage * 0.92, 'orb', 6.8);
+        }
+        ctx.pushNova(e.x, e.y, 72, 0.32, '#9E2B33');
+        ctx.spawnParticles(e.x, e.y, '#9E2B33', 14, 165);
+        ctx.spawnFloatingText(e.x, e.y - 26, '🩸 饱囊喷爆!', '#ff6b7a', 1.05);
+        ctx.playNova();
+        e.absorbCount = 0;
+        e.aiState = 'recover';
+        e.aiTimer = 0.85;
+      } else if ((e.aiTimer ?? 0) <= 0) {
+        if (absorbed >= 2) {
+          for (let k = 0; k < absorbed; k++) {
+            const off = (k - (absorbed - 1) / 2) * 0.24;
+            ctx.spawnEnemyProjectile(e.x, e.y, toPlayer + off, 182, e.damage * 0.8, 'orb', 6.2);
+          }
+          ctx.playShootEnemy();
+        }
+        e.absorbCount = 0;
+        e.aiState = 'recover';
+        e.aiTimer = 1.25;
+      }
+    } else if (state === 'recover') {
+      if ((e.aiTimer ?? 0) <= 0) {
+        e.aiState = 'chase';
+      }
+    }
+  } else if (e.configId === 'mine_weaver') {
+    // === V4.6 拖线布雷蛛：绕场游走并在路径拖落可被玩家子弹点爆的猩红丝雷 ===
+    const toPlayer = Math.atan2(dy, dx);
+    e.facing = dx >= 0 ? 1 : -1;
+    const strafeSign = e.uid % 2 === 0 ? 1 : -1;
+    if (state === 'chase') {
+      if (dist > 230) {
+        moveX = (nx * 0.65 - ny * 0.76 * strafeSign) * effSpeed;
+        moveY = (ny * 0.65 + nx * 0.76 * strafeSign) * effSpeed;
+      } else if (dist < 130) {
+        moveX = (-nx * 0.72 - ny * 0.69 * strafeSign) * effSpeed;
+        moveY = (-ny * 0.72 + nx * 0.69 * strafeSign) * effSpeed;
+      } else {
+        moveX = -ny * effSpeed * 0.96 * strafeSign;
+        moveY = nx * effSpeed * 0.96 * strafeSign;
+      }
+      if ((e.aiCooldown ?? 0) <= 0) {
+        e.aiState = 'windup';
+        e.aiTimer = 0.35;
+        e.aiCooldown = 2.8 + ctx.combatRng.next() * 0.7;
+      }
+    } else if (state === 'windup') {
+      moveX = -ny * effSpeed * 0.35 * strafeSign;
+      moveY = nx * effSpeed * 0.35 * strafeSign;
+      if ((e.aiTimer ?? 0) <= 0) {
+        ctx.spawnHazard('silk_mine', e.x, e.y, 26, Math.round(e.damage * 1.15), 7.5);
+        ctx.spawnParticles(e.x, e.y, '#9E2B33', 6, 85);
+        if (dist < 360) {
+          ctx.spawnEnemyProjectile(e.x, e.y, toPlayer, 185, e.damage * 0.78, 'silk', 5.8);
+          ctx.playShootEnemy();
+        }
+        e.aiState = 'chase';
+      }
+    } else {
+      e.aiState = 'chase';
+    }
+  } else if (e.configId === 'effigy_binder') {
+    // === V4.6 替死纸偶师：绯线链接高血量/精英友军提供 55% 减伤（受 0.35 联合下限保护），自身阵亡反噬目标 ===
+    e.facing = dx >= 0 ? 1 : -1;
+    let linked = e.effigyTargetUid !== undefined
+      ? ctx.enemies.find((other) => other.uid === e.effigyTargetUid && other.hp > 0 && !other.isBoss && other.configId !== 'effigy_binder')
+      : undefined;
+    if (linked && Math.hypot(linked.x - e.x, linked.y - e.y) > 390) {
+      linked = undefined;
+      e.effigyTargetUid = undefined;
+    }
+    if (!linked) {
+      let best: EnemyInstance | null = null;
+      let bestScore = -1;
+      for (const other of ctx.enemies) {
+        if (other.uid === e.uid || other.hp <= 0 || other.isBoss || other.configId === 'effigy_binder') continue;
+        const dOther = Math.hypot(other.x - e.x, other.y - e.y);
+        if (dOther > 340) continue;
+        const score = other.maxHp * (other.isElite ? 1.5 : 1) - dOther * 0.35;
+        if (score > bestScore) {
+          bestScore = score;
+          best = other;
+        }
+      }
+      if (best) {
+        e.effigyTargetUid = best.uid;
+        linked = best;
+      } else {
+        e.effigyTargetUid = undefined;
+      }
+    }
+
+    // 站位：远离玩家，略微靠拢被庇护目标
+    if (dist < 185) {
+      moveX = -nx * effSpeed * 0.95;
+      moveY = -ny * effSpeed * 0.95;
+    } else if (linked) {
+      const ldx = linked.x - e.x;
+      const ldy = linked.y - e.y;
+      const ld = Math.hypot(ldx, ldy) || 1;
+      if (ld > 210) {
+        moveX = (ldx / ld) * effSpeed * 0.85;
+        moveY = (ldy / ld) * effSpeed * 0.85;
+      } else {
+        const strafe = e.uid % 2 === 0 ? 1 : -1;
+        moveX = -ny * effSpeed * 0.45 * strafe;
+        moveY = nx * effSpeed * 0.45 * strafe;
+      }
+    } else if (dist > 300) {
+      moveX = nx * effSpeed * 0.65;
+      moveY = ny * effSpeed * 0.65;
+    }
+
+    e.waveCooldown = (e.waveCooldown ?? 3.2) - dt;
+    if (e.waveCooldown <= 0 && dist < 340) {
+      e.waveCooldown = 3.4 + ctx.combatRng.next() * 0.8;
+      ctx.spawnEnemyProjectile(e.x, e.y, Math.atan2(dy, dx), 152, e.damage * 0.8, 'orb', 5.6);
+      ctx.playShootEnemy();
+    }
   } else {
     // === 毒液史莱姆 / 孵化小蛛：追击 ===
     moveX = nx * effSpeed;
