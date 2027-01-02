@@ -2,15 +2,15 @@
  * V2.1 唯一机制遗物运行时模块（全唯一 maxLevel = 1 + 镀金淬炼 ×1.35 + 零白板防空转）
  * 涵盖：
  *   - 10 件 V2.1 MVP 新增唯一机制遗物：
- *       inverted_idol        倒悬圣像（向移动反方向射击：射速+30%、伤害+25%）
- *       gate_bolt            折门铁栓（进战斗/首领/渎神房前 4s：伤害+40%、暴击+20%）
+ *       inverted_idol        倒悬圣像（向移动反方向射击：射速+10%、伤害+10%；同向贴脸 -8%）
+ *       gate_bolt            折门铁栓（进战斗/首领/渎神房前 3s：伤害+22%、暴击+10%；结束后 2s 移速-8%）
  *       blood_thorn          血偿荆棘（受伤后 4s 猩红狂暴：伤+35%、贯穿+2、20% 概率吸 2 HP，单窗封顶 10 HP）
- *       thin_ice_veil        薄冰护膜（进房 1 层脆冰盾挡 1 次伤害；碎盾冻结 160px 敌怪 1.6s / 首领减速 40%）
+ *       thin_ice_veil        薄冰护膜（进房 1 层脆冰盾挡 1 次伤害；碎盾冻结 120px 敌怪 1.1s / 首领减速 40%）
  *       cat_scratch_charm    猫抓护符（空格猫扑清弹叠「炸毛」0..8，下次猫射全量散弹倾泻）
  *       cat_warm_pad         猫窝暖垫（猫脚下常驻 72px 暖光圈，主角站在圈内射速+25%）
  *       arrhythmia_hourglass 失律沙漏（心智 <60 每低 10 点射速+6%、移速+4%）
- *       brass_skeleton_key   铜齿万能匙（持有≥2 把钥匙时，开战第 1 秒及每 6s 不耗钥匙发射 2 枚追踪钥刃）
- *       blasphemous_collar   亵渎项圈（背 1 条 Haunt 全伤+28%，背 2 条+45%）
+ *       brass_skeleton_key   铜齿万能匙（持有≥2 把钥匙时，每 10s 不耗钥匙发射 2 枚追踪钥刃）
+ *       blasphemous_collar   亵渎项圈（背 1 条 Haunt 全伤+16%，背 2 条+28%；受古神纠缠伤害 +15%）
  *       borrowed_blade       借刀镰刃（机关/Haunt/烛火伤敌时回 2 HP 并射追踪金弧，0.6s CD、单房回血封顶 12 HP）
  *   - 4 件重做为特色规则的唯一遗物：
  *       range_crit   远镜准星（80~360px 距离增伤 0~+45%、暴击额外穿透 +1）
@@ -117,6 +117,7 @@ export const GILDABLE_RELIC_IDS: ReadonlySet<UpgradeItemId> = new Set<UpgradeIte
 
 export class V21RelicRuntime {
   public gateBoltTimer = 0;
+  public gateBoltAfterTimer = 0;
   public bloodThornTimer = 0;
   public bloodThornHealUsed = 0;
   public iceShieldActive = false;
@@ -137,6 +138,7 @@ export class V21RelicRuntime {
 
   public clearRoom(): void {
     this.gateBoltTimer = 0;
+    this.gateBoltAfterTimer = 0;
     this.bloodThornTimer = 0;
     this.bloodThornHealUsed = 0;
     this.iceShieldActive = false;
@@ -405,11 +407,15 @@ export class V21RelicRuntime {
       }
     }
 
-    // 2. 折门铁栓（V4.4 收束）：进房前 3s 轻爆发
-    if (this.gateBoltTimer > 0 && (upgrades.gate_bolt ?? 0) > 0) {
-      const g = this.getGildMult('gate_bolt', gilded);
-      dmgMult *= 1 + 0.22 * g;
-      critBonus += 0.1 * g;
+    // 2. 折门铁栓（V4.4 收束 + V4.7 轻代价）：进房前 3s 抢攻；结束后 2s 喘息移速 -8%
+    if ((upgrades.gate_bolt ?? 0) > 0) {
+      if (this.gateBoltTimer > 0) {
+        const g = this.getGildMult('gate_bolt', gilded);
+        dmgMult *= 1 + 0.22 * g;
+        critBonus += 0.1 * g;
+      } else if (this.gateBoltAfterTimer > 0) {
+        moveSpeedMult *= 0.92;
+      }
     }
 
     // 3. 血偿荆棘：受伤狂暴 4s
@@ -509,11 +515,18 @@ export class V21RelicRuntime {
     cb: V21Callbacks
   ): void {
     this.animTime += dt;
-    if (this.gateBoltTimer > 0) this.gateBoltTimer = Math.max(0, this.gateBoltTimer - dt);
+    if (this.gateBoltTimer > 0) {
+      this.gateBoltTimer = Math.max(0, this.gateBoltTimer - dt);
+      if (this.gateBoltTimer === 0 && (upgrades.gate_bolt ?? 0) > 0) {
+        this.gateBoltAfterTimer = 2.0;
+      }
+    } else if (this.gateBoltAfterTimer > 0) {
+      this.gateBoltAfterTimer = Math.max(0, this.gateBoltAfterTimer - dt);
+    }
     if (this.bloodThornTimer > 0) this.bloodThornTimer = Math.max(0, this.bloodThornTimer - dt);
     if (this.borrowedBladeCd > 0) this.borrowedBladeCd = Math.max(0, this.borrowedBladeCd - dt);
 
-    // 铜齿万能匙：持有 ≥2 钥匙时每 6s 自动齐射 2 枚追踪钥刃（镀金只增强伤害 ×1.35，避免冷却双乘膨胀）
+    // 铜齿万能匙：持有 ≥2 钥匙时每 10s 自动齐射 2 枚追踪钥刃（镀金只增强伤害 ×1.35，避免冷却双乘膨胀）
     if (isCombatActive && (upgrades.brass_skeleton_key ?? 0) > 0 && keys >= 2) {
       this.keyBladeCd -= dt;
       if (this.keyBladeCd <= 0) {

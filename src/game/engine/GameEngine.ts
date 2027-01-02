@@ -4999,7 +4999,7 @@ export class GameEngine {
     const lucidCrit = this.getSanityTier() === 'lucid' ? 0.05 : 0;
     const v21Crit =
       this.v21RelicRuntime.gateBoltTimer > 0 && (u.gate_bolt ?? 0) > 0
-        ? 0.2 * this.v21RelicRuntime.getGildMult('gate_bolt', this.gildedRelicIds)
+        ? 0.1 * this.v21RelicRuntime.getGildMult('gate_bolt', this.gildedRelicIds)
         : 0;
     const curRoomForCrit = this.getCurrentRoom();
     const archDaisCrit = isPointOnCentralDais(
@@ -5485,8 +5485,16 @@ export class GameEngine {
       },
       damagePlayer: (dmg, sourceLabel) => {
         if (this.player.invulnTimer > 0) return;
-        this.damagePlayer(dmg);
-        this.spawnFloatingText(this.player.x, this.player.y - 24, sourceLabel, '#ff99ac', 0.9);
+        const collarMult = (this.player.upgrades.blasphemous_collar ?? 0) > 0 ? 1.15 : 1;
+        const finalDmg = Math.max(dmg, Math.round(dmg * collarMult));
+        this.damagePlayer(finalDmg);
+        this.spawnFloatingText(
+          this.player.x,
+          this.player.y - 24,
+          collarMult > 1 ? `${sourceLabel} (+15%)` : sourceLabel,
+          '#ff99ac',
+          0.9
+        );
       },
       floatText: (x, y, text, color, scale) => this.spawnFloatingText(x, y, text, color, scale ?? 1),
       playSfx: (kind) => {

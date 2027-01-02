@@ -7788,3 +7788,74 @@ body {
     line-height: 1.25;
   }
 }
+
+/* V4.7 设置中心「关于与致谢」合规页签（暗黑哥特统一排版，兼容桌面与手机横屏） */
+.about-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+.about-card {
+  background: rgba(18, 14, 18, 0.72);
+  border: 1px solid rgba(208, 174, 108, 0.28);
+  border-radius: 4px;
+  padding: 8px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.about-advisory {
+  border-color: rgba(217, 177, 95, 0.45);
+  background: rgba(34, 24, 18, 0.56);
+}
+.about-card-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #f2d28b;
+  letter-spacing: 0.4px;
+}
+.about-card-text {
+  font-size: 11px;
+  color: #d6cbb8;
+  line-height: 1.55;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.about-advisory-lines {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 14px;
+  color: #efe2c6;
+  font-weight: 600;
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .settings-tabs {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .settings-tabs .archive-tab {
+    flex: 1 1 0;
+    white-space: nowrap;
+    text-align: center;
+    padding: 2px 5px !important;
+  }
+  .about-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .about-card {
+    padding: 6px 9px;
+  }
+  .about-card-title {
+    font-size: 11px;
+  }
+  .about-card-text {
+    font-size: 9.8px;
+    line-height: 1.38;
+  }
+  .about-advisory-lines {
+    grid-template-columns: 1fr;
+    gap: 1px;
+  }
+}

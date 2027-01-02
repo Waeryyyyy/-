@@ -1028,9 +1028,9 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'tear_mod',
     archetype: 'ember',
     tags: ['ember', 'vanguard'],
-    summary: '【机制】每击杀 1 只怪（Boss 房每 14 次射击）原地立起不碎蜡烛挡弹吐火舌，凑满 4 根四烛齐爆焚渊火雨（无自伤）！',
-    perLevelDesc: '唯一规则：1 杀/Boss 每 14 射立起不碎蜡烛，满 4 根齐爆且零自伤（镀金 ×1.35）。',
-    pros: '尸骸变持久掩体（挡弹熄灭 2s 重燃），4 根齐爆且不伤自身，Boss 房照常触发',
+    summary: '【机制】每击杀 1 只怪（Boss 房每 14 次射击）原地立起驻留 10s 的不碎蜡烛挡弹吐火舌，凑满 4 根四烛齐爆焚渊火雨（无自伤）！',
+    perLevelDesc: '唯一规则：1 杀/Boss 每 14 射立起驻留 10s 蜡烛，满 4 根齐爆且零自伤（镀金 ×1.35）。',
+    pros: '尸骸变持久掩体（单根驻留 10s，挡弹熄灭 2s 重燃），4 根齐爆且不伤自身，Boss 房照常触发',
     lore: '“点亮的不是蜡，是死去怪物还没咽下的最后一口喘息。”'
   },
   fire_moth: {
@@ -1067,8 +1067,8 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'tear_mod',
     archetype: 'blade',
     tags: ['blade', 'arcane'],
-    summary: '【机制】每 10 次射击向准星前方抛出悬浮铜币（暴击/技能击杀另赠）；射中分裂 2 发追踪金弹！',
-    perLevelDesc: '唯一规则：每 10 射主动迎面抛铜币，击碎爆 2 发追踪金弹（可镀金 ×1.35）。',
+    summary: '【机制】每 10 次射击向准星前方抛出悬浮铜币（暴击/技能击杀另赠，内置冷却 1.8s）；射中分裂 2 发追踪金弹！',
+    perLevelDesc: '唯一规则：每 10 射主动迎面抛铜币，击杀赠币 1.8s 冷却，击碎爆 2 发追踪金弹（可镀金 ×1.35）。',
     pros: '主动迎面抛币不看脸，Boss 房稳定输出高伤追踪金弹',
     lore: '“听见叮当脆响时，这一发就值回了三枚。”'
   },
@@ -1160,9 +1160,10 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'tear_mod',
     archetype: 'vanguard',
     tags: ['vanguard', 'blade'],
-    summary: '【唯一·先手】刚踏入任意战斗/首领/渎神房的前 3 秒内，全伤害 +22%、暴击率 +10%！',
-    perLevelDesc: '唯一遗物 · 进门前 3s 抢攻窗口（可镀金 ×1.35）',
+    summary: '【唯一·先手】刚踏入任意战斗/首领/渎神房的前 3 秒内，全伤害 +22%、暴击率 +10%；抢攻结束后 2 秒移速 -8%！',
+    perLevelDesc: '唯一遗物 · 进门前 3s 抢攻窗口（可镀金 ×1.35），结束后 2s 喘息减速 8%',
     pros: '进门短窗抢先压低威胁',
+    cons: '前 3 秒抢攻结束后 2 秒内移速 -8%',
     lore: '“踹门而入的刹那，走廊里的阴影还没来得及睁眼。”'
   },
   blood_thorn: {
@@ -1251,9 +1252,10 @@ export const UPGRADE_ITEM_CONFIGS: Record<UpgradeItemId, UpgradeItemConfig> = {
     category: 'curse',
     archetype: 'curse',
     tags: ['curse', 'ember'],
-    summary: '【唯一·纠缠】背负 1 条古神纠缠全伤 +16%，背负 2 条全伤 +28%！',
-    perLevelDesc: '唯一遗物 · 借古神纠缠换取可控增伤',
+    summary: '【唯一·纠缠】背负 1 条古神纠缠全伤 +16%，背负 2 条全伤 +28%；受古神纠缠惩罚伤害 +15%！',
+    perLevelDesc: '唯一遗物 · 借古神纠缠换取可控增伤，惩罚伤害同步加重',
     pros: '让渎神宝库变成高收益必抢节点',
+    cons: '受古神纠缠惩罚伤害 +15%',
     lore: '“既然影子里的东西死活不肯走，那就让它们顺便拉着磨盘吧。”'
   },
   borrowed_blade: {

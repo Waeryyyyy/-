@@ -7,10 +7,10 @@
  *
  * 十件机制道具：
  *   1. inverse_bell  逆鸣丧钟（每第 3 次射击震出音浪钟环，弹反敌弹伤敌）
- *   2. living_candle 活体烛台（每 1 杀或 Boss 房每 8 射立起不碎蜡烛挡弹吐火舌，满 4 根齐爆焚渊火雨，无自伤）
- *   3. fire_moth     窃火飞蛾（每第 2 次射击放出追吃敌弹膨胀自爆的小火蛾）
- *   4. magnet_watch  磁铁怀表（自动每 6/5/4s 张开 2.2s 移动减速磁环，或停步 0.25s 近弹即开；结束震偏敌弹，不罚站）
- *   5. echo_coin     回声铜币（每 6/5/4 次射击自动在准星前方抛币，打中必爆 3 发追踪金弹；暴击/技能击杀额外赠币）
+ *   2. living_candle 活体烛台（每 1 杀或 Boss 房每 14 射立起不碎蜡烛挡弹吐火舌，单根驻留 10s，满 4 根齐爆焚渊火雨，无自伤）
+ *   3. fire_moth     窃火飞蛾（每第 5 次射击放出追吃敌弹膨胀自爆的小火蛾，同屏上限 3）
+ *   4. magnet_watch  磁铁怀表（仅当 180px 内存在敌弹威胁时触发 1.8s 时滞磁环，冷却 9.5s，减速 32% 并震偏）
+ *   5. echo_coin     回声铜币（每 10 次射击自动在准星前方抛币，打中分裂 2 发追踪金弹；暴击/技能击杀另赠[1.8s CD]）
  *   6. split_cloak   折影斗篷（主动技/猫扑留 2.5s 真正嘲讽敌怪并大范围挡弹假身，到期爆星屑并击退）
  *   7. bone_anklet   骨铃脚环（累计移动 260px 敲响脚下震波击退+微霜减速）
  *   8. mirror_shard  碎镜棱角（子弹撞墙/石柱折射并 +25% 伤）
@@ -75,6 +75,7 @@ interface CandleEntity {
   lit: boolean;
   relightCd: number;
   shootCd: number;
+  life: number;
   phase: number;
 }
 
@@ -151,7 +152,9 @@ export const V2_MECHANIC_RELIC_IDS: ReadonlySet<UpgradeItemId> = new Set<Upgrade
 
 const MAX_CANDLES = 4;
 const CANDLE_SHOT_INTERVAL_BOSS = 14;
+const CANDLE_LIFETIME_SEC = 10.0;
 const CANDLE_RELIGHT_SEC = 2.0;
+const ECHO_COIN_KILL_CD = 1.8;
 const MAX_MOTHS = 3;
 const MAX_COINS = 4;
 const MAX_DECOYS = 2;
@@ -161,6 +164,7 @@ const DECOY_BLOCK_RADIUS = 26;
 export class V2RelicRuntime {
   private fireCount = 0;
   private candleShotAcc = 0;
+  private echoCoinKillCd = 0;
   private moveDistAcc = 0;
   private idleSec = 0;
   private magnetCooldown = 9.5; // V4.4 收敛：仅近弹威胁时响应
@@ -194,6 +198,7 @@ export class V2RelicRuntime {
   public resetRun(): void {
     this.fireCount = 0;
     this.candleShotAcc = 0;
+    this.echoCoinKillCd = 0;
     this.moveDistAcc = 0;
     this.idleSec = 0;
     this.magnetCooldown = 9.5;
@@ -217,6 +222,7 @@ export class V2RelicRuntime {
     this.ankletWaves = [];
     this.mimeWaves = [];
     this.candleShotAcc = 0;
+    this.echoCoinKillCd = 0;
     this.moveDistAcc = 0;
     this.idleSec = 0;
     this.magnetCooldown = 9.5;
@@ -415,7 +421,7 @@ export class V2RelicRuntime {
     rng: () => number,
     cb: V2RelicCallbacks
   ): void {
-    this.candles.push({ x, y, lit: true, relightCd: 0, shootCd: 0.75, phase: rng() * Math.PI * 2 });
+    this.candles.push({ x, y, lit: true, relightCd: 0, shootCd: 0.75, life: CANDLE_LIFETIME_SEC, phase: rng() * Math.PI * 2 });
     if (this.candles.length >= MAX_CANDLES) {
       const dmg = Math.max(20, Math.round(baseDmg * (1.45 + (candleLv - 1) * 0.35) * this.getGildMult('living_candle')));
       // 4 根蜡烛同时立起引爆预告（无自伤，纯高燃清场！）
@@ -445,7 +451,8 @@ export class V2RelicRuntime {
     }
 
     const coinLv = upgrades.echo_coin ?? 0;
-    if (coinLv > 0 && isCritOrSkill) {
+    if (coinLv > 0 && isCritOrSkill && this.echoCoinKillCd <= 0) {
+      this.echoCoinKillCd = ECHO_COIN_KILL_CD;
       this.spawnEchoCoin(ex, ey, coinLv, (rng() - 0.5) * 30, (rng() - 0.5) * 30);
     }
 
@@ -489,7 +496,7 @@ export class V2RelicRuntime {
         cb.floatText(
           c.x,
           c.y - 16,
-          isGoldenBellRain ? '叮! 金钟五连!' : '叮! 三分金弹',
+          isGoldenBellRain ? '叮! 金钟五连!' : '叮! 双分金弹',
           '#ffe066',
           isGoldenBellRain ? 1.18 : 1.08
         );
@@ -641,6 +648,7 @@ export class V2RelicRuntime {
   ): number[] {
     if (opts?.gildedIds) this.gildedIds = opts.gildedIds;
     this.animTime += dt;
+    if (this.echoCoinKillCd > 0) this.echoCoinKillCd = Math.max(0, this.echoCoinKillCd - dt);
     const toRemove = new Set<number>();
 
     // 1. 骨铃脚环：累计奔跑距离触发震波
@@ -738,11 +746,16 @@ export class V2RelicRuntime {
       if (bw.life <= 0) this.bellWaves.splice(i, 1);
     }
 
-    // 5. 活体烛台：不碎掩体（挡弹后熄灭 2s 重燃）+ 自动吐火舌 + 四烛齐爆（无自伤）
+    // 5. 活体烛台：不碎掩体（单根驻留 10s，挡弹后熄灭 2s 重燃）+ 自动吐火舌 + 四烛齐爆（无自伤）
     const candleLv = upgrades.living_candle ?? 0;
     for (let i = this.candles.length - 1; i >= 0; i--) {
       const c = this.candles[i];
       c.phase += dt * 6;
+      c.life -= dt;
+      if (c.life <= 0) {
+        this.candles.splice(i, 1);
+        continue;
+      }
       if (!c.lit) {
         c.relightCd -= dt;
         if (c.relightCd <= 0) {
@@ -809,13 +822,13 @@ export class V2RelicRuntime {
           this.spawnCrimsonFedMoths(b.x, b.y, 2, candleGild, rng);
           cb.floatText(b.x, b.y - 34, '🔥🦋 焚渊蛾海!', '#ff7b54', 1.2);
         }
-        // 原地 AoE 爆破 + 2 枚追踪火球（纯伤敌，零自伤！）
+        // 原地 AoE 爆破 + 2 枚追踪火球（纯伤敌，零自伤；b.damage 在 plantCandle 已乘过一次镀金，此处禁二次相乘）
         for (const e of enemies) {
           if (e.hp <= 0) continue;
           if (Math.hypot(e.x - b.x, e.y - b.y) <= b.radius + e.radius) {
             cb.damageEnemy(
               e.uid,
-              Math.round(b.damage * candleGild),
+              Math.round(b.damage),
               '#ff8a3d',
               0,
               opts?.hasBorrowedSoul ? '借尸焚渊!' : '焚渊!',
@@ -1323,6 +1336,10 @@ export class V2RelicRuntime {
     // 1. 活体烛台：接地影 + 古铜托盘 + 融蜡滴痕 + 三层摇曳泪滴火苗 + 柔润暖晕 / 熄灭重燃弧
     const gildedCandle = this.gildedIds.has('living_candle');
     for (const c of this.candles) {
+      const fading = c.life < 1.5;
+      const flickerA = fading ? 0.45 + 0.45 * Math.abs(Math.sin(this.animTime * 18)) : 1;
+      ctx.save();
+      ctx.globalAlpha = flickerA;
       // 接地暗影
       ctx.fillStyle = 'rgba(10, 8, 14, 0.45)';
       ctx.beginPath();
@@ -1415,6 +1432,7 @@ export class V2RelicRuntime {
         ctx.arc(c.x, c.y - 13.5, 8.8, -Math.PI / 2, -Math.PI / 2 + relightP * Math.PI * 2);
         ctx.stroke();
       }
+      ctx.restore();
     }
 
     // 2. 窃火飞蛾：双层半透明前/后翅 + 暗墨翅脉 + 触角 + 尾迹余烬 + 饱食绯红炽环
