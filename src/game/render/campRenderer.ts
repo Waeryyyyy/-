@@ -347,12 +347,12 @@ function drawAbyssBackdrop(
     Math.max(viewW, viewH) * 0.85
   );
   if (trinityTone === 'dawn_grey') {
-    skyGrad.addColorStop(0, '#505964');
-    skyGrad.addColorStop(0.45, '#313840');
+    skyGrad.addColorStop(0, '#5a6674');
+    skyGrad.addColorStop(0.45, '#343d47');
     skyGrad.addColorStop(1, '#1d2227');
   } else if (trinityTone === 'half_dawn') {
-    skyGrad.addColorStop(0, '#445066');
-    skyGrad.addColorStop(0.45, '#2b3342');
+    skyGrad.addColorStop(0, '#4d5b73');
+    skyGrad.addColorStop(0.45, '#2d3747');
     skyGrad.addColorStop(1, '#1b202b');
   } else {
     skyGrad.addColorStop(0, '#352831');
@@ -361,6 +361,17 @@ function drawAbyssBackdrop(
   }
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, viewW, viewH);
+
+  // V4.6 终局破晓顶部极淡冷灰晨雾带（仅三位一体结局后浮现）
+  if (trinityTone === 'dawn_grey' || trinityTone === 'half_dawn') {
+    const mistGrad = ctx.createLinearGradient(0, 0, 0, viewH * 0.42);
+    const mistAlpha = trinityTone === 'dawn_grey' ? 0.22 : 0.13;
+    mistGrad.addColorStop(0, `rgba(216, 224, 232, ${mistAlpha})`);
+    mistGrad.addColorStop(0.55, `rgba(176, 190, 206, ${(mistAlpha * 0.42).toFixed(3)})`);
+    mistGrad.addColorStop(1, 'rgba(176, 190, 206, 0)');
+    ctx.fillStyle = mistGrad;
+    ctx.fillRect(0, 0, viewW, viewH * 0.42);
+  }
 
   // 远景微微视差的破晓冷星与残灰
   const px = -camX * 0.06;

@@ -513,6 +513,37 @@ export class RoomMechanicRuntime {
         ctx.fill();
       }
     }
+
+    // V4.6 熄灯暗幕人性化引导：穿透黑幕闪烁未燃铜盆的冷金萤光星点 + 提灯外缘小指向尖，防摸黑迷路
+    const guidePulse = 0.58 + Math.sin(nowSec * 3.8) * 0.38;
+    for (const b of this.braziers) {
+      if (b.lit) continue;
+      // 铜盆本位呼吸萤光
+      ctx.fillStyle = `rgba(242, 210, 139, ${(0.18 * guidePulse).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 18 + Math.sin(nowSec * 3.8) * 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(255, 240, 194, ${(0.78 * guidePulse).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      // 距玩家较远时在提灯外缘绘制微弱小金指向菱尖
+      const dB = Math.hypot(b.x - playerX, b.y - playerY);
+      if (dB > heroLightR * 0.9) {
+        const ang = Math.atan2(b.y - playerY, b.x - playerX);
+        const rInd = heroLightR * 0.78;
+        const ix = playerX + Math.cos(ang) * rInd;
+        const iy = playerY + Math.sin(ang) * rInd;
+        ctx.strokeStyle = `rgba(242, 210, 139, ${(0.58 * guidePulse).toFixed(3)})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(ix + Math.cos(ang) * 7, iy + Math.sin(ang) * 7);
+        ctx.lineTo(ix + Math.cos(ang + 2.4) * 5, iy + Math.sin(ang + 2.4) * 5);
+        ctx.lineTo(ix + Math.cos(ang - 2.4) * 5, iy + Math.sin(ang - 2.4) * 5);
+        ctx.closePath();
+        ctx.stroke();
+      }
+    }
     ctx.restore();
   }
 }

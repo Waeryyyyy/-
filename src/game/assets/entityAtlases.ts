@@ -31,7 +31,11 @@ export type EntityAtlasId =
   | 'enemy_brass_sentinel'
   | 'enemy_tide_choirist'
   | 'enemy_prism_eye'
-  | 'enemy_dream_moth';
+  | 'enemy_dream_moth'
+  | 'enemy_mirror_warden'
+  | 'enemy_gulper_sac'
+  | 'enemy_mine_weaver'
+  | 'enemy_effigy_binder';
 
 export interface AtlasMeta {
   frameSize: number;
@@ -44,7 +48,8 @@ const ALL_ENTITY_ATLAS_IDS = new Set<EntityAtlasId>([
   'boss_sirena', 'boss_mara', 'boss_august', 'boss_chorus', 'boss_mother', 'boss_vesper', 'boss_orig_bell',
   'enemy_slime', 'enemy_bat', 'enemy_skeleton', 'enemy_knight', 'enemy_acolyte',
   'enemy_drowned_acolyte', 'enemy_silk_skeleton', 'enemy_brass_sentinel',
-  'enemy_tide_choirist', 'enemy_prism_eye', 'enemy_dream_moth'
+  'enemy_tide_choirist', 'enemy_prism_eye', 'enemy_dream_moth',
+  'enemy_mirror_warden', 'enemy_gulper_sac', 'enemy_mine_weaver', 'enemy_effigy_binder'
 ]);
 
 const ATLAS_META: Partial<Record<EntityAtlasId, AtlasMeta>> = {

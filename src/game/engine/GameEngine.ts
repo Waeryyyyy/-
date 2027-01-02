@@ -6967,21 +6967,37 @@ export class GameEngine {
         for (let i = 0; i < group.count; i++) spawnQueue.push({ id: group.id, placement: group.placement });
       }
     }
-    // V1.4 特色机制怪混入（按层段注入并严格执行单房软上限：burrow_worm<=1, prism_eye<=2, 两者之和<=2）
+    // V1.4 & V4.6 特色机制怪混入（按层段注入并严格执行单房软上限）
     if ((stageNum === 2 || stageNum === 3 || stageNum === 4 || stageNum === 6) && encRng.next() < 0.42) {
       if (!spawnQueue.some((s) => s.id === 'burrow_worm')) {
         spawnQueue.push({ id: 'burrow_worm', placement: 'scatter' });
       }
     }
+    if ((stageNum === 3 || stageNum === 6) && encRng.next() < 0.42 && !spawnQueue.some((s) => s.id === 'mine_weaver')) {
+      spawnQueue.push({ id: 'mine_weaver', placement: 'scatter' });
+    }
     if (stageNum === 4 && encRng.next() < 0.38 && !spawnQueue.some((s) => s.id === 'prism_eye')) {
       spawnQueue.push({ id: 'prism_eye', placement: 'edge' });
+    }
+    if ((stageNum === 4 || stageNum === 7) && encRng.next() < 0.4 && !spawnQueue.some((s) => s.id === 'mirror_warden')) {
+      spawnQueue.push({ id: 'mirror_warden', placement: 'flank' });
+    }
+    if ((stageNum === 5 || stageNum === 6) && encRng.next() < 0.38 && !spawnQueue.some((s) => s.id === 'gulper_sac')) {
+      spawnQueue.push({ id: 'gulper_sac', placement: 'edge' });
     }
     if ((stageNum === 5 || stageNum === 7 || stageNum === 8) && encRng.next() < 0.36 && !spawnQueue.some((s) => s.id === 'tether_prism')) {
       spawnQueue.push({ id: 'tether_prism', placement: 'flank' });
       spawnQueue.push({ id: 'tether_prism', placement: 'flank' });
     }
+    if ((stageNum === 7 || stageNum === 8 || stageNum === 9) && encRng.next() < 0.36 && !spawnQueue.some((s) => s.id === 'effigy_binder')) {
+      spawnQueue.push({ id: 'effigy_binder', placement: 'cover' });
+    }
     let burrowCnt = 0;
     let prismCnt = 0;
+    let mirrorCnt = 0;
+    let gulperCnt = 0;
+    let weaverCnt = 0;
+    let binderCnt = 0;
     const cappedQueue: Array<{ id: EnemyId; placement: PlacementKind }> = [];
     for (const item of spawnQueue) {
       if (item.id === 'burrow_worm') {
@@ -6990,6 +7006,18 @@ export class GameEngine {
       } else if (item.id === 'prism_eye') {
         if (prismCnt >= 2 || burrowCnt + prismCnt >= 2) continue;
         prismCnt++;
+      } else if (item.id === 'mirror_warden') {
+        if (mirrorCnt >= 1) continue;
+        mirrorCnt++;
+      } else if (item.id === 'gulper_sac') {
+        if (gulperCnt >= 1) continue;
+        gulperCnt++;
+      } else if (item.id === 'mine_weaver') {
+        if (weaverCnt >= 1) continue;
+        weaverCnt++;
+      } else if (item.id === 'effigy_binder') {
+        if (binderCnt >= 1) continue;
+        binderCnt++;
       }
       cappedQueue.push(item);
     }
@@ -6999,7 +7027,7 @@ export class GameEngine {
     const eliteIdxSet = new Set<number>();
     if (hasElite) {
       const eliteCandidates = spawnQueue
-        .map((s, idx) => (s.id === 'acolyte' || s.id === 'tether_prism' ? -1 : idx))
+        .map((s, idx) => (s.id === 'acolyte' || s.id === 'tether_prism' || s.id === 'effigy_binder' ? -1 : idx))
         .filter((idx) => idx >= 0);
       if (eliteCandidates.length > 0) {
         const pick1 = eliteCandidates.splice(Math.floor(encRng.next() * eliteCandidates.length), 1)[0];
@@ -9166,6 +9194,39 @@ export class GameEngine {
       }
 
       let removed = false;
+      // V4.6 拖线布雷蛛反制：己方子弹可远程点爆 silk_mine 丝雷，对周围敌人造成高额爆破伤害且零自伤
+      for (let hi = this.hazards.length - 1; hi >= 0; hi--) {
+        const mh = this.hazards[hi];
+        if (!mh || mh.kind !== 'silk_mine') continue;
+        const mdx = mh.x - p.x;
+        const mdy = mh.y - p.y;
+        const mr = mh.radius + p.radius + 4;
+        if (mdx * mdx + mdy * mdy <= mr * mr) {
+          this.hazards.splice(hi, 1);
+          const blastRadius = 88;
+          const blastDmg = Math.max(24, Math.round(p.damage * 2.1 + this.stage.stageNumber * 6));
+          this.novas.push({ x: mh.x, y: mh.y, maxRadius: blastRadius, timer: 0.28, maxTimer: 0.28, color: '#E0863B' });
+          this.spawnParticles(mh.x, mh.y, '#E0863B', 14, 175);
+          this.spawnParticles(mh.x, mh.y, '#9E2B33', 8, 130);
+          this.spawnFloatingText(mh.x, mh.y - 18, '💥 丝雷引爆!', '#E0863B', 1.05);
+          this.sound.playNova();
+          for (const target of [...this.enemies]) {
+            if (target.hp <= 0) continue;
+            if (Math.hypot(target.x - mh.x, target.y - mh.y) <= blastRadius + target.radius) {
+              this.damageEnemy(target, blastDmg, mh.x, mh.y, 140, true, true, false, 'weapon');
+              if (this.projectiles !== projList || this.enemies !== enemyList || this.getCurrentRoom() !== room) return;
+            }
+          }
+          if (p.pierceLeft > 0) {
+            p.pierceLeft -= 1;
+          } else {
+            removed = true;
+            this.projectiles.splice(i, 1);
+          }
+          break;
+        }
+      }
+      if (removed) continue;
       const enemyLen = this.enemies.length;
       for (let ei = 0; ei < enemyLen; ei++) {
         const enemy = this.enemies[ei];
@@ -9753,6 +9814,18 @@ export class GameEngine {
           this.sound.playLightning();
           this.hazards.splice(i, 1);
         }
+      } else if (h.kind === 'silk_mine') {
+        const armed = h.maxTimer - h.timer >= 0.45;
+        const distPlayer = Math.hypot(this.player.x - h.x, this.player.y - h.y);
+        if ((armed && distPlayer < h.radius + this.player.radius * 0.55) || h.timer <= 0) {
+          if (distPlayer < h.radius + 16 && this.player.invulnTimer <= 0) {
+            this.damagePlayer(h.damage, h.x, h.y);
+          }
+          this.novas.push({ x: h.x, y: h.y, maxRadius: h.radius + 18, timer: 0.24, maxTimer: 0.24, color: '#9E2B33' });
+          this.spawnParticles(h.x, h.y, '#9E2B33', 10, 145);
+          this.sound.playNova();
+          this.hazards.splice(i, 1);
+        }
       } else if (h.timer <= 0 && !h.triggered) {
         h.triggered = true;
         const d = Math.hypot(this.player.x - h.x, this.player.y - h.y);
@@ -10267,8 +10340,8 @@ export class GameEngine {
       e.vx *= Math.exp(-8 * dt);
       e.vy *= Math.exp(-8 * dt);
 
-      // 冲锋撞柱：蓄力冲刺的盾骑、逆星铜卫与首领一头撞上石柱会长时间眩晕，期间受到的伤害提高
-      if (state === 'dash' && (e.isBoss || e.configId === 'knight' || e.configId === 'brass_sentinel')) {
+      // 冲锋撞柱：蓄力冲刺的盾骑、逆星铜卫、镜面盾卫与首领一头撞上石柱会长时间眩晕，镜面盾卫还会碎镜
+      if (state === 'dash' && (e.isBoss || e.configId === 'knight' || e.configId === 'brass_sentinel' || e.configId === 'mirror_warden')) {
         const crashed = room.obstacles.some((box) => {
           if (box.kind !== 'pillar') return false;
           const closestX = Math.max(box.x - box.w / 2, Math.min(e.x, box.x + box.w / 2));
@@ -10278,20 +10351,21 @@ export class GameEngine {
         if (crashed) {
           const immuneCc = this.tryConsumeBossFirstControlImmune(e);
           e.aiState = 'recover';
-          e.aiTimer = immuneCc ? 0.8 : e.isBoss ? 2.2 : 1.6;
+          e.aiTimer = immuneCc ? 0.8 : e.isBoss ? 2.2 : e.configId === 'mirror_warden' ? 1.7 : 1.6;
           if (!immuneCc) {
             e.stunned = true;
+            if (e.configId === 'mirror_warden') e.mirrorBrokenTimer = 4.2;
           }
           this.addShake(0.2, 5);
           this.sound.playNova();
-          this.spawnParticles(e.x, e.y, '#aab8d4', 12, 170);
+          this.spawnParticles(e.x, e.y, e.configId === 'mirror_warden' ? '#8FD4DE' : '#aab8d4', 12, 170);
           if (!immuneCc) {
-            this.spawnFloatingText(e.x, e.y - e.radius - 18, '💥 撞柱眩晕!', '#7bf5ff', 1.2);
+            this.spawnFloatingText(e.x, e.y - e.radius - 18, e.configId === 'mirror_warden' ? '💥 镜盾碎裂!' : '💥 撞柱眩晕!', '#7bf5ff', 1.2);
           }
           if (!this.pillarCrashHintShown) {
             this.pillarCrashHintShown = true;
             this.callbacks.onChestOpened(
-              '💡 站到石柱旁引诱蓄力冲锋的盾骑与首领：它们撞上石柱会长时间眩晕，并吃到更多伤害！'
+              '💡 站到石柱旁引诱蓄力冲锋的盾骑、镜盾卫与首领：它们撞上石柱会长时间眩晕，并吃到更多伤害！'
             );
           }
         }
@@ -10304,15 +10378,19 @@ export class GameEngine {
         this.pushCircleOutOfBox(e, e.radius, col);
       }
       const archHit = resolveEntityAgainstArch(e, e.radius, room.archetype, room.width, room.height, isFlyingEnemy(e.configId));
-      if (archHit.hitWall && state === 'dash' && (e.isBoss || e.configId === 'knight' || e.configId === 'brass_sentinel')) {
+      const hitOuterWall = e.x <= -halfW + e.radius || e.x >= halfW - e.radius || e.y <= -halfH + e.radius || e.y >= halfH - e.radius;
+      if ((archHit.hitWall || (hitOuterWall && e.configId === 'mirror_warden')) && state === 'dash' && (e.isBoss || e.configId === 'knight' || e.configId === 'brass_sentinel' || e.configId === 'mirror_warden')) {
         const immuneCc = this.tryConsumeBossFirstControlImmune(e);
         e.aiState = 'recover';
-        e.aiTimer = immuneCc ? 0.8 : e.isBoss ? 2.0 : 1.5;
-        if (!immuneCc) e.stunned = true;
+        e.aiTimer = immuneCc ? 0.8 : e.isBoss ? 2.0 : e.configId === 'mirror_warden' ? 1.7 : 1.5;
+        if (!immuneCc) {
+          e.stunned = true;
+          if (e.configId === 'mirror_warden') e.mirrorBrokenTimer = 4.2;
+        }
         this.addShake(0.18, 4.5);
         this.sound.playNova();
-        this.spawnParticles(e.x, e.y, '#B8924E', 10, 150);
-        if (!immuneCc) this.spawnFloatingText(e.x, e.y - e.radius - 18, '💥 撞壁眩晕!', '#F2D28B', 1.15);
+        this.spawnParticles(e.x, e.y, e.configId === 'mirror_warden' ? '#8FD4DE' : '#B8924E', 10, 150);
+        if (!immuneCc) this.spawnFloatingText(e.x, e.y - e.radius - 18, e.configId === 'mirror_warden' ? '💥 镜盾碎裂!' : '💥 撞壁眩晕!', '#F2D28B', 1.15);
       }
 
       e.x = Math.max(-halfW + e.radius, Math.min(halfW - e.radius, e.x));
@@ -10400,14 +10478,30 @@ export class GameEngine {
       }
       return;
     }
-    // V1.4 梦蛾吸弹反击窗口：吸弹期间吸收弹幕计数（上限 4），减伤 60%
+    // V1.4 梦蛾 & V4.6 吞弹肥囊怪吸弹窗口判定
     let dmg = Math.max(1, Math.round(rawDamage));
     if (!ignoreShield && enemy.configId === 'dream_moth' && enemy.aiState === 'absorb_bullets') {
       enemy.absorbCount = Math.min(4, (enemy.absorbCount ?? 0) + 1);
       dmg = Math.max(1, Math.round(dmg * 0.4));
       this.sound.playAbsorb();
+    } else if (enemy.configId === 'gulper_sac' && enemy.aiState === 'absorb_bullets') {
+      const gHitAng = Math.atan2(srcY - enemy.y, srcX - enemy.x);
+      let gDiff = Math.abs(gHitAng - (enemy.shieldAngle ?? 0));
+      if (gDiff > Math.PI) gDiff = Math.PI * 2 - gDiff;
+      if (!ignoreShield && gDiff <= 1.85) {
+        enemy.absorbCount = Math.min(5, (enemy.absorbCount ?? 0) + 1);
+        dmg = Math.max(1, Math.round(dmg * 0.25));
+        this.sound.playAbsorb();
+      } else {
+        enemy.aiState = 'recover';
+        enemy.aiTimer = 1.2;
+        enemy.absorbCount = 0;
+        dmg = Math.max(1, Math.round(dmg * 1.4));
+        this.spawnFloatingText(enemy.x, enemy.y - enemy.radius - 14, '破囊暴击!', '#6ce8ff', 1.08);
+        this.feedback('small', enemy.x, enemy.y, '#6ce8ff');
+      }
     }
-    // 黑铁盾骑、逆星铜卫与寒霜圣骸领主正面举盾格挡机制（硬直/瘫痪、绕背或穿透/双极电弧可无视正面盾）
+    // 黑铁盾骑、逆星铜卫、镜面盾卫与寒霜圣骸领主正面举盾格挡机制（硬直/瘫痪、绕背或穿透/双极电弧可无视正面盾）
     let blocked = false;
     // 撞柱眩晕的敌人受到的伤害提高 + V3.0 Boss 剧场破甲易伤 (+25%)
     if (enemy.stunned) dmg = Math.max(1, Math.round(dmg * 1.5));
@@ -10415,8 +10509,19 @@ export class GameEngine {
       const arenaMult = this.bossArenas.getBossDamageTakenMult(enemy.configId, this.tidePhase, enemy.wardActive);
       if (arenaMult !== 1) dmg = Math.max(1, Math.round(dmg * arenaMult));
     }
-    if (this.roomMechanics.activeMechanic) {
-      dmg = Math.max(1, Math.round(dmg * this.roomMechanics.getEnemyDamageTakenMult(enemy.uid, this.enemies)));
+    // V4.6 房间机制减伤与替死纸偶师链接减伤联合下限保护：Math.max(0.35, combinedMult)
+    const roomMult = this.roomMechanics.activeMechanic
+      ? this.roomMechanics.getEnemyDamageTakenMult(enemy.uid, this.enemies)
+      : 1;
+    const effigyLinked =
+      !ignoreWard &&
+      !enemy.isBoss &&
+      enemy.configId !== 'effigy_binder' &&
+      this.enemies.some((b) => b.hp > 0 && b.configId === 'effigy_binder' && b.effigyTargetUid === enemy.uid);
+    const effigyMult = effigyLinked ? 0.45 : 1;
+    const combinedDrMult = roomMult < 1 || effigyMult < 1 ? Math.max(0.35, roomMult * effigyMult) : roomMult;
+    if (combinedDrMult !== 1) {
+      dmg = Math.max(1, Math.round(dmg * combinedDrMult));
     }
     // V1.4 感电易伤 (+12%) & 星光棱镜星痕易伤 (+12%/Lv)
     if ((enemy.shockVulnTimer ?? 0) > 0) dmg = Math.max(1, Math.round(dmg * 1.12));
@@ -10443,7 +10548,10 @@ export class GameEngine {
       this.isEnemyWarded(enemy);
     if (warded) dmg = Math.max(1, Math.round(dmg * GameEngine.ACOLYTE_WARD_MULT));
     const hasShield =
-      enemy.configId === 'knight' || enemy.configId === 'boss_warden' || enemy.configId === 'brass_sentinel';
+      enemy.configId === 'knight' ||
+      enemy.configId === 'boss_warden' ||
+      enemy.configId === 'brass_sentinel' ||
+      (enemy.configId === 'mirror_warden' && (enemy.mirrorBrokenTimer ?? 0) <= 0);
     const shieldActive =
       hasShield &&
       enemy.aiState !== 'recover' &&
@@ -10455,8 +10563,26 @@ export class GameEngine {
       const shieldAng = enemy.shieldAngle ?? 0;
       let diff = Math.abs(hitAngle - shieldAng);
       if (diff > Math.PI) diff = Math.PI * 2 - diff;
-      // V1.4 黑铁盾骑 110° 举盾反弹（aiState==='shield_reflect' 时反弹 1 发慢速银弹）
-      if (enemy.configId === 'knight' && enemy.aiState === 'shield_reflect' && diff < 0.96) {
+      // V4.6 镜面反弹盾卫：正面直射子弹反弹为猩红敌弹
+      if (enemy.configId === 'mirror_warden' && diff < 0.96) {
+        blocked = true;
+        dmg = Math.max(1, Math.round(dmg * 0.2));
+        this.sound.playShieldReflect();
+        this.spawnParticles(enemy.x + Math.cos(shieldAng) * enemy.radius, enemy.y + Math.sin(shieldAng) * enemy.radius, '#9E2B33', 6, 120);
+        if (this.enemyProjectiles.length < 220) {
+          const retAng = Math.atan2(this.player.y - enemy.y, this.player.x - enemy.x);
+          this.spawnEnemyProjectile(
+            enemy.x + Math.cos(retAng) * (enemy.radius + 9),
+            enemy.y + Math.sin(retAng) * (enemy.radius + 9),
+            retAng,
+            235,
+            Math.max(9, Math.round(enemy.damage * 0.9)),
+            'orb',
+            6.2
+          );
+        }
+      } else if (enemy.configId === 'knight' && enemy.aiState === 'shield_reflect' && diff < 0.96) {
+        // V1.4 黑铁盾骑 110° 举盾反弹（aiState==='shield_reflect' 时反弹 1 发慢速银弹）
         blocked = true;
         dmg = Math.max(1, Math.round(dmg * 0.25));
         this.sound.playShieldReflect();
@@ -10855,6 +10981,23 @@ export class GameEngine {
     }
 
     const greedLv = this.player.upgrades.greed_curse;
+
+    // V4.6 替死纸偶师阵亡反噬：绯线崩断对链接目标造成 18% 最大生命反噬伤 + 1.8s 眩晕
+    if (enemy.configId === 'effigy_binder' && enemy.effigyTargetUid !== undefined && this.phase === 'playing') {
+      const linkedUid = enemy.effigyTargetUid;
+      enemy.effigyTargetUid = undefined;
+      const ally = this.enemies.find((other) => other.uid === linkedUid && other.hp > 0);
+      if (ally) {
+        ally.stunned = true;
+        ally.aiState = 'recover';
+        ally.aiTimer = Math.max(ally.aiTimer ?? 0, 1.8);
+        const backlash = Math.max(18, Math.round(ally.maxHp * 0.18));
+        this.damageEnemy(ally, backlash, enemy.x, enemy.y, 40, true, true, true, 'weapon');
+        this.spawnParticles(ally.x, ally.y, '#9E2B33', 14, 150);
+        this.spawnFloatingText(ally.x, ally.y - ally.radius - 16, '🩸 纸偶反噬!', '#ff6b7a', 1.12);
+        this.sound.playNova();
+      }
+    }
 
     // 毒液史莱姆机制：非迷你体/非虫卵/非孵化小蛛死亡后分裂出 2 只高速小史莱姆 + 留下短暂毒液洼地
     if (
@@ -13023,6 +13166,42 @@ export class GameEngine {
         ctx.lineTo(x2, y2);
         ctx.stroke();
         ctx.restore();
+      } else if (h.kind === 'silk_mine') {
+        const armed = h.maxTimer - h.timer >= 0.45;
+        const pulse = 1 + Math.sin(nowSec * (armed ? 10 : 5)) * 0.08;
+        ctx.save();
+        ctx.strokeStyle = '#151319';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.radius * pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = armed ? 'rgba(158, 43, 51, 0.34)' : 'rgba(158, 43, 51, 0.16)';
+        ctx.fill();
+        ctx.strokeStyle = '#9E2B33';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        for (let s = 0; s < 4; s++) {
+          const a = (s * Math.PI) / 2 + Math.PI / 4;
+          ctx.beginPath();
+          ctx.moveTo(h.x + Math.cos(a) * 6, h.y + Math.sin(a) * 6);
+          ctx.lineTo(h.x + Math.cos(a) * (h.radius - 3), h.y + Math.sin(a) * (h.radius - 3));
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#151319';
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = armed ? '#ff5c6c' : '#9E2B33';
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff4ec';
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
     }
     // 7.55 R8 新增地面效果：茧丝减速区 / 溺海潮汐水波 / 逆星铜卫死亡 EMP 倒计时环
@@ -13539,6 +13718,83 @@ export class GameEngine {
         ctx.fillText('🛡盾反', enemy.x, enemy.y - enemy.radius - 16);
         ctx.restore();
       }
+      // V4.6 镜面反弹盾卫正面弧镜预警（严格使用古铜+绯红警示，禁用金边）
+      if (enemy.configId === 'mirror_warden' && (enemy.mirrorBrokenTimer ?? 0) <= 0 && !enemy.stunned && enemy.aiState !== 'recover') {
+        const sa = enemy.shieldAngle ?? 0;
+        ctx.save();
+        ctx.strokeStyle = '#151319';
+        ctx.lineWidth = 9;
+        ctx.beginPath();
+        ctx.arc(enemy.x, enemy.y, enemy.radius + 9, sa - 0.96, sa + 0.96);
+        ctx.stroke();
+        ctx.strokeStyle = '#9E2B33';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(enemy.x, enemy.y, enemy.radius + 9, sa - 0.92, sa + 0.92);
+        ctx.stroke();
+        ctx.strokeStyle = '#DDD0B8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(enemy.x, enemy.y, enemy.radius + 9, sa - 0.78, sa + 0.78);
+        ctx.stroke();
+        ctx.restore();
+      }
+      // V4.6 吞弹肥囊怪鼓囊吸弹绯红预警圈 + 5发计数点
+      if (enemy.configId === 'gulper_sac' && enemy.aiState === 'absorb_bullets') {
+        const absorbed = enemy.absorbCount ?? 0;
+        ctx.save();
+        ctx.strokeStyle = '#151319';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(enemy.x, enemy.y, enemy.radius + 11, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#9E2B33';
+        ctx.fillStyle = 'rgba(158, 43, 51, 0.22)';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(enemy.x, enemy.y, enemy.radius + 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        for (let k = 0; k < 5; k++) {
+          const px = enemy.x + (k - 2) * 8;
+          const py = enemy.y - enemy.radius - 16;
+          ctx.fillStyle = k < absorbed ? '#ff5c6c' : '#151319';
+          ctx.strokeStyle = '#DDD0B8';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(px, py, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      // V4.6 替死纸偶师绯红减伤链接线与庇护环
+      if (enemy.configId === 'effigy_binder' && enemy.effigyTargetUid !== undefined) {
+        const ally = this.enemies.find((other) => other.uid === enemy.effigyTargetUid && other.hp > 0);
+        if (ally) {
+          ctx.save();
+          ctx.strokeStyle = '#151319';
+          ctx.lineWidth = 4.5;
+          ctx.beginPath();
+          ctx.moveTo(enemy.x, enemy.y);
+          ctx.lineTo(ally.x, ally.y);
+          ctx.stroke();
+          ctx.strokeStyle = '#9E2B33';
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          ctx.moveTo(enemy.x, enemy.y);
+          ctx.lineTo(ally.x, ally.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.strokeStyle = '#9E2B33';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(ally.x, ally.y, ally.radius + 7, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
       // V1.4/V1.5 梦蛾紫金符文吸弹圈 + ✋停火微提示
       if (enemy.configId === 'dream_moth' && enemy.aiState === 'absorb_bullets') {
         ctx.save();
@@ -13840,7 +14096,9 @@ export class GameEngine {
         enemy.aiState === 'chant_windup' ||
         enemy.aiState === 'laser_aim' ||
         enemy.aiState === 'laser_fire' ||
-        enemy.aiState === 'blink_windup';
+        enemy.aiState === 'blink_windup' ||
+        enemy.aiState === 'absorb_bullets' ||
+        enemy.aiState === 'shield_reflect';
       let enemyFrameIdx: 0 | 1 | 2 | 3 = isActionPose
         ? 3
         : Math.floor(animPhase * (enemy.isBoss ? 1.15 : 1.35)) % 2 === 0

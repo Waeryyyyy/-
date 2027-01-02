@@ -324,6 +324,58 @@ export const ENEMY_CONFIGS: Record<EnemyId, EnemyConfig> = {
     xpValue: 30,
     knockbackResist: 0.5,
     isBoss: false
+  },
+  mirror_warden: {
+    id: 'mirror_warden',
+    name: '镜面反弹盾卫',
+    spriteFrames: ['knight_0', 'knight_1'],
+    baseHp: 82,
+    speed: 74,
+    damage: 14,
+    radius: 17,
+    scale: 2.55,
+    xpValue: 32,
+    knockbackResist: 0.65,
+    isBoss: false
+  },
+  gulper_sac: {
+    id: 'gulper_sac',
+    name: '吞弹肥囊怪',
+    spriteFrames: ['slime_0', 'slime_1'],
+    baseHp: 74,
+    speed: 68,
+    damage: 13,
+    radius: 18,
+    scale: 2.5,
+    xpValue: 30,
+    knockbackResist: 0.45,
+    isBoss: false
+  },
+  mine_weaver: {
+    id: 'mine_weaver',
+    name: '拖线布雷蛛',
+    spriteFrames: ['silk_skeleton_0', 'silk_skeleton_1'],
+    baseHp: 56,
+    speed: 108,
+    damage: 13,
+    radius: 15,
+    scale: 2.35,
+    xpValue: 26,
+    knockbackResist: 0.18,
+    isBoss: false
+  },
+  effigy_binder: {
+    id: 'effigy_binder',
+    name: '替死纸偶师',
+    spriteFrames: ['acolyte_0', 'acolyte_1'],
+    baseHp: 52,
+    speed: 78,
+    damage: 10,
+    radius: 15,
+    scale: 2.4,
+    xpValue: 34,
+    knockbackResist: 0.12,
+    isBoss: false
   }
 };
 
@@ -401,6 +453,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       { id: 'bat', weight: 3 },
       { id: 'skeleton', weight: 4 },
       { id: 'knight', weight: 4 },
+      { id: 'mine_weaver', weight: 3 },
       { id: 'burrow_worm', weight: 2 },
       { id: 'acolyte', weight: 1 }
     ],
@@ -424,6 +477,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
         { id: 'bat', weight: 2 },
         { id: 'skeleton', weight: 4 },
         { id: 'knight', weight: 3 },
+        { id: 'mirror_warden', weight: 2 },
         { id: 'burrow_worm', weight: 2 },
         { id: 'prism_eye', weight: 2 },
         { id: 'acolyte', weight: 1 }
@@ -447,6 +501,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       pool: [
         { id: 'drowned_acolyte', weight: 3 },
         { id: 'tide_choirist', weight: 4 },
+        { id: 'gulper_sac', weight: 3 },
         { id: 'tether_prism', weight: 2 },
         { id: 'skeleton', weight: 3 },
         { id: 'knight', weight: 3 },
@@ -469,7 +524,9 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       enemyCountMax: 17,
       hpMultiplier: scaleFactor * 1.68,
       pool: [
-        { id: 'silk_skeleton', weight: 5 },
+        { id: 'silk_skeleton', weight: 4 },
+        { id: 'mine_weaver', weight: 3 },
+        { id: 'gulper_sac', weight: 2 },
         { id: 'burrow_worm', weight: 2 },
         { id: 'tide_choirist', weight: 3 },
         { id: 'drowned_acolyte', weight: 2 },
@@ -492,7 +549,9 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       enemyCountMax: 17,
       hpMultiplier: scaleFactor * 1.78,
       pool: [
-        { id: 'brass_sentinel', weight: 4 },
+        { id: 'brass_sentinel', weight: 3 },
+        { id: 'mirror_warden', weight: 3 },
+        { id: 'effigy_binder', weight: 2 },
         { id: 'prism_eye', weight: 3 },
         { id: 'tether_prism', weight: 2 },
         { id: 'silk_skeleton', weight: 3 },
@@ -517,6 +576,7 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       pool: [
         { id: 'prism_eye', weight: 3 },
         { id: 'dream_moth', weight: 4 },
+        { id: 'effigy_binder', weight: 2 },
         { id: 'tether_prism', weight: 2 },
         { id: 'brass_sentinel', weight: 3 },
         { id: 'drowned_acolyte', weight: 2 }
@@ -538,8 +598,10 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       enemyCountMax: 22,
       hpMultiplier: scaleFactor * 1.98,
       pool: [
-        { id: 'dream_moth', weight: 5 },
+        { id: 'dream_moth', weight: 4 },
         { id: 'prism_eye', weight: 4 },
+        { id: 'mirror_warden', weight: 2 },
+        { id: 'effigy_binder', weight: 2 },
         { id: 'brass_sentinel', weight: 3 },
         { id: 'silk_skeleton', weight: 2 },
         { id: 'drowned_acolyte', weight: 2 }
@@ -581,6 +643,10 @@ export function getStageEncounterConfig(stageNumber: number): StageEncounterConf
       { id: 'drowned_acolyte', weight: 2 },
       { id: 'silk_skeleton', weight: 3 },
       { id: 'brass_sentinel', weight: 3 },
+      { id: 'mirror_warden', weight: 2 },
+      { id: 'gulper_sac', weight: 2 },
+      { id: 'mine_weaver', weight: 2 },
+      { id: 'effigy_binder', weight: 2 },
       { id: 'tide_choirist', weight: 3 },
       { id: 'prism_eye', weight: 3 },
       { id: 'dream_moth', weight: 3 },
@@ -675,10 +741,10 @@ export const ENDLESS_MODIFIERS: StageModifier[] = [
  * V4.1 生态位配额刷怪器（混沌模式 C1-C5 跨幕全随机混编）
  * 严格按「前排肉盾 / 远程弹幕 / 机动突袭 / 机制辅助」配额抽选，杜绝全屏盾墙或治疗永动机
  */
-const CHAOS_ROLE_FRONTLINE: EnemyId[] = ['knight', 'brass_sentinel'];
-const CHAOS_ROLE_RANGED: EnemyId[] = ['skeleton', 'silk_skeleton', 'tide_choirist', 'prism_eye'];
-const CHAOS_ROLE_SKIRMISHER: EnemyId[] = ['slime', 'bat', 'dream_moth', 'burrow_worm'];
-const CHAOS_ROLE_SUPPORT: EnemyId[] = ['acolyte', 'drowned_acolyte', 'tether_prism'];
+const CHAOS_ROLE_FRONTLINE: EnemyId[] = ['knight', 'brass_sentinel', 'mirror_warden'];
+const CHAOS_ROLE_RANGED: EnemyId[] = ['skeleton', 'silk_skeleton', 'tide_choirist', 'prism_eye', 'gulper_sac'];
+const CHAOS_ROLE_SKIRMISHER: EnemyId[] = ['slime', 'bat', 'dream_moth', 'burrow_worm', 'mine_weaver'];
+const CHAOS_ROLE_SUPPORT: EnemyId[] = ['acolyte', 'drowned_acolyte', 'tether_prism', 'effigy_binder'];
 
 export function buildChaosRoomRoster(
   chaosStage: number,
