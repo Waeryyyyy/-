@@ -129,7 +129,7 @@ export class UIManager {
   private codexFilter: 'all' | ItemArchetype = 'all';
   private activeLobbySpotId: LobbySpotId | null = null;
   private settingsOpen = false;
-  private settingsTab: 'display' | 'controls' | 'audio' = 'display';
+  private settingsTab: 'display' | 'controls' | 'audio' | 'about' = 'display';
   private settingsResumePlaying = false;
   private settingsFromLobby = false;
   private bigMapOpen = false;
@@ -739,6 +739,9 @@ export class UIManager {
     this.slotsToggleBtn.style.display = 'inline-flex';
     this.slotsToggleBtn.classList.toggle('is-active', this.slotsExpanded);
     this.slotsToggleBtn.setAttribute('aria-expanded', String(this.slotsExpanded));
+    if (this.slotsExpanded) {
+      this.engine.markFtueDone('build_drawer');
+    }
     this.buildDrawerCaretEl.textContent = this.slotsExpanded ? '▴' : '▾';
     this.buildDrawerEl.style.display = this.slotsExpanded ? 'flex' : 'none';
   }
@@ -1340,6 +1343,10 @@ export class UIManager {
     if (mapSig !== this.lastMinimapSignature) {
       this.lastMinimapSignature = mapSig;
       this.drawMinimap(s.minimapRooms);
+    }
+
+    if (s.phase === 'playing' && s.upgrades.length >= 2 && this.engine.getGameMode() === 'story' && !this.engine.hasFtueFlag('build_drawer')) {
+      this.engine.triggerFtueContextBeat('build_drawer', 5.5);
     }
 
     const sig = s.upgrades.map((u) => `${u.id}:${u.gilded ? 'G' : 'U'}`).join(',');
@@ -2884,11 +2891,14 @@ export class UIManager {
 
     const sub = document.createElement('div');
     sub.className = 'panel-subtitle';
+    const isTouchHint = this.engine.isCompactTouchHint();
     if (this.engine.getGameMode() === 'story' && !this.engine.hasFtueFlag('relic')) {
-      sub.textContent = '唯一机制遗物（不升阶不重复）· 余烬坊可镀金 ×1.35 · 按 [1][2][3] 选择';
+      sub.textContent = isTouchHint
+        ? '唯一机制遗物（不升阶不重复）· 余烬坊可镀金 ×1.35 · 点选抉择'
+        : '唯一机制遗物（不升阶不重复）· 余烬坊可镀金 ×1.35 · 按 [1][2][3] 选择';
       this.engine.markFtueDone('relic');
     } else {
-      sub.textContent = '点击圣物卡或按数字键 [1] [2] [3] 契约抉择';
+      sub.textContent = isTouchHint ? '点击圣物卡完成契约抉择' : '点击圣物卡或按数字键 [1] [2] [3] 契约抉择';
     }
 
     const list = document.createElement('div');
@@ -3534,9 +3544,9 @@ export class UIManager {
     this.modalContainer.appendChild(panel);
   }
 
-  // === 设置中心（画面缩放 / 摇杆与技能自定义 / 音频与存档迁移）===
+  // === 设置中心（画面缩放 / 摇杆与技能自定义 / 音频与存档迁移 / 关于与致谢）===
   public openSettingsModal(
-    initialTab: 'display' | 'controls' | 'audio' = 'display',
+    initialTab: 'display' | 'controls' | 'audio' | 'about' = 'display',
     fromLobby = false,
     fromPause = false
   ): void {
@@ -3592,7 +3602,7 @@ export class UIManager {
     const panel = document.createElement('div');
     panel.className = 'pixel-panel settings-panel';
 
-    const tabBtn = (id: 'display' | 'controls' | 'audio', label: string) =>
+    const tabBtn = (id: 'display' | 'controls' | 'audio' | 'about', label: string) =>
       `<button class="archive-tab ${this.settingsTab === id ? 'active' : ''}" data-stab="${id}">${label}</button>`;
 
     const seg = (name: string, options: Array<{ value: string; label: string }>, current: string) =>
@@ -3702,7 +3712,7 @@ export class UIManager {
           </div>
         </div>
       `;
-    } else {
+    } else if (this.settingsTab === 'audio') {
       bodyHtml = `
         <div class="settings-grid">
           <div class="setting-row">
@@ -3724,7 +3734,7 @@ export class UIManager {
           <div class="setting-row setting-span2">
             <div class="setting-label">战斗音效（SFX） <b id="val-sfx-vol">${Math.round((s.sfxVolume ?? 1.0) * 100)}%</b></div>
             <input class="setting-slider" id="set-sfx-vol" type="range" min="0" max="100" step="5" value="${Math.round((s.sfxVolume ?? 1.0) * 100)}" />
-            <div style="font-size:11px; color:#a69986; margin-top:4px; line-height:1.4;">将 AI 配乐放入 <code>public/audio/</code> 并在 <code>index.html</code> 声明 <code>__EMBER_BGM_MANIFEST__</code> 可零 404 切换真实原声</div>
+            <div style="font-size:11px; color:#a69986; margin-top:4px; line-height:1.4;">原声配乐已内置并随营地预加载；切换幕章与首领战自动无缝衔接。</div>
           </div>
           <div class="setting-row setting-span2">
             <div class="setting-label">存档导出 / 导入（换设备或跨网址迁移进度）</div>
@@ -3732,9 +3742,49 @@ export class UIManager {
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button class="icon-btn btn-gold" id="btn-export-save">📤 导出存档</button>
               <button class="icon-btn btn-verdant" id="btn-import-save">📥 导入存档</button>
+              <button class="icon-btn" id="btn-reset-ftue" style="border-color:#7c90a8; color:#d7e5f5;">
+                ↺ 重置新手引导
+              </button>
               <button class="icon-btn" id="btn-reset-relic-unlocks" style="border-color:#9e6b3b; color:#ffd19c;">
                 ${this.confirmResetRelicsPending ? '⚠ 确认仅重置遗物解锁' : '↺ 重置遗物解锁（留魂晶）'}
               </button>
+            </div>
+          </div>
+        </div>
+      `;
+    } else {
+      bodyHtml = `
+        <div class="about-grid">
+          <div class="about-card">
+            <div class="about-card-title">《暗夜星烬 · Ember Survivors》 v4.8</div>
+            <div class="about-card-text">
+              <div>开发与设计：暗夜星烬项目组</div>
+              <div>纯单机免费作品 · 无内购 · 无广告追踪 · 适龄参考：12+</div>
+            </div>
+          </div>
+          <div class="about-card about-advisory">
+            <div class="about-card-title">健康游戏忠告</div>
+            <div class="about-card-text about-advisory-lines">
+              <div>抵制不良游戏，拒绝盗版游戏。</div>
+              <div>注意自我保护，谨防受骗上当。</div>
+              <div>适度游戏益脑，沉迷游戏伤身。</div>
+              <div>合理安排时间，享受健康生活。</div>
+            </div>
+          </div>
+          <div class="about-card">
+            <div class="about-card-title">隐私与数据说明</div>
+            <div class="about-card-text">
+              <div>• 游戏存档、遗物图鉴与设置仅保存在设备本地（浏览器 <code>localStorage</code>），不会上传至任何服务器。</div>
+              <div>• 不请求相机、麦克风、相册、定位或通讯录权限，无账号体系与第三方统计 SDK。</div>
+              <div>• 部分静态像素纹理与 6 首背景音乐采用 AI 辅助工具离线预生成，并经人工筛选调优；游戏运行时零生成式 AI 接口调用。</div>
+            </div>
+          </div>
+          <div class="about-card">
+            <div class="about-card-title">开源与第三方组件致谢</div>
+            <div class="about-card-text">
+              <div>• PixiJS (v8.24.0) — MIT License</div>
+              <div>• plinkfx 物理合成音效引擎与预设 — MIT / CC0 1.0 (maximilianfeix/plinkfx)</div>
+              <div>• Noto Serif SC 衬线中文字体子集 (© 2017–2023 Adobe) — SIL OFL 1.1</div>
             </div>
           </div>
         </div>
@@ -3751,12 +3801,13 @@ export class UIManager {
         </div>
       </div>
       <div class="archive-tabs settings-tabs">
-        ${tabBtn('display', '🖥 画面')}
-        ${tabBtn('controls', '🎮 摇杆与技能')}
-        ${tabBtn('audio', '🔊 音频与存档')}
+        ${tabBtn('display', '画面')}
+        ${tabBtn('controls', '摇杆与技能')}
+        ${tabBtn('audio', '音频与存档')}
+        ${tabBtn('about', '关于与致谢')}
       </div>
       <div class="settings-body">${bodyHtml}</div>
-      <div style="text-align:center; font-size:10px; color:#a69986; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v2.9 (20270101)</div>
+      <div style="text-align:center; font-size:10px; color:#a69986; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v4.8 (20270102)</div>
     `,
       14
     );
@@ -3771,7 +3822,7 @@ export class UIManager {
 
     panel.querySelectorAll('[data-stab]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.settingsTab = (btn as HTMLElement).dataset.stab as 'display' | 'controls' | 'audio';
+        this.settingsTab = (btn as HTMLElement).dataset.stab as 'display' | 'controls' | 'audio' | 'about';
         this.confirmResetRelicsPending = false;
         this.renderSettingsModal();
       });
@@ -3861,6 +3912,11 @@ export class UIManager {
         this.applyVisualSettings(this.engine.getSettings());
         this.renderSettingsModal();
       }
+    });
+
+    panel.querySelector('#btn-reset-ftue')?.addEventListener('click', () => {
+      this.engine.resetFtueFlags();
+      this.showToast('↺ 已重置新手引导（下一次剧情模式即重新分步提示）');
     });
 
     panel.querySelector('#btn-reset-relic-unlocks')?.addEventListener('click', () => {

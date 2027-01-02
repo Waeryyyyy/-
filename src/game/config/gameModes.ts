@@ -8,41 +8,99 @@ import type { EnemyId, MetaSaveData, StageThemeId } from '../types';
 
 export type GameModeId = 'story' | 'random';
 
-export type FtueFlagId = 'move' | 'dash' | 'pounce' | 'relic' | 'sanity';
+export type FtueFlagId =
+  | 'move'
+  | 'dash'
+  | 'pounce'
+  | 'relic'
+  | 'sanity'
+  | 'room_ward_totem'
+  | 'room_blackout_brazier'
+  | 'room_bounty_mark'
+  | 'room_linked_twins'
+  | 'boss_ward'
+  | 'build_drawer';
 
 export interface FtueBeatDef {
   id: FtueFlagId;
   title: string;
   hint: string;
+  touchHint: string;
 }
 
 export const FTUE_BEATS: Record<FtueFlagId, FtueBeatDef> = {
   move: {
     id: 'move',
     title: '移动与攻击',
-    hint: 'WASD 移动 · 方向键/鼠标 射击（试着走位避开敌人）'
+    hint: 'WASD 移动 · 方向键/鼠标射击（试着走位避开敌人）',
+    touchHint: '拖动左摇杆移动 · 右摇杆/自动瞄准射击'
   },
   dash: {
     id: 'dash',
     title: '闪避 / 主动技',
-    hint: '按 Shift 或右键释放英雄主动技 / 闪避冲锋'
+    hint: '按 Shift 或右键释放英雄主动技 / 闪避冲锋',
+    touchHint: '点右下角主动技能钮释放闪避 / 职业技'
   },
   pounce: {
     id: 'pounce',
     title: '猫扑清弹',
-    hint: '弹幕逼近时按 Space 狸花猫扑出清除敌弹'
+    hint: '弹幕逼近时按 Space 狸花猫扑出清除敌弹',
+    touchHint: '弹幕逼近时点右下角「猫扑」清除敌弹'
   },
   relic: {
     id: 'relic',
     title: '唯一遗物 & 镀金',
-    hint: '所有遗物皆为唯一机制（不升阶不重复）· 余烬坊可镀金 ×1.35'
+    hint: '所有遗物皆为唯一机制（不升阶不重复）· 余烬坊可镀金 ×1.35',
+    touchHint: '所有遗物皆为唯一机制（不升阶不重复）· 余烬坊可镀金 ×1.35'
   },
   sanity: {
     id: 'sanity',
     title: '心智与小鱼干',
-    hint: '心智偏低时按 C 喂猫稳住心神，防止古神低语反噬'
+    hint: '心智偏低时按 C 喂猫稳住心神，防止古神低语反噬',
+    touchHint: '心智偏低时点右下角「鱼干」喂猫稳住心神'
+  },
+  room_ward_totem: {
+    id: 'room_ward_totem',
+    title: '护盾骨碑',
+    hint: '新机制：先打碎场地骨碑，解除全房怪减伤并短暂眩晕',
+    touchHint: '新机制：先打碎场地骨碑，解除全房怪减伤并短暂眩晕'
+  },
+  room_blackout_brazier: {
+    id: 'room_blackout_brazier',
+    title: '熄灯暗幕',
+    hint: '新机制：靠近或射击冷金萤光铜盆，全部点亮驱散暗幕',
+    touchHint: '新机制：靠近或射击冷金萤光铜盆，全部点亮驱散暗幕'
+  },
+  room_bounty_mark: {
+    id: 'room_bounty_mark',
+    title: '悬赏首杀',
+    hint: '新机制：优先击杀金标悬赏怪，赢取双倍余烬与回温',
+    touchHint: '新机制：优先击杀金标悬赏怪，赢取双倍余烬与回温'
+  },
+  room_linked_twins: {
+    id: 'room_linked_twins',
+    title: '双生锁链',
+    hint: '新机制：红链双怪靠近会减伤回血，击杀其一触发断链反噬',
+    touchHint: '新机制：红链双怪靠近会减伤回血，击杀其一触发断链反噬'
+  },
+  boss_ward: {
+    id: 'boss_ward',
+    title: '首领剧场护壳',
+    hint: '首领自带护壳减伤 · 解开房间剧场机制破防可大幅提速',
+    touchHint: '首领自带护壳减伤 · 解开房间剧场机制破防可大幅提速'
+  },
+  build_drawer: {
+    id: 'build_drawer',
+    title: '构筑抽屉',
+    hint: '点左上角「构筑」或按 B 可展开已持遗物、联动与誓约详情',
+    touchHint: '点左上角「构筑」可展开已持遗物、联动与誓约详情'
   }
 };
+
+export function getFtueBeatHint(id: FtueFlagId, isTouch: boolean): string {
+  const def = FTUE_BEATS[id];
+  return isTouch ? def.touchHint : def.hint;
+}
 
 export type BossMutatorId =
   | 'echo_bell'
