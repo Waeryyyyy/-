@@ -174,7 +174,7 @@ import {
   buildRandomBossOrder,
   CHAOS_MAX_STAGE,
   CHAOS_STAGE_NAMES,
-  FTUE_BEATS,
+  getFtueBeatHint,
   isChaosTierUnlocked,
   isRandomModeUnlocked,
   RANDOM_MAX_STAGE,
@@ -427,6 +427,9 @@ export class GameEngine {
   private bossWardTimer = 0;
   private ftueMoveAccum = 0;
   private ftueSanityBannerTimer = 0;
+  private ftueSanityPromptedThisRun = false;
+  private ftueContextHint: string | null = null;
+  private ftueContextTimer = 0;
   private v2RelicRuntime = new V2RelicRuntime();
   private v21RelicRuntime = new V21RelicRuntime();
   private scrappedRelicIds = new Set<UpgradeItemId>();
@@ -1900,14 +1903,22 @@ export class GameEngine {
     if (this.phase === 'playing' && next < 60 && !this.ftueFlags.sanityTip) {
       this.ftueFlags.sanityTip = true;
       saveFtueFlags(this.ftueFlags);
-      this.callbacks.onChestOpened('🐟 心智偏低：按 C 或点击右下角鱼干可喂猫稳神');
+      this.callbacks.onChestOpened(
+        this.isTouchOrCompactViewport()
+          ? '心智偏低：点右下角鱼干可喂猫稳神'
+          : '心智偏低：按 C 或点击右下角鱼干可喂猫稳神'
+      );
     }
     const nextTier = this.getSanityTier(next);
     if (!opts?.quiet && nextTier !== prevTier) {
       if (nextTier === 'uneasy' && prevTier === 'lucid') {
         this.triggerAlert('👁 心智动摇：全伤害 +12%，但敌方弹速 +10%！');
       } else if (nextTier === 'frayed' && (prevTier === 'lucid' || prevTier === 'uneasy')) {
-        this.triggerAlert('⚠ 心智溃散：全伤害 +25% / 承伤 +25%！按 C 喂猫吃鱼干净化');
+        this.triggerAlert(
+          this.isTouchOrCompactViewport()
+            ? '⚠ 心智溃散：全伤害 +25% / 承伤 +25%！点鱼干喂猫净化'
+            : '⚠ 心智溃散：全伤害 +25% / 承伤 +25%！按 C 喂猫吃鱼干净化'
+        );
         // V2.0 心智首次跌破 35% 唤醒 1 条随机活体古神纠缠
         const awakened = this.hauntSystem.addRandomHaunt(() => this.v2Rng.next());
         if (awakened) {
@@ -2464,6 +2475,10 @@ export class GameEngine {
     return this.gameMode;
   }
 
+  public isCompactTouchHint(): boolean {
+    return this.isTouchOrCompactViewport();
+  }
+
   public hasFtueFlag(flag: FtueFlagId): boolean {
     return Boolean(this.metaSave.ftueFlags?.includes(flag));
   }
@@ -2476,21 +2491,58 @@ export class GameEngine {
     this.emitHud();
   }
 
+  /** V4.8 剧情模式新机制一次性微提示（触发即持久化销账，不阻塞操作） */
+  public triggerFtueContextBeat(flag: FtueFlagId, durationSec = 5.5): boolean {
+    if (this.gameMode !== 'story' || this.isBossRush || this.phase !== 'playing') return false;
+    if (this.hasFtueFlag(flag)) return false;
+    this.ftueContextHint = getFtueBeatHint(flag, this.isTouchOrCompactViewport());
+    this.ftueContextTimer = durationSec;
+    this.markFtueDone(flag);
+    return true;
+  }
+
+  /** V4.8 一键重置全部新手引导（保留魂晶、遗物与进度） */
+  public resetFtueFlags(): void {
+    this.metaSave.ftueFlags = [];
+    saveMetaData(this.metaSave);
+    this.ftueFlags = {};
+    try {
+      window.localStorage.removeItem(FTUE_FLAGS_KEY);
+    } catch {
+      // 忽略存储异常
+    }
+    this.ftueMoveAccum = 0;
+    this.ftueSanityBannerTimer = 0;
+    this.ftueSanityPromptedThisRun = false;
+    this.ftueContextHint = null;
+    this.ftueContextTimer = 0;
+    this.firstFloorCombatHintShown = false;
+    this.emitHud();
+  }
+
   private getActiveFtueHint(): string | null {
     if (this.gameMode !== 'story' || this.isBossRush || this.phase !== 'playing') return null;
-    if (this.isRandomModeUnlocked() && this.hasFtueFlag('move') && this.hasFtueFlag('dash') && this.hasFtueFlag('pounce')) {
-      return null;
+    if (this.ftueContextTimer > 0 && this.ftueContextHint) {
+      return this.ftueContextHint;
     }
-    const room = this.getCurrentRoom();
-    if (this.stage.stageNumber === 1) {
-      if (!this.hasFtueFlag('move')) return FTUE_BEATS.move.hint;
-      if (room.type === 'combat' && !room.cleared && !this.hasFtueFlag('dash')) return FTUE_BEATS.dash.hint;
-      if (room.type === 'combat' && !room.cleared && this.enemyProjectiles.length > 0 && !this.hasFtueFlag('pounce')) {
-        return FTUE_BEATS.pounce.hint;
+    const isTouch = this.isTouchOrCompactViewport();
+    const coreBasicsDone =
+      this.hasFtueFlag('move') && this.hasFtueFlag('dash') && this.hasFtueFlag('pounce');
+    if (!this.isRandomModeUnlocked() || !coreBasicsDone) {
+      const room = this.getCurrentRoom();
+      // V4.8 放宽基础键位引导至 S1–S2，避免玩家在第 1 层跳过后永远不再提示
+      if (this.stage.stageNumber <= 2) {
+        if (!this.hasFtueFlag('move')) return getFtueBeatHint('move', isTouch);
+        if (room.type === 'combat' && !room.cleared && !this.hasFtueFlag('dash')) {
+          return getFtueBeatHint('dash', isTouch);
+        }
+        if (room.type === 'combat' && !room.cleared && this.enemyProjectiles.length > 0 && !this.hasFtueFlag('pounce')) {
+          return getFtueBeatHint('pounce', isTouch);
+        }
       }
     }
     if (this.ftueSanityBannerTimer > 0 && !this.hasFtueFlag('sanity')) {
-      return FTUE_BEATS.sanity.hint;
+      return getFtueBeatHint('sanity', isTouch);
     }
     return null;
   }
@@ -4259,6 +4311,11 @@ export class GameEngine {
     this.runRng = createSeededRng(this.runSeed);
     this.rngCounters = { chest: 0, crate: 0, drop: 0, combat: 0, gaze: 0, event: 0, levelup: 0 };
     this.firstFloorCombatHintShown = false;
+    this.ftueMoveAccum = 0;
+    this.ftueSanityBannerTimer = 0;
+    this.ftueSanityPromptedThisRun = false;
+    this.ftueContextHint = null;
+    this.ftueContextTimer = 0;
     // R4 确定性派生本局誓约与今日星象（每日挑战同日全端保证同誓约、同禁流派）
     const vowRng = this.forkRng('vow');
     this.activeVowId =
@@ -5910,8 +5967,12 @@ export class GameEngine {
       if (this.roomMechanics.activeMechanic) {
         this.roomMechanics.update(dt, this.player.x, this.player.y, this.enemies, this.getRoomMechanicCallbacks());
       }
-      // V4.0a 剧情模式无阻塞教学销账与心智脉冲触发
+      // V4.0a/V4.8 剧情模式无阻塞教学销账（修复 sanity 每帧无限复读，仅本局提示 1 次）
       if (this.gameMode === 'story' && !this.isBossRush) {
+        if (this.ftueContextTimer > 0) {
+          this.ftueContextTimer = Math.max(0, this.ftueContextTimer - dt);
+          if (this.ftueContextTimer === 0) this.ftueContextHint = null;
+        }
         if (!this.hasFtueFlag('move') && movedDist > 0.6) {
           this.ftueMoveAccum += dt;
           if (this.ftueMoveAccum >= 1.5) this.markFtueDone('move');
@@ -5920,8 +5981,10 @@ export class GameEngine {
           this.ftueSanityBannerTimer = Math.max(0, this.ftueSanityBannerTimer - dt);
         } else if (
           !this.hasFtueFlag('sanity') &&
+          !this.ftueSanityPromptedThisRun &&
           (this.getSanityValue() < 75 || this.hauntSystem.getIds().length > 0)
         ) {
+          this.ftueSanityPromptedThisRun = true;
           this.ftueSanityBannerTimer = 5.0;
         }
       }
@@ -6724,7 +6787,7 @@ export class GameEngine {
       this.sayCat('喵!这次有点特别!');
     }
 
-    // 【首层节奏引导】：首层首次进入未清理战斗房时给出一次清晰不刺眼的猫扑清弹提示
+    // 【首层节奏引导】：去重旧顶部 alert，统一交由 ftue-toast-bar + 一次性飘字自适应双端文案
     if (
       this.stage.stageNumber === 1 &&
       !nextRoom.cleared &&
@@ -6732,11 +6795,17 @@ export class GameEngine {
       !this.firstFloorCombatHintShown
     ) {
       this.firstFloorCombatHintShown = true;
-      if (!nextRoom.objective) {
-        this.triggerAlert('🐾 战斗引导：按 [空格] 猫扑可震退魔物并清除敌方弹幕');
+      if (!this.hasFtueFlag('pounce')) {
+        const isTouch = this.isTouchOrCompactViewport();
+        this.spawnFloatingText(
+          this.player.x,
+          this.player.y - 48,
+          isTouch ? '猫扑钮：清弹' : '空格：猫扑清弹',
+          '#ffe066',
+          1.05
+        );
+        this.sayCat(isTouch ? '喵! 点猫扑让我扑过去清弹!' : '喵! 按空格让我扑过去清弹!');
       }
-      this.spawnFloatingText(this.player.x, this.player.y - 48, '空格：猫扑清弹', '#ffe066', 1.05);
-      this.sayCat('喵! 按空格让我扑过去清弹!');
     }
 
     if (!nextRoom.cleared) {
@@ -6752,7 +6821,18 @@ export class GameEngine {
         );
         const mDef = ROOM_MECHANIC_DEFS[nextRoom.combatMechanic];
         if (this.roomMechanics.activeMechanic) {
-          this.triggerAlert(`${mDef.name}：${mDef.shortHint}`);
+          const mechFlag: FtueFlagId =
+            nextRoom.combatMechanic === 'ward_totem'
+              ? 'room_ward_totem'
+              : nextRoom.combatMechanic === 'blackout_brazier'
+                ? 'room_blackout_brazier'
+                : nextRoom.combatMechanic === 'bounty_mark'
+                  ? 'room_bounty_mark'
+                  : 'room_linked_twins';
+          // 首次遭遇用底部无阻塞微提示给完整解法，非首次才用顶部简短 alert，避免同屏双条重复
+          if (!this.triggerFtueContextBeat(mechFlag, 5.5)) {
+            this.triggerAlert(`${mDef.name}：${mDef.shortHint}`);
+          }
         }
       }
     }
@@ -6849,6 +6929,7 @@ export class GameEngine {
       } else if (b.id !== 'boss_valgoth') {
         this.activeBossArenaBossId = b.id;
         this.bossArenas.initForBoss(b.id, room.width, room.height);
+        this.triggerFtueContextBeat('boss_ward', 5.5);
       } else {
         this.bossArenas.reset();
       }

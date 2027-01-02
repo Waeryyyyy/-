@@ -739,6 +739,9 @@ export class UIManager {
     this.slotsToggleBtn.style.display = 'inline-flex';
     this.slotsToggleBtn.classList.toggle('is-active', this.slotsExpanded);
     this.slotsToggleBtn.setAttribute('aria-expanded', String(this.slotsExpanded));
+    if (this.slotsExpanded) {
+      this.engine.markFtueDone('build_drawer');
+    }
     this.buildDrawerCaretEl.textContent = this.slotsExpanded ? '▴' : '▾';
     this.buildDrawerEl.style.display = this.slotsExpanded ? 'flex' : 'none';
   }
@@ -1340,6 +1343,10 @@ export class UIManager {
     if (mapSig !== this.lastMinimapSignature) {
       this.lastMinimapSignature = mapSig;
       this.drawMinimap(s.minimapRooms);
+    }
+
+    if (s.phase === 'playing' && s.upgrades.length >= 2 && this.engine.getGameMode() === 'story' && !this.engine.hasFtueFlag('build_drawer')) {
+      this.engine.triggerFtueContextBeat('build_drawer', 5.5);
     }
 
     const sig = s.upgrades.map((u) => `${u.id}:${u.gilded ? 'G' : 'U'}`).join(',');
@@ -2884,11 +2891,14 @@ export class UIManager {
 
     const sub = document.createElement('div');
     sub.className = 'panel-subtitle';
+    const isTouchHint = this.engine.isCompactTouchHint();
     if (this.engine.getGameMode() === 'story' && !this.engine.hasFtueFlag('relic')) {
-      sub.textContent = '唯一机制遗物（不升阶不重复）· 余烬坊可镀金 ×1.35 · 按 [1][2][3] 选择';
+      sub.textContent = isTouchHint
+        ? '唯一机制遗物（不升阶不重复）· 余烬坊可镀金 ×1.35 · 点选抉择'
+        : '唯一机制遗物（不升阶不重复）· 余烬坊可镀金 ×1.35 · 按 [1][2][3] 选择';
       this.engine.markFtueDone('relic');
     } else {
-      sub.textContent = '点击圣物卡或按数字键 [1] [2] [3] 契约抉择';
+      sub.textContent = isTouchHint ? '点击圣物卡完成契约抉择' : '点击圣物卡或按数字键 [1] [2] [3] 契约抉择';
     }
 
     const list = document.createElement('div');
@@ -3732,6 +3742,9 @@ export class UIManager {
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button class="icon-btn btn-gold" id="btn-export-save">📤 导出存档</button>
               <button class="icon-btn btn-verdant" id="btn-import-save">📥 导入存档</button>
+              <button class="icon-btn" id="btn-reset-ftue" style="border-color:#7c90a8; color:#d7e5f5;">
+                ↺ 重置新手引导
+              </button>
               <button class="icon-btn" id="btn-reset-relic-unlocks" style="border-color:#9e6b3b; color:#ffd19c;">
                 ${this.confirmResetRelicsPending ? '⚠ 确认仅重置遗物解锁' : '↺ 重置遗物解锁（留魂晶）'}
               </button>
@@ -3743,7 +3756,7 @@ export class UIManager {
       bodyHtml = `
         <div class="about-grid">
           <div class="about-card">
-            <div class="about-card-title">《暗夜星烬 · Ember Survivors》 v4.7</div>
+            <div class="about-card-title">《暗夜星烬 · Ember Survivors》 v4.8</div>
             <div class="about-card-text">
               <div>开发与设计：暗夜星烬项目组</div>
               <div>纯单机免费作品 · 无内购 · 无广告追踪 · 适龄参考：12+</div>
@@ -3794,7 +3807,7 @@ export class UIManager {
         ${tabBtn('about', '关于与致谢')}
       </div>
       <div class="settings-body">${bodyHtml}</div>
-      <div style="text-align:center; font-size:10px; color:#a69986; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v4.7 (20270102)</div>
+      <div style="text-align:center; font-size:10px; color:#a69986; padding-top:4px; letter-spacing:0.6px;">暗夜星烬 · Ember Survivors · v4.8 (20270102)</div>
     `,
       14
     );
@@ -3899,6 +3912,11 @@ export class UIManager {
         this.applyVisualSettings(this.engine.getSettings());
         this.renderSettingsModal();
       }
+    });
+
+    panel.querySelector('#btn-reset-ftue')?.addEventListener('click', () => {
+      this.engine.resetFtueFlags();
+      this.showToast('↺ 已重置新手引导（下一次剧情模式即重新分步提示）');
     });
 
     panel.querySelector('#btn-reset-relic-unlocks')?.addEventListener('click', () => {
